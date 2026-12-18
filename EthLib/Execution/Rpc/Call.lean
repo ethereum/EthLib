@@ -34,7 +34,7 @@ structure CallEnvironment where
   /-- The fork of the call. -/
   fork : Fork
   /-- The block environment of the call. -/
-  env : BlockEnvironment fork
+  blockEnv : BlockEnvironment fork
 
 /-- At most `n` hashes of ancestors, newest first, from the hash of the newest one.
 
@@ -210,7 +210,7 @@ structure CallSetup where
   /-- The fork of the call. -/
   fork : Fork
   /-- The block environment of the call. -/
-  env : BlockEnvironment fork
+  blockEnv : BlockEnvironment fork
   /-- The sender. -/
   sender : Address
   /-- The unsigned transaction of the request. -/
@@ -285,7 +285,7 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
     -- The fixture `call-callenv-options-eip1559.io` names a fee, and expects the header's base fee.
     --
     -- A blob fee cap alone names no fee, so such a request pays neither fee.
-    let env := if tx.namesFee then ce.env else { ce.env with baseFeePerGas := fun _ => 0 }
+    let env := if tx.namesFee then ce.blockEnv else { ce.blockEnv with baseFeePerGas := fun _ => 0 }
     -- A fork that EthLib does not yet specify: EthLib's rejection, code -32603.
     ensure (fork < .hegota) (callInternalError "fork not yet specified")
     -- The text of the method rejects empty blob hashes, or a blob fee cap without them: -32000.
@@ -360,7 +360,7 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
     let (message, substate) ←
       (transactionStart env sender target price (intrinsicGas fork sender t) t precompiles).mapError
         fun _ => callInternalError "the message of the call"
-    return { fork, env, sender, transaction := t, state, message, substate }
+    return { fork, blockEnv := env, sender, transaction := t, state, message, substate }
 
 /-- The call of a request on the state after a block, ready to run, or the error that stops it.
 
@@ -383,10 +383,10 @@ def CallSetup.runWith {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] (
   let paid := paidWrites s.sender s.message.currentTarget s.transaction
   -- From Glamsterdam, the meter of EIP-8037; before, one counter of gas.
   if s.fork ≥ .glamsterdam then
-    processMessageCallWith (Meter := StateGasMeter) observe s.env.chainId.toNat
+    processMessageCallWith (Meter := StateGasMeter) observe s.blockEnv.chainId.toNat
       s.message s.state s.substate s.transaction.authorizations paid onAuthorizationRefund
   else
-    processMessageCallWith (Meter := Nat) observe s.env.chainId.toNat s.message s.state
+    processMessageCallWith (Meter := Nat) observe s.blockEnv.chainId.toNat s.message s.state
       s.substate s.transaction.authorizations paid onAuthorizationRefund
 
 /-- Run the message of a call as the state transition runs the message of a transaction.

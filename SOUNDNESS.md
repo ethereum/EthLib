@@ -9920,7 +9920,7 @@ A caller must only append to them.
 A poll returns the arrivals since the last one, even a transaction that left the pool before the poll.
 An install returns an identifier that named no filter before, and names the new filter after (`FilterTable.find_install_eq_none`, `FilterTable.find_install`).
 Every request or batch keeps the identifiers fresh from the empty table on (`FilterTable.fresh_empty`, `FilterTable.install_fresh`, `FilterTable.dispatch_fresh`, `FilterTable.answer_fresh`, `FilterTable.serve_fresh`).
-A method that installs a filter returns the next identifier and raises it (`FilterTable.dispatch_install_ok`), and no request or batch lowers it (`FilterTable.poll_next`, `FilterTable.dispatch_next_le`, `FilterTable.answer_next_le`, `FilterTable.serve_next_le`).
+A method that installs a filter returns the next identifier and raises it (`FilterTable.dispatch_install_ok`), and no request or batch lowers it (`FilterTable.poll_nextId`, `FilterTable.dispatch_nextId_le`, `FilterTable.answer_nextId_le`, `FilterTable.serve_nextId_le`).
 So an identifier, once given, is never given again.
 A notification runs as a request does and only gets no response, as section 4.1 of JSON-RPC 2.0 says, so a notification can install or remove a filter.
 An answer in a state keeps any property that each of its requests keeps (`ChainView.answerJsonWith_preserves`, `ChainView.serveWith_preserves`).

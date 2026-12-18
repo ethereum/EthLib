@@ -116,29 +116,29 @@ structure InstalledFilter where
   /-- What the filter watches. -/
   kind : FilterKind
   /-- The chain view at the last poll, or at the install. -/
-  seen : ChainView
+  viewAtLastPoll : ChainView
   /-- The number of arrivals at the last poll, or at the install. -/
-  seenArrivals : Nat
+  arrivalCountAtLastPoll : Nat
 
 /-- What an installed filter reports at a view and arrivals: the changes since its last poll. -/
 def InstalledFilter.report (g : InstalledFilter) (v : ChainView) (arrivals : List Hash32) :
     Except RpcError Json :=
   match g.kind with
   -- `filter.yaml`: the logs since the last poll, removed ones included, EthLib's reading.
-  | .logs f => listJson (fun c => logInfoJson c.removed c.log) <$> f.changes g.seen v
+  | .logs f => listJson (fun c => logInfoJson c.removed c.log) <$> f.changes g.viewAtLastPoll v
   -- `filter.yaml`: the hashes of the blocks since the last poll, those that entered the chain.
-  | .blocks => pure (listJson hash32Json ((g.seen.enteredBlocks v).map (·.hash)))
+  | .blocks => pure (listJson hash32Json ((g.viewAtLastPoll.enteredBlocks v).map (·.hash)))
   -- `filter.yaml`: the hashes of the new transactions since the last poll, read as arrivals.
   --
   -- That includes a transaction that left the pool again before this poll.
-  | .transactions => pure (listJson hash32Json (arrivals.drop g.seenArrivals))
+  | .transactions => pure (listJson hash32Json (arrivals.drop g.arrivalCountAtLastPoll))
 
 /-- The filters that a node keeps between calls, by identifier.
 
 A filter stays until it is uninstalled: the source gives no expiry. -/
 structure FilterTable where
   /-- The identifier of the next filter. -/
-  next : Nat := 0
+  nextId : Nat := 0
   /-- The installed filters, with their identifiers. -/
   installed : List (Nat × InstalledFilter) := []
 
@@ -152,9 +152,11 @@ def find (s : FilterTable) (id : Nat) : Option InstalledFilter :=
 def install (s : FilterTable) (kind : FilterKind) (v : ChainView) (arrivals : List Hash32) :
     Nat × FilterTable :=
   -- The next identifier is above every installed one, when the table started empty.
-  (s.next,
-    { next := s.next + 1
-      installed := (s.next, { kind, seen := v, seenArrivals := arrivals.length }) :: s.installed })
+  (s.nextId,
+    { nextId := s.nextId + 1
+      installed :=
+        (s.nextId, { kind, viewAtLastPoll := v, arrivalCountAtLastPoll := arrivals.length }) ::
+          s.installed })
 
 /-- The table after an uninstall, with whether the filter was installed. -/
 def uninstall (s : FilterTable) (id : Nat) : Bool × FilterTable :=
@@ -175,7 +177,8 @@ def poll (s : FilterTable) (id : Nat) (v : ChainView) (arrivals : List Hash32) :
   let result ← g.report v arrivals
   -- The next poll reports what changes after this one.
   let installed := s.installed.map fun (i, g) =>
-    if i = id then (i, { g with seen := v, seenArrivals := arrivals.length }) else (i, g)
+    if i = id then (i, { g with viewAtLastPoll := v, arrivalCountAtLastPoll := arrivals.length })
+    else (i, g)
   return (result, { s with installed })
 
 /-- The logs that a log filter selects at the current view, as `eth_getFilterLogs` returns them.

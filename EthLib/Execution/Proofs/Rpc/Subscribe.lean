@@ -83,7 +83,7 @@ namespace SubscriptionTable
 
 /-- Every active identifier is below the next one. -/
 def Fresh (s : SubscriptionTable) : Prop :=
-  ∀ p ∈ s.active, p.1 < s.next
+  ∀ p ∈ s.active, p.1 < s.nextId
 
 /-- The empty table is fresh. -/
 theorem fresh_empty : ({} : SubscriptionTable).Fresh := by
@@ -111,8 +111,8 @@ theorem find_subscribe (s : SubscriptionTable) (k : SubscriptionKind) :
   simp [find, subscribe]
 
 /-- A new subscription takes the next identifier, and the next identifier rises by one. -/
-theorem subscribe_next (s : SubscriptionTable) (k : SubscriptionKind) :
-    (s.subscribe k).1 = s.next ∧ (s.subscribe k).2.next = s.next + 1 :=
+theorem subscribe_nextId (s : SubscriptionTable) (k : SubscriptionKind) :
+    (s.subscribe k).1 = s.nextId ∧ (s.subscribe k).2.nextId = s.nextId + 1 :=
   ⟨rfl, rfl⟩
 
 /-- A cancel answers true exactly when the table holds a subscription with that identifier. -/
@@ -283,9 +283,9 @@ theorem notifications_unsubscribe {s : SubscriptionTable} {id : Nat} {old new : 
   exact fun he => hne (subscriptionNotification_inj he)
 
 /-- A subscription method never lowers the next identifier. -/
-theorem dispatch_next_le {s s' : SubscriptionTable} {method : String}
+theorem dispatch_nextId_le {s s' : SubscriptionTable} {method : String}
     {params : List Lean.Json} {result : Except RpcError Lean.Json}
-    (h : s.dispatch method params = some (result, s')) : s.next ≤ s'.next := by
+    (h : s.dispatch method params = some (result, s')) : s.nextId ≤ s'.nextId := by
   unfold dispatch at h
   split at h
   · split at h <;> obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
@@ -301,18 +301,18 @@ theorem answer_of_dispatch_eq_none {s : SubscriptionTable} {v : ChainView} {r : 
   simp [answer, h]
 
 /-- Every answer of a node with subscriptions keeps or raises the next identifier. -/
-theorem answer_next_le (s : SubscriptionTable) (v : ChainView) (r : Request) :
-    s.next ≤ (s.answer v r).2.next := by
+theorem answer_nextId_le (s : SubscriptionTable) (v : ChainView) (r : Request) :
+    s.nextId ≤ (s.answer v r).2.nextId := by
   unfold answer
   cases hd : s.dispatch r.method r.params with
   | none => exact Nat.le_refl _
-  | some p => exact dispatch_next_le hd
+  | some p => exact dispatch_nextId_le hd
 
 /-- A node with subscriptions never lowers the next identifier. -/
-theorem serve_next_le (s : SubscriptionTable) (v : ChainView)
-    (request : Except String Lean.Json) : s.next ≤ (s.serve v request).2.next :=
-  ChainView.serveWith_preserves (P := fun t : SubscriptionTable => s.next ≤ t.next)
-    (fun r t ht => Nat.le_trans ht (answer_next_le t v r)) request (Nat.le_refl _)
+theorem serve_nextId_le (s : SubscriptionTable) (v : ChainView)
+    (request : Except String Lean.Json) : s.nextId ≤ (s.serve v request).2.nextId :=
+  ChainView.serveWith_preserves (P := fun t : SubscriptionTable => s.nextId ≤ t.nextId)
+    (fun r t ht => Nat.le_trans ht (answer_nextId_le t v r)) request (Nat.le_refl _)
 
 end SubscriptionTable
 

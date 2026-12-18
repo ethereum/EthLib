@@ -173,7 +173,7 @@ theorem changes_not_removed {f : Filter} {old new : ChainView} {cs : List LogCha
 end Filter
 
 /-- A filter polled at the view and arrivals of its last poll reports nothing. -/
-theorem InstalledFilter.report_seen (kind : FilterKind) (v : ChainView)
+theorem InstalledFilter.report_atLastPoll (kind : FilterKind) (v : ChainView)
     (arrivals : List Hash32) :
     (InstalledFilter.mk kind v arrivals.length).report v arrivals = .ok (Lean.Json.arr #[]) := by
   cases kind <;>
@@ -184,7 +184,7 @@ namespace FilterTable
 
 /-- Every installed identifier is below the next one, as each install keeps it. -/
 def Fresh (s : FilterTable) : Prop :=
-  ∀ p ∈ s.installed, p.1 < s.next
+  ∀ p ∈ s.installed, p.1 < s.nextId
 
 /-- An install keeps the identifiers fresh. -/
 theorem install_fresh {s : FilterTable} (hs : s.Fresh) (kind : FilterKind) (v : ChainView)
@@ -206,7 +206,7 @@ theorem find_install_eq_none {s : FilterTable} (hs : s.Fresh) (kind : FilterKind
 theorem find_install (s : FilterTable) (kind : FilterKind) (v : ChainView)
     (arrivals : List Hash32) :
     (s.install kind v arrivals).2.find (s.install kind v arrivals).1 =
-      some { kind, seen := v, seenArrivals := arrivals.length } := by
+      some { kind, viewAtLastPoll := v, arrivalCountAtLastPoll := arrivals.length } := by
   simp [find, install]
 
 /-- After an uninstall, the identifier names no filter. -/
@@ -241,12 +241,16 @@ theorem poll_uninstall (s : FilterTable) (id : Nat) (v : ChainView) (arrivals : 
   rfl
 
 /-- After a poll, the filter of the identifier holds the view and arrivals of that poll. -/
-private theorem lookup_map_seen (l : List (Nat × InstalledFilter)) (id : Nat) (v : ChainView)
+private theorem lookup_map_atLastPoll (l : List (Nat × InstalledFilter)) (id : Nat) (v : ChainView)
     (arrivals : List Hash32) :
+    -- The entry of `id` in the table, with the filter of `id` moved to this poll,
     (l.map fun (i, g) =>
-        if i = id then (i, { g with seen := v, seenArrivals := arrivals.length })
+        if i = id then
+          (i, { g with viewAtLastPoll := v, arrivalCountAtLastPoll := arrivals.length })
         else (i, g)).lookup id =
-      (l.lookup id).map fun g => { g with seen := v, seenArrivals := arrivals.length } := by
+      -- is the filter of `id` before, moved to this poll.
+      (l.lookup id).map fun g =>
+        { g with viewAtLastPoll := v, arrivalCountAtLastPoll := arrivals.length } := by
   induction l with
   | nil => rfl
   | cons p rest ih =>
@@ -271,12 +275,14 @@ theorem poll_poll {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : Li
     obtain ⟨r, -, h⟩ := bind_ok_iff.mp h
     cases h
     have hfind : find { s with installed := s.installed.map fun (i, g) =>
-        if i = id then (i, { g with seen := v, seenArrivals := arrivals.length }) else (i, g) } id =
-        some { g with seen := v, seenArrivals := arrivals.length } := by
-      simp only [find, lookup_map_seen]
+        if i = id then
+          (i, { g with viewAtLastPoll := v, arrivalCountAtLastPoll := arrivals.length })
+        else (i, g) } id =
+        some { g with viewAtLastPoll := v, arrivalCountAtLastPoll := arrivals.length } := by
+      simp only [find, lookup_map_atLastPoll]
       simp only [find] at hf
       simp [hf]
-    have hr := InstalledFilter.report_seen g.kind v arrivals
+    have hr := InstalledFilter.report_atLastPoll g.kind v arrivals
     unfold poll
     rw [hfind]
     simp only [hr, bind, Except.bind, pure, Except.pure]
@@ -352,8 +358,8 @@ theorem dispatch_eq_of_error {s s' : FilterTable} {v : ChainView} {arrivals : Li
     exact (Prod.mk.inj h).2.symm
 
 /-- A poll keeps the next identifier. -/
-theorem poll_next {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : List Hash32}
-    {result : Lean.Json} (h : s.poll id v arrivals = .ok (result, s')) : s'.next = s.next := by
+theorem poll_nextId {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : List Hash32}
+    {result : Lean.Json} (h : s.poll id v arrivals = .ok (result, s')) : s'.nextId = s.nextId := by
   unfold poll at h
   cases hf : s.find id with
   | none =>
@@ -366,9 +372,9 @@ theorem poll_next {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : Li
     rfl
 
 /-- A filter method never lowers the next identifier, so an identifier is never given twice. -/
-theorem dispatch_next_le {s s' : FilterTable} {v : ChainView} {arrivals : List Hash32}
+theorem dispatch_nextId_le {s s' : FilterTable} {v : ChainView} {arrivals : List Hash32}
     {method : String} {params : List Lean.Json} {r : Except RpcError Lean.Json}
-    (h : s.dispatch v arrivals method params = some (r, s')) : s.next ≤ s'.next := by
+    (h : s.dispatch v arrivals method params = some (r, s')) : s.nextId ≤ s'.nextId := by
   unfold dispatch at h
   split at h <;> simp only [Option.some.injEq, reduceCtorEq] at h
   -- An install raises it by one, and its error keeps it.
@@ -384,7 +390,7 @@ theorem dispatch_next_le {s s' : FilterTable} {v : ChainView} {arrivals : List H
     split at h <;> obtain ⟨-, rfl⟩ := Prod.mk.inj h
     · rename_i hc
       obtain ⟨id, -, hc⟩ := bind_ok_iff.mp hc
-      exact Nat.le_of_eq (poll_next hc).symm
+      exact Nat.le_of_eq (poll_nextId hc).symm
     · exact Nat.le_refl _
   -- The logs of a filter read the filters only.
   case h_6 =>
@@ -397,7 +403,7 @@ theorem dispatch_install_ok {s s' : FilterTable} {v : ChainView} {arrivals : Lis
     (hm : method = "eth_newFilter" ∨ method = "eth_newBlockFilter" ∨
       method = "eth_newPendingTransactionFilter")
     (h : s.dispatch v arrivals method params = some (.ok j, s')) :
-    j = quantityJson s.next ∧ s'.next = s.next + 1 := by
+    j = quantityJson s.nextId ∧ s'.nextId = s.nextId + 1 := by
   rcases hm with rfl | rfl | rfl <;>
   · simp only [dispatch, Option.some.injEq] at h
     split at h <;> obtain ⟨hj, rfl⟩ := Prod.mk.inj h
@@ -405,12 +411,12 @@ theorem dispatch_install_ok {s s' : FilterTable} {v : ChainView} {arrivals : Lis
     · cases hj
 
 /-- Every answer of a node that keeps filters never lowers the next identifier. -/
-theorem answer_next_le (s : FilterTable) (v : ChainView) (arrivals : List Hash32)
-    (r : Request) : s.next ≤ (s.answer v arrivals r).2.next := by
+theorem answer_nextId_le (s : FilterTable) (v : ChainView) (arrivals : List Hash32)
+    (r : Request) : s.nextId ≤ (s.answer v arrivals r).2.nextId := by
   unfold answer
   cases hd : s.dispatch v arrivals r.method r.params with
   | none => exact Nat.le_refl _
-  | some p => exact dispatch_next_le hd
+  | some p => exact dispatch_nextId_le hd
 
 /-- Every answer of a node that keeps filters keeps their identifiers fresh. -/
 theorem answer_fresh {s : FilterTable} (hs : s.Fresh) (v : ChainView) (arrivals : List Hash32)
@@ -428,10 +434,10 @@ theorem serve_fresh {s : FilterTable} (hs : s.Fresh) (v : ChainView) (arrivals :
 /-- A node that keeps filters never lowers the next identifier over a request or a batch.
 
 So an identifier that it gives is never given again. -/
-theorem serve_next_le (s : FilterTable) (v : ChainView) (arrivals : List Hash32)
-    (request : Except String Lean.Json) : s.next ≤ (s.serve v arrivals request).2.next :=
-  ChainView.serveWith_preserves (P := fun t : FilterTable => s.next ≤ t.next)
-    (fun r t ht => Nat.le_trans ht (answer_next_le t v arrivals r)) request (Nat.le_refl _)
+theorem serve_nextId_le (s : FilterTable) (v : ChainView) (arrivals : List Hash32)
+    (request : Except String Lean.Json) : s.nextId ≤ (s.serve v arrivals request).2.nextId :=
+  ChainView.serveWith_preserves (P := fun t : FilterTable => s.nextId ≤ t.nextId)
+    (fun r t ht => Nat.le_trans ht (answer_nextId_le t v arrivals r)) request (Nat.le_refl _)
 
 end FilterTable
 

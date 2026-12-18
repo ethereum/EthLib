@@ -160,7 +160,7 @@ def accessedList (s : CallSetup) (o : CallOutput) : List Access :=
   let anyway := fun address =>
     address == s.sender || address == s.message.currentTarget ||
       (precompileAddresses s.fork).contains address ||
-      (s.fork ≥ .shapella && address == s.env.coinbase)
+      (s.fork ≥ .shapella && address == s.blockEnv.coinbase)
   -- Such an address is left out unless it has a storage key.
   --
   -- The authorities and the delegate of EIP-7702 stay in.
