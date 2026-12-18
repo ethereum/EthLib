@@ -153,13 +153,13 @@ The proof object must also tie the hash of the header, at its number, to the tru
 theorem verifyHeaderProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
     {header object : ByteArray} {proofType : ProofType} :
     verifyHeaderProof config roots header proofType object = .ok () ↔
-      ∃ blockHash number, headerFacts config header = .ok (blockHash, number, proofType) ∧
+      ∃ blockHash number, headerFacts config header = .ok { blockHash, number, proofType } ∧
         verifyProofObject roots blockHash number proofType object = .ok () := by
   unfold verifyHeaderProof
   cases facts : headerFacts config header with
   | error e => simp [bind, Except.bind]
-  | ok triple =>
-    obtain ⟨blockHash, number, expected⟩ := triple
+  | ok result =>
+    obtain ⟨blockHash, number, expected⟩ := result
     by_cases same : proofType = expected
     · subst same
       simp [bind, Except.bind]
@@ -460,17 +460,23 @@ theorem verifyEreProof_typed {config : ChainConfig} {roots : HistoryRoots} {head
 
 The record must also hold a typed proof, which passes for the header. -/
 theorem verifyEreProof_genesis_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
+    -- These are the header and the data of the proof record of block 0.
     {header data : ByteArray} :
+    -- The check passes exactly when three facts hold.
     verifyEreProof config roots header (some (.genesis data)) = .ok () ↔
       ∃ blockHash number proofType object,
-        headerFacts config header = .ok (blockHash, number, .historicalHashesAccumulator) ∧
+        -- The header reads, and its fork asks for the accumulator proof.
+        headerFacts config header =
+          .ok { blockHash, number, proofType := .historicalHashesAccumulator } ∧
+        -- The record reads as a typed proof.
         readProof 0 ⟨PROOF, data⟩ = .ok (.typed proofType object) ∧
+        -- That typed proof passes for the header.
         verifyHeaderProof config roots header proofType object = .ok () := by
   unfold verifyEreProof
   cases facts : headerFacts config header with
   | error e => simp [bind, Except.bind]
-  | ok triple =>
-    obtain ⟨blockHash, number, expected⟩ := triple
+  | ok result =>
+    obtain ⟨blockHash, number, expected⟩ := result
     by_cases acc : expected = .historicalHashesAccumulator
     · subst acc
       cases hr : readProof 0 ⟨PROOF, data⟩ with
@@ -493,7 +499,7 @@ theorem verifyE2hsProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
     verifyE2hsProof config roots header proof = .ok () ↔
       ∃ blockHash number expected,
         -- The header reads to its hash, its number and the proof type of its fork.
-        headerFacts config header = .ok (blockHash, number, expected) ∧
+        headerFacts config header = .ok { blockHash, number, proofType := expected } ∧
         -- Block 0 has the accumulator type, so it passes only before the Merge.
         (number = 0 → expected = .historicalHashesAccumulator) ∧
         -- The accumulator or historical roots type passes the check of its proof object.
@@ -508,12 +514,13 @@ theorem verifyE2hsProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
   unfold verifyE2hsProof
   cases facts : headerFacts config header with
   | error e => simp [bind, Except.bind]
-  | ok triple =>
-    obtain ⟨blockHash, number, expected⟩ := triple
+  | ok result =>
+    obtain ⟨blockHash, number, expected⟩ := result
     -- The existential has one witness: the facts of the header.
     have key : ∀ P : Hash32 → Nat → ProofType → Prop,
-        (∃ b n e, (Except.ok (blockHash, number, expected) : Except HeaderProofError _) =
-            .ok (b, n, e) ∧ P b n e) ↔
+        (∃ b n e,
+            (Except.ok ⟨blockHash, number, expected⟩ : Except HeaderProofError HeaderFacts) =
+              .ok ⟨b, n, e⟩ ∧ P b n e) ↔
           P blockHash number expected := by
       intro P
       simp

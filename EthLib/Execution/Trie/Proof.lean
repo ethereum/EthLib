@@ -246,10 +246,11 @@ def ProofNode.ofChildren (children : Vector (Option ByteArray × ProofNode) 16) 
 
 /-- The node composition with its proof nodes, with a budget of `fuel` levels of nested calls. -/
 def proofTreeAuxM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) :
-    Nat → List (List Nibble × ByteArray) → Nat →
+    (fuel : Nat) → (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT RlpError m (Option InternalNode × ProofNode)
   -- As in the node composition, a nested call past the budget gives no node.
-  | 0 => composeStepM hash .terminal .extension .ofChildren fun _ _ => pure (none, .terminal)
+  | 0 =>
+    composeStepM hash .terminal .extension .ofChildren fun _obj _level => pure (none, .terminal)
   | fuel + 1 => composeStepM hash .terminal .extension .ofChildren (proofTreeAuxM hash fuel)
 
 /-- A trie ready for the proofs of its keys: its root encoding and its proof nodes. -/

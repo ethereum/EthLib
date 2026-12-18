@@ -467,13 +467,17 @@ def rangesPrefix {α : Type} [DecidableEq α] : List (List α) → List (List α
   -- No more ranges than wanted ones.
   | [], _ :: _ => false
 
+/-- The slots of each account by increasing hash, under a state root, when the node has them. -/
+abbrev StorageByRoot : Type :=
+  (stateRoot : Hash32) → Option ((accountHash : Hash32) → Option (List (RangeEntry ByteArray)))
+
 /--
 The slots that a GetStorageRanges request asks for, one range for each requested account.
 
 `storage` gives, under a state root, the slots of each account by increasing hash.
 -/
 def storageRangesWanted
-    (storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray))))
+    (storage : StorageByRoot)
     (root : Hash32) (accounts : List Hash32) (start : Hash32) :
     Option (List (List (RangeEntry ByteArray))) := do
   -- None when the node does not have the state of the root.
@@ -507,7 +511,7 @@ The sources are the sections [GetStorageRanges (0x02)][get] and [StorageRanges (
 [ranges]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#storageranges-0x03
 -/
 def servesStorageRanges
-    (storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray))))
+    (storage : StorageByRoot)
     (root : Hash32) (accounts : List Hash32) (start : Hash32)
     (slots : List (List (RangeEntry ByteArray))) (proof : List ByteArray) : Bool :=
   -- The rule judges one answer, so it cannot ask that the node always answers.

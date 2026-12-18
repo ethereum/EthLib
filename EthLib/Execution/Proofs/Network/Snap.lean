@@ -470,7 +470,7 @@ private theorem length_of_mapM_eq_some {slotsOf : Hash32 → Option (List (Range
 
 /-- The request finds no state exactly when the node lacks the root or a requested account. -/
 theorem storageRangesWanted_eq_none_iff
-    {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
+    {storage : StorageByRoot} {root : Hash32}
     {accounts : List Hash32} {start : Hash32} :
     storageRangesWanted storage root accounts start = none ↔
       storage root = none ∨
@@ -487,7 +487,7 @@ theorem storageRangesWanted_eq_none_iff
 
 /-- Without the state, the only answer that follows the rule is the empty reply. -/
 theorem servesStorageRanges_of_none
-    {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
+    {storage : StorageByRoot} {root : Hash32}
     {accounts : List Hash32} {start : Hash32}
     (h : storageRangesWanted storage root accounts start = none)
     {slots : List (List (RangeEntry ByteArray))} {proof : List ByteArray} :
@@ -498,7 +498,7 @@ theorem servesStorageRanges_of_none
 /-- With the state, an answer follows the rule exactly when its ranges follow the wanted ones. -/
 theorem servesStorageRanges_of_some
     -- Take the slots that the node holds under each state root, the request and the wanted ranges.
-    {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
+    {storage : StorageByRoot} {root : Hash32}
     {accounts : List Hash32} {start : Hash32} {wanted : List (List (RangeEntry ByteArray))}
     -- The node has the state and every requested account, and the request wants `wanted`.
     (h : storageRangesWanted storage root accounts start = some wanted)
@@ -529,7 +529,7 @@ theorem servesStorageRanges_of_some
 
 /-- The wanted ranges hold one range for each requested account. -/
 theorem length_storageRangesWanted
-    {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
+    {storage : StorageByRoot} {root : Hash32}
     {accounts : List Hash32} {start : Hash32} {wanted : List (List (RangeEntry ByteArray))}
     (h : storageRangesWanted storage root accounts start = some wanted) :
     wanted.length = accounts.length := by
@@ -545,7 +545,7 @@ theorem length_storageRangesWanted
 
 /-- An answer that follows the rule holds at most one range for each requested account. -/
 theorem length_le_of_servesStorageRanges
-    {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
+    {storage : StorageByRoot} {root : Hash32}
     {accounts : List Hash32} {start : Hash32} {slots : List (List (RangeEntry ByteArray))}
     {proof : List ByteArray}
     (h : servesStorageRanges storage root accounts start slots proof = true) :
@@ -562,7 +562,7 @@ theorem length_le_of_servesStorageRanges
 
 /-- With the state, the wanted ranges themselves follow the rule, with any proof. -/
 theorem servesStorageRanges_wanted
-    {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
+    {storage : StorageByRoot} {root : Hash32}
     {accounts : List Hash32} {start : Hash32} {wanted : List (List (RangeEntry ByteArray))}
     (h : storageRangesWanted storage root accounts start = some wanted) (proof : List ByteArray) :
     servesStorageRanges storage root accounts start wanted proof = true := by
@@ -576,7 +576,7 @@ theorem servesStorageRanges_wanted
 
 So the requester never reads the answer of a node with the state as that reply. -/
 theorem servesStorageRanges_nil_of_some
-    {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
+    {storage : StorageByRoot} {root : Hash32}
     {accounts : List Hash32} {start : Hash32} {wanted : List (List (RangeEntry ByteArray))}
     (h : storageRangesWanted storage root accounts start = some wanted) (hne : accounts ≠ [])
     (proof : List ByteArray) :
@@ -589,7 +589,7 @@ theorem servesStorageRanges_nil_of_some
 
 The prefix rule also keeps it from skipping a slot after the start. -/
 theorem le_of_servesStorageRanges_single
-    {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
+    {storage : StorageByRoot} {root : Hash32}
     {account start : Hash32} {slots : List (List (RangeEntry ByteArray))}
     {proof : List ByteArray}
     (h : servesStorageRanges storage root [account] start slots proof = true) :
@@ -625,7 +625,7 @@ theorem le_of_servesStorageRanges_single
 /-- A node with the root but without one of two requested accounts may not send a range. -/
 theorem servesStorageRanges_missing
     -- Take the slots that the node holds under each state root, and the root.
-    {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
+    {storage : StorageByRoot} {root : Hash32}
     -- Take the slots of each account under the root.
     {slotsOf : Hash32 → Option (List (RangeEntry ByteArray))}
     -- The node has the state of the root.

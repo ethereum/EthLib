@@ -83,7 +83,8 @@ private theorem mapMVector_exists_ok {α β ε : Type} {f : α → Except ε β}
 private theorem patricializeStep_encodes
     -- The hash and the nested call.
     (hash : ByteArray → Hash32)
-    (recurse : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode))
+    (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      Except RlpError (Option InternalNode))
     -- Under `2^33` nibbles per path and `2^32` bytes per value, nested calls give encodable nodes.
     (hrec : ∀ obj level, (∀ entry ∈ obj, entry.1.length < 2 ^ 33 ∧ entry.2.size < 2 ^ 32) →
       ∃ node, recurse obj level = .ok node ∧ ∃ e, encode (unencoded node) = .ok e)

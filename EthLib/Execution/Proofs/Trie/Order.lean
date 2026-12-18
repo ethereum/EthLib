@@ -198,7 +198,8 @@ theorem run_eq {obj : List (List Nibble × ByteArray)} {level : Nat} {a b : List
 
 /-- One step gives the same node for two orders of keys with distinct paths, when its nested calls do. -/
 theorem patricializeStep_perm (hash : ByteArray → Hash32)
-    {recurse : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode)}
+    {recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      Except RlpError (Option InternalNode)}
     (hrecurse : ∀ obj obj' level, obj.Perm obj' → Distinct obj level → recurse obj level = recurse obj' level)
     {obj obj' : List (List Nibble × ByteArray)} {level : Nat} (hperm : obj.Perm obj') (hdistinct : Distinct obj level) :
     patricializeStep hash recurse obj level = patricializeStep hash recurse obj' level := by

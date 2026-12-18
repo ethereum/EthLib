@@ -140,12 +140,14 @@ private theorem branch_fst
 
 /-- No key gives no node. -/
 theorem patricializeStep_nil (hash : ByteArray → Hash32)
-    (recurse : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode))
+    (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      Except RlpError (Option InternalNode))
     (level : Nat) : patricializeStep hash recurse [] level = .ok none := rfl
 
 /-- One key gives a leaf with the rest of its path. -/
 theorem patricializeStep_singleton (hash : ByteArray → Hash32)
-    (recurse : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode))
+    (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      Except RlpError (Option InternalNode))
     (key : List Nibble) (value : ByteArray) (level : Nat) :
     patricializeStep hash recurse [(key, value)] level
       = .ok (some (.leaf (key.drop level) value)) :=
@@ -155,7 +157,8 @@ theorem patricializeStep_singleton (hash : ByteArray → Hash32)
 theorem patricializeStep_cons_cons
     -- The hash, the nested call, two keys or more with their values, and the level.
     (hash : ByteArray → Hash32)
-    (recurse : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode))
+    (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      Except RlpError (Option InternalNode))
     (first second : List Nibble × ByteArray) (rest : List (List Nibble × ByteArray)) (level : Nat) :
     -- With a plain hash, the step on these keys runs as the computation below.
     patricializeStep hash recurse (first :: second :: rest) level = (do
@@ -213,9 +216,10 @@ theorem patricializeStep_cons_cons
 theorem composeStep_fst
     -- The hash, the default value, the two builders of values, the nested call, keys and level.
     {β : Type} (hash : ByteArray → Hash32) (empty : β)
-    (extension : List Nibble → Option ByteArray → β → β)
-    (branch : Vector (Option ByteArray × β) 16 → β)
-    (recurse : List (List Nibble × ByteArray) → Nat →
+    (extension : (segment : List Nibble) → (hashedEncoding : Option ByteArray) →
+      (childValue : β) → β)
+    (branch : (children : Vector (Option ByteArray × β) 16) → β)
+    (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT RlpError Id (Option InternalNode × β))
     (obj : List (List Nibble × ByteArray)) (level : Nat) :
     -- The node of the step that builds values is that of the plain step on the nested nodes.
@@ -355,7 +359,8 @@ theorem foldl_min_le (obj : List (List Nibble × ByteArray)) (f : List Nibble ×
 theorem patricializeStep_congr
     -- The hash, the two nested calls, the keys and the level.
     (hash : ByteArray → Hash32)
-    {recurse₁ recurse₂ : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode)}
+    {recurse₁ recurse₂ : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      Except RlpError (Option InternalNode)}
     {obj : List (List Nibble × ByteArray)} {level : Nat}
     -- The calls agree on the same keys at each level above `level` and at most the longest path.
     (hextension : ∀ deeper, level < deeper → deeper ≤ longestPath obj → recurse₁ obj deeper = recurse₂ obj deeper)
@@ -388,7 +393,8 @@ theorem patricializeStep_congr
 
 /-- With fewer than two keys, a step makes no nested call. -/
 theorem patricializeStep_of_length_lt (hash : ByteArray → Hash32)
-    (recurse₁ recurse₂ : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode))
+    (recurse₁ recurse₂ : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      Except RlpError (Option InternalNode))
     {obj : List (List Nibble × ByteArray)} (hlength : obj.length < 2) (level : Nat) :
     patricializeStep hash recurse₁ obj level = patricializeStep hash recurse₂ obj level := by
   match obj, hlength with

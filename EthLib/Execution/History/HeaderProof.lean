@@ -341,25 +341,38 @@ def verifyProofObject (roots : HistoryRoots) (blockHash : Hash32) (number : Nat)
   | .historicalSummariesGloas =>
     verifySummariesProof roots EXECUTION_PROOF_GINDEX_GLOAS blockHash (← decode _)
 
+/-- What a header gives to check its proof: its hash, its number and the type of its proof. -/
+structure HeaderFacts where
+  /-- The hash of the header, `KEC(RLP(H))`. -/
+  blockHash : Hash32
+  /-- The number of the block. -/
+  number : Nat
+  /-- The proof type that the fork of the header asks for. -/
+  proofType : ProofType
+  deriving DecidableEq, Repr
+
 /-- The hash, number and expected proof type of a header, on a chain. -/
 def headerFacts (config : ChainConfig) (header : ByteArray) :
-    Except HeaderProofError (Hash32 × Nat × ProofType) := do
+    Except HeaderProofError HeaderFacts := do
   let item ← (Rlp.decode header).mapError .rlp
   let number ← (Execution.Network.headerNumber item).mapError .rlp
   let timestamp ← (Execution.Network.headerTimestamp item).mapError .rlp
   -- The number and the timestamp of the header select its fork, and the fork the proof type.
   let some fork := config.activeFork number timestamp | throw (.noFork number timestamp)
-  return (Cryptography.Hash.Keccak.keccak256 header, number, proofTypeOf fork)
+  return {
+    blockHash := Cryptography.Hash.Keccak.keccak256 header
+    number := number
+    proofType := proofTypeOf fork }
 
 /-- Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain.
 
 The type must be the one of the fork of the header: EthLib's reading of a SHOULD of the source. -/
 def verifyHeaderProof (config : ChainConfig) (roots : HistoryRoots) (header : ByteArray)
     (proofType : ProofType) (object : ByteArray) : Except HeaderProofError Unit := do
-  let (blockHash, number, expected) ← headerFacts config header
+  let facts ← headerFacts config header
   -- Portal history network, Block Header: clients SHOULD only accept the proof type of the fork.
-  unless proofType = expected do throw (.proofType expected proofType)
-  verifyProofObject roots blockHash number proofType object
+  unless proofType = facts.proofType do throw (.proofType facts.proofType proofType)
+  verifyProofObject roots facts.blockHash facts.number proofType object
 
 /-- Whether the proof of a block of an ere file ties the header to the chain.
 
@@ -372,7 +385,7 @@ def verifyEreProof (config : ChainConfig) (roots : HistoryRoots) (header : ByteA
   | some (.typed proofType object) => verifyHeaderProof config roots header proofType object
   -- The reader keeps the proof record of block 0 unread, since a file does not name its network.
   | some (.genesis data) => do
-    let (_, _, expected) ← headerFacts config header
+    let expected := (← headerFacts config header).proofType
     -- On a network that starts with proof of stake, block 0 cannot be proven.
     --
     -- Its genesis block must be checked instead.
@@ -403,7 +416,7 @@ def verifyE2hsSummaries (roots : HistoryRoots) (gindex : Nat) (blockHash : Hash3
 The proof is the object of the fork of the header, in the Portal text that e2hs pins. -/
 def verifyE2hsProof (config : ChainConfig) (roots : HistoryRoots) (header proof : ByteArray) :
     Except HeaderProofError Unit := do
-  let (blockHash, number, expected) ← headerFacts config header
+  let ⟨blockHash, number, expected⟩ ← headerFacts config header
   -- Block 0 of a network that starts with proof of stake has no proof.
   if number = 0 ∧ expected ≠ .historicalHashesAccumulator then throw .genesis
   match expected with
