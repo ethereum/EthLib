@@ -588,7 +588,6 @@ inductive SilentStage : EpochStage → Prop where
   | proposerLookahead : SilentStage .proposerLookahead
   | ptcWindow : SilentStage .ptcWindow
   | aggregationWindow : SilentStage .aggregationWindow
-  | preregistrationExpiry : SilentStage .preregistrationExpiry
 inductive FrameStep (config : Config) (checks : SignatureChecks) :
     ForkedBeaconState preset → ForkedBeaconState preset → Prop where
   | cache {fork : Fork} {s t : BeaconState preset fork}
@@ -631,10 +630,6 @@ inductive FrameStep (config : Config) (checks : SignatureChecks) :
       (gloas : .glamsterdam ≤ fork)
       (ok : processBuilderExitRequest config s gloas request = .ok t) :
       FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
-  | preregistrations {fork : Fork} {s t : BeaconState preset fork}
-      {requests : ExecutionRequests preset fork}
-      (ok : processParentPreregistrations s requests = .ok t) :
-      FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
   | pqRegistrations {fork : Fork} {s t : BeaconState preset fork}
       {requests : ExecutionRequests preset fork}
       (ok : processParentPqRegistrations s requests = .ok t) :
@@ -676,7 +671,7 @@ private theorem epochSuffix_framePath {fork : Fork} {s t : BeaconState preset fo
   intro stage member
   simp only [EpochStage.middleStages, EpochStage.tailStages, List.mem_append,
     List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with (h | h | h | h | h) | (h | h | h | h | h | h) <;> subst stage
+  rcases member with (h | h | h | h | h) | (h | h | h | h | h) <;> subst stage
   · exact .payments
   · exact .effectiveBalances
   · exact .slashingsReset
@@ -687,7 +682,6 @@ private theorem epochSuffix_framePath {fork : Fork} {s t : BeaconState preset fo
   · exact .proposerLookahead
   · exact .ptcWindow
   · exact .aggregationWindow
-  · exact .preregistrationExpiry
 theorem foldlM_framePath {α : Type} {fork : Fork}
     (action : BeaconState preset fork → α → Except TransitionError (BeaconState preset fork))
     (items : List α) {s t : BeaconState preset fork}

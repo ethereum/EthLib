@@ -175,7 +175,6 @@ private theorem growsLaws : EpochFrameLaws (@FlagKeeps preset fork) where
   proposerLookahead _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
   ptcWindow _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
   aggregationWindow _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
-  preregistrations _ _ _ := FlagKeeps.of_flags (Nat.le_refl _) ⟨rfl, rfl⟩
 
 /-- From Altair an attestation credits the proposer of the slot its reward, and nothing else.
 

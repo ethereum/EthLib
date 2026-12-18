@@ -298,7 +298,7 @@ inductive TransitionError where
   | invalidStarkProof (statements : Nat)
   /-- From PQ: the full parent is of Heze, but the block carries requests that PQ adds for it.
 
-  It holds the number of preregistration and voluntary exit requests. -/
+  It holds the number of voluntary exit requests. -/
   | preForkParentPqRequests (count : Nat)
   deriving DecidableEq, Repr
 

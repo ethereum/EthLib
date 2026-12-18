@@ -222,7 +222,6 @@ private theorem slashedKeptLaws :
   proposerLookahead _ _ := of_validators
   ptcWindow _ _ := of_validators
   aggregationWindow _ _ := of_validators
-  preregistrations _ _ _ := of_validators
 
 -- A step of a block that keeps the registry keeps the slashed flags.
 private theorem keep {after : BeaconState preset fork} (_ : BlockFrame state after)

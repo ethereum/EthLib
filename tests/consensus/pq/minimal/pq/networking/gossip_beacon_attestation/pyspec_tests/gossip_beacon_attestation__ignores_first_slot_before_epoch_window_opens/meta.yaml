@@ -1,8 +1,0 @@
-topic: beacon_attestation
-blocks:
-- {block: 
-    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
-messages:
-- {subnet_id: 0, current_time_ms: 95499, message: 
-    single_attestation_0xa07a384226b4cd5697c0500596a2277d9f28844a20fb9fe4f73a805167d8dfd1,
-  expected: ignore, reason: attestation slot is from a future slot}

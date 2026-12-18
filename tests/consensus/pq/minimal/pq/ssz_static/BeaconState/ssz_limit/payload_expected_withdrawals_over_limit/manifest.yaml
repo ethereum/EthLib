@@ -1,6 +1,0 @@
-preset: minimal
-fork: pq
-runner: ssz_static
-handler: BeaconState
-suite: ssz_limit
-case: payload_expected_withdrawals_over_limit

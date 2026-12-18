@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1626 | 152 |
-| altair | 1646 | 155 |
-| bellatrix | 1656 | 156 |
-| shapella | 1665 | 155 |
-| dencun | 1680 | 156 |
-| pectra | 1705 | 156 |
-| fusaka | 1711 | 156 |
-| glamsterdam | 1829 | 164 |
-| hegota | 1826 | 169 |
-| pq | 1822 | 182 |
+| phase0 | 1617 | 147 |
+| altair | 1637 | 150 |
+| bellatrix | 1647 | 151 |
+| shapella | 1656 | 150 |
+| dencun | 1671 | 151 |
+| pectra | 1696 | 151 |
+| fusaka | 1702 | 151 |
+| glamsterdam | 1820 | 159 |
+| hegota | 1817 | 164 |
+| pq | 1813 | 175 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -10239,8 +10239,8 @@ It reads the clause of `epochProposers` that bounds the epoch from Fulu by the l
 `dutiesResponse_ptc_of_lt_gloas` shows that before Gloas the PTC answer is the error with code 400 that names Gloas.
 They read the fork branches of `dutiesResponse`, which come before any check of the request, so a request with no index gets these errors too.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_duties.py`) reads the minimal states of the committee tests.
-It also uses a Heze state and a PQ state of the [PQ vectors](tests/consensus/pq/README.md), `fork_no_registrations` and `empty_epoch`, whose validators have distinct keys.
-For attesters, both proposer versions and PTC members it checks that the key matches the registry.
+It also uses the Heze state of the `genesis` case of the inactivity updates, whose validators have distinct keys, and the PQ state that its upgrade gives.
+For attesters, both proposer versions and PTC members it checks that the key matches the registry, and at PQ for both proposer versions and PTC members, since no attester committee holds a validator that the upgrade exits.
 It checks that lookup by key and by index returns the same record.
 It checks code 0 for a sync request to the PQ state.
 It checks the attester duties against the committees answer, and the PTC duties against the assignments of the guide.
@@ -12209,8 +12209,15 @@ The `pq` branch of consensus-specs at `ba67f6b` does the same, for [validators](
 For a validator that is `applyPendingDeposit` (`Consensus/Transition/Operations.lean`), and for a builder `applyBuilderDeposit` (`Consensus/Transition/BuilderRequests.lean`).
 The derived key is public once the BLS key is, so anyone can deposit to it first, with credentials of their own.
 A legacy deposit sent after that tops up the validator or builder that the first deposit made, and the amount goes to the withdrawal credentials of that first deposit, or for a builder to its execution address.
-A preregistration of the derived key with other credentials instead makes the legacy deposit change nothing, and its amount is credited to no validator or builder (`usePreregistration`, `useBuilderPreregistration`, `Consensus/Transition/Preregistrations.lean` and `Consensus/Transition/BuilderRequests.lean`).
 [EIPs#12817](https://github.com/ethereum/EIPs/pull/12817), still open, proposes to credit a legacy top-up only when the credentials match, or for a builder the execution address.
+
+From PQ, the beacon chain checks no signature of a deposit, for a leanXMSS key or a legacy one (`depositSignatureAccepted`, `Consensus/Transition/Operations.lean`).
+So the first deposit to a new leanXMSS key fixes the withdrawal credentials of its validator, or the execution address of its builder, whoever sends it.
+A later deposit to that key only tops it up.
+
+At PQ, the window of aggregation committees sits at place 48 of the state, and the voluntary exit requests at place 7 of the execution requests (`BeaconState.fieldPlace_added_pq`, `ExecutionRequests.fieldPlace_voluntaryExits_pq`).
+The `pq` branch of consensus-specs at `ba67f6b` puts them at places 50 and 9, after two lists in each container that ACDE 251 declined for Hegotá.
+EthLib leaves those lists out and keeps every place of Heze, so the roots of PQ states and requests differ from those of that commit.
 
 A Heze deposit whose key field starts with the zero prefix of a leanXMSS key, and whose withdrawal credentials are not BLS credentials, is processed in two ways, by the side of the upgrade to PQ where it is applied.
 At Heze its key is no valid BLS key, since a compressed key sets the top bit of its first byte, so the [signature check](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/heze/beacon-chain.md#modified-apply_pending_deposit) rejects it and the deposit changes nothing.
@@ -12220,15 +12227,11 @@ At PQ [`is_legacy_pubkey`](https://github.com/ethereum/consensus-specs/blob/ba67
 The `pq` branch of consensus-specs at `ba67f6b` keeps the rule above, and so does EthLib: `pendingDeposit_requestPubkey_diverges` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) proves each step.
 The outcome of one deposit thus depends on when it is applied.
 The key after the prefix may be another person's leanXMSS key, if that key is known before the fork.
-Such a pending deposit never meets the preregistration check, which runs only on requests, so it fixes the credentials of that key's validator, as a PQ deposit request does for a key with no preregistration.
+Such a pending deposit fixes the credentials of that key's validator, as a PQ deposit request does.
 The prefix is 12 zero bytes and the root 36 bytes, in EthLib's tree as at `ba67f6b`.
 
-From PQ, a legacy deposit request meets the preregistration of the leanXMSS key derived from its BLS key.
-[`process_deposit_request`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-process_deposit_request) compares its withdrawal credentials and the leading bytes of its signature field with the record, and uses the record up when both match.
-Yet [`compute_deposit_vrf_root`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#new-compute_deposit_vrf_root) gives the validator of a legacy deposit the root derived from its BLS key, whatever its signature field holds.
-So such a validator takes the preregistered root only when that root equals the derived one, and the check compares bytes that the validator never uses as its root.
-The validator of a legacy deposit to a new key exits at once and never proposes, so the root it holds is not read.
-The `pq` branch of consensus-specs at `ba67f6b` has this rule, and so does EthLib: `legacyDeposit_preregistration_diverges` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) states it for every request that the record lets through.
+From PQ, [`compute_deposit_vrf_root`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#new-compute_deposit_vrf_root) gives the validator of a legacy deposit the root derived from its BLS key, whatever its signature field holds.
+`getValidatorFromDeposit_vrfRoot_legacy` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) states it.
 
 A creation at an address that holds storage but no code and nonce 0 has two readings.
 [EIP-7610](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-7610.md#specification), in Last Call, makes it fail at every fork, but no fork activates it: Glamsterdam declined it ([EIP-7773 at `f9976e6`](https://github.com/ethereum/EIPs/blob/f9976e6848a26919b98369d5ed21dc2d5fd7aca1/EIPS/eip-7773.md#declined-for-inclusion)).
@@ -13311,7 +13314,6 @@ For an attestation, the target epoch determines the permitted leaf.
 The pinned PQ reference and leanVM protocol 6 apply a weaker check.
 The target epoch contributes to the signed message, but [the aggregate claim](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/doc/leanvm/body/10-ethereum.tex#L6-L10) omits the leaf index.
 Neither a successful aggregate check nor the individual signature check establishes that the signer used a permitted leaf.
-The [surround vote test](tests/cryptography/leanvm_aggregate/README.md#signing-leaves) demonstrates this limitation.
 
 The Python bindings use `py-lean-pq` 0.23.0, protocol 6, and raise when it cannot run, as the [README](README.md#pq-signature-checks-in-python) explains.
 With signature checks disabled, the caller assumes the signatures and proofs are valid.

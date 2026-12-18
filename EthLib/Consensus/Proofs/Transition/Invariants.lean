@@ -924,9 +924,6 @@ structure EpochBaseLaws (R : BeaconState preset fork → BeaconState preset fork
   ptcWindow : ∀ state window, R state { state with ptcWindow := window }
   aggregationWindow : ∀ state window,
     R state { state with aggregationCommitteeWindow := window }
-  -- From PQ the expiry of the preregistrations writes only their two lists of records.
-  preregistrations : ∀ state validators builders, R state
-    { state with validatorPreregistrations := validators, builderPreregistrations := builders }
 
 /-- The base laws, plus a write of the RANDAO mixes and a write of the lookahead of proposers. -/
 structure EpochStepLaws (R : BeaconState preset fork → BeaconState preset fork → Prop) : Prop
@@ -981,7 +978,6 @@ theorem mutatorEpochFrameLaws : EpochFrameLaws (@MutatorFrame preset fork) where
   proposerLookahead _ _ := ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
   ptcWindow _ _ := ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
   aggregationWindow _ _ := ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
-  preregistrations _ _ _ := ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
 
 /-- The block frame satisfies the frame laws of the epoch steps, since each mutator frame is one. -/
 theorem blockEpochFrameLaws : EpochFrameLaws (@BlockFrame preset fork) where
@@ -1013,8 +1009,6 @@ theorem blockEpochFrameLaws : EpochFrameLaws (@BlockFrame preset fork) where
   ptcWindow state window := (mutatorEpochFrameLaws.ptcWindow state window).toBlockFrame
   aggregationWindow state window :=
     (mutatorEpochFrameLaws.aggregationWindow state window).toBlockFrame
-  preregistrations state validators builders :=
-    (mutatorEpochFrameLaws.preregistrations state validators builders).toBlockFrame
 
 /-- Two relations that satisfy the laws of the steps satisfy them together. -/
 theorem EpochStepLaws.and {R S : BeaconState preset fork → BeaconState preset fork → Prop}
@@ -1045,9 +1039,6 @@ theorem EpochStepLaws.and {R S : BeaconState preset fork → BeaconState preset 
   ptcWindow state window := ⟨one.ptcWindow state window, two.ptcWindow state window⟩
   aggregationWindow state window :=
     ⟨one.aggregationWindow state window, two.aggregationWindow state window⟩
-  preregistrations state validators builders :=
-    ⟨one.preregistrations state validators builders,
-      two.preregistrations state validators builders⟩
   randaoMixes state mixes := ⟨one.randaoMixes state mixes, two.randaoMixes state mixes⟩
   proposerLookahead state lookahead :=
     ⟨one.proposerLookahead state lookahead, two.proposerLookahead state lookahead⟩
@@ -1853,7 +1844,7 @@ theorem frame_processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     BlockFrame state after := by
   have keys := processBuilderDepositRequest_builderKeys computed
-  obtain ⟨_, _, rfl, grows⟩ := processBuilderDepositRequest_grows computed
+  obtain ⟨_, rfl, grows⟩ := processBuilderDepositRequest_grows computed
   exact (frame_setBuilders state _ (fun _ => grows) keys).trans
     (BlockFrame.of_validators ⟨rfl, rfl⟩)
 
@@ -1905,7 +1896,7 @@ theorem processParentExecutionPayload_step_of
     --
     -- They pay the builder and queue the deposits.
     --
-    -- They serve the builders and record the PQ registrations and preregistrations.
+    -- They serve the builders and record the PQ registrations.
     --
     -- They also record the payload.
     (keep : ∀ {state after}, BlockFrame state after → after.validators = state.validators →
@@ -1920,9 +1911,9 @@ theorem processParentExecutionPayload_step_of
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     step state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, registeredOk, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _, settledOk,
+      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, registeredOk, requestedOk,
+      -, rfl⟩
   · exact refl _
   · exact trans (keep (frame_settleParentPayment settledOk)
         (by rw [settleParentPayment_eq settledOk])) <|
@@ -1933,7 +1924,7 @@ theorem processParentExecutionPayload_step_of
         consolidationsOk) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
         (frame_processBuilderDepositRequest ok)
-        (by obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) buildersOk) <|
+        (by obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok; rfl)) buildersOk) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
         (frame_processBuilderExitRequest ok)
         (by obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok; rfl)) exitsOk) <|
@@ -1943,12 +1934,6 @@ theorem processParentExecutionPayload_step_of
         (BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
           processParentPqRegistrations_distinct registeredOk))
         rfl) <|
-      -- From PQ the preregistrations write only their records.
-      trans (keep (after := { exited with
-        validatorPqRegistrations := validatorRegistrations
-        builderPqRegistrations := builderRegistrations
-        validatorPreregistrations := validatorRecords
-        builderPreregistrations := builderRecords }) (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) <|
       trans (processParentVoluntaryExits_rel step refl trans voluntaryExit requestedOk)
         (keep (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
 
@@ -2915,12 +2900,6 @@ theorem processAggregationCommitteeWindow {pq : .pq ≤ fork}
   obtain ⟨_, _, rfl⟩ := computed
   exact (laws.aggregationWindow _ _)
 
-theorem processPreregistrationExpiry
-    (computed : Consensus.processPreregistrationExpiry state = after) : R state after := by
-  obtain ⟨_, _, expired⟩ := processPreregistrationExpiry_eq state
-  rw [← computed, expired]
-  exact laws.preregistrations _ _ _
-
 end EpochBaseLaws
 
 namespace EpochStepLaws
@@ -2969,7 +2948,6 @@ theorem epochEdge {stage : EpochStage}
          | exact laws.processProposerLookahead edge
          | exact laws.processPtcWindow edge
          | exact laws.processAggregationCommitteeWindow edge
-         | exact laws.processPreregistrationExpiry edge
        · first
          | exact laws.processHistoricalRootsUpdate edge
          | exact edge ▸ laws.refl _)

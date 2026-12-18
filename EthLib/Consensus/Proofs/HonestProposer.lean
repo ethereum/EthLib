@@ -755,13 +755,7 @@ def requestSlot (requests : ExecutionRequests preset fork) (type : UInt8) :
         ((requests.builderPqRegistrations heze).data.size,
           SszType.serialize (requests.builderPqRegistrations heze))
       else if pq : .pq ≤ fork then
-        if type = VALIDATOR_PREREGISTRATION_REQUEST_TYPE[0] then
-          ((requests.validatorPreregistrations pq).data.size,
-            SszType.serialize (requests.validatorPreregistrations pq))
-        else if type = BUILDER_PREREGISTRATION_REQUEST_TYPE[0] then
-          ((requests.builderPreregistrations pq).data.size,
-            SszType.serialize (requests.builderPreregistrations pq))
-        else if type = VOLUNTARY_EXIT_REQUEST_TYPE[0] then
+        if type = VOLUNTARY_EXIT_REQUEST_TYPE[0] then
           ((requests.voluntaryExits pq).data.size, SszType.serialize (requests.voluntaryExits pq))
         else (0, .ok .empty)
       else (0, .ok .empty)
@@ -779,7 +773,6 @@ theorem typedLists_eq_map (requests : ExecutionRequests preset fork) :
         simp [gloas, heze, pq, requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
           CONSOLIDATION_REQUEST_TYPE, BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
           VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-          VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
           VOLUNTARY_EXIT_REQUEST_TYPE]
     · have pq : ¬Fork.pq ≤ fork := fun pq => heze (Nat.le_trans (by decide) pq)
       simp [gloas, heze, pq, requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
@@ -871,24 +864,6 @@ private theorem requestSlot_setBuilderPqRegistrations (requests : ExecutionReque
     (list : BuilderPQRegistrationRequests preset) {other : UInt8}
     (ne : other ≠ BUILDER_PQ_REGISTRATION_REQUEST_TYPE[0]) :
     requestSlot { requests with builderPqRegistrations := fun _ => list } other =
-      requestSlot requests other := by
-  unfold requestSlot
-  simp [ne]
-
-/-- Setting the validator preregistration requests keeps the slot of every other type. -/
-private theorem requestSlot_setValidatorPreregistrations
-    (requests : ExecutionRequests preset fork) (list : ValidatorPreregistrationRequests preset)
-    {other : UInt8} (ne : other ≠ VALIDATOR_PREREGISTRATION_REQUEST_TYPE[0]) :
-    requestSlot { requests with validatorPreregistrations := fun _ => list } other =
-      requestSlot requests other := by
-  unfold requestSlot
-  simp [ne]
-
-/-- Setting the builder preregistration requests keeps the slot of every other type. -/
-private theorem requestSlot_setBuilderPreregistrations
-    (requests : ExecutionRequests preset fork) (list : BuilderPreregistrationRequests preset)
-    {other : UInt8} (ne : other ≠ BUILDER_PREREGISTRATION_REQUEST_TYPE[0]) :
-    requestSlot { requests with builderPreregistrations := fun _ => list } other =
       requestSlot requests other := by
   unfold requestSlot
   simp [ne]
@@ -1000,38 +975,6 @@ theorem setRequestList_slot {requests updated : ExecutionRequests preset fork} {
       simp only [builderPq, ↓reduceIte] at set
       by_cases pq : Fork.pq ≤ fork
       · simp only [pq, ↓reduceDIte] at set
-        by_cases validatorPre : type = VALIDATOR_PREREGISTRATION_REQUEST_TYPE[0]
-        · simp only [validatorPre, ↓reduceIte] at set
-          obtain ⟨list, read, made⟩ := bind_ok_iff.mp set
-          simp only [pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          have wrote := SszType.serialize_deserialize (mapError_ok_iff.mp read)
-          refine ⟨fun other ne => ?_, fun _ => ⟨_, progressiveList_size_eq_zero_iff wrote, ?_⟩⟩
-          · exact requestSlot_setValidatorPreregistrations _ _
-              fun hit => ne (hit.trans validatorPre.symm)
-          · simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
-              CONSOLIDATION_REQUEST_TYPE,
-              BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
-              VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-              VALIDATOR_PREREGISTRATION_REQUEST_TYPE,
-              validatorPre, gloas, heze, pq, wrote]
-        simp only [validatorPre, ↓reduceIte] at set
-        by_cases builderPre : type = BUILDER_PREREGISTRATION_REQUEST_TYPE[0]
-        · simp only [builderPre, ↓reduceIte] at set
-          obtain ⟨list, read, made⟩ := bind_ok_iff.mp set
-          simp only [pure, Except.pure, Except.ok.injEq] at made
-          subst made
-          have wrote := SszType.serialize_deserialize (mapError_ok_iff.mp read)
-          refine ⟨fun other ne => ?_, fun _ => ⟨_, progressiveList_size_eq_zero_iff wrote, ?_⟩⟩
-          · exact requestSlot_setBuilderPreregistrations _ _
-              fun hit => ne (hit.trans builderPre.symm)
-          · simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
-              CONSOLIDATION_REQUEST_TYPE,
-              BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
-              VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-              VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
-              builderPre, gloas, heze, pq, wrote]
-        simp only [builderPre, ↓reduceIte] at set
         by_cases voluntary : type = VOLUNTARY_EXIT_REQUEST_TYPE[0]
         · simp only [voluntary, ↓reduceIte] at set
           obtain ⟨list, read, made⟩ := bind_ok_iff.mp set
@@ -1044,7 +987,6 @@ theorem setRequestList_slot {requests updated : ExecutionRequests preset fork} {
               CONSOLIDATION_REQUEST_TYPE,
               BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
               VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-              VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
               VOLUNTARY_EXIT_REQUEST_TYPE,
               voluntary, gloas, heze, pq, wrote]
         simp only [voluntary, ↓reduceIte] at set
@@ -1055,7 +997,6 @@ theorem setRequestList_slot {requests updated : ExecutionRequests preset fork} {
               CONSOLIDATION_REQUEST_TYPE,
             BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
             VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-            VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
             VOLUNTARY_EXIT_REQUEST_TYPE]
       · simp only [pq, ↓reduceDIte] at set
         · simp only [pure, Except.pure, Except.ok.injEq] at set
@@ -1164,11 +1105,11 @@ theorem getExecutionRequestsFrom_spec :
       rw [List.map_cons, head, List.mem_cons, not_or] at notMem
       rw [untouched other notMem.2, kept other notMem.1]
 
-/-- The members of the request types: three, from Gloas five, from Heze seven, from PQ ten. -/
+/-- The members of the request types: three, from Gloas five, from Heze seven, from PQ eight. -/
 theorem mem_requestTypes {type : UInt8} :
     type ∈ requestTypes fork ↔ type = 0 ∨ type = 1 ∨ type = 2 ∨
       (.glamsterdam ≤ fork ∧ (type = 3 ∨ type = 4)) ∨ (.hegota ≤ fork ∧ (type = 5 ∨ type = 6)) ∨
-        (.pq ≤ fork ∧ (type = 7 ∨ type = 8 ∨ type = 9)) := by
+        (.pq ≤ fork ∧ type = 9) := by
   unfold requestTypes
   by_cases pq : Fork.pq ≤ fork
   · have heze : Fork.hegota ≤ fork := Nat.le_trans (by decide) pq
@@ -1176,7 +1117,6 @@ theorem mem_requestTypes {type : UInt8} :
     simp [gloas, heze, pq, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
       CONSOLIDATION_REQUEST_TYPE, BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
       VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-      VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
       VOLUNTARY_EXIT_REQUEST_TYPE, or_assoc]
   · by_cases gloas : Fork.glamsterdam ≤ fork
     · by_cases heze : Fork.hegota ≤ fork <;>
@@ -1193,7 +1133,7 @@ theorem setRequestList_of_requestSlot {requests start : ExecutionRequests preset
     (bytes : (requestSlot requests type).2 = .ok data) :
     ∃ updated, setRequestList start type data = .ok updated := by
   rcases mem_requestTypes.mp member with rfl | rfl | rfl | ⟨gloas, rfl | rfl⟩ | ⟨heze, rfl | rfl⟩ |
-    ⟨pq, rfl | rfl | rfl⟩
+    ⟨pq, rfl⟩
   all_goals
     try have heze : Fork.hegota ≤ fork := Nat.le_trans (by decide) pq
   all_goals
@@ -1202,13 +1142,11 @@ theorem setRequestList_of_requestSlot {requests start : ExecutionRequests preset
     simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
       BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
       VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-      VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
       VOLUNTARY_EXIT_REQUEST_TYPE, *] at bytes
   all_goals
     simp [setRequestList, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
       CONSOLIDATION_REQUEST_TYPE, BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
       VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-      VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
       VOLUNTARY_EXIT_REQUEST_TYPE,
       SszType.deserialize_serialize bytes, bind, Except.bind, Except.mapError, pure, Except.pure, *]
 
@@ -1217,7 +1155,7 @@ theorem requestSlot_bytes_of_count_eq_zero {requests : ExecutionRequests preset 
     {type : UInt8} (member : type ∈ requestTypes fork) (zero : (requestSlot requests type).1 = 0) :
     (requestSlot requests type).2 = .ok .empty := by
   rcases mem_requestTypes.mp member with rfl | rfl | rfl | ⟨gloas, rfl | rfl⟩ | ⟨heze, rfl | rfl⟩ |
-    ⟨pq, rfl | rfl | rfl⟩
+    ⟨pq, rfl⟩
   all_goals
     try have heze : Fork.hegota ≤ fork := Nat.le_trans (by decide) pq
   all_goals
@@ -1226,7 +1164,6 @@ theorem requestSlot_bytes_of_count_eq_zero {requests : ExecutionRequests preset 
     simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
       BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
       VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-      VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
       VOLUNTARY_EXIT_REQUEST_TYPE, *] at zero ⊢
   · generalize requests.deposits = list at zero ⊢
     obtain ⟨data, bound⟩ := list
@@ -1253,14 +1190,6 @@ theorem requestSlot_bytes_of_count_eq_zero {requests : ExecutionRequests preset 
     obtain rfl : data = #[] := zero
     exact serialize_limitedProgressiveList_empty
   · generalize requests.builderPqRegistrations heze = list at zero ⊢
-    obtain ⟨data, bound⟩ := list
-    obtain rfl : data = #[] := zero
-    exact serialize_limitedProgressiveList_empty
-  · generalize requests.validatorPreregistrations pq = list at zero ⊢
-    obtain ⟨data, bound⟩ := list
-    obtain rfl : data = #[] := zero
-    exact serialize_limitedProgressiveList_empty
-  · generalize requests.builderPreregistrations pq = list at zero ⊢
     obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
     exact serialize_limitedProgressiveList_empty
@@ -1306,29 +1235,20 @@ theorem eq_of_requestSlot {requests other : ExecutionRequests preset fork}
       VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE, gloas,
       heze] at l5 r5 l6 r6
     exact ⟨SszType.serialize_injective l5 r5, SszType.serialize_injective l6 r6⟩
-  have preregistrations : ∀ pq : .pq ≤ fork,
-      requests.validatorPreregistrations pq = other.validatorPreregistrations pq ∧
-        requests.builderPreregistrations pq = other.builderPreregistrations pq ∧
-          requests.voluntaryExits pq = other.voluntaryExits pq := by
+  have exits : ∀ pq : .pq ≤ fork, requests.voluntaryExits pq = other.voluntaryExits pq := by
     intro pq
     have heze : Fork.hegota ≤ fork := Nat.le_trans (by decide) pq
     have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) heze
-    obtain ⟨d7, l7, r7⟩ :=
-      same 7 (mem_requestTypes.mpr (.inr (.inr (.inr (.inr (.inr ⟨pq, .inl rfl⟩))))))
-    obtain ⟨d8, l8, r8⟩ :=
-      same 8 (mem_requestTypes.mpr (.inr (.inr (.inr (.inr (.inr ⟨pq, .inr (.inl rfl)⟩))))))
     obtain ⟨d9, l9, r9⟩ :=
-      same 9 (mem_requestTypes.mpr (.inr (.inr (.inr (.inr (.inr ⟨pq, .inr (.inr rfl)⟩))))))
+      same 9 (mem_requestTypes.mpr (.inr (.inr (.inr (.inr (.inr ⟨pq, rfl⟩))))))
     simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
       BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
       VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-      VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
-      VOLUNTARY_EXIT_REQUEST_TYPE, gloas, heze, pq] at l7 r7 l8 r8 l9 r9
-    exact ⟨SszType.serialize_injective l7 r7, SszType.serialize_injective l8 r8,
-      SszType.serialize_injective l9 r9⟩
+      VOLUNTARY_EXIT_REQUEST_TYPE, gloas, heze, pq] at l9 r9
+    exact SszType.serialize_injective l9 r9
   cases requests
   cases other
-  simp only at deposits withdrawals consolidations builders registrations preregistrations
+  simp only at deposits withdrawals consolidations builders registrations exits
   subst deposits withdrawals consolidations
   congr 1
   · funext gloas
@@ -1340,11 +1260,7 @@ theorem eq_of_requestSlot {requests other : ExecutionRequests preset fork}
   · funext heze
     exact (registrations heze).2
   · funext pq
-    exact (preregistrations pq).1
-  · funext pq
-    exact (preregistrations pq).2.1
-  · funext pq
-    exact (preregistrations pq).2.2
+    exact exits pq
 
 /-- A pairing that names each left member by its partner maps the right list onto the left. -/
 theorem map_eq_of_forall₂ {α β : Type} {f : β → α} :
@@ -1358,7 +1274,7 @@ theorem requestSlot_count_eq_zero_iff {requests : ExecutionRequests preset fork}
     (bytes : (requestSlot requests type).2 = .ok data) :
     (requestSlot requests type).1 = 0 ↔ data.size = 0 := by
   rcases mem_requestTypes.mp member with rfl | rfl | rfl | ⟨gloas, rfl | rfl⟩ | ⟨heze, rfl | rfl⟩ |
-    ⟨pq, rfl | rfl | rfl⟩
+    ⟨pq, rfl⟩
   all_goals
     try have heze : Fork.hegota ≤ fork := Nat.le_trans (by decide) pq
   all_goals
@@ -1367,13 +1283,10 @@ theorem requestSlot_count_eq_zero_iff {requests : ExecutionRequests preset fork}
     simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
       BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
       VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-      VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
       VOLUNTARY_EXIT_REQUEST_TYPE, *] at bytes ⊢
   · simpa using forkList_size_eq_zero_iff bytes
   · simpa using forkList_size_eq_zero_iff bytes
   · simpa using forkList_size_eq_zero_iff bytes
-  · simpa using progressiveList_size_eq_zero_iff bytes
-  · simpa using progressiveList_size_eq_zero_iff bytes
   · simpa using progressiveList_size_eq_zero_iff bytes
   · simpa using progressiveList_size_eq_zero_iff bytes
   · simpa using progressiveList_size_eq_zero_iff bytes

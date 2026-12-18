@@ -68,19 +68,33 @@ def _root_at(fork: str, slot: int) -> str:
     return as_str(_rooted(fork), "block_roots", slot % SLOTS_PER_HISTORICAL_ROOT)
 
 
-# A Heze state and a PQ state at epoch 0, pinned in tests/consensus/pq/README.md.
-PQ_CASES = Path(__file__).resolve().parents[4] / "tests/consensus/pq/minimal/pq"
-STATES = {
-    "hegota": PQ_CASES / "fork/fork/pyspec_tests/fork_no_registrations/pre.ssz_snappy",
-    "pq": PQ_CASES / "sanity/slots/pyspec_tests/empty_epoch/pre.ssz_snappy",
-}
+# A Heze state at epoch 0, pinned in tests/sources.toml, and the PQ state that its upgrade gives.
+HEZE_STATE = (
+    Path(__file__).resolve().parents[4]
+    / "tests/consensus/epoch_processing/minimal/heze/epoch_processing/inactivity_updates"
+    / "pyspec_tests/genesis/pre.ssz_snappy"
+)
 
 
-@pytest.mark.parametrize(("fork", "width"), [("hegota", 48), ("pq", 36)])
-@pytest.mark.parametrize("kind", ["attester", "proposer", "proposer_v2", "ptc"])
+@cache
+def _heze_or_pq_state(fork: str) -> bytes:
+    """The Heze state, or the PQ state that its upgrade gives."""
+    heze = snappy.decompress(HEZE_STATE.read_bytes())
+    return heze if fork == "hegota" else consensus.upgrade_state("minimal", "pq", heze)
+
+
+# No validator of the Heze state registered its PQ key, so the upgrade exits each one at once.
+# The lookahead and the PTC window of the PQ state still name them, but no attester committee does.
+@pytest.mark.parametrize(
+    ("fork", "width", "kind"),
+    [
+        *(("hegota", 48, kind) for kind in ("attester", "proposer", "proposer_v2", "ptc")),
+        *(("pq", 36, kind) for kind in ("proposer", "proposer_v2", "ptc")),
+    ],
+)
 def test_duty_keys_match_the_registry(fork: str, width: int, kind: str) -> None:
-    state = snappy.decompress(STATES[fork].read_bytes())
-    # The first three validators include two PTC members on both sides of the fork.
+    state = _heze_or_pq_state(fork)
+    # The first three validators include PTC members on both sides of the fork.
     indices = [0, 1, 2] if kind in ("attester", "ptc") else []
     answer = consensus.api_duties(
         "minimal", fork, state, kind, 0, GENESIS, indices=indices, config=GLOAS | FULU
@@ -100,9 +114,10 @@ def test_duty_keys_match_the_registry(fork: str, width: int, kind: str) -> None:
 
 
 def test_pq_removes_sync_duties() -> None:
-    state = snappy.decompress(STATES["pq"].read_bytes())
     with raises(consensus.ConsensusError, "pq removes the sync duties") as error:
-        consensus.api_duties("minimal", "pq", state, "sync", 0, GENESIS, indices=[1])
+        consensus.api_duties(
+            "minimal", "pq", _heze_or_pq_state("pq"), "sync", 0, GENESIS, indices=[1]
+        )
     assert error.value.code == 0
 
 

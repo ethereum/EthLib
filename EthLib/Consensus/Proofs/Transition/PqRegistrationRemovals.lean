@@ -116,17 +116,16 @@ theorem processParentPqRegistrations_of_pq (pq : .pq ≤ fork) (state : BeaconSt
   simp only [processParentPqRegistrations, notHeze, ↓reduceDIte]
   rfl
 
-/-- From PQ, the requests that PQ adds are the preregistrations and the voluntary exits. -/
+/-- From PQ, the requests that PQ adds are the voluntary exits. -/
 theorem ExecutionRequests.pqOnlyCount_of_pq (pq : .pq ≤ fork)
     (requests : ExecutionRequests preset fork) :
-    requests.pqOnlyCount = (requests.validatorPreregistrations pq).data.size +
-      (requests.builderPreregistrations pq).data.size + (requests.voluntaryExits pq).data.size := by
-  simp only [ExecutionRequests.pqOnlyCount, pq, ↓reduceDIte]
+    requests.voluntaryExitRequestCount = (requests.voluntaryExits pq).data.size := by
+  simp only [ExecutionRequests.voluntaryExitRequestCount, pq, ↓reduceDIte]
 
 /-- Before PQ, no request that PQ adds is counted. -/
 theorem ExecutionRequests.pqOnlyCount_of_lt_pq (early : fork < .pq)
-    (requests : ExecutionRequests preset fork) : requests.pqOnlyCount = 0 := by
+    (requests : ExecutionRequests preset fork) : requests.voluntaryExitRequestCount = 0 := by
   have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt early
-  simp only [ExecutionRequests.pqOnlyCount, notPq, ↓reduceDIte]
+  simp only [ExecutionRequests.voluntaryExitRequestCount, notPq, ↓reduceDIte]
 
 end EthLib.Consensus

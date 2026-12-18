@@ -1,8 +1,0 @@
-topic: beacon_block
-blocks:
-- {block: 
-    block_0xf23efd902672f6ec77ce950289491d77f300ea6ccce25030850b6d6e794a0cc3}
-messages:
-- {current_time_ms: 6500, message: 
-    block_0x02849dc79b62f5f674f9eaa8dd1b7abc0687521515b77c12a47e73c973ffbd32, 
-    expected: valid}

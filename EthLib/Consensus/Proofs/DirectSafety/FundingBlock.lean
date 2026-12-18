@@ -636,11 +636,11 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
   apply funding_block_carry _ recordedBound last
   intro a b matched step
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-  obtain ⟨builderDeposited, buildersOk, exited, exitsOk, registered, registeredOk, preregistered,
-    preregisteredOk, requested, requestedOk, bits, -, rfl⟩ := step
+  obtain ⟨builderDeposited, buildersOk, exited, exitsOk, registered, registeredOk,
+    requested, requestedOk, bits, -, rfl⟩ := step
   -- The requests of builders write only the registry of builders.
   have buildersBound := funding_block_fold (extra := extra) (fun a _ b h ok => by
-      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact ⟨h, (fundingPotential_same rfl rfl rfl rfl).le⟩) matched buildersOk
   have exitsBound := funding_block_fold (extra := extra) (fun a _ b h ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
@@ -651,12 +651,6 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
         fundingPotential exited (fundingSources exited ++ extra) := by
     obtain ⟨_, _, rfl⟩ := processParentPqRegistrations_eq registeredOk
     exact ⟨exitsBound.1, (fundingPotential_same rfl rfl rfl rfl).le⟩
-  -- From PQ the preregistrations write only their records.
-  have preregisteredBound : BalancesMatch preregistered ∧ fundingPotential preregistered
-      (fundingSources preregistered ++ extra) ≤
-        fundingPotential registered (fundingSources registered ++ extra) := by
-    obtain ⟨_, _, rfl⟩ := processParentPreregistrations_eq preregisteredOk
-    exact ⟨registeredBound.1, (fundingPotential_same rfl rfl rfl rfl).le⟩
   -- From PQ each voluntary exit request starts an exit at most, and keeps the balances.
   have requestedBound := processParentVoluntaryExits_rel
     (fun a b => BalancesMatch a → BalancesMatch b ∧
@@ -675,11 +669,10 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
           (sameSizes_processVoluntaryExitRequest ok).1
           (frame_processVoluntaryExitRequest ok).slot (effectiveKept_voluntaryExitRequest ok)
           (fun _ => SamePendingQueue.voluntaryExitRequest ok) balances⟩)
-    requestedOk preregisteredBound.1
+    requestedOk registeredBound.1
   -- The record of the payload writes only its bit and the latest block hash.
   exact ⟨requestedBound.1, (fundingPotential_same rfl rfl rfl rfl).le.trans
-    (requestedBound.2.trans (preregisteredBound.2.trans
-      (registeredBound.2.trans (exitsBound.2.trans buildersBound.2))))⟩
+    (requestedBound.2.trans (registeredBound.2.trans (exitsBound.2.trans buildersBound.2)))⟩
 
 /-- From Gloas, the funding replay of a block, stage by stage. -/
 private theorem funding_block_replay_gloas {fork : Fork} {s : BeaconState preset fork}

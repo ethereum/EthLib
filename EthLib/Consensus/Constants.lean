@@ -271,20 +271,6 @@ def VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x05]
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consensus-layer -/
 def BUILDER_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x06]
 
-/-- From PQ: the type of a validator preregistration request.
-
-[EIP-8205] leaves the value to be decided, and PQ fixes `0x07`.
-
-[EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#execution-layer -/
-def VALIDATOR_PREREGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x07]
-
-/-- From PQ: the type of a builder preregistration request.
-
-[EIP-8205] has one type for validators only, and PQ fixes `0x08` for builders.
-
-[EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#execution-layer -/
-def BUILDER_PREREGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x08]
-
 /-- From PQ: the type of a voluntary exit request.
 
 [EIP-8531] gives `0x09` as a provisional value.

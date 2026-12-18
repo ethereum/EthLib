@@ -147,7 +147,7 @@ namespace ExecutionRequests
 @[simp]
 theorem toFork_self {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork)
     (gloas : .glamsterdam ≤ fork) : requests.toFork fork gloas = requests := by
-  rcases requests with ⟨⟨_, _⟩, ⟨_, _⟩, ⟨_, _⟩, _, _, _, _, _, _, _⟩
+  rcases requests with ⟨⟨_, _⟩, ⟨_, _⟩, ⟨_, _⟩, _, _, _, _, _⟩
   simp only [toFork]
   congr 1 <;> funext h <;> simp [h]
 

@@ -180,7 +180,6 @@ public import EthLib.Consensus.Proofs.Containers.Builder
 public import EthLib.Consensus.Proofs.Containers.Execution
 public import EthLib.Consensus.Proofs.Containers.Forked
 public import EthLib.Consensus.Proofs.Containers.Misc
-public import EthLib.Consensus.Proofs.Containers.Preregistration
 public import EthLib.Consensus.Proofs.Containers.ProposerPreferences
 public import EthLib.Consensus.Proofs.Containers.RelayApi
 public import EthLib.Consensus.Proofs.Containers.Requests
@@ -461,8 +460,6 @@ public import EthLib.Consensus.Proofs.Transition.PqRegistrationSuppression
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationExits
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationsLive
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationsLiveRun
-public import EthLib.Consensus.Proofs.Transition.PreregistrationContracts
-public import EthLib.Consensus.Proofs.Transition.Preregistrations
 public import EthLib.Consensus.Proofs.Transition.RequestKeys
 public import EthLib.Consensus.Proofs.Transition.ProposerBalance
 public import EthLib.Consensus.Proofs.Transition.ProposerLookahead

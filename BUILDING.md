@@ -225,7 +225,8 @@ CI builds `EthLib`, `Exports` and `LeanVMExports` once in the `spec-exports` job
 The six Python `suites` jobs and `parity-sample` download those artifacts and set `ETHLIB_SKIP_LAKE=1`.
 `setup.py` then compiles the C wrappers in parallel without running Lake again.
 The `suites` jobs also set `ETHLIB_TEST_EXPORTS=1`, so the extension holds the module that only the tests use.
-That module, `ethlib.cryptography._test_exports`, runs the PQ vectors with the stand-in for STARK proofs of their source.
+That module, `ethlib.cryptography._test_exports`, holds the stand-in for STARK proofs of the consensus-specs `pq` branch.
+No vector runs through it until the PQ vectors are pinned again past the lists that Hegotá declined.
 The release workflow never sets the variable, and the test of each release wheel checks that the module is absent.
 
 The Python 3.12 job runs `bash scripts/test_wheel_modes.sh` to build a test wheel, a release wheel and another test wheel in the same checkout.

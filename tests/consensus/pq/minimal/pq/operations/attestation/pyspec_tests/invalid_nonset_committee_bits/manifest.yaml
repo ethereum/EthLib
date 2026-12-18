@@ -1,6 +1,0 @@
-preset: minimal
-fork: pq
-runner: operations
-handler: attestation
-suite: pyspec_tests
-case: invalid_nonset_committee_bits

@@ -2,7 +2,6 @@ module
 
 public import EthLib.Consensus.Containers.State
 public import EthLib.Consensus.Proofs.Containers.Block
-public import EthLib.Consensus.Proofs.Containers.Preregistration
 public import EthLib.Serialization.Proofs.Ssz.Typed.RootedList
 public import EthLib.Serialization.Proofs.Ssz.Typed.RootedValue
 
@@ -47,8 +46,7 @@ theorem BeaconState.names_nodup : (BeaconState.names fork).Nodup := by
       "builders", "next_withdrawal_builder_index", "execution_payload_availability",
       "builder_pending_payments", "builder_pending_withdrawals", "latest_execution_payload_bid",
       "payload_expected_withdrawals", "ptc_window", "validator_pq_registrations",
-      "builder_pq_registrations", "validator_preregistrations", "builder_preregistrations",
-      "aggregation_committee_window"] :
+      "builder_pq_registrations", "aggregation_committee_window"] :
       List String).Nodup := by decide +kernel
   refine all.sublist ?_
   unfold BeaconState.names
@@ -160,6 +158,16 @@ theorem BeaconState.fieldPlace_added_hegota :
       [some 46, some 47] ∧ (BeaconState.activeFields .hegota).length = 48 := by
   decide
 
+/-- At PQ, the window of aggregation committees sits at place 48, of 49 places.
+
+The two places of the PQ data of Heze stay as gaps. -/
+theorem BeaconState.fieldPlace_added_pq :
+    ["aggregation_committee_window"].map
+        (fieldPlace (BeaconState.activeFields .pq) (BeaconState.names .pq)) = [some 48] ∧
+      [46, 47].map ((BeaconState.activeFields .pq)[·]?) = [some false, some false] ∧
+      (BeaconState.activeFields .pq).length = 49 := by
+  decide
+
 /-- Before Gloas, the registry holds at most the number of validators that the preset allows. -/
 theorem BeaconState.registryWithinLimit_of_lt (before : fork < .glamsterdam)
     (state : BeaconState preset fork) : state.RegistryWithinLimit :=
@@ -238,7 +246,7 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero (ptcSize preset fork).toNat] [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
 
--- The fields of every fork make a tuple of fifty-four, beyond the default size of the search.
+-- The fields of every fork make a tuple of fifty-two, beyond the default size of the search.
 --
 -- Each layout of the registry omits some fields of a validator, so the state is only a projection.
 set_option synthInstance.maxSize 512 in

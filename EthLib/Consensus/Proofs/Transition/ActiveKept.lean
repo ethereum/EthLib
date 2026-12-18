@@ -565,7 +565,7 @@ private theorem blockKeeps_processBuilderDepositRequest {gloas : .glamsterdam �
     {request : BuilderDepositRequest}
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     BlockKeeps state after := by
-  obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders computed
+  obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders computed
   exact BlockKeeps.of_validators
 
 private theorem blockKeeps_processBuilderExitRequest {gloas : .glamsterdam ≤ fork}
@@ -584,8 +584,8 @@ private theorem blockKeeps_processParentExecutionPayload {gloas : .glamsterdam �
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     BlockKeeps state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact BlockKeeps.refl _
   · have settledStep : BlockKeeps state settled := by
       rw [settleParentPayment_eq settledOk]
@@ -1069,8 +1069,6 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
       obtain ⟨_, _, rfl⟩ := edge
       exact BlockKeeps.of_validators
     · exact edge ▸ BlockKeeps.refl _
-  · obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
-    exact BlockKeeps.of_validators
 
 /-- The epoch step keeps activity up to the current epoch plus `MAX_SEED_LOOKAHEAD`.
 

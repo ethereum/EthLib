@@ -254,14 +254,13 @@ def parentBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork)
       | none => 0
       | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat))
       (processConsolidationRequest config · electra request) pre) pre
-  -- Builder requests, PQ registrations, preregistrations, voluntary exits, the record: no balance.
+  -- Builder requests, PQ registrations, voluntary exits and the record: no balance.
   carryBalance (fun s => do
     let s ← (requests.builderDeposits gloas).data.toList.foldlM
       (processBuilderDepositRequest config checks · gloas ·) s
     let s ← (requests.builderExits gloas).data.toList.foldlM
       (processBuilderExitRequest config · gloas ·) s
     let s ← processParentPqRegistrations s requests
-    let s ← processParentPreregistrations s requests
     let s ← processParentVoluntaryExits config s requests
     let bits ← liftAccessor
       (writeCircular (s.executionPayloadAvailability gloas).bits parentSlot true)
@@ -640,9 +639,9 @@ theorem parentBalanceReplay_parent {fork : Fork} {gloas : .glamsterdam ≤ fork}
   -- A full parent: the stages are the pieces of the real step.
   rename_i full
   obtain ⟨empty, -, -⟩ | ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited,
-    validatorRegistrations, builderRegistrations, validatorRecords, builderRecords, requested,
+    validatorRegistrations, builderRegistrations, requested,
     bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk,
-    registrationsOk, recordsOk, requestedOk, bitsOk, rfl⟩ :=
+    registrationsOk, requestedOk, bitsOk, rfl⟩ :=
     processParentExecutionPayload_ok parentedOk
   · exact absurd empty full
   obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
@@ -652,7 +651,7 @@ theorem parentBalanceReplay_parent {fork : Fork} {gloas : .glamsterdam ≤ fork}
   subst carriedOk
   have folded := record_fold_state _ _ _ _ _ _ recordedOk
   rw [consolidationsOk, Except.ok.injEq] at folded
-  simp only [carryBalance, ← folded, buildersOk, exitsOk, registrationsOk, recordsOk,
+  simp only [carryBalance, ← folded, buildersOk, exitsOk, registrationsOk,
     requestedOk, liftAccessor, bitsOk, Except.mapError, bind, Except.bind, pure, Except.pure,
     Except.ok.injEq] at last
   subst last
@@ -666,9 +665,9 @@ theorem parentBalanceReplay_result {fork : Fork} {gloas : .glamsterdam ≤ fork}
     ∃ events, parentBalanceReplay (config := config) (checks := checks) gloas body (s, prior) =
       .ok (t, events) := by
   obtain ⟨empty, -, rfl⟩ | ⟨full, settled, deposited, withdrawn, consolidated, builderDeposited,
-    exited, validatorRegistrations, builderRegistrations, validatorRecords, builderRecords,
+    exited, validatorRegistrations, builderRegistrations,
     requested, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk,
-    registrationsOk, recordsOk, requestedOk, bitsOk, tEq⟩ := processParentExecutionPayload_ok ok
+    registrationsOk, requestedOk, bitsOk, tEq⟩ := processParentExecutionPayload_ok ok
   · refine ⟨prior, ?_⟩
     simp only [parentBalanceReplay, ok, bind, Except.bind, empty, ne_eq, not_false_eq_true,
       ↓reduceIte, pure, Except.pure]
@@ -685,7 +684,7 @@ theorem parentBalanceReplay_result {fork : Fork} {gloas : .glamsterdam ≤ fork}
   refine ⟨recorded, ?_⟩
   simp only [pure, Except.pure] at recordedOk
   simp only [parentBalanceReplay, ok, full, ne_eq, not_true_eq_false, ↓reduceIte, carryBalance,
-    settledOk, recordsOk, depositsOk, withdrawalsOk, recordedOk, buildersOk, exitsOk,
+    settledOk, depositsOk, withdrawalsOk, recordedOk, buildersOk, exitsOk,
     registrationsOk, requestedOk, liftAccessor, bitsOk, Except.mapError, tEq, bind, Except.bind,
     pure, Except.pure]
 
@@ -3132,15 +3131,15 @@ private theorem parentBalanceReplay_chain {fork : Fork} {gloas : .glamsterdam �
     (fun _ _ _ h ok => balanceChain_record h ok) carriedCover recordedOk
   -- The requests of builders change only their registry.
   --
-  -- The PQ registrations and preregistrations change only their records.
+  -- The PQ registrations change only their records.
   --
   -- A voluntary exit request and the record keep the balances.
   refine balanceChain_carry (fun a b action => ?_) recordedCover last
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at action
-  obtain ⟨deposited, depositedOk, exited, exitedOk, registered, registeredOk, preregistered,
-    preregisteredOk, requested, requestedOk, _, -, rfl⟩ := action
+  obtain ⟨deposited, depositedOk, exited, exitedOk, registered, registeredOk,
+    requested, requestedOk, _, -, rfl⟩ := action
   have depositedSame := coverage_fold_keeps (fun _ _ _ action => by
-    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq action
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq action
     rfl) depositedOk
   have exitedSame := coverage_fold_keeps (fun _ _ _ action => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders action
@@ -3148,10 +3147,7 @@ private theorem parentBalanceReplay_chain {fork : Fork} {gloas : .glamsterdam �
   have registeredSame : registered.balances = exited.balances := by
     obtain ⟨_, _, rfl⟩ := processParentPqRegistrations_eq registeredOk
     rfl
-  have preregisteredSame : preregistered.balances = registered.balances := by
-    obtain ⟨_, _, rfl⟩ := processParentPreregistrations_eq preregisteredOk
-    rfl
-  have requestedSame : requested.balances = preregistered.balances :=
+  have requestedSame : requested.balances = registered.balances :=
     processParentVoluntaryExits_rel (fun a b : BeaconState preset fork => b.balances = a.balances)
       (fun _ => rfl) (fun one two => two.trans one)
       (fun ok => by
@@ -3160,7 +3156,7 @@ private theorem parentBalanceReplay_chain {fork : Fork} {gloas : .glamsterdam �
         · exact (initiateValidatorExit_balances_eq_and_pendingConsolidations_eq exitOk).1)
       requestedOk
   exact requestedSame.trans
-    (preregisteredSame.trans (registeredSame.trans (exitedSame.trans depositedSame)))
+    (registeredSame.trans (exitedSame.trans depositedSame))
 
 /-- From Gloas, the events of a block replay run in order from its start. -/
 private theorem coverage_block_gloas {fork : Fork} {s : BeaconState preset fork}

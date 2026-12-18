@@ -1,8 +1,0 @@
-topic: beacon_aggregate_and_proof
-blocks:
-- {block: 
-    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
-messages:
-- {current_time_ms: 6500, message: 
-    aggregate_0x7dd0a56c07aa4d4f2c82d36b2d6bc30f8d47dee9ebbd45ae1ef6cf71a609f717,
-  expected: reject, reason: aggregate has no participants}

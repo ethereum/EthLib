@@ -312,7 +312,7 @@ theorem builderRequests_paymentFields {gloas : .glamsterdam ≤ fork}
       s.builderPendingWithdrawals = state.builderPendingWithdrawals ∧
       s.latestExecutionPayloadBid = state.latestExecutionPayloadBid)
     (fun _ _ _ before ok => by
-      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
       exact before) ⟨rfl, rfl, rfl, rfl⟩ depositsOk
   exact foldlM_ok_invariant (fun s => s.slot = state.slot ∧
       s.builderPendingPayments = state.builderPendingPayments ∧
@@ -488,11 +488,8 @@ private theorem BuilderDebtSettled.processBuilderDepositRequest {gloas : .glamst
     {request : BuilderDepositRequest} (holds : BuilderDebtSettled state gloas)
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     BuilderDebtSettled after gloas := by
-  rcases processBuilderDepositRequest_cases computed with rfl | ⟨records, computed⟩
+  rcases processBuilderDepositRequest_cases computed with rfl | computed
   · exact holds
-  replace holds := BuilderDebtSettled.of_eq (state := state)
-    (after := { state with builderPreregistrations := records }) rfl rfl rfl rfl holds
-  generalize { state with builderPreregistrations := records } = mid at computed holds
   unfold Consensus.applyBuilderDeposit at computed
   split at computed
   · obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
@@ -545,8 +542,8 @@ theorem BuilderDebtCovered.processParentExecutionPayload {gloas : .glamsterdam �
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     BuilderDebtSettled after gloas := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, builderExited, _, _, _, _, _, _, settledOk, depositsOk,
-      withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, builderExited, _, _, _, _, settledOk, depositsOk,
+      withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · -- An empty parent leaves the state as it is.
     --
     -- Its payload never pays.

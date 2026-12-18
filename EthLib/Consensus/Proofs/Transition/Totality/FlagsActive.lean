@@ -159,7 +159,6 @@ private theorem flagsFrameLaws : EpochFrameLaws (@FlagsFrame preset fork) where
   proposerLookahead _ _ := .refl _
   ptcWindow _ _ := .refl _
   aggregationWindow _ _ := .refl _
-  preregistrations _ _ _ := .refl _
 
 /-! ## Attestations -/
 

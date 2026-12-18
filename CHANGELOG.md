@@ -5421,6 +5421,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, the validator and builder preregistrations of EIP-8205 are removed, since ACDC 190 declined EIP-8205 for Hegotá on 2026-10-29 and ACDE 251 made that final on 2026-12-17 ([#6760](https://github.com/ethereum/EthLib/pull/6760)).
+  The PQ state no longer holds `validator_preregistrations` and `builder_preregistrations`, and the PQ execution requests no longer hold the request types `0x07` and `0x08`; the voluntary exit requests keep type `0x09`.
+  The epoch transition loses its expiry step, so the window of aggregation committees moves last.
+  From PQ a deposit request always joins the pending deposits, and a builder deposit request with the builder prefix always applies.
+  The presets and the Beacon API config lose `MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD`, `MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD`, `PREREGISTRATIONS_LIMIT` and `PREREGISTRATION_EXPIRY_EPOCHS`.
+  In Lean, the five preregistration modules go, with their containers, rules and theorems.
+  `BeaconState.fieldPlace_added_pq`, `ExecutionRequests.fieldPlace_pq` and `ExecutionRequests.fieldPlace_voluntaryExits_pq` (new) state the PQ places of the remaining fields.
+  `processDepositRequest_pendingDeposits_of_lt_pq` becomes `processDepositRequest_pendingDeposits`, with no fork bound, and `processBuilderDepositRequest_of_builder` (new) replaces `processBuilderDepositRequest_of_used` and `_of_unused`.
+  `ExecutionRequests.pqOnlyCount`, now the count of voluntary exit requests alone, becomes `ExecutionRequests.voluntaryExitRequestCount`, with its two theorems.
+  The theorems on the parent payload, the parent requests, the builder deposits, the epoch stages and the honest proposer drop their preregistration parts and keep the rest.
+  In Python, the PQ vectors keep only the static SSZ cases of 48 containers, since every other case of consensus-specs `pq` at `ba67f6b` encodes the removed lists.
+  The leanVM aggregate proofs of `tests/cryptography/leanvm_aggregate/` keep their claims in `claims.txt` and test the aggregate check alone, and the PQ duty tests run on an upgraded Heze state.
+  The PQ cases of the payload preparation and finalized hash tests go, since they need PQ fork choice vectors.
+
 - In Lean and Python on the PQ branch, the consensus vectors follow the release `v1.7.0` of consensus-specs, at `2c9db45`, in place of `v1.7.0-beta.6` and the master commit `ce7e716` ([#6756](https://github.com/ethereum/EthLib/pull/6756), closes [#6751](https://github.com/ethereum/EthLib/issues/6751), part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Config.mainnet` schedules Gloas at epoch 505600, with one entry in its gas limit schedule: 200,000,000 gas from that epoch; `Config.minimal` keeps Gloas unscheduled.
   At Heze, the exports that find a container by name, such as `ssz_static`, no longer know `Eth1Data`, `Eth1Block` and `Deposit`, which the release drops there.

@@ -333,20 +333,15 @@ private theorem processDepositRequest_registryLoad_le {electra : .pectra ≤ for
     (computed : processDepositRequest state electra request = .ok after) :
     registryLoad after ≤ registryLoad state + 1 := by
   obtain ⟨run, shape⟩ := processDepositRequest_ok computed
-  -- The deposit joins the queue, or from PQ a rejected one keeps it.
-  have added : (after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
-        ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
-          state.slot⟩ ∨
-      .pq ≤ fork ∧ after.pendingDeposits = state.pendingDeposits := by
+  -- The deposit joins the queue.
+  have pushed : (after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
+      ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
+        state.slot⟩ := by
     subst shape
-    exact run.pendingOk.imp id fun ⟨pq, kept⟩ => ⟨pq, funext fun _ => kept⟩
+    exact run.pendingOk
   have validators : after.validators = state.validators := by rw [shape]
-  rcases added with pushed | ⟨-, kept⟩
-  · simp only [registryLoad, electra, ↓reduceDIte, pushed, validators, Array.size_push]
-    omega
-  -- From PQ a deposit that its preregistration rejects keeps the queue.
-  · simp only [registryLoad, electra, ↓reduceDIte, kept, validators]
-    omega
+  simp only [registryLoad, electra, ↓reduceDIte, pushed, validators, Array.size_push]
+  omega
 
 /-- Queueing the excess balance of a validator raises the count by at most one. -/
 private theorem queueExcessActiveBalance_registryLoad_le {electra : .pectra ≤ fork}
@@ -418,9 +413,8 @@ private theorem processParentExecutionPayload_registryLoad_le {gloas : .glamster
       ((body.parentExecutionRequests gloas).deposits.data.size +
         (body.parentExecutionRequests gloas).consolidations.data.size) := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, final⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _, settledOk,
+      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, final⟩
   · omega
   have zero : LoadKept state settled := by
     rw [settleParentPayment_eq settledOk]
@@ -432,19 +426,17 @@ private theorem processParentExecutionPayload_registryLoad_le {gloas : .glamster
   have three := foldlM_registryLoad_le
     (fun _ _ _ ok => processConsolidationRequest_registryLoad_le ok) _ consolidationsOk
   have four := (LoadKept.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
     exact LoadKept.of_validators) buildersOk).registryLoad_eq
   have five := (LoadKept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact LoadKept.of_validators) exitsOk).registryLoad_eq
-  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
   have six : LoadKept exited after := by
     rw [final]
     refine (LoadKept.of_validators (after := { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords })).trans
+      builderPqRegistrations := builderRegistrations })).trans
       ((processParentVoluntaryExits_rel LoadKept LoadKept.refl (fun one two => one.trans two)
         loadKeptLaws.processVoluntaryExitRequest requestedOk).trans ?_)
     exact LoadKept.of_validators

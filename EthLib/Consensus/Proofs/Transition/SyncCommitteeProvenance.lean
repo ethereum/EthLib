@@ -126,7 +126,7 @@ private theorem processBuilderDepositRequest {gloas : .glamsterdam ≤ fork}
     {request : BuilderDepositRequest}
     (ok : Consensus.processBuilderDepositRequest config checks state gloas request = .ok after) :
     SameSyncCommittees state after := by
-  obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
+  obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem processBuilderExitRequest {gloas : .glamsterdam ≤ fork}
@@ -145,9 +145,8 @@ private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     (ok : Consensus.processParentExecutionPayload config checks state gloas body = .ok after) :
     SameSyncCommittees state after := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _, settledOk,
+      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact .refl _
   · have first : SameSyncCommittees state settled := by
       rw [settleParentPayment_eq settledOk]
@@ -163,9 +162,7 @@ private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
       (foldlM (fun _ _ _ ok => processBuilderExitRequest ok) exitsOk).trans <|
       (show SameSyncCommittees exited { exited with
         validatorPqRegistrations := validatorRegistrations
-        builderPqRegistrations := builderRegistrations
-        validatorPreregistrations := validatorRecords
-        builderPreregistrations := builderRecords } from ⟨rfl, rfl, rfl, rfl⟩).trans <|
+        builderPqRegistrations := builderRegistrations } from ⟨rfl, rfl, rfl, rfl⟩).trans <|
       processParentVoluntaryExits_rel SameSyncCommittees .refl (fun one two => one.trans two)
         (fun ok => of_writes (writesRegistry_processVoluntaryExitRequest ok)) requestedOk
     exact kept
@@ -711,9 +708,6 @@ private theorem stage_same (altair : .altair ≤ fork) {k : EpochStage}
       exact ⟨rfl, rfl, rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl, rfl, rfl⟩
-  case preregistrationExpiry =>
-    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
-    exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The update of the window of payload committees keeps the committees and the lookahead. -/
 private theorem stage_ptcWindow {a b : BeaconState preset fork}
@@ -933,10 +927,6 @@ private theorem processEpochStep (drawn : DrawGives P)
         fun _ => keeps nofun⟩
     · subst edge
       exact CommitteeStep.refl _
-  case preregistrationExpiry =>
-    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
-    exact ⟨fun held => held.transfer ⟨rfl, rfl⟩ (List.prefix_refl _) life, slot,
-      fun _ => keeps nofun⟩
 
 /-- An epoch keeps committee provenance through registry changes, rotation and the new draw.
 

@@ -286,9 +286,6 @@ theorem EpochStage.Edge.records {stage : EpochStage} {s t : BeaconState preset f
       obtain ⟨_, _, rfl⟩ := edge
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · exact edge ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
-  case preregistrationExpiry =>
-    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   all_goals simp at other
 
 /-- A stage of a list that holds none of six stages is none of them.
@@ -424,9 +421,6 @@ theorem EpochStage.Edge.exitQueue {stage : EpochStage} {s t : BeaconState preset
       all_goals exact ⟨rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl⟩
-  case preregistrationExpiry =>
-    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
-    exact ⟨rfl, rfl⟩
   all_goals
     split at edge
     · first

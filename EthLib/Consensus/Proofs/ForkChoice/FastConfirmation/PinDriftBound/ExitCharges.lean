@@ -1941,15 +1941,13 @@ private theorem gloas_block_flip_balance {engine : ExecutionEngine preset fork}
   obtain ⟨last, lastEvents⟩ := Internal.carryBalance_cases lastOk
   simp only [bind_ok_iff, liftAccessor_ok] at last
   obtain ⟨builderDeposited, buildersOk, builderExited, exitsOk, registered, registeredOk,
-    preregistered, preregisteredOk, requested, requestedOk, bits, -, last⟩ := last
+    requested, requestedOk, bits, -, last⟩ := last
   simp only [pure, Except.pure, Except.ok.injEq] at last
-  -- Before PQ the voluntary exits and the preregistrations of the payload change nothing.
+  -- Before PQ the voluntary exits of the payload change nothing.
   --
   -- The PQ registrations write only their own records.
-  obtain rfl : preregistered = requested := Except.ok.inj
+  obtain rfl : registered = requested := Except.ok.inj
     ((processParentVoluntaryExits_of_lt_pq beforePq _).symm.trans requestedOk)
-  obtain rfl : registered = preregistered := Except.ok.inj
-    ((processParentPreregistrations_of_lt_pq beforePq _).symm.trans preregisteredOk)
   obtain ⟨_, _, rfl⟩ := processParentPqRegistrations_eq registeredOk
   have written : paid.1.validators = builderExited.validators ∧
       paid.1.balances = builderExited.balances := by
@@ -1963,7 +1961,7 @@ private theorem gloas_block_flip_balance {engine : ExecutionEngine preset fork}
       (fun _ _ _ held step => ⟨(each _ _ _ step).1.trans held.1, (each _ _ _ step).2.trans held.2⟩)
       ⟨rfl, rfl⟩ ok
   have builders := frozen (fun _ _ _ step => by
-    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders step
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders step
     exact ⟨rfl, rfl⟩) buildersOk
   have exits := frozen (fun _ _ _ step => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders step
