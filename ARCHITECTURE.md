@@ -589,6 +589,8 @@ Their test scripts, `scripts/test_check_decls.sh`, `scripts/test_check_accessors
 It also holds the definition of a specification module, which `proof-coverage` shares.
 `rule-history` writes the value of each fork-indexed rule at each fork.
 Its test cases are in one more library of `scripts/`, `RuleHistoryTest`, which `scripts/test_rule_history.sh` builds.
+`doc-names` finds what the names in backticks of the documents denote, for `scripts/check_doc_names.py`.
+Its test cases are in the library `DocNamesTest`, which `scripts/test_doc_names.sh` builds.
 `proof-coverage` grades each consensus rule at each beacon fork by the theorems whose statements reach it.
 Its test cases are in the library `ProofCoverageTest`, which `scripts/test_proof_coverage.sh` builds.
 

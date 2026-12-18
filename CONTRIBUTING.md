@@ -544,6 +544,30 @@ The [README](tests/execution/history/README.md) next to that file says how to up
 
 When you change the tool, also run `scripts/test_rule_history.sh`.
 
+Then check the Lean names that the documents cite:
+
+```bash
+lake build doc-names
+uv run --no-project --python 3.12 python scripts/check_doc_names.py
+```
+
+It reads the names in backticks of `README.md`, `ARCHITECTURE.md`, `SOUNDNESS.md` and the READMEs under `EthLib/`.
+It reads each name whose file the text gives, and each name with a dot whose first part is capitalized.
+It also reads each name shaped like a theorem: parts joined by underscores, one of them in camel case.
+A name in lower case with underscores is read when one of its parts is a word that the script lists, such as `eq`, `of`, `iff`, `le` or `mem`.
+Each name must end the full name of a declaration, a namespace or a module of the compiled code, part by part.
+The text gives the file of a name as in "`name` (`Proofs/A.lean`)", "(`name`, `Proofs/A.lean`)" or "`name` in `Proofs/A.lean`".
+That file must declare the name, or for a namespace, a name in it.
+A name that only Lean or a library declares, such as `UInt64`, has no file to check.
+Lists of names and of files pair up in order, as in "`a` and `b` (`A.lean` and `B.lean`)".
+After a list of names, with fewer files than names, the files go with the last names, and the names before them have no file to check.
+Inside parentheses, as in "(`a`, `b`, `A.lean`)", each name before a file is checked against it.
+With more files than names, each name must be declared in one of the files.
+A failure names the document and the line.
+`scripts/check_doc_names.py` lists the exceptions, each with its reason.
+
+When you change the check, also run `scripts/test_doc_names.sh` and `uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_doc_names.py'`.
+
 Then check which theorems the specification keeps:
 
 ```bash

@@ -11,7 +11,7 @@ Types are represented as data, so a single encoder, decoder and merkleizer cover
 
 The executable specification and the proofs about it live in two separate trees, and only the first is meant to be read.
 `EthLib/Serialization/Ssz/` holds the executable specification, and `EthLib/Serialization/Proofs/Ssz/` holds the machine-checked properties of it.
-The proofs mirror the layout of the specification: what is proved about `Ssz.Codec.Serialize` sits in `Proofs.Ssz.Codec.Serialize`.
+The proofs mirror the layout of the specification: what is proved about `Ssz.Codec.Layout` sits in `Proofs.Ssz.Codec.Layout`.
 An implementer reads `Ssz/` and stops there, and [Proven properties](#proven-properties) says in prose what the other tree establishes.
 
 The specification has four parts:

@@ -30,6 +30,7 @@ class RunBuildChecksTests(unittest.TestCase):
             "theorem check fixtures",
             "module system regression",
             "rule history fixtures",
+            "document name fixtures",
             "export proof regression",
             "proof coverage fixtures",
             "accessor check fixtures",
@@ -39,6 +40,7 @@ class RunBuildChecksTests(unittest.TestCase):
             "defaulting accessors",
             "specification theorems",
             "rule history",
+            "document names",
             "build pipeline regressions",
         ]
         self.assertEqual(names, expected)
