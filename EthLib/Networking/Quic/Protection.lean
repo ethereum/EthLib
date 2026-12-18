@@ -196,10 +196,12 @@ def removeHeaderProtection (suite : CipherSuite) (hp : Vector UInt8 suite.keyLen
     -- The header ends with the Packet Number field: it is the associated data `A` of §5.3.
     let endHeader := offset + width.val + 1
     -- The header, then the protected payload without its last 16 bytes, then the 16-byte tag.
-    return ⟨bytes.extract 0 endHeader, bytes.extract endHeader (bytes.size - 16),
-      bytes.extract (bytes.size - 16) bytes.size,
-      -- The truncated packet number, in network byte order.
-      ByteOrder.ofBE (bytes.extract offset endHeader).data.toList, width⟩
+    return { header := bytes.extract 0 endHeader
+             ciphertext := bytes.extract endHeader (bytes.size - 16)
+             tag := bytes.extract (bytes.size - 16) bytes.size
+             -- The truncated packet number, in network byte order.
+             truncatedNumber := ByteOrder.ofBE (bytes.extract offset endHeader).data.toList
+             width }
   else throw .header
 
 /-- Check the fixed bit and the reserved bits after authentication, RFC 9000 §§17.2, 17.3.1. -/

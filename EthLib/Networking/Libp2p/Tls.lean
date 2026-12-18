@@ -238,13 +238,13 @@ def readExtension (value : Der.Value) : Except TlsCertError Extension := do
   | [oid, data] =>
     -- `extnValue OCTET STRING`, tag 4.
     ensure (data.tag = 4) .certificate
-    return ⟨← liftDerError (Der.oid oid), false, data.content⟩
+    return { oid := ← liftDerError (Der.oid oid), critical := false, value := data.content }
   | [oid, critical, data] =>
     ensure (data.tag = 4) .certificate
     let flag ← liftDerError (Der.boolean critical)
     -- X.690 §11.5: DER never encodes a component equal to its default, so it is TRUE.
     ensure (flag = true) .certificate
-    return ⟨← liftDerError (Der.oid oid), flag, data.content⟩
+    return { oid := ← liftDerError (Der.oid oid), critical := flag, value := data.content }
   | _ => throw .certificate
 
 /-- Read optional unique identifiers, then extensions, in their ASN.1 order. -/
@@ -540,7 +540,7 @@ def authenticateCertificate (policy : Policy) (now : Nat) (certificate : Certifi
   let (key, signature) ← signedKey certificate
   -- The host key signs the SubjectPublicKeyInfo of the certificate, and gives the peer ID.
   let id ← authenticateHost policy certificate.spki key signature
-  return ⟨id, certificate⟩
+  return { peerId := id, certificate }
 
 /-- Authenticate exactly one certificate, libp2p TLS "Peer Authentication". -/
 def authenticate (policy : Policy) (now : Nat) (chain : List ByteArray) :

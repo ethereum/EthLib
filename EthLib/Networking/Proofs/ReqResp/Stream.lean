@@ -227,9 +227,10 @@ variable {ε : Type} {lift : ReqRespError → ε} {maxPayloadSize : UInt64} {con
 /-- The loop returns the chunks read before it, then those it reads itself. -/
 private theorem go_acc (left : Nat) (l : List UInt8) (read : List ResponseChunk) :
     readResponseStream.go lift maxPayloadSize contextBytes bounds left l read =
-      ⟨read.reverse ++
-          (readResponseStream.go lift maxPayloadSize contextBytes bounds left l []).chunks,
-        (readResponseStream.go lift maxPayloadSize contextBytes bounds left l []).stop⟩ := by
+      { chunks := read.reverse ++
+          (readResponseStream.go lift maxPayloadSize contextBytes bounds left l []).chunks
+        stop :=
+          (readResponseStream.go lift maxPayloadSize contextBytes bounds left l []).stop } := by
   induction left generalizing l read with
   | zero => cases l <;> simp [readResponseStream.go]
   | succ left ih =>
@@ -404,7 +405,7 @@ Each is a success that decodes alone, and the requester asked for at least that 
 theorem readResponseStream_eq_endOfStream_iff {maxChunks : Nat} {bs : ByteArray}
     {chunks : List ResponseChunk} :
     readResponseStream lift maxPayloadSize contextBytes bounds maxChunks bs =
-        ⟨chunks, .endOfStream⟩ ↔
+        { chunks, stop := .endOfStream } ↔
       chunks.length ≤ maxChunks ∧ ∃ parts, bs.data.toList = parts.flatten ∧
         List.Forall₂ (SuccessPart maxPayloadSize contextBytes bounds) parts chunks := by
   constructor
@@ -429,7 +430,7 @@ They form a run of successes that each decode alone, and bytes remain after them
 theorem readResponseStream_eq_requestedCount_iff {maxChunks : Nat} {bs : ByteArray}
     {chunks : List ResponseChunk} :
     readResponseStream lift maxPayloadSize contextBytes bounds maxChunks bs =
-        ⟨chunks, .requestedCount⟩ ↔
+        { chunks, stop := .requestedCount } ↔
       chunks.length = maxChunks ∧ ∃ parts tail, bs.data.toList = parts.flatten ++ tail ∧
         tail ≠ [] ∧ List.Forall₂ (SuccessPart maxPayloadSize contextBytes bounds) parts chunks := by
   constructor
@@ -451,7 +452,7 @@ theorem readResponseStream_eq_invalidChunk_iff {maxChunks : Nat} {bs : ByteArray
     {chunks : List ResponseChunk} {e : ε} :
     -- The reader returns these chunks and stops at an invalid chunk with this error.
     readResponseStream lift maxPayloadSize contextBytes bounds maxChunks bs =
-        ⟨chunks, .invalidChunk e⟩ ↔
+        { chunks, stop := .invalidChunk e } ↔
       -- The requester asked for more chunks than the run holds.
       chunks.length < maxChunks ∧
       -- The bytes split into the run, a code byte and the rest.
@@ -485,7 +486,7 @@ theorem readResponseStream_eq_errorCode_iff {maxChunks : Nat} {bs : ByteArray}
     {message : Except ReqRespError ByteArray} :
     -- The reader returns these chunks and stops at this code with this message.
     readResponseStream lift maxPayloadSize contextBytes bounds maxChunks bs =
-        ⟨chunks, .errorCode code message⟩ ↔
+        { chunks, stop := .errorCode code message } ↔
       -- The requester asked for more chunks than the run holds.
       chunks.length < maxChunks ∧
       -- The code is not a success.
@@ -540,7 +541,7 @@ theorem readResponseStream_encodeResponseChunk {ε : Type} {lift : ReqRespError 
     -- The reader returns the chunks and stops at the end of the stream.
     readResponseStream lift maxPayloadSize contextBytes bounds maxChunks
         ⟨(cs.flatMap fun c => (encodeResponseChunk c).data.toList).toArray⟩ =
-      ⟨cs, .endOfStream⟩ := by
+      { chunks := cs, stop := .endOfStream } := by
   refine readResponseStream_eq_endOfStream_iff.mpr
     ⟨hlen, cs.map fun c => (encodeResponseChunk c).data.toList, by simp [List.flatMap], ?_⟩
   rw [List.forall₂_map_left_iff]
@@ -560,7 +561,7 @@ theorem readResponseStream_encodeResponseChunk_invalidRequestChunk {ε : Type}
     (hmax : 0 < maxChunks) :
     readResponseStream lift maxPayloadSize contextBytes bounds maxChunks
         (encodeResponseChunk invalidRequestChunk) =
-      ⟨[], .errorCode .invalidRequest (.ok ByteArray.empty)⟩ := by
+      { chunks := [], stop := .errorCode .invalidRequest (.ok ByteArray.empty) } := by
   obtain ⟨k, rfl⟩ : ∃ k, maxChunks = k + 1 := ⟨maxChunks - 1, by omega⟩
   simp [readResponseStream, readResponseStream.go, encodeResponseChunk, invalidRequestChunk,
     readPayload, readPayloadHeader, encodePayload, ByteArray.data_append, split_encode,

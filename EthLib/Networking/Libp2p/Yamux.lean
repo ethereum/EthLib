@@ -165,6 +165,6 @@ def decode (bytes : List UInt8) : Except YamuxError (Frame × List UInt8) :=
     -- Length Field: a Data frame has that many bytes after the header, and other types none.
     let size := if kind = .data then length.toNat else 0
     let (body, after) ← Encoding.ByteReader.bytes (.truncated size) size rest
-    return (⟨kind, flags, streamId, length, ⟨body.toArray⟩⟩, after)
+    return ({ kind, flags, streamId, length, data := ⟨body.toArray⟩ }, after)
 
 end EthLib.Networking.Libp2p.Yamux

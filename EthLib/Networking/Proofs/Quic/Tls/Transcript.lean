@@ -30,7 +30,7 @@ theorem size_messageHash (clientHello : ByteArray) : (messageHash clientHello).s
 theorem append_eq_ok_of_not_retry (saved : Transcript) (encoded : ByteArray) (message : Message)
     (decoded : Wire.exact (decodeList 32) encoded.data.toList = .ok message)
     (ordinary : message.isRetry = false) :
-    saved.append encoded = .ok ⟨saved.bytes ++ encoded, saved.retried⟩ := by
+    saved.append encoded = .ok { bytes := saved.bytes ++ encoded, retried := saved.retried } := by
   simp [Transcript.append, decoded, ordinary, bind, Except.bind, pure, Except.pure]
 
 /-- The first retry replaces exactly ClientHello1 and then includes the received retry bytes. -/
@@ -38,7 +38,8 @@ theorem append_eq_ok_of_retry (saved : Transcript) (encoded : ByteArray) (messag
     (decoded : Wire.exact (decodeList 32) encoded.data.toList = .ok message)
     (retry : message.isRetry = true) (first : saved.retried = false)
     (hello : singleClientHello saved.bytes = true) :
-    saved.append encoded = .ok ⟨messageHash saved.bytes ++ encoded, true⟩ := by
+    saved.append encoded =
+        .ok { bytes := messageHash saved.bytes ++ encoded, retried := true } := by
   simp [Transcript.append, decoded, retry, first, hello, Base.ensure,
     bind, Except.bind, pure, Except.pure]
 

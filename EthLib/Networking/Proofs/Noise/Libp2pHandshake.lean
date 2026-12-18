@@ -31,7 +31,10 @@ It encodes the key of that secret and a signature over the prefixed static key. 
 private theorem makePayload_eq {k : Fn} {staticKey : Key} {x : Option ByteArray}
     {q : ByteArray} (h : makePayload k staticKey x = .ok q) :
     k ≠ 0 ∧ ∃ signature, Libp2p.sign k (signedStatic staticKey) = .ok signature ∧
-      encodePayload ⟨Libp2p.encodePublicKey (Point.mul k .generator), signature, x⟩ = .ok q := by
+      encodePayload
+          { publicKey := Libp2p.encodePublicKey (Point.mul k .generator)
+            signature
+            extensions := x } = .ok q := by
   unfold makePayload Libp2p.publicKey at h
   by_cases hk : k = 0
   · simp [hk, Except.mapError, bind, Except.bind] at h
@@ -44,7 +47,7 @@ private theorem makePayload_eq {k : Fn} {staticKey : Key} {x : Option ByteArray}
 private theorem authenticatePayload_of_makePayload {k : Fn} {staticKey : Key}
     {x : Option ByteArray} {q : ByteArray} (h : makePayload k staticKey x = .ok q) :
     ∃ signature, authenticatePayload staticKey q =
-      .ok ⟨staticKey, Point.mul k .generator, signature, x⟩ := by
+      .ok { staticKey, identityKey := Point.mul k .generator, signature, extensions := x } := by
   obtain ⟨hk, sig, hs, he⟩ := makePayload_eq h
   refine ⟨sig, ?_⟩
   have hv := Proofs.Libp2p.PeerId.verify_sign hs
@@ -176,18 +179,20 @@ theorem libp2p_transport_initiator {si ei : Key} {k₁ k₃ : Fn} {x₁ x₃ : O
       -- After message 3, completion returns `remote` and two ciphers, each at nonce 0.
       complete i₃ = .ok (remote,
         -- The initiator sends with the first HKDF output of its final chaining key.
-        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          -- That chaining key mixes `ee` of `ei` and `re` first.
-          (bytesOfVector (X25519.x25519 ei re))).1⟩
-          -- It then mixes `es` of `ei` and the static key of the remote.
-          (bytesOfVector (X25519.x25519 ei remote.staticKey))).1⟩
-          -- Last, it mixes `se` of `si` and `re`.
-          (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).1, 0⟩,
+        { key := some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+            -- That chaining key mixes `ee` of `ei` and `re` first.
+            (bytesOfVector (X25519.x25519 ei re))).1⟩
+            -- It then mixes `es` of `ei` and the static key of the remote.
+            (bytesOfVector (X25519.x25519 ei remote.staticKey))).1⟩
+            -- Last, it mixes `se` of `si` and `re`.
+            (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).1
+          nonce := 0 },
         -- The initiator receives with the second HKDF output of the same chaining key.
-        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          (bytesOfVector (X25519.x25519 ei re))).1⟩
-          (bytesOfVector (X25519.x25519 ei remote.staticKey))).1⟩
-          (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).2, 0⟩) := by
+        { key := some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+            (bytesOfVector (X25519.x25519 ei re))).1⟩
+            (bytesOfVector (X25519.x25519 ei remote.staticKey))).1⟩
+            (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).2
+          nonce := 0 }) := by
   have produced : Produced i₃ := .write (.read (.write (.init true si ei) h₁) h₂) h₃
   obtain ⟨_, H1, w1, rfl⟩ := writeLibp2p_ok h₁
   obtain ⟨⟨_, r₂⟩, -⟩ := readLibp2p_ok h₂
@@ -254,15 +259,17 @@ theorem libp2p_transport_responder {sr er : Key} {k₂ : Fn} {x₂ : Option Byte
       -- After message 3, completion returns `remote` and two ciphers, each at nonce 0.
       complete r₃ = .ok (remote,
         -- The responder sends with the second HKDF output of its final chaining key.
-        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          -- That chaining key mixes `ee` of `er` and `re`, then `es` of `sr` and `re`.
-          (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
-          -- Last, it mixes `se` of `er` and the static key of the remote.
-          (bytesOfVector (X25519.x25519 er remote.staticKey))).1⟩ .empty).2, 0⟩,
+        { key := some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+            -- That chaining key mixes `ee` of `er` and `re`, then `es` of `sr` and `re`.
+            (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+            -- Last, it mixes `se` of `er` and the static key of the remote.
+            (bytesOfVector (X25519.x25519 er remote.staticKey))).1⟩ .empty).2
+          nonce := 0 },
         -- The responder receives with the first HKDF output of the same chaining key.
-        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
-          (bytesOfVector (X25519.x25519 er remote.staticKey))).1⟩ .empty).1, 0⟩) := by
+        { key := some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+            (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+            (bytesOfVector (X25519.x25519 er remote.staticKey))).1⟩ .empty).1
+          nonce := 0 }) := by
   have produced : Produced r₃ := .read (.write (.read (.init false sr er) h₁) h₂) h₃
   obtain ⟨⟨_, r₁'⟩, -⟩ := readLibp2p_ok h₁
   obtain ⟨_, H2, w2, rfl⟩ := writeLibp2p_ok h₂

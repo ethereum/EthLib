@@ -128,8 +128,13 @@ def keySchedule (sharedSecret helloTranscript serverTranscript : ByteArray) :
   -- They need a PSK.
   --
   -- Not derived either: the exporter and resumption secrets.
-  return ⟨earlySecret, handshake, main, clientHandshake, serverHandshake,
-    clientApplication, serverApplication⟩
+  return { early := earlySecret
+           handshake
+           main
+           clientHandshake
+           serverHandshake
+           clientApplication
+           serverApplication }
 
 /-- The Finished `verify_data` of RFC 9846 §4.5.3.
 

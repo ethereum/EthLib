@@ -130,7 +130,7 @@ structure CipherState where
 /-- Install a key and reset the nonce, Noise §5.1. -/
 def initializeKey (key : Option ChaCha20Poly1305.Key) : CipherState :=
   -- `InitializeKey(key)`: sets `k = key` and `n = 0`.
-  ⟨key, 0⟩
+  { key, nonce := 0 }
 
 /-- Encrypt, appending the tag and advancing only a keyed nonce, Noise §5.1. -/
 def encryptWithAd (s : CipherState) (aad plaintext : ByteArray) :
@@ -152,7 +152,7 @@ def encryptWithAd (s : CipherState) (aad plaintext : ByteArray) :
     let (ciphertext, tag) ← (ChaCha20Poly1305.encrypt key (cipherNonce s.nonce)
       aad plaintext).mapError NoiseError.cipher
     -- The ciphertext with its 16-byte tag appended, and `n` incremented.
-    return (⟨s.key, s.nonce + 1⟩, ciphertext ++ bytesOfVector tag)
+    return ({ key := s.key, nonce := s.nonce + 1 }, ciphertext ++ bytesOfVector tag)
 
 /-- Authenticate before advancing the nonce or returning plaintext, Noise §5.1. -/
 def decryptWithAd (s : CipherState) (aad ciphertext : ByteArray) :
@@ -174,7 +174,7 @@ def decryptWithAd (s : CipherState) (aad ciphertext : ByteArray) :
       -- On an authentication failure, the error leaves `n` unchanged, as §5.1 asks.
       let plaintext ← (ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad
         (ciphertext.extract 0 (ciphertext.size - 16)) tag).mapError NoiseError.cipher
-      return (⟨s.key, s.nonce + 1⟩, plaintext)
+      return ({ key := s.key, nonce := s.nonce + 1 }, plaintext)
     else throw (.truncated 16 ciphertext.size)
 
 /-- The two outputs of `HKDF(chaining_key, input_key_material, 2)`, Noise §4.3. -/
@@ -205,7 +205,7 @@ def initializeSymmetric : SymmetricState :=
         if hi : i.val < protocolName.size then protocolName[i.val] else 0
     else Hash.Sha256.hash32 protocolName
   -- Step 2: `ck = h`; step 3: `InitializeKey(empty)`.
-  ⟨⟨hash⟩, ⟨hash⟩, initializeKey none⟩
+  { chainingKey := ⟨hash⟩, hash := ⟨hash⟩, cipher := initializeKey none }
 
 /-- Hash the old transcript hash and the supplied bytes, Noise §5.2. -/
 def mixHash (s : SymmetricState) (bytes : ByteArray) : SymmetricState :=
@@ -219,7 +219,7 @@ def mixKey (s : SymmetricState) (input : Key) : SymmetricState :=
   -- Step 2 truncates only for a `HASHLEN` of 64, so SHA-256 skips it.
   let (chainingKey, key) := hkdf2 s.chainingKey (bytesOfVector input)
   -- Step 3: `InitializeKey(temp_k)`.
-  ⟨⟨chainingKey⟩, s.hash, initializeKey (some key)⟩
+  { chainingKey := ⟨chainingKey⟩, hash := s.hash, cipher := initializeKey (some key) }
 
 /-- Encrypt with the transcript as AAD, then hash the ciphertext, Noise §5.2. -/
 def encryptAndHash (s : SymmetricState) (plaintext : ByteArray) :
@@ -271,7 +271,13 @@ def initializeHandshake (initiator : Bool) (staticKey ephemeralKey : Key) (prolo
   -- Step 4 hashes no pre-message key.
   --
   -- Step 5: EthLib keeps a message counter, whose 0 stands for the three patterns of XX.
-  ⟨initiator, staticKey, ephemeralKey, none, none, 0, mixHash initializeSymmetric prologue⟩
+  { initiator
+    staticKey
+    ephemeralKey
+    remoteStatic := none
+    remoteEphemeral := none
+    messageIndex := 0
+    symmetric := mixHash initializeSymmetric prologue }
 
 /-- Read a required remote coordinate instead of substituting one, Noise §5.3. -/
 def requireKey : Option Key → Except NoiseError Key

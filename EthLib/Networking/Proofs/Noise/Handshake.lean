@@ -48,7 +48,8 @@ private theorem encryptAndHash_of_key_none {s : SymmetricState} {p : ByteArray}
 private theorem encryptAndHash_of_key_some {s : SymmetricState} {p : ByteArray}
     {key : ChaCha20Poly1305.Key} (hk : s.cipher.key = some key)
     (hn : ¬s.cipher.nonce = 2 ^ 64 - 1) (hp : p.size + 16 ≤ 65535) :
-    ∃ next c, c.size = p.size + 16 ∧ next.cipher = ⟨some key, s.cipher.nonce + 1⟩ ∧
+    ∃ next c, c.size = p.size + 16 ∧
+      next.cipher = { key := some key, nonce := s.cipher.nonce + 1 } ∧
       encryptAndHash s p = .ok (next, c) := by
   obtain ⟨c, t, he⟩ := encrypt_ok key (cipherNonce s.cipher.nonce) (bytesOfVector s.hash.bytes) p
     (by simp) (by omega)
@@ -503,15 +504,17 @@ theorem transport_writeMessage_readMessage_writeMessage {si ei : Key}
       -- The transport succeeds with two ciphers, each at nonce 0.
       transport i₃ = .ok
         -- The initiator sends with the first HKDF output of its final chaining key, Noise §5.
-        (⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          -- That chaining key mixes `ee` of `ei` and `re`, then `es` of `ei` and `rs`.
-          (bytesOfVector (X25519.x25519 ei re))).1⟩ (bytesOfVector (X25519.x25519 ei rs))).1⟩
-          -- Last, it mixes `se` of `si` and `re`.
-          (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).1, 0⟩,
+        ({ key := some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+            -- That chaining key mixes `ee` of `ei` and `re`, then `es` of `ei` and `rs`.
+            (bytesOfVector (X25519.x25519 ei re))).1⟩ (bytesOfVector (X25519.x25519 ei rs))).1⟩
+            -- Last, it mixes `se` of `si` and `re`.
+            (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).1
+           nonce := 0 },
         -- The initiator receives with the second HKDF output of the same chaining key.
-        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          (bytesOfVector (X25519.x25519 ei re))).1⟩ (bytesOfVector (X25519.x25519 ei rs))).1⟩
-          (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).2, 0⟩) := by
+        { key := some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+            (bytesOfVector (X25519.x25519 ei re))).1⟩ (bytesOfVector (X25519.x25519 ei rs))).1⟩
+            (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).2
+          nonce := 0 }) := by
   obtain ⟨re, rs, hre, hrs, ck⟩ := chainingKey_writeMessage_readMessage_writeMessage h₁ h₂ h₃
   -- The stored remote ephemeral key is the one that message 2 carried.
   obtain ⟨hm, read⟩ := remoteEphemeral_readMessage h₂ (.inr (writeMessage_ok h₁).2.1)
@@ -542,15 +545,17 @@ theorem transport_readMessage_writeMessage_readMessage {sr er : Key}
       -- The transport succeeds with two ciphers, each at nonce 0.
       transport r₃ = .ok
         -- The responder sends with the second HKDF output of its final chaining key, Noise §5.
-        (⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          -- That chaining key mixes `ee` of `er` and `re`, then `es` of `sr` and `re`.
-          (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
-          -- Last, it mixes `se` of `er` and `rs`.
-          (bytesOfVector (X25519.x25519 er rs))).1⟩ .empty).2, 0⟩,
+        ({ key := some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+            -- That chaining key mixes `ee` of `er` and `re`, then `es` of `sr` and `re`.
+            (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+            -- Last, it mixes `se` of `er` and `rs`.
+            (bytesOfVector (X25519.x25519 er rs))).1⟩ .empty).2
+           nonce := 0 },
         -- The responder receives with the first HKDF output of the same chaining key.
-        ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
-          (bytesOfVector (X25519.x25519 er rs))).1⟩ .empty).1, 0⟩) := by
+        { key := some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+            (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+            (bytesOfVector (X25519.x25519 er rs))).1⟩ .empty).1
+          nonce := 0 }) := by
   obtain ⟨re, rs, hre, hrs, ck⟩ := chainingKey_readMessage_writeMessage_readMessage h₁ h₂ h₃
   -- The stored remote ephemeral key is the one that message 1 carried.
   obtain ⟨hm, read⟩ := remoteEphemeral_readMessage h₁ (.inl rfl)
@@ -696,9 +701,10 @@ theorem cipher_hash_writeMessage_of_messageIndex_eq_one {s next : HandshakeState
       -- The new cipher holds the key of `es` at nonce 1, after it encrypted the payload at 0.
       next.symmetric.cipher =
         -- The key of `es` is the second HKDF output of the chaining key after `ee`.
-        ⟨some (hkdf2 ⟨(hkdf2 s.symmetric.chainingKey
+        { key := some (hkdf2 ⟨(hkdf2 s.symmetric.chainingKey
             (bytesOfVector (X25519.x25519 s.ephemeralKey re))).1⟩
-          (bytesOfVector (X25519.x25519 s.staticKey re))).2, 1⟩ ∧
+            (bytesOfVector (X25519.x25519 s.staticKey re))).2
+          nonce := 1 } ∧
       -- The new hash mixes the three parts of the message into the hash of `s`, Noise §§5.2, 5.3.
       next.symmetric.hash =
         -- The parts are the key, the encrypted static key and the encrypted payload.

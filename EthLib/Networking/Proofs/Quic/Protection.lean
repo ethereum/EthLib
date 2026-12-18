@@ -131,13 +131,15 @@ theorem removeHeaderProtection_applyMask
     -- Removing header protection from `masked` succeeds with the fields below.
     removeHeaderProtection suite hp offset masked = .ok
       -- The header is the bytes up to and including the packet number.
-      ⟨bytes.extract 0 (offset + width.val + 1),
+      { header := bytes.extract 0 (offset + width.val + 1)
         -- The ciphertext is the bytes after the header, without the last 16.
-        bytes.extract (offset + width.val + 1) (bytes.size - 16),
+        ciphertext := bytes.extract (offset + width.val + 1) (bytes.size - 16)
         -- The tag is the last 16 bytes.
-        bytes.extract (bytes.size - 16) bytes.size,
+        tag := bytes.extract (bytes.size - 16) bytes.size
         -- The truncated number is the packet-number bytes read big-endian, with `width` kept.
-        ByteOrder.ofBE (bytes.extract offset (offset + width.val + 1)).data.toList, width⟩ := by
+        truncatedNumber :=
+          ByteOrder.ofBE (bytes.extract offset (offset + width.val + 1)).data.toList
+        width } := by
   dsimp only
   let first := bytes[0]'(by omega)
   let width := Packet.widthOfFirst first

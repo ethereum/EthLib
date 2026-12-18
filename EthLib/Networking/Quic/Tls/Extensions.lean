@@ -91,7 +91,7 @@ def Payload.form : Payload → PayloadForm
 def readKeyShare : Reader KeyShareEntry := do
   -- `struct { NamedGroup group; opaque key_exchange<1..2^16-1>; } KeyShareEntry;`
   let group ← codePoint
-  return ⟨group, (← blob 2 1 65535).toByteArray⟩
+  return { group, keyExchange := (← blob 2 1 65535).toByteArray }
 
 /-- Encode one key share without checking its group element (§4.3.8). -/
 def encodeKeyShare (share : KeyShareEntry) : Except Error (List UInt8) := do
@@ -159,7 +159,7 @@ def encodePayload (payload : Payload) : Except Error Extension := do
   -- §4.3: `opaque extension_data<0..2^16-1>;`.
   Base.ensure (data.length ≤ 65535) .length
   -- §4.3: the extension type is the type of the payload form.
-  return ⟨payload.form.type, data.toByteArray⟩
+  return { kind := payload.form.type, data := data.toByteArray }
 
 /-- Decode one extension in the form expected by its caller, consuming all its data.
 

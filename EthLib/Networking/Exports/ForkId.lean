@@ -73,7 +73,7 @@ def readForkSchedule (bytes : ByteArray) : Result ForkSchedule := do
   -- The chain ID and the deposit contract play no part in a fork ID.
   let config : ChainConfig :=
     { chainId := 0, depositContractAddress := Vector.replicate 20 0, activations := activations }
-  return ⟨hash, time, config, mergeForkBlock⟩
+  return { genesisHash := hash, genesisTime := time, config, mergeForkBlock }
 
 /-- The hash and the next fork of a fork identifier.
 
@@ -131,7 +131,7 @@ def forkScheduleExport (args : PyValue) : Result PyValue :=
 /-- The RLP fork identifier `[FORK_HASH, FORK_NEXT]`. -/
 def encodeOf (args : Vector UInt8 4 × UInt64) : Result ByteArray := do
   let (hash, next) := args
-  toResult none ((Codec.encode (⟨hash, next⟩ : ForkId)).mapError fun _ =>
+  toResult none ((Codec.encode ({ hash, next } : ForkId)).mapError fun _ =>
     UnreadArgument.mk "too large")
 
 /-- The RLP fork identifier `[FORK_HASH, FORK_NEXT]`, from its 4-byte hash and its next fork. -/

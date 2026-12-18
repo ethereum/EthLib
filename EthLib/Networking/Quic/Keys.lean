@@ -87,6 +87,6 @@ def packetKeys (suite : CipherSuite) (secret : Tls13.Secret) :
   let iv ← Tls13.expandLabel secret "quic iv".toUTF8 .empty 12
   -- The header-protection key: the label `quic hp`, with the key length of §5.4.3 or §5.4.4.
   let hp ← Tls13.expandLabel secret "quic hp".toUTF8 .empty suite.keyLength
-  return ⟨key, iv, hp⟩
+  return { key, iv, hp }
 
 end EthLib.Networking.Quic

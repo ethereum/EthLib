@@ -170,6 +170,6 @@ def decode (bytes : List UInt8) : Except MplexError (Frame × List UInt8) := do
   -- The data: `length` bytes.
   let (body, after) ← ByteReader.bytes (.truncated length) length rest
   -- `id = header >> 3`.
-  return (⟨header / 8, flag, ⟨body.toArray⟩⟩, after)
+  return ({ streamId := header / 8, flag, data := ⟨body.toArray⟩ }, after)
 
 end EthLib.Networking.Libp2p.Mplex

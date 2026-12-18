@@ -241,7 +241,7 @@ theorem encryptWithAd_eq_ok_of_encrypt {s : CipherState} {aad plaintext cipherte
     (he : ChaCha20Poly1305.encrypt key (cipherNonce s.nonce) aad plaintext =
       .ok (ciphertext, tag)) :
     encryptWithAd s aad plaintext =
-      .ok (⟨some key, s.nonce + 1⟩, ciphertext ++ bytesOfVector tag) := by
+      .ok ({ key := some key, nonce := s.nonce + 1 }, ciphertext ++ bytesOfVector tag) := by
   simp [encryptWithAd, hk, hs, hn, he, Except.mapError, Functor.map, Except.map]
 
 /-- A ciphertext above 65535 bytes is refused, with or without a key. -/
@@ -276,7 +276,7 @@ theorem decryptWithAd_eq_ok_of_decrypt {s : CipherState} {aad ciphertext plainte
     (hs : ¬(ciphertext ++ bytesOfVector tag).size > 65535) (hn : ¬s.nonce = 2 ^ 64 - 1)
     (hd : ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad ciphertext tag = .ok plaintext) :
     decryptWithAd s aad (ciphertext ++ bytesOfVector tag) =
-      .ok (⟨some key, s.nonce + 1⟩, plaintext) := by
+      .ok ({ key := some key, nonce := s.nonce + 1 }, plaintext) := by
   have h16 : 16 ≤ (ciphertext ++ bytesOfVector tag).size := by rw [size_append_tag]; omega
   have hcut : (ciphertext ++ bytesOfVector tag).size - 16 = ciphertext.size := by
     rw [size_append_tag]; omega
@@ -319,7 +319,7 @@ theorem decrypt_of_decryptWithAd_eq_ok
         -- Its tag is the last 16 bytes, and it returns the plaintext.
         (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) = .ok plaintext ∧
       -- The key stays, and the nonce advances by one (Noise §5.1).
-      next = ⟨some key, s.nonce + 1⟩ := by
+      next = { key := some key, nonce := s.nonce + 1 } := by
   by_cases hs : ciphertext.size > 65535
   · rw [decryptWithAd_eq_error_of_size hs] at h
     cases h
@@ -417,7 +417,8 @@ theorem decrypt_of_decryptAndHash_eq_ok
         -- Its tag is the last 16 bytes, and it returns the plaintext.
         (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) = .ok plaintext ∧
       -- The nonce advances by one, then the ciphertext is mixed into the hash (Noise §§5.1, 5.2).
-      next = mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } ciphertext := by
+      next = mixHash { s with cipher := { key := some key, nonce := s.cipher.nonce + 1 } }
+          ciphertext := by
   unfold decryptAndHash at h
   obtain ⟨⟨cipher, p⟩, hd, result⟩ := bind_ok_iff.mp h
   cases result
@@ -455,7 +456,8 @@ It mixes them into the hash and advances the nonce by one, Noise §§5.1 and 5.2
 theorem mixHash_of_encryptAndHash_eq_ok_of_key_eq_some {s next : SymmetricState}
     {plaintext ciphertext : ByteArray} {key : ChaCha20Poly1305.Key} (hk : s.cipher.key = some key)
     (h : encryptAndHash s plaintext = .ok (next, ciphertext)) :
-    next = mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } ciphertext ∧
+    next =
+        mixHash { s with cipher := { key := some key, nonce := s.cipher.nonce + 1 } } ciphertext ∧
       ciphertext.size = plaintext.size + 16 := by
   by_cases hs : plaintext.size + 16 > 65535
   · simp [encryptAndHash, encryptWithAd_eq_error_of_size hk hs, bind, Except.bind] at h
@@ -497,7 +499,8 @@ theorem chainingKey_mixKey (s : SymmetricState) (input : Key) :
 
 This is `MixKey` of Noise revision 34, §5.2. -/
 theorem mixKey_cipher (s : SymmetricState) (input : Key) :
-    (mixKey s input).cipher = ⟨some (hkdf2 s.chainingKey (bytesOfVector input)).2, 0⟩ := rfl
+    (mixKey s input).cipher =
+        { key := some (hkdf2 s.chainingKey (bytesOfVector input)).2, nonce := 0 } := rfl
 
 /-- The transport succeeds exactly at message index 3, with the two HKDF outputs at nonce 0.
 
@@ -509,10 +512,10 @@ The responder does the reverse. -/
 theorem transport_eq_ok_iff {s : HandshakeState} {send receive : CipherState} :
     transport s = .ok (send, receive) ↔ s.messageIndex = 3 ∧
       (send, receive) = (if s.initiator then
-        (⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩,
-          ⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩)
-      else (⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩,
-          ⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩)) := by
+        ({ key := some (hkdf2 s.symmetric.chainingKey .empty).1, nonce := 0 },
+          { key := some (hkdf2 s.symmetric.chainingKey .empty).2, nonce := 0 })
+      else ({ key := some (hkdf2 s.symmetric.chainingKey .empty).2, nonce := 0 },
+          { key := some (hkdf2 s.symmetric.chainingKey .empty).1, nonce := 0 })) := by
   unfold transport split
   by_cases hs : s.messageIndex = 3
   · simp only [hs, ↓reduceIte, Except.ok.injEq, true_and]

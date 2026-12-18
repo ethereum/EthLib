@@ -233,11 +233,11 @@ def decodeResponseChunk (maxPayloadSize : UInt64) (contextBytes : Nat) (typeMin 
       if rest.length < contextBytes then throw (.contextTruncated contextBytes rest.length)
       let payload ←
         decodePayload maxPayloadSize typeMin typeBound ⟨(rest.drop contextBytes).toArray⟩
-      return ⟨.success, ⟨(rest.take contextBytes).toArray⟩, payload⟩
+      return { code := .success, context := ⟨(rest.take contextBytes).toArray⟩, payload }
     -- An error code: no context bytes, then an error message of at most 256 bytes.
     | code => do
       let payload ← decodePayload maxPayloadSize 0 MAX_ERROR_MESSAGE_SIZE ⟨rest.toArray⟩
-      return ⟨code, ByteArray.empty, payload⟩
+      return { code, context := ByteArray.empty, payload }
 
 /-- A response chunk that decodes to `chunk`, with its payload in uncompressed Snappy frames.
 

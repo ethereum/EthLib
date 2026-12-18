@@ -92,11 +92,13 @@ def readNonce (bytes : ByteArray) : Result (Vector UInt8 32) :=
 
 /-- The keys of one side: a static key, an ephemeral key and a nonce. -/
 def readKeys (staticKey ephemeralKey nonce : ByteArray) : Result Keys := do
-  return ⟨← readPrivateKey staticKey, ← readPrivateKey ephemeralKey, ← readNonce nonce⟩
+  return { staticKey := ← readPrivateKey staticKey
+           ephemeralKey := ← readPrivateKey ephemeralKey
+           nonce := ← readNonce nonce }
 
 /-- The randomness of one encryption and the padding of the body. -/
 def readSealing (r iv padding : ByteArray) : Result Sealing := do
-  return ⟨← readPrivateKey r, ← readIv iv, padding⟩
+  return { r := ← readPrivateKey r, iv := ← readIv iv, padding }
 
 /-- The bytes of the secrets: the AES secret, the MAC secret and two MAC digests, 32 bytes each. -/
 def SECRETS_SIZE : Nat := 4 * 32
@@ -181,8 +183,10 @@ def readSecret (bytes : ByteArray) : Result (Cryptography.Aes.Key .aes256) :=
 
 /-- The state of one direction at its start: the zero counter, and the MAC after `macInit`. -/
 def readFrameState (aesSecret macSecret macInit : ByteArray) : Result FrameState := do
-  return ⟨← readSecret aesSecret, Vector.replicate 16 0, ← readSecret macSecret,
-    Cryptography.Hash.Keccak.Hasher256.empty.absorb macInit⟩
+  return { aesKey := ← readSecret aesSecret
+           counter := Vector.replicate 16 0
+           macKey := ← readSecret macSecret
+           mac := Cryptography.Hash.Keccak.Hasher256.empty.absorb macInit }
 
 /-- The frames of a list of frame data, one after another in one direction. -/
 def writeFrames (st : FrameState) : List ByteArray → Except FrameError ByteArray
