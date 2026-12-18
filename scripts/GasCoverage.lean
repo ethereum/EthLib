@@ -58,7 +58,7 @@ def transactionGasRules (fork : Fork) (included : Included) (tx : Transaction)
   let mut rules := #[match charges.baseCase with
     | .fixed => "transaction.base.fixed"
     | .creation => "transaction.base.creation"
-    | .self => "transaction.base.self"
+    | .selfCall => "transaction.base.self"
     | .otherNoValue => "transaction.base.other-no-value"
     | .otherValue => "transaction.base.other-value"]
   if charges.zeroByteGas > 0 then rules := rules.push "transaction.data.zero-byte"
