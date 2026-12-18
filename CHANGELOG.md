@@ -5985,6 +5985,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, EIP-8141 frame transactions start at 9,000 gas for both intrinsic gas and the calldata floor ([#6740](https://github.com/ethereum/EthLib/pull/6740), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Callers that estimate fees or check the gas cap must replace the old 12,000 gas base.
+  The base price of an ordinary transaction stays the same.
+
 - In Lean, `placeInChurnQueue` takes the `ChurnQueue` that it updates instead of its epoch and its churn left as two arguments ([#6777](https://github.com/ethereum/EthLib/pull/6777)).
   Its arguments are now the queue, the first epoch, the churn per epoch and the amount (`Consensus/Churn.lean`).
   `placeInChurnQueue_window_le` takes a list of `ChurnCall` (new, with fields `firstEpoch`, `perEpochChurn` and `amount`) instead of triples (`Consensus/Proofs/Churn.lean`).

@@ -19,7 +19,7 @@ It stays below `2^64` when its own does and that supply is small for the target.
 
 From Glamsterdam the burn covers at least 4/5 of the header's gas, so a form uses 5/4 of the supply.
 
-It stays below `2^256` when its own does: before a rise, a sender pays it from a balance in a word.
+From London, a block that passes its transition preserves the bound `base fee < 2^256`.
 
 Sources: [EIP-1559][eip1559], [EIP-3529][eip3529], and [EIP-7778][eip7778] with [EIP-8037][eip8037].
 
@@ -135,7 +135,9 @@ theorem stateTransition_baseFee_eq {chain : BlockChain} {fork : Fork}
 
 The transaction is in a block that passes its transition.
 
-Its sender holds its gas limit at a price of at least the base fee, in a balance below `2^256`. -/
+For an ordinary transaction, the sender's balance covers the gas limit at the base fee.
+
+For a frame transaction, the gas limit in this product is zero. -/
 theorem stateTransition_baseFee_mul_txGas_lt {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (hLondon : .london ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
@@ -146,7 +148,7 @@ theorem stateTransition_baseFee_mul_txGas_lt {chain : BlockChain} {fork : Fork}
   obtain ⟨_, _, _, -, -, hTxs, -⟩ := applyBody_receipts hApply
   rcases applyTransactions_checkInclusion hTxs tx htx with
     ⟨frame, rfl, -⟩ | ⟨_, state, included, hIncluded⟩
-  · -- A frame transaction has a gas limit of 0.
+  · -- A frame transaction sets limits per frame, so the transaction gas field reads as zero.
     simp [Transaction.gas]
   -- The base fee of the block is the base fee that the check reads.
   have hBase := Transactions.checkInclusion_baseFee_le hIncluded
@@ -245,9 +247,12 @@ theorem stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths
   let ⟨used, paid⟩ := paid_five_fourths_of_stateTransition hLondon h
   calculateBaseFeePerGas_lt_two_pow_64 used (by omega) fee small
 
-/-- From London, a frame transaction of a block that passes its transition bounds the base fee.
+/-- From London, a frame transaction in a passing block keeps twice the base fee below `2^256`.
 
-Its maximum fee covers its maximum gas at the base fee, and that gas is above 2. -/
+Its [fee budget][budget], below `2^256`, covers its maximum gas of at least 2 at the base fee.
+
+[budget]: https://github.com/ethereum/EIPs/blob/cd68a8f704038dd75361225044e852582f1d4ed1/EIPS/eip-8141.md#fee-budget
+-/
 private theorem two_mul_baseFee_lt_of_frame {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     {frame : FrameTransactions.FrameTransaction}
@@ -274,7 +279,7 @@ private theorem two_mul_baseFee_lt_of_frame {chain : BlockChain} {fork : Fork}
   have hReq := (Transactions.frameFees_isOk_iff _ _ _ _).mp (by rw [hfees]; rfl)
   simp only [Transactions.requiredMaxFee, Transactions.baseFeeOf, hLondon, ↓reduceDIte,
     blockEnvironment] at hReq
-  -- The maximum gas is at least the base cost of a frame transaction.
+  -- The maximum gas is at least 2 because it includes the base cost of 9000 gas.
   have hGas : 2 ≤ included.validation.maxGas := by
     simp only [Transactions.frameBaseGas, Transactions.FRAME_TX_INTRINSIC_COST] at hExec
     omega
@@ -301,9 +306,10 @@ theorem stateTransition_expectedBaseFee_lt_two_pow_256 {chain : BlockChain} {for
         rw [stateTransition_gasUsed_of_nil h hTxs] at above
         exact absurd above (Nat.not_lt_zero _)
       | cons tx _ => exact ⟨tx, List.mem_cons_self⟩
-    -- Its gas limit is at least 12000, so twice the base fee is below `2^256`.
+    -- In either case, twice the base fee is below `2^256`.
     cases hFrame : tx.isFrame
-    · have hPaid := stateTransition_baseFee_mul_txGas_lt hLondon h tx htx
+    · -- An ordinary transaction has a gas limit of at least 12000.
+      have hPaid := stateTransition_baseFee_mul_txGas_lt hLondon h tx htx
       have hGas := Nat.mul_le_mul_left (block.header.baseFeePerGas hLondon)
         (stateTransition_txGas_ge h tx htx hFrame)
       simp only [Evm.GasCosts.TX_BASE_COST] at hGas

@@ -349,10 +349,13 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     """The frame tip uses the gas charged at settlement and excludes the blob fee."""
     # EIP-8141, Gas Accounting. The claim has 44 zero and 22 nonzero bytes.
     # All 65 bytes of the proof count as nonzero.
-    intrinsic = 12_000 + 2 * 475 + 4 * (44 + 4 * (22 + 65))
+    # The base of 9000 gas is FRAME_TX_INTRINSIC_COST at the EIP-8141 commit below.
+    # Repository: ethereum/EIPs
+    # Commit: cd68a8f704038dd75361225044e852582f1d4ed1
+    intrinsic = 9_000 + 2 * 475 + 4 * (44 + 4 * (22 + 65))
     max_gas = intrinsic + 10_000 + 50_000
     # The proof costs its limit and VERIFY pays only the warm access to the sender.
-    # Both totals exceed the calldata floor of 12000 + 64 * (164 + 11) gas.
+    # Both totals exceed the calldata floor of 9000 + 64 * (164 + 11) gas.
     used = intrinsic + 10_000 + 100
     # EIP-1559 sets the base fee one eighth below that of genesis, which used no gas.
     base_fee = 875_000_000
@@ -361,7 +364,7 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     blob_fee = 2 * 2**17
     # The budget covers the base fees at maximum gas exactly, so GASPRICE gives only the base fee.
     budget = max_gas * base_fee + blob_fee
-    bid = 2_000_000_000
+    bid = 2_100_000_000
     framed = _signed_frames([], [], fee_fields=(budget, bid), blob_hashes=(b"\x01" + bytes(31),))
     txs = [framed]
     txs.insert(ordinary_index, _ordinary_call())
@@ -370,18 +373,18 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     assert 0 < paid < used * bid
     # EthLib rounds the settled tip down to whole wei per gas.
     reward, remainder = divmod(paid, used)
-    assert (reward, remainder) == (1_773_600_617, 10_694)
+    assert (reward, remainder) == (2_019_728_929, 12_878)
     beneficiary = "0x" + "00" * 20
     balance, history = _serve(
         _block(*txs),
         [
             _request("eth_getBalance", [beneficiary, "latest"]),
-            _request("eth_feeHistory", ["0x1", "latest", [0, 38, 39, 50, 100]]),
+            _request("eth_feeHistory", ["0x1", "latest", [0, 41, 42, 50, 100]]),
         ],
     )
     assert balance is not None and history is not None
     # The type 2 call pays 3 wei per gas on 15000 gas (EIP-2780), two PUSH0s and LOG0.
-    # Its 15379 gas covers between 38 and 39 percent of the 39997 gas of the two receipts.
+    # Its 15379 gas covers between 41 and 42 percent of the 36997 gas of the two receipts.
     assert int(as_str(json_values.parse(balance), "result"), 16) == paid + 3 * (15_000 + 4 + 375)
     result = as_object(json_values.parse(history), "result")
     assert json_values.as_list(result, "baseFeePerBlobGas")[0] == "0x2"
@@ -435,8 +438,8 @@ def test_receipt_and_logs_in_a_mixed_block(ordinary_index: int) -> None:
     log_gas = 4 + 375
     ordinary_gas = 15_000 + log_gas
     # EIP-8141, Gas Accounting. The claim has 44 zero and 22 nonzero bytes.
-    # All 65 bytes of the proof count as nonzero.
-    intrinsic = 12_000 + 4 * 475 + 4 * (44 + 4 * (22 + 65))
+    # All 65 bytes of the proof count as nonzero, and the base is 9000 gas as above.
+    intrinsic = 9_000 + 4 * 475 + 4 * (44 + 4 * (22 + 65))
     # The proof costs its limit, VERIFY accesses the warm sender and both calls are cold.
     frame_gas = intrinsic + 10_000 + 100 + 2 * (3_000 + log_gas)
     cumulative = ordinary_gas + (frame_gas if ordinary_index else 0)

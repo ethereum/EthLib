@@ -136,9 +136,13 @@ directories = [
 ]
 
 # The EIP texts of the Hegotá execution rules that bindings/python/tests/transactions checks.
-# The commit holds EIP-8141, and the EIP-7851 values that test_eip8141.py reads.
+# The commit holds the EIP-7851 values that test_eip8141.py reads.
 [repositories."ethereum/EIPs, Hegota rules"]
 commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
+
+# The frame base price for test_eip8141.py and test_proof_frames.py.
+[repositories."ethereum/EIPs, EIP-8141 frame gas"]
+commit = "cd68a8f704038dd75361225044e852582f1d4ed1"
 
 # The EIP-8141 text of hegota-devnet-1, with its SHAKE256 signature hash.
 # Its EIP-8141 hash vectors are in bindings/python/tests/eth/frame_hashes.

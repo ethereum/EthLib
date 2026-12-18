@@ -1842,7 +1842,7 @@ Execution.Network.RECEIPTS_SIZE_LIMIT	-	10485760
 Execution.Network.STATUS_ID	-	0
 Execution.Network.TRANSACTIONS_ID	-	2
 Execution.Rpc.ChainView.maxProofKeys	-	1024
-Execution.Transactions.FRAME_TX_INTRINSIC_COST	-	12000
+Execution.Transactions.FRAME_TX_INTRINSIC_COST	-	9000
 Execution.Transactions.FRAME_TX_PER_FRAME_COST	-	475
 Execution.Transactions.MAX_BLOBS_PER_TRANSACTION	-	6
 Execution.Transactions.WRAPPER_VERSION	-	1

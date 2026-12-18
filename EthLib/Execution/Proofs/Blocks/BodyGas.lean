@@ -355,11 +355,11 @@ theorem stateTransition_gasUsed_of_nil {chain : BlockChain} {block : Block fork 
   rw [← Except.ok.inj hTxs]
   rfl
 
-/-- Each transaction of a block that passes its transition has a gas limit of at least 12000.
+/-- Ordinary transactions in a block that passes its transition have gas limits of at least 12000.
 
-That is a bound on the intrinsic gas at every fork: 21000 before Glamsterdam, 12000 from it.
+Their intrinsic gas is at least 21000 before Glamsterdam and at least 12000 from Glamsterdam.
 
-A frame transaction has no gas limit of its own, so the bound is for the other transactions. -/
+The bound excludes frame transactions, which have no gas limit of their own. -/
 theorem stateTransition_txGas_ge {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
     ∀ tx ∈ block.transactions, tx.isFrame = false →
