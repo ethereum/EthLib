@@ -224,7 +224,7 @@ jobs:
             .lake/config
           key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
-      # The specification and `Exports` need only the toolchain and leanVM's statement package.
+      # The specification and `Exports` need only the toolchain and leanVM's `spec` package.
       # So this step only loads the workspace, and clones the packages when their cache missed.
       - name: fetch the dependencies
         if: matrix.bindings

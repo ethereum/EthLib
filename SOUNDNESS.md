@@ -13219,6 +13219,7 @@ The outcome of one deposit thus depends on when it is applied.
 The key after the prefix may be another person's leanXMSS key, if that key is known before the fork.
 Such a pending deposit fixes the credentials of that key's validator, as a PQ deposit request does.
 The prefix is 8 zero bytes and the root 40 bytes, in EthLib's tree as at `4aa9b2e`.
+Its prose orders a leanXMSS key as the root, then the public parameter; EthLib follows leanVM `bindings-v0.25.0`, the parameter, then the root, as the vectors regenerated with py-lean-pq 0.25.0 do.
 
 From PQ, [`compute_deposit_vrf_root`](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-compute_deposit_vrf_root) gives the validator of a legacy deposit the root derived from its BLS key, whatever its signature field holds.
 `getValidatorFromDeposit_vrfRoot_legacy` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) states it.

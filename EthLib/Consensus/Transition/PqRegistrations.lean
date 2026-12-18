@@ -58,7 +58,7 @@ def validatorPqRegistration? (validators : Array Validator)
     Except TransitionError (Option ValidatorPQRegistration) := do
   match consolidationTarget request.pqData with
   | none =>
-    -- EIP-8483 compares the entire 40-byte key across validators.
+    -- Heze compares the entire 40-byte key with the registrations of the other validators.
     if registrations.any fun registration =>
         registration.validatorIndex != validatorIndex &&
           pqKey registration.pqData == pqKey request.pqData then

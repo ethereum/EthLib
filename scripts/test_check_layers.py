@@ -267,7 +267,7 @@ class Rules(unittest.TestCase):
             "Spec",
             "Spec.Schemes.LeanSphincs",
             "Spec.Schemes.LeanXmss.Other",
-            "LeanXmss.Codec",
+            "Common.LeanXmss.Codec",
             "Scheme.Spec",
             "Mathlib.Tactic",
             "VCVio",

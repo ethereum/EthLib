@@ -44,7 +44,7 @@ directories = [
 ]
 
 # The pq branch of consensus-specs, which no release holds yet, beside the pinned release.
-# Its vectors are generated at its pinned commit.
+# Its vectors are generated at its pinned commit, with py-lean-pq 0.25.0 in place of its own pin.
 # The README of each directory records the command.
 [repositories."ethereum/consensus-specs, branch pq"]
 commit = "4aa9b2e5dcb4062f6314ec48a780c80ff5673287"

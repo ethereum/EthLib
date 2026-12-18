@@ -5985,6 +5985,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, Heze now compares all 40 bytes of each leanXMSS key and carries them through the PQ upgrade ([#6750](https://github.com/ethereum/EthLib/pull/6750), part of [#6690](https://github.com/ethereum/EthLib/issues/6690), [#5566](https://github.com/ethereum/EthLib/issues/5566) and [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Validators keep the next 40 bytes as their VRF root.
+  Lean and Python callers must regenerate PQ states, signatures and proofs with the new widths.
+  A request uses eight zero bytes followed by the 40-byte key.
+  A signature takes 2,264 bytes and starts with a big-endian leaf index.
+  The signed message is the signing root followed by eight zero bytes.
+  Lean uses `Spec.Schemes.LeanXmss` and renames `XMSSSignature.littleEndianBytes_leafIndex_toLeanVM` to `XMSSSignature.bigEndianBytes_leafIndex_toLeanVM`.
+  `XMSSPubkey.littleEndianBytes_parameter_toLeanVM` and `getElem?_parameter_toLeanVM` now read the first 20 bytes, and the `root` forms the last 20.
+  `Bytes36` and `shake256To36` are removed.
+  Install the Python `pq` extra again for py-lean-pq 0.25.0 and leanVM protocol 12.
+  [Aggregate verification](README.md#pq-signature-checks-in-python) still leaves the choice of leaf to the signer.
 - From Hegotá, the block access list can hold 12000 more items under [EIP-8483](https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit) ([#6742](https://github.com/ethereum/EthLib/pull/6742), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   In Lean, `BlockAccessList.check` takes the fork first, and `accessListHashOf_eq_ok`, `Valid.check_accessList` and `Valid.dispatchMethod_blockAccessList_answers` give the check at the fork of the block.
   `check_eq_ok_iff` and `check_build_eq_ok_iff`, which replaces the block access list's `acceptsToken_build`, state the limit as `itemLimit fork gasLimit`.
@@ -6824,16 +6835,6 @@ Not yet released.
   `VALIDATOR_PQ_CONSOLIDATION_REQUEST_SIZE` (new) is the 128-byte consolidation.
   The export `eth_pq_registration_predeploys` returns three accounts.
   The Python tests run a signed proof of possession from sys-asm through the installed contracts, and a consolidation without one.
-
-- Heze now compares all 40 bytes of each leanXMSS key and carries them through the PQ upgrade.
-  Validators keep the next 40 bytes as their VRF root.
-  Lean and Python callers must regenerate PQ states, signatures and proofs with the new widths.
-  A request uses eight zero bytes followed by the 40-byte key.
-  A signature takes 2,264 bytes and starts with a big-endian leaf index.
-  The signed message is the signing root followed by eight zero bytes.
-  Lean uses `Spec.Schemes.LeanXmss` and renames `XMSSSignature.littleEndianBytes_leafIndex_toLeanVM` to `XMSSSignature.bigEndianBytes_leafIndex_toLeanVM`.
-  Install the Python `pq` extra again for py-lean-pq 0.25.0 and leanVM protocol 12.
-  [Aggregate verification](README.md#pq-signature-checks-in-python) still leaves the choice of leaf to the signer.
 
 - In Lean and Python on the PQ branch, the signature hash of an EIP-8141 frame transaction is SHAKE256 with 40 bytes of output, and the canonical hash is its first 32 bytes, in place of Keccak-256 ([#6706](https://github.com/ethereum/EthLib/pull/6706), closes [#6686](https://github.com/ethereum/EthLib/issues/6686), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   A zero message of 40 bytes in a claim now resolves to all 40 bytes of that hash.

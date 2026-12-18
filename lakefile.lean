@@ -39,6 +39,9 @@ require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @
 
 -- VCVio's own PolyFun, at the commit that this VCVio pins.
 --
+-- The `common` package below pins the same VCVio and PolyFun commits.
+--
+-- Bump the three together, so that leanVM's sources build against the commits that they pin.
 require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
   "7f64d8b21a0e52d5f84b1a9477e9e65e44edf429"
 
@@ -50,6 +53,15 @@ require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
 require spec from git "https://github.com/leanEthereum/leanVM" @
   "9e2be15fa108cebd2b374f20e7e5955af6cacdbf" / "formal/Spec"
 
+-- leanVM's proofs of the codecs, for proofs only.
+--
+-- It reaches `spec` by a path inside its own clone, and Lake keeps one copy of each package.
+--
+-- So the two pins must stay equal.
+--
+-- It turns warnings into errors, also as a dependency.
+--
+-- So a bump of Mathlib or of the Lean toolchain must also build the modules that proofs import.
 require common from git "https://github.com/leanEthereum/leanVM" @
   "9e2be15fa108cebd2b374f20e7e5955af6cacdbf" / "formal/Proofs/common"
 
