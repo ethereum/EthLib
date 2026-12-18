@@ -160,7 +160,7 @@ theorem hashBound_executionPayloadHeader :
 
 /-- At mainnet, the root of an execution payload header before Deneb takes at most 23 hashes.
 
-The 14 or 15 field roots pad to 16 leaves, which take 15 hashes.
+The 14 field roots, 15 from Capella, pad to 16 leaves, which take 15 hashes.
 
 The logs bloom of 256 bytes takes 7, and the extra data 1 for its length. -/
 private theorem headerHashBound_mainnet_of_lt_dencun (beforeDeneb : fork < .dencun) :
