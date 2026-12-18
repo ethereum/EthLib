@@ -27,17 +27,24 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- From Electra and before Gloas, under the guard, the departures of a run fit a budget at `x`. -/
 theorem departureCharges_le_departureBudgetAt_of_guard {g x y : ForkedBeaconState preset}
-    -- A run from a genesis built from deposits reaches `x`.
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    -- The preset meets the parameters, orders its caps and aligns its largest balances.
-    (parameters : Parameters preset) (caps : CapOrder preset)
+    -- A run from `g` reaches `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The preset orders its caps.
+    (caps : CapOrder preset)
+    -- The preset aligns its largest balances to whole increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The state `x` is from Electra.
     (electra : .pectra ≤ x.fork)
-    -- A run leads from `x` to `y` and ends before Gloas, at any epoch.
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    -- A run leads from `x` to `y`, at any epoch.
+    (tail : Run config checks x y)
+    -- The run ends before Gloas.
+    (early : y.fork < .glamsterdam)
     -- The guard of the window through `high + 1` holds at `x`.
     {high : Nat} (guard : aprioriGuardAt config x high) :
     -- The charges of the run at exit epochs up to `high` sum to at most the budget at `x`.
@@ -118,21 +125,27 @@ noncomputable def activeSetPeriodExcess (x : ForkedBeaconState preset) (high dro
         driftHorizon x high * churn))
 
 open scoped Classical in
-/-- From Electra and before Gloas, active-set change keeps the period's margin, less an excess.
-
-It gives `100 U ≤ 300 s + 2 SAFETY_DECAY T + 200 X`, all at `x`, for the excess `X` above. -/
+/-- From Electra and before Gloas, active-set change keeps the period's margin, less an excess. -/
 theorem accountable_safety_of_activeSetRuns_of_period {β : Type*} [Preorder β]
     {g x : ForkedBeaconState preset} {V : Models.Ffg.Checkpoint β → Finset ValidatorIndex}
     {genesisBlock : β} {votes : Set (Vote ValidatorIndex β)} {c₁ c₂ : Models.Ffg.Checkpoint β}
-    -- Take two finalized checkpoints whose blocks conflict, weighed at `x`.
+    -- The checkpoint `c₁` is finalized, with the stake weighed at `x`.
     (h₁ : Finalized V (fun i => balanceAt x.state i.toNat) genesisBlock votes c₁)
+    -- The checkpoint `c₂` is finalized, with the stake weighed at `x`.
     (h₂ : Finalized V (fun i => balanceAt x.state i.toNat) genesisBlock votes c₂)
+    -- The blocks of the two checkpoints conflict.
     (hc : Conflicting c₁.block c₂.block)
-    -- A run from genesis reaches `x`, from Electra.
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run from `g` reaches `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The state `x` is from Electra.
     (electra : .pectra ≤ x.fork)
-    -- The preset meets the parameters, orders its caps and aligns its largest balances.
-    (parameters : Parameters preset) (caps : CapOrder preset)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The preset orders its caps.
+    (caps : CapOrder preset)
+    -- The preset aligns its largest balances to whole increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
@@ -142,38 +155,49 @@ theorem accountable_safety_of_activeSetRuns_of_period {β : Type*} [Preorder β]
     (guard : aprioriGuardAt config x E.toNat)
     -- Take the period, the total active balance `T` and the balance churn at `x`.
     {period total churn : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The balance churn limit at `x` is `churn`.
     (churnOk : getBalanceChurnLimit config x.state = .ok churn)
     -- Assume the window fits in the period less the withdrawal delay.
     (within : driftHorizon x E.toNat ≤
       period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- Assume each justified set between them is an active set of the last state of a run from `x`.
-    --
-    -- The run ends before Gloas, and the epoch of the set is from that of `x` to `E`.
-    --
-    -- Assume its drop by that epoch is at most `drop`.
     {drop : ℕ}
+    -- Assume each justified checkpoint between them has a run from `x` as below.
     (runs : ∀ c : Models.Ffg.Checkpoint β, min c₁.epoch c₂.epoch ≤ c.epoch →
       c.epoch ≤ max c₁.epoch c₂.epoch →
       Justified V (fun i => balanceAt x.state i.toNat) genesisBlock votes c →
+      -- The run ends at `y`, and the epoch `e` of the set is chosen per checkpoint.
       ∃ (y : ForkedBeaconState preset) (tail : Run config checks x y) (e : Epoch),
-        y.fork < .glamsterdam ∧ getCurrentEpoch x.state ≤ e ∧ e ≤ E ∧
+        -- The run ends before Gloas.
+        y.fork < .glamsterdam ∧
+        -- The epoch `e` is from that of `x` to `E`.
+        getCurrentEpoch x.state ≤ e ∧ e ≤ E ∧
+        -- The set of the checkpoint is the active set of the last state `y` at `e`.
         V c = (getActiveValidatorIndices y.state e).toFinset ∧
+        -- The run's drop at exit epochs at most `e` is at most `drop`.
         tail.departureDrop (· ≤ e.toNat) ≤ drop) :
-    -- Two justified checkpoints between them have slashable validators of stake `s`.
-    --
-    -- The active stake `U` of `x` is at most three times `s`, plus the decay and the excess.
+    -- Two checkpoints `l` and `r` exist with the facts below.
     ∃ l r : Models.Ffg.Checkpoint β,
+      -- The epoch of `l` is between the epochs of `c₁` and `c₂`.
       min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The epoch of `r` is between the epochs of `c₁` and `c₂`.
       min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The checkpoint `l` is justified, with the stake weighed at `x`.
       Justified V (fun i => balanceAt x.state i.toNat) genesisBlock votes l ∧
+      -- The checkpoint `r` is justified, with the stake weighed at `x`.
       Justified V (fun i => balanceAt x.state i.toNat) genesisBlock votes r ∧
+      -- One hundred times the active stake `U` of `x`, weighed at `x`, is at most the sum below.
       100 * stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset ≤
+        -- The first summand is 300 times the stake `s` of the slashable validators of both sets.
         300 * stake (fun i => balanceAt x.state i.toNat)
             {v ∈ V l ∩ V r | Models.Ffg.Slashable votes v} +
+          -- The second is the decay: twice `SAFETY_DECAY` times the total active balance `T`.
           2 * SAFETY_DECAY.toNat * total.toNat +
+          -- The third is 200 times the excess `X` of the margin, read at `x`.
           200 * activeSetPeriodExcess (config := config) x E.toNat drop churn.toNat := by
   -- The first finalized checkpoint is justified, so a run from `x` ends before Gloas.
   have notGloas : x.fork < .glamsterdam := by

@@ -86,8 +86,9 @@ theorem verifyKzgCommitmentsInclusionProof_binding {preset : Preset} {fork : For
           (firstBranch.toList.map fun node => ⟨node.toArray⟩),
         ∃ b ∈ branchMessages index 0 ⟨other.toArray⟩
           (secondBranch.toList.map fun node => ⟨node.toArray⟩),
-          -- Both messages are pairs of 32-byte nodes.
+          -- The first message is a pair of 32-byte nodes.
           a.size = 64 ∧
+          -- The second message is a pair of 32-byte nodes.
           b.size = 64 ∧
           -- The two messages differ, and their SHA-256 hashes are equal.
           a ≠ b ∧
@@ -132,8 +133,9 @@ theorem verifyDataColumnSidecarInclusionProof_binding {preset : Preset} {fork : 
         ∃ b ∈ branchMessages index 0 ⟨other.toArray⟩
           ((second.kzgCommitmentsInclusionProof beforeGloas).toList.map
             fun node => ⟨node.toArray⟩),
-          -- Both messages are pairs of 32-byte nodes.
+          -- The first message is a pair of 32-byte nodes.
           a.size = 64 ∧
+          -- The second message is a pair of 32-byte nodes.
           b.size = 64 ∧
           -- The two messages differ, and their SHA-256 hashes are equal.
           a ≠ b ∧
@@ -163,8 +165,9 @@ theorem verifyPartialDataColumnHeaderInclusionProof_binding {preset : Preset} {f
           (first.kzgCommitmentsInclusionProof.toList.map fun node => ⟨node.toArray⟩),
         ∃ b ∈ branchMessages index 0 ⟨other.toArray⟩
           (second.kzgCommitmentsInclusionProof.toList.map fun node => ⟨node.toArray⟩),
-          -- Both messages are pairs of 32-byte nodes.
+          -- The first message is a pair of 32-byte nodes.
           a.size = 64 ∧
+          -- The second message is a pair of 32-byte nodes.
           b.size = 64 ∧
           -- The two messages differ, and their SHA-256 hashes are equal.
           a ≠ b ∧
@@ -721,9 +724,7 @@ theorem shape_of_mem_getDataColumnSidecars {preset : Preset} {fork : Fork}
   exact column
 
 open Cryptography.Kzg in
-/-- A sidecar of the column builder passes its shape check exactly when two conditions hold.
-
-Before Gloas, the rows fit the blob limit; from Gloas, the bid holds one commitment per row. -/
+/-- A sidecar of the column builder passes its shape check exactly when two conditions hold. -/
 theorem verifyDataColumnSidecar_eq_true_iff_of_getDataColumnSidecars {preset : Preset}
     {config : Config} {fork : Fork} {header : Until .glamsterdam fork SignedBeaconBlockHeader}
     {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
@@ -732,8 +733,11 @@ theorem verifyDataColumnSidecar_eq_true_iff_of_getDataColumnSidecars {preset : P
     {root : Since .glamsterdam fork Root} {slot : Since .glamsterdam fork Slot}
     {bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)}
     {rows : List (Array Cell × Array KZGProof)} {sidecars : List (DataColumnSidecar preset fork)}
+    -- The column builder makes the sidecars `sidecars` from its inputs and the rows `rows`.
     (built : getDataColumnSidecars preset header commitments branch root slot rows = .ok sidecars)
+    -- The sidecar `sidecar` is one of them.
     {sidecar : DataColumnSidecar preset fork} (member : sidecar ∈ sidecars) :
+    -- Its shape check, with the commitments of the bid, passes exactly when both facts below hold.
     verifyDataColumnSidecar preset config sidecar bidCommitments = true ↔
       -- Before Gloas, the rows number at most the blob limit at the epoch of the header.
       (∀ beforeGloas : fork < .glamsterdam, rows.length ≤
@@ -764,11 +768,11 @@ theorem verifyDataColumnSidecar_eq_true_iff_of_getDataColumnSidecars {preset : P
       exact ⟨positive, rfl, rfl⟩
 
 open Cryptography.Kzg in
-/-- Each sidecar built from a block passes its shape check when its rows fit the block.
-
-Before Gloas, they fit the blob limit; from Gloas, the bid holds one commitment per row. -/
+/-- Each sidecar built from a block passes its shape check when its rows fit the block. -/
 theorem verifyDataColumnSidecar_of_getDataColumnSidecarsFromBlock {preset : Preset}
-    {config : Config} {fork : Fork} (deneb : .dencun ≤ fork)
+    {config : Config} {fork : Fork}
+    -- The fork is Deneb or later.
+    (deneb : .dencun ≤ fork)
     {signed : SignedBeaconBlock preset fork} {rows : List (Array Cell × Array KZGProof)}
     {sidecars : List (DataColumnSidecar preset fork)}
     -- Before Gloas, the rows number at most the blob limit at the epoch of the block.
@@ -778,8 +782,9 @@ theorem verifyDataColumnSidecar_of_getDataColumnSidecarsFromBlock {preset : Pres
     -- From Gloas, the bid of the block holds one commitment per row.
     (bid : ∀ gloas : .glamsterdam ≤ fork,
       (signed.message.bidCommitments gloas).data.size = rows.length)
+    -- The build of the sidecars `sidecars` from the block and the rows succeeds.
     (built : getDataColumnSidecarsFromBlock deneb signed rows = .ok sidecars) :
-    -- From Gloas, the check reads the commitments of the bid of the block.
+    -- Each sidecar passes its shape check, which from Gloas reads the commitments of the bid.
     ∀ sidecar ∈ sidecars,
       verifyDataColumnSidecar preset config sidecar signed.message.bidCommitments = true := by
   unfold getDataColumnSidecarsFromBlock at built
@@ -811,8 +816,8 @@ theorem blobKzgCommitmentsInclusionProof_valid
     (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
     -- A block body.
     {body : BeaconBlockBody preset fork}
-    -- The branch built for the list of commitments of that body.
     {branch : Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat}
+    -- The branch `branch` is built for the list of commitments of that body.
     (built : blobKzgCommitmentsInclusionProof body = .ok branch) :
     -- The list has a root `leaf`, and the body has a root `root`.
     ∃ leaf root, SszType.hashTreeRoot (body.blobKzgCommitments deneb) = .ok leaf ∧
@@ -867,12 +872,13 @@ theorem blobKzgCommitmentsInclusionProof_ok (named : preset = .mainnet ∨ prese
 theorem verifyDataColumnSidecarInclusionProof_body
     -- This holds at Fulu and the BPO forks.
     (fulu : .fusaka ≤ fork)
+    -- The fork is before Gloas.
     (beforeGloas : fork < .glamsterdam)
-    -- The inclusion check of the sidecar passes.
     {sidecar : DataColumnSidecar preset fork}
+    -- The inclusion check of the sidecar passes.
     (valid : verifyDataColumnSidecarInclusionProof preset beforeGloas sidecar = true)
-    -- Take a body whose root is the body root of the header of the sidecar.
     {body : BeaconBlockBody preset fork}
+    -- Take a body whose root is the body root of the header of the sidecar.
     (rooted : SszType.hashTreeRoot body =
       .ok (sidecar.signedBlockHeader beforeGloas).message.bodyRoot)
     -- Take the branch that the full node builds for the list of commitments of that body.
@@ -939,8 +945,9 @@ theorem verifyKzgCommitmentsInclusionProof_built (deneb : .dencun ≤ fork ∧ f
 open Cryptography.Kzg in
 /-- Each sidecar built from a block passes its inclusion check. -/
 theorem getDataColumnSidecarsFromBlock_valid
-    -- It needs a fork from Deneb to the forks before Gloas, and holds for every preset.
+    -- The fork is Deneb or later, and the claim holds for every preset.
     (deneb : .dencun ≤ fork)
+    -- The fork is before Gloas.
     (beforeGloas : fork < .glamsterdam)
     -- A signed block, the cells and proofs of each of its blobs, and the sidecars built from them.
     {signed : SignedBeaconBlock preset fork}
@@ -1288,9 +1295,7 @@ theorem verifyDataColumnSidecarKzgProofs_of_size_ne {preset : Preset} {fork : Fo
   rw [verifyCellKzgProofBatch_cells_mismatch setup (by simpa using unequal)]
   rfl
 
-/-- The column builder succeeds on full rows, with one row per commitment before Gloas.
-
-From Gloas the rows must stay within the limit on the cells of a column. -/
+/-- The column builder succeeds on full rows, with one row per commitment before Gloas. -/
 theorem getDataColumnSidecars_exists_ok {preset : Preset} {fork : Fork}
     {header : Until .glamsterdam fork SignedBeaconBlockHeader}
     {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
@@ -1306,6 +1311,7 @@ theorem getDataColumnSidecars_exists_ok {preset : Preset} {fork : Fork}
       rows.length = (commitments beforeGloas).data.size)
     -- From Gloas, there are at most `MAX_BLOB_COMMITMENTS_PER_BLOCK` rows.
     (bounded : .glamsterdam ≤ fork → rows.length ≤ preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) :
+    -- The column builder succeeds with some list of sidecars.
     ∃ sidecars, getDataColumnSidecars preset header commitments branch root slot rows =
       .ok sidecars := by
   cases built : getDataColumnSidecars preset header commitments branch root slot rows with
@@ -1359,9 +1365,7 @@ theorem getDataColumnSidecars_exists_ok {preset : Preset} {fork : Fork}
       rw [dite_eq_left cellsBound, dite_eq_left proofsBound] at failed
       cases failed
 
-/-- The column builder succeeds on the rows of blobs, under a preset of at most 128 columns.
-
-Before Gloas, there must also be one blob per commitment, and from Gloas at most the limit. -/
+/-- The column builder succeeds on the rows of blobs, under a preset of at most 128 columns. -/
 theorem getDataColumnSidecars_exists_ok_of_computed {preset : Preset} {fork : Fork}
     {setup : TrustedSetup}
     {header : Until .glamsterdam fork SignedBeaconBlockHeader}
@@ -1379,6 +1383,7 @@ theorem getDataColumnSidecars_exists_ok_of_computed {preset : Preset} {fork : Fo
       blobs.length = (commitments beforeGloas).data.size)
     -- From Gloas, there are at most `MAX_BLOB_COMMITMENTS_PER_BLOCK` blobs.
     (bounded : .glamsterdam ≤ fork → blobs.length ≤ preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) :
+    -- The column builder succeeds with some list of sidecars.
     ∃ sidecars, getDataColumnSidecars preset header commitments branch root slot rows =
       .ok sidecars := by
   refine getDataColumnSidecars_exists_ok (fun row member => ?_)
@@ -1389,13 +1394,10 @@ theorem getDataColumnSidecars_exists_ok_of_computed {preset : Preset} {fork : Fo
   obtain ⟨cellsSize, proofsSize⟩ := size_computeCellsAndKzgProofs rowOk
   omega
 
-/-- Each sidecar that the column builder makes from the rows of blobs passes the batch check.
-
-Assume a trusted setup that is well formed for some secret `τ`.
-
-The commitments come from the same blobs, in order: carried before Gloas, in the bid from Gloas. -/
+/-- Each sidecar that the column builder makes from the rows of blobs passes the batch check. -/
 theorem verifyDataColumnSidecarKzgProofs_of_getDataColumnSidecars {preset : Preset} {fork : Fork}
     {setup : TrustedSetup}
+    -- The trusted setup is well formed for some secret `τ`.
     {τ : Cryptography.Bls.Fr} (wellFormed : setup.WellFormed τ)
     {header : Until .glamsterdam fork SignedBeaconBlockHeader}
     {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
@@ -1413,7 +1415,9 @@ theorem verifyDataColumnSidecarKzgProofs_of_getDataColumnSidecars {preset : Pres
     -- From Gloas, the commitments of the bid are those of the blobs, in order.
     (bid : ∀ gloas : .glamsterdam ≤ fork,
       blobs.mapM (blobToKzgCommitment setup) = .ok (bidCommitments gloas).data.toList)
+    -- The column builder makes the sidecars `sidecars` from its inputs and the rows `rows`.
     (built : getDataColumnSidecars preset header commitments branch root slot rows = .ok sidecars) :
+    -- Each of those sidecars passes the batch check of its cells and proofs.
     ∀ sidecar ∈ sidecars,
       verifyDataColumnSidecarKzgProofs setup sidecar bidCommitments = true := by
   obtain ⟨-, entries⟩ := getDataColumnSidecars_spec built

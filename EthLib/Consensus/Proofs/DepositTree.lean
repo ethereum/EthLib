@@ -497,11 +497,15 @@ A climb across one more level hashes its node with the sibling of that level, th
 -/
 theorem climbFinalized_succ (pending : List Root) (size : Nat) (root : Root)
     (level levels : Nat) :
+    -- A climb from `level` across `levels + 1` levels equals the case split below.
     climbFinalized pending size root level (levels + 1)
       = if size.testBit level then
           match pending with
+          -- With the bit of `level` set in `size` and no root left, the climb fails at `level`.
           | [] => .error (.missingFinalized level)
+          -- With the bit set, the last unused root, on the left, is hashed with the node.
           | last :: earlier => climbFinalized earlier size (hashPair last root) (level + 1) levels
+        -- With the bit clear, the node is hashed with the zero subtree of `level`, on the right.
         else climbFinalized pending size (hashPair root (zeroNode level)) (level + 1) levels := by
   have parent : (⟨level, size >>> level⟩ : Cryptography.Merkle.Position).parent
       = ⟨level + 1, size >>> (level + 1)⟩ := by
@@ -1153,21 +1157,22 @@ theorem hashTreeRoot_eq_getRoot_pushLeaves (deposits : Array DepositData)
     leafRoots_eq_map, DEPOSIT_CONTRACT_LIMIT, depthFor_pow]
   simp [← Array.toList_map]
 
-/--
-A finalization that succeeds counts at most the deposits of the tree, and at least those finalized.
-
-The finalized roots and their count compute the root of the deposit data.
-
-The tree keeps its count, prunes the finalized deposits and records the block.
--/
+/-- A finalization that succeeds passes its checks on the count and the root, then prunes. -/
 theorem finalize_ok {tree finalized : DepositTree} {eth1Data : Eth1Data} {height : UInt64}
+    -- Finalizing the tree with the deposit data at block `height` succeeds with `finalized`.
     (done : tree.finalize eth1Data height = .ok finalized) :
+    -- The count of deposits that the data finalizes.
     let count := eth1Data.depositCount.toNat
+    -- The sparse tree after the pruning.
     let sparse :=
+      -- A zero count prunes nothing, and another count prunes the deposits that it counts.
       if count = 0 then tree.tree else tree.tree.finalize count DEPOSIT_CONTRACT_TREE_DEPTH.toNat
+    -- The data counts at most the deposits of the tree, and at least those finalized before.
     count ≤ tree.mixInLength ∧ tree.tree.getFinalized.2 ≤ count
+      -- The finalized roots of the pruned tree and their count compute the root of the data.
       ∧ DepositTreeSnapshot.calculateRootOf sparse.getFinalized.1 sparse.getFinalized.2
         = .ok eth1Data.depositRoot
+      -- The tree keeps its count, takes the pruned tree and records the block hash and height.
       ∧ finalized = { tree with
           tree := sparse
           finalizedExecutionBlock := some (eth1Data.blockHash, height) } := by

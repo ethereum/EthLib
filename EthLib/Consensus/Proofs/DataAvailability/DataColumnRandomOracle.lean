@@ -239,13 +239,9 @@ theorem experimentWith_extractColumnHeaders_queryBound (preset : Preset) {fork :
     IsQueryBoundP (experimentWith (extractColumnHeaders queryHash preset fork) adversary)
       -- Only the calls to the oracle count, not the private sampling.
       (fun t => t.isRight = true)
-      -- The adversary makes `q` calls, and each list root one per commitment, at most `limit`.
-      --
-      -- Here `limit` is the most commitments of a block.
+      -- The adversary makes `q` calls, each list root one per commitment, at most the block limit.
       (q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
-        -- Each list root makes at most `width` more calls, for its inner nodes and its count.
-        --
-        -- Here `width` is the least power of two at least `limit`.
+        -- Each list root adds up to the least power of two at least the limit, for nodes and count.
         2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
         -- Then each of the two climbs makes at most `depth` calls, the depth of the proof.
         2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat) :=
@@ -387,8 +383,6 @@ theorem columnWins_sha256_iff {preset : Preset} {fork : Fork}
     -- The two headers of the adversary, for any preset and fork.
     {claim : PartialDataColumnHeader preset fork × PartialDataColumnHeader preset fork} :
     -- The extraction run with SHA-256, not the oracle, wins exactly when the facts below hold.
-    --
-    -- Taking SHA-256 for the oracle is the idealisation of the model, not a theorem.
     ColumnWins (extractColumnHeaders (m := Id) Cryptography.Hash.Sha256.hash preset fork
         claim).run ↔
       -- The two headers have one body root.
@@ -403,6 +397,7 @@ theorem columnWins_sha256_iff {preset : Preset} {fork : Fork}
         verifyKzgCommitmentsInclusionProof preset claim.2.kzgCommitments
           claim.2.kzgCommitmentsInclusionProof
           claim.2.signedBlockHeader.message.bodyRoot = true := by
+  -- Taking SHA-256 for the oracle is the idealisation of the model, not a theorem.
   rw [extractColumnHeaders_sha256]
   simp only [ColumnWins]
   refine and_congr_right fun sameRoot => and_congr_right fun _ => ?_

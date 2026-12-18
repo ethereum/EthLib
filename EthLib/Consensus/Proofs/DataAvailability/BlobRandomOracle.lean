@@ -319,8 +319,6 @@ theorem blobWins_sha256_iff
     {preset : Preset} {fork : Fork}
     {claim : BlobSidecar preset × BlobSidecar preset} :
     -- The extraction run with SHA-256, not the oracle, wins exactly when the facts below hold.
-    --
-    -- Taking SHA-256 for the oracle is the idealisation of the model, not a theorem.
     BlobWins (extractBlobSidecars (m := Id) Cryptography.Hash.Sha256.hash preset fork claim).run ↔
       -- The two sidecars have one index.
       claim.1.index = claim.2.index ∧
@@ -332,6 +330,7 @@ theorem blobWins_sha256_iff
         -- The inclusion check accepts both of them.
         verifyBlobSidecarInclusionProof preset fork claim.1 = true ∧
         verifyBlobSidecarInclusionProof preset fork claim.2 = true := by
+  -- Taking SHA-256 for the oracle is the idealisation of the model, not a theorem.
   rw [extractBlobSidecars_sha256]
   simp only [BlobWins]
   refine and_congr_right fun sameIndex => and_congr_right fun sameRoot =>

@@ -238,10 +238,15 @@ private theorem floor_le {gloas : Bool}
     -- The inputs of the two windows, a primed one being that of the longer window.
     {stake slashed penalised count score slack carry pending scheduled d d' p p' b b' inactive
       funded h h' f f' : Nat}
-    -- The shorter window ends no later, and both start from Electra or both end before it.
-    (le : h ≤ h') (fork : ForkSplit h h' f f')
-    -- The shorter window has no more departures, partials or departure budget.
-    (departures : d ≤ d') (partials : p ≤ p')
+    -- The shorter window ends no later than the longer one.
+    (le : h ≤ h')
+    -- Both windows start from Electra, or both end before it.
+    (fork : ForkSplit h h' f f')
+    -- The shorter window has no more departures.
+    (departures : d ≤ d')
+    -- It has no more partials.
+    (partials : p ≤ p')
+    -- It has no more departure budget.
     (budget : b ≤ b')
     -- The epoch `t` lies in the shorter window, up to `h + 2`.
     {t : Nat} (inside : t ≤ h + 2) :
@@ -271,10 +276,15 @@ private theorem guard_anti {gloas : Bool}
     -- The inputs of the two windows, a primed one being that of the longer window.
     {stake slashed penalised count score slack carry pending scheduled d d' p p' b b' inactive
       funded h h' f f' : Nat}
-    -- The shorter window ends no later, and both start from Electra or both end before it.
-    (le : h ≤ h') (fork : ForkSplit h h' f f')
-    -- The shorter window has no more departures, partials or departure budget.
-    (departures : d ≤ d') (partials : p ≤ p')
+    -- The shorter window ends no later than the longer one.
+    (le : h ≤ h')
+    -- Both windows start from Electra, or both end before it.
+    (fork : ForkSplit h h' f f')
+    -- The shorter window has no more departures.
+    (departures : d ≤ d')
+    -- It has no more partials.
+    (partials : p ≤ p')
+    -- It has no more departure budget.
     (budget : b ≤ b')
     -- The guard holds for the longer window.
     (guard : aprioriGuardWith preset config gloas stake slashed penalised count score slack carry
@@ -314,12 +324,16 @@ private theorem guard_anti {gloas : Bool}
 private theorem exitFlow_le {gloas : Bool}
     -- The inputs of the two windows, a primed one being that of the longer window.
     {count scheduled pending carry inactive funded h h' f f' : Nat}
-    -- The shorter window ends no later, and both start from Electra or both end before it.
-    (le : h ≤ h') (fork : ForkSplit h h' f f')
+    -- The shorter window ends no later than the longer one.
+    (le : h ≤ h')
+    -- Both windows start from Electra, or both end before it.
+    (fork : ForkSplit h h' f f')
     -- The epoch `t'` is no earlier than `t`.
     {t t' : Nat} (later : t ≤ t')
-    -- The epoch `t` lies in the shorter window, up to `h + 1`, and `t'` in the longer one.
-    (inside : t ≤ h + 1) (inside' : t' ≤ h' + 1) :
+    -- The epoch `t` lies in the shorter window, up to `h + 1`.
+    (inside : t ≤ h + 1)
+    -- The epoch `t'` lies in the longer window, up to `h' + 1`.
+    (inside' : t' ≤ h' + 1) :
     -- The exits at `t` of the shorter window are at most those at `t'` of the longer one.
     exitFlowWith preset config gloas count scheduled h f
         (stakeCeilingWith preset config gloas count scheduled pending carry inactive funded h f)
@@ -343,9 +357,11 @@ private theorem exitFlow_le {gloas : Bool}
 private theorem consolidationFlow_le {gloas : Bool}
     -- The inputs of the two windows, a primed one being that of the longer window.
     {count scheduled pending carry inactive funded h h' f f' : Nat}
-    -- The shorter window ends no later, and both start from Electra or both end before it.
-    (le : h ≤ h') (fork : ForkSplit h h' f f') {t t' : Nat}
-    -- The epoch `t` lies in the shorter window, up to `h + 1`; the epoch `t'` is any.
+    -- The shorter window ends no later than the longer one.
+    (le : h ≤ h')
+    -- Both windows start from Electra, or both end before it.
+    (fork : ForkSplit h h' f f') {t t' : Nat}
+    -- The epoch `t` lies in the shorter window, up to `h + 1`, and `t'` is any epoch.
     (inside : t ≤ h + 1) :
     -- The consolidations at `t` of the shorter window are at most those at `t'` of the longer.
     consolidationFlowWith preset config gloas h f

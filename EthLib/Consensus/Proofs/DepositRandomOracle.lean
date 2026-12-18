@@ -283,8 +283,6 @@ theorem extractDeposits_sha256 (claim : DepositClaim) :
 /-- With SHA-256 as the node hash, a win is two deposits that the deposit check accepts. -/
 theorem depositWins_sha256_iff {claim : DepositClaim} :
     -- The extraction run with SHA-256, not the oracle, wins exactly when the facts below hold.
-    --
-    -- Taking SHA-256 for the oracle is the idealisation of the model, not a theorem.
     DepositWins (extractDeposits (m := Id) Cryptography.Hash.Sha256.hash claim).run ↔
       -- The two deposits have different data.
       claim.first.data ≠ claim.second.data ∧
@@ -298,6 +296,7 @@ theorem depositWins_sha256_iff {claim : DepositClaim} :
           -- Its proof of 33 nodes climbs from `leaf` at the same index to the same root.
           isValidMerkleBranch leaf claim.second.proof.toList
             (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) claim.index claim.root = true := by
+  -- Taking SHA-256 for the oracle is the idealisation of the model, not a theorem.
   rw [extractDeposits_sha256]
   simp only [DepositWins]
   refine and_congr_right fun _ => ?_

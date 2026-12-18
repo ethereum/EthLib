@@ -67,12 +67,18 @@ private theorem epochReplayAction_sources {f : Fork} {k : EpochStage}
       exact ⟨[], by simp, by simp, by simp, fun _ => by simp⟩
 
 /-- The replay of an epoch, from Altair, runs justification and inactivity, then the rewards. -/
-private theorem epochReplay_events_core {f : Fork} (altair : .altair ≤ f)
+private theorem epochReplay_events_core {f : Fork}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ f)
     {cached : BeaconState preset f} {post : BalanceReplay preset f}
+    -- The stages before the builder payments replay from `cached`, with no event, to `post`.
     (trace : EpochTrace (epochReplayAction (config := config) (checks := checks))
       EpochStage.prefixStages (cached, []) post) :
+    -- The justification stage leads from `cached` to a state `just`.
     ∃ just pass rewarded later, EpochStage.Edge config checks .justification cached just ∧
+      -- The inactivity stage leads from `just` to a state `pass`.
       EpochStage.Edge config checks .inactivity just pass ∧
+      -- The rewards pass replays from `pass`, with no event, to `rewarded`.
       replayRewards (config := config) (pass, []) = .ok rewarded ∧
       -- Its events are those of the rewards pass, replayed from the state after the score update.
       post.2 = rewarded.2 ++ later ∧
@@ -422,24 +428,40 @@ private theorem epochBalanceReplay_deposits {checks : SignatureChecks}
 
 /-- The deposit events of one step credit no withdrawable pending source. -/
 private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
-    {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (step : Step config checks x y)
+    {g x y : ForkedBeaconState preset}
+    -- A run goes from the genesis state `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- One step leads from `x` to `y`.
+    (step : Step config checks x y)
+    -- The withdrawability delay is at least one epoch.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The replay of the step records the balance events `events`.
     {events : List (BalanceEvent preset)} (ok : step.balanceEvents = .ok events) :
+    -- Assume each event's balance changes are within its limits.
     (EventsBounded events →
+      -- Then each deposit event has no withdrawn consolidation credit.
       ∀ e ∈ events, e.source = .deposits → withdrawnConsolidationCredit e = 0) ∧
+    -- When the step is a slot step `across`, the next three facts hold.
     ∀ (across : advanceSlotAcross config checks x = .ok y), step = Step.slot across →
-      -- A deposit event of a slot is the pending-deposit pass at an ordered state.
-      --
-      -- That state has matching sizes.
+      -- For each deposit event, `x` is at Electra or later, with two states `u` and `v`.
       (∀ e ∈ events, e.source = .deposits →
         ∃ (electra : .pectra ≤ x.fork) (u v : BeaconState preset x.fork),
+          -- The state `u` has matching sizes.
+          BalancesMatch u ∧
+          -- Its exits are ordered.
+          ExitsOrdered u ∧
           -- The registry of that state keeps its assigned epochs to the end of the slot.
-          BalancesMatch u ∧ ExitsOrdered u ∧ RegistryLifecycle u y.state ∧
+          RegistryLifecycle u y.state ∧
+            -- The pass of pending deposits leads from `u` to `v`.
             processPendingDeposits config checks u electra = .ok v ∧
+            -- The event runs from `u` to `v`.
             e.before = ⟨x.fork, u⟩ ∧ e.after = ⟨x.fork, v⟩) ∧
+      -- A slot with a deposit event enters the next epoch.
       ((∃ e ∈ events, e.source = .deposits) →
         (getCurrentEpoch y.state).toNat = (getCurrentEpoch x.state).toNat + 1) ∧
+      -- The step records at most one deposit event.
       (events.filter fun e => e.source = .deposits).length ≤ 1 := by
   cases step with
   | @block fork _ _ engine signed due blockOk =>
@@ -963,8 +985,9 @@ theorem runScore_le_start {x y : ForkedBeaconState preset} (tail : Run config ch
 
 /-- After a score update on a branch from `x`, each score of the registry at `x` is small. -/
 theorem referenceScores_le {x z : ForkedBeaconState preset}
-    -- A branch from Altair runs from `x` to its last state `z`.
+    -- A branch runs from `x` to its last state `z`.
     (head : Run config checks x z)
+    -- The state `x` is at Altair or later.
     (altair : .altair ≤ x.fork)
     -- It starts at Electra or later, or it ends before Electra.
     (era : .pectra ≤ x.fork ∨ z.fork < .pectra)
@@ -1251,21 +1274,23 @@ Their balance is at most the effective stake of the keys active at `t - 1`.
 That stake is read at an earlier state `u`.
 -/
 
-/-- The participants of the previous epoch weigh at most the stake at `u` of its active keys.
-
-The pass must keep the activity of `u` at that epoch, and its effective balances. -/
+/-- The participants of the previous epoch weigh at most the stake at `u` of its active keys. -/
 private theorem participating_le_reference {f h : Fork} {u : BeaconState preset f}
-    {pass : BeaconState preset h} (altair : .altair ≤ h)
-    -- Each participant is active at `t - 1`.
-    --
-    -- Its effective balance has not changed since the earlier state `u`.
+    {pass : BeaconState preset h}
+    -- The fork of `pass` is Altair or later.
+    (altair : .altair ≤ h)
+    -- The pass keeps the activity of `u` at each epoch up to its previous epoch.
     (active : ActiveKept (getPreviousEpoch pass) u pass)
+    -- Each key of `u` has the same effective balance at `pass`.
     (effective : ∀ i, i < u.validators.data.size →
       effectiveAt ⟨h, pass⟩ i = effectiveAt ⟨f, u⟩ i)
     {flag : UInt64} {participating : List ValidatorIndex} {balance : Gwei}
+    -- The unslashed participants with the flag `flag` in the previous epoch are `participating`.
     (flagged : getUnslashedParticipatingIndices pass altair flag (getPreviousEpoch pass) =
       .ok participating)
+    -- The total balance of `participating` at `pass` is `balance`.
     (weighed : getTotalBalance pass participating = .ok balance) :
+    -- The balance is at most the larger of one increment and the previous active stake at `u`.
     balance.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
       (∑ i ∈ (getActiveValidatorIndices u (getPreviousEpoch pass)).toFinset,
         effectiveAt ⟨f, u⟩ i.toNat) := by
@@ -1364,27 +1389,33 @@ theorem pass_kept {r s : ForkedBeaconState preset}
     (run_same_epoch_effective inner same) same cachedOk justified scored
   exact ⟨active, effective, epoch⟩
 
-/-- After an epoch boundary, the keys active at the previous epoch weigh at most the funding.
-
-That is the funding at the last state `z` before the boundary, the deposit cap and the credits.
-
-The credits are the funding credits of the slot from `z`, whose epoch transition ends that epoch.
-
-They are counted at the output `e` of that transition, whose current epoch is still the old one. -/
+/-- After an epoch boundary, the keys active at the previous epoch weigh at most the funding. -/
 theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
-    (shared : Run config checks g z) (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run goes from the genesis state `g` to `z`.
+    (shared : Run config checks g z)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The slot from `z`, with the upgrades it reaches, gives `w`.
     (boundary : advanceSlotAcross config checks z = .ok w)
+    -- The epoch of `z` is less than the epoch of `w`.
     (crossing : getCurrentEpoch z.state < getCurrentEpoch w.state)
-    (electra : .pectra ≤ z.fork) (gloas : Bool) (flag : gloas = false → w.fork < .glamsterdam)
+    -- The state `z` is at Electra or later.
+    (electra : .pectra ≤ z.fork)
+    -- With the Gloas flag `gloas` off, the state `w` is before Gloas.
+    (gloas : Bool) (flag : gloas = false → w.fork < .glamsterdam)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {events : List (BalanceEvent preset)}
+    -- The slot step from `z` to `w` records the balance events `events`.
     (replayed : (Step.slot boundary).balanceEvents = .ok events) :
-    -- For `t >= 1`, `u` is the output of the epoch transition that ends `t - 1`.
-    --
-    -- Its current epoch is still `t - 1`, so its funded stake counts every such key.
+    -- The keys active at the previous epoch of `w` weigh, at `w`, at most a sum of three parts.
     ∑ i ∈ (getActiveValidatorIndices w.state (getPreviousEpoch w.state)).toFinset,
         effectiveAt w i.toNat ≤
-      fundedStake z + fundingCarry z + depositCapFor config gloas +
+      -- The first part is the funding at `z`, the last state before the boundary.
+      fundedStake z + fundingCarry z +
+        -- The second part is the deposit cap.
+        depositCapFor config gloas +
+        -- The third part is the funding credits of the slot from `z`, which ends the epoch.
         (events.map fundingCredit).sum := by
   have zFlag : gloas = false → z.fork < .glamsterdam := fun unset =>
     Nat.lt_of_le_of_lt (Step.slot boundary).chainStep.fork_le (flag unset)
@@ -1431,6 +1462,7 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
     simp only [effectiveAt, registry]
   rw [previous, sameKeys]
   simp only [weights]
+  -- The epoch step's output still has the old epoch, so its funded stake counts each such key.
   have active :
       ∑ i ∈ (getActiveValidatorIndices run.epoched (getCurrentEpoch run.epoched)).toFinset,
         effectiveAt ⟨z.fork, run.epoched⟩ i.toNat ≤ fundedStake ⟨z.fork, run.epoched⟩ :=

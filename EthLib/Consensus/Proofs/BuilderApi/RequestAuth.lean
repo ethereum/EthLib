@@ -93,9 +93,13 @@ theorem notProposer_mem_iff {config : Config} {checks : SignatureChecks} {agreed
 
 /-- From Gloas, preferences fail on the proposer when the lookahead names another validator. -/
 theorem notProposer_mem_of_lookahead {config : Config} {checks : SignatureChecks}
-    -- The agreed data, the clock, the builder's state, the keys, the header and the request.
+    -- The agreed data, the clock and the builder's state.
     {agreed : ByteArray} {currentSlot : Slot} {preset : Preset} {fork : Fork}
-    {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork} {pubkey key : BLSPubkey}
+    {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The keys, the header and the request.
+    {pubkey key : BLSPubkey}
     {versionHeader : Option String} {request : BuilderPreferencesRequest} {index : ValidatorIndex}
     {failures : List AuthFailure}
     -- The lookahead of the state names the validator `index` as the proposer of the slot.

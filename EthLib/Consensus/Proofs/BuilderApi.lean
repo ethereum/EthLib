@@ -322,8 +322,9 @@ theorem BeaconBlock.computeSigningRoot_blind {block : BeaconBlock preset fork}
 
 /-- From Bellatrix to Fulu, a signature verifies on a blinded block exactly as on its full block. -/
 theorem verifyBlindedBlockSignature_blind {config : Config} {checks : SignatureChecks}
-    -- The state, the full block and the fork range of the builder API.
+    -- The state and the full block.
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The fork is in the range of the builder API, from Bellatrix to Fulu.
     {range : HasBuilderApi fork} {blinded : BlindedBeaconBlock preset fork}
     -- The blinded block is the full block with the header of its payload.
     (made : block.blind range = .ok blinded)
