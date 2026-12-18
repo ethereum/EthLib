@@ -277,6 +277,19 @@ lean_exe «known-answers» where
   srcDir := "scripts"
   root := `KnownAnswers
 
+/-- Offline behavioral tests of the opt-in unsigned-record model and v4 regressions. -/
+lean_exe «test-unsigned-enr» where
+  srcDir := "scripts"
+  root := `TestUnsignedEnr
+
+/-- The unsigned ENR draft model, built only when explicitly requested. -/
+lean_lib «UnsignedEnrModel» where
+  requiresModuleSystem := true
+  roots := #[`EthLib.Networking.Proofs.Models.UnsignedEnr]
+  globs := #[.one `EthLib.Networking.Proofs.Models.UnsignedEnr]
+  precompileModules := false
+  platformIndependent := true
+
 /-- The gas rules that the fixture observer can distinguish. -/
 lean_lib «EvmGasCoverage» where
   srcDir := "scripts"

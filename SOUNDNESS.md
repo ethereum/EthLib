@@ -942,6 +942,15 @@ The secret is then the `x` of their product, as 32 big-endian bytes.
 `ecdsaForgery_of_forgery` (`Networking/Proofs/Enr/Security.lean`) proves that a forged EIP-778 "v4" record gives a forgery of ECDSA with Keccak-256 on a fresh message.
 The security of records then rests on the chosen-message security of that ECDSA, which EthLib assumes and does not prove; the bound on the chosen-message game above is proved only in the bijective random oracle model.
 
+### Unsigned ENR draft model
+
+The [unsigned-record model](EthLib/Networking/Proofs/Models/README.md) follows the proposals in [network-specs issue 294](https://github.com/ethereum/network-specs/issues/294), separately from normative v4.
+`receipt_history_preserves` (`Networking/Proofs/Models/UnsignedEnr.lean`) shows that arbitrary relayed records preserve all authenticated endpoint and record facts, without cryptographic assumptions.
+`authentic_run` assumes that accepted direct-contact evidence identifies the key at the observed endpoint and that accepted record evidence confirms the exact contents.
+Its starting state must also satisfy the authenticity predicate.
+The model supplies no transport implementation or refinement theorem, and proves no PQ security bound.
+Key uniqueness additionally needs exclusion of a second preimage for the designated key; matching a hash alone proves neither key possession nor endpoint provenance.
+
 ### ENR addresses and ports
 
 `Enr.endpoints` (`Networking/Enr/Address.lean`) reads the IPv4 and IPv6 endpoints of a record from the eight keys `ip`, `ip6`, `tcp`, `tcp6`, `udp`, `udp6`, `quic` and `quic6`.
@@ -12676,6 +12685,9 @@ The Python bindings expose the block cipher, CTR and GCM, as `encrypt_block`, `d
 A security theorem rests on a model, such as a random oracle for a hash.
 Each such theorem of EthLib rests on the idealisations listed below, and on any hypothesis that its statement names.
 The two theorems of Casper FFG share one bullet, as do the signature theorems of the light client.
+- Unsigned ENR draft: the public-key hash and direct-contact and record-confirmation checks are abstract parameters.
+  Their soundness is a hypothesis against independent semantic relations; no TLS, QUIC or PQ primitive establishes it here.
+  The receipt-only theorems require no such hypothesis.
 - Merkle search bounds: each new `(level, position, left, right)` input receives an independent uniform answer from a finite nonempty range.
   Repeated inputs receive the same answer, and the initial cache is empty.
   The second-preimage game fixes the leaves independently of the oracle and covers one tree, with no tree address.

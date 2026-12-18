@@ -12,6 +12,8 @@
 # An import listed in scripts/check_layers_baseline.txt under the label `model` passes, each one with its reason.
 
 models = [
+  # Provenance in the unsigned-record draft of network-specs issue 294.
+  "EthLib.Networking.Proofs.Models",
   # Casper FFG, LMD-GHOST, the payload tree of Gloas, the network and the stake.
   "EthLib.Consensus.Proofs.Models",
   "EthLib.Consensus.Proofs.ForkChoiceNetworkModel",

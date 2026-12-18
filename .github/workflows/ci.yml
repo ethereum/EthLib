@@ -658,6 +658,13 @@ jobs:
           bash scripts/build_timing_report.sh run declarations "$BUILD_TIMING_RESULTS" --
           lake env .lake/build/bin/check-decls
 
+      - name: unsigned ENR draft model
+        if: ${{ !cancelled() }}
+        run: |
+          lake build --wfail EthLib.Networking.Proofs.Models.UnsignedEnr test-unsigned-enr
+          lake env .lake/build/bin/test-unsigned-enr
+          lake env .lake/build/bin/check-decls --scope EthLib.Networking.Proofs.Models.UnsignedEnr --baseline /dev/null EthLib.Networking.Proofs.Models.UnsignedEnr
+
       - name: theorem baseline
         if: ${{ !cancelled() }}
         shell: bash
