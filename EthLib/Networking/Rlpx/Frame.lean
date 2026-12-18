@@ -156,11 +156,29 @@ def writeFrame (st : FrameState) (frameData : ByteArray) :
       -- The stream moves past the blocks of the frame ciphertext.
       { st with counter := advance (paddedSize size / BLOCK_SIZE) counter, mac := h2 })
 
-/-- The data of the frame at offset `pos` of `input`, the state after it, and the offset after it.
+/-- A frame read at an offset of a stream: its data, the state after it, and the offset after it.
 
 The offsets let a stream of frames be read without copying what is left of it. -/
+structure FrameReadAt where
+  /-- `frame-data`, the decrypted frame ciphertext before `frame-padding`. -/
+  data : ByteArray
+  /-- The state of the direction after the frame. -/
+  state : FrameState
+  /-- The offset just after the frame, where the next frame starts. -/
+  nextOffset : Nat
+
+/-- A frame read at the start of a stream: its data, the state after it, and the bytes after it. -/
+structure FrameRead where
+  /-- `frame-data`, the decrypted frame ciphertext before `frame-padding`. -/
+  data : ByteArray
+  /-- The state of the direction after the frame. -/
+  state : FrameState
+  /-- The bytes of the stream after the frame. -/
+  rest : ByteArray
+
+/-- The frame at offset `pos` of `input`, read with the state `st`. -/
 def readFrameAt (st : FrameState) (input : ByteArray) (pos : Nat) :
-    Except FrameError (ByteArray × FrameState × Nat) :=
+    Except FrameError FrameReadAt :=
   -- Each part is cut at its offset from `pos`, so a frame costs its own size, not the input's.
   let left := input.size - pos
   -- The header ciphertext and the header MAC take 16 bytes each.
@@ -197,15 +215,19 @@ def readFrameAt (st : FrameState) (input : ByteArray) (pos : Nat) :
           -- `frame-data || frame-padding`, then the padding is dropped.
           let data := (crypt st.aesKey counter frameCt).data.toList.take size
           -- The stream moves past the blocks of the frame ciphertext.
-          .ok (⟨data.toArray⟩, { st with counter := advance (n / BLOCK_SIZE) counter, mac := h2 },
-            pos + needed)
+          .ok {
+            data := ⟨data.toArray⟩
+            state := { st with counter := advance (n / BLOCK_SIZE) counter, mac := h2 }
+            nextOffset := pos + needed }
 
-/-- The data of the frame at the start of `input`, the state after it, and the bytes after it. -/
-def readFrame (st : FrameState) (input : ByteArray) :
-    Except FrameError (ByteArray × FrameState × ByteArray) := do
-  let (data, st, next) ← readFrameAt st input 0
+/-- The frame at the start of `input`, read with the state `st`. -/
+def readFrame (st : FrameState) (input : ByteArray) : Except FrameError FrameRead := do
+  let frame ← readFrameAt st input 0
   -- The bytes after the frame, from the offset where it ends.
-  return (data, st, input.extract next input.size)
+  return {
+    data := frame.data
+    state := frame.state
+    rest := input.extract frame.nextOffset input.size }
 
 /--
 The sending direction of a session, from its secrets.

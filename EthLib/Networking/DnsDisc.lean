@@ -361,7 +361,8 @@ The lookup is the DNS: any function from a name to the text of its TXT record.
 
 Each text must have the hash of its name, so a resolver cannot change it unseen. -/
 def walk (lookup : String → Option String) (domain : String) :
-    Nat → List (Subtree × Hash) → List (Subtree × Hash) → Found → Except DnsError Found
+    (budget : Nat) → (pending visited : List (Subtree × Hash)) → (found : Found) →
+      Except DnsError Found
   | _, [], _, found => return found
   -- Not in the source: a budget bounds the hashes taken, since a lookup can make an endless tree.
   --
@@ -441,7 +442,7 @@ It also finds nothing when the first two texts that differ have different hashes
 
 It tracks each hash with its subtree, as the walk does. -/
 def walkCollision (lookup1 lookup2 : String → Option String) (domain : String) :
-    Nat → List (Subtree × Hash) → List (Subtree × Hash) → Option (String × String)
+    (budget : Nat) → (pending visited : List (Subtree × Hash)) → Option (String × String)
   | _, [], _ => none
   | 0, _ :: _, _ => none
   | budget + 1, (tree, hash) :: pending, visited =>

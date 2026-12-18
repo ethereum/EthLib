@@ -97,10 +97,11 @@ theorem readFrame_eq
               -- The data is the first `size` bytes of the decrypted frame ciphertext.
               let data := (crypt st.aesKey counter frameCt).data.toList.take size
               -- The reader returns the data, the new state and the bytes after the frame.
-              .ok (⟨data.toArray⟩,
+              .ok {
+                data := ⟨data.toArray⟩
                 -- The counter moves by the `n / 16` blocks of the frame, and the MAC is `h2`.
-                { st with counter := advance (n / BLOCK_SIZE) counter, mac := h2 },
-                ⟨(bytes.drop needed).toArray⟩) := by
+                state := { st with counter := advance (n / BLOCK_SIZE) counter, mac := h2 }
+                rest := ⟨(bytes.drop needed).toArray⟩ } := by
   -- The input's size is the length of its list of bytes.
   have hsize : input.size = input.data.toList.length := by
     simp only [ByteArray.size, Array.length_toList]
@@ -149,7 +150,9 @@ It ends at the offset where those bytes end, less the bytes after the frame. -/
 theorem readFrameAt_eq (st : FrameState) (input : ByteArray) (pos : Nat) :
     readFrameAt st input pos =
       (readFrame st (input.extract pos input.size)).map
-        fun (data, st', rest) => (data, st', input.size - rest.size) := by
+        fun frame =>
+          { data := frame.data, state := frame.state,
+            nextOffset := input.size - frame.rest.size } := by
   -- The bytes from the offset are as many as the input has left there.
   have hB : (input.extract pos input.size).size = input.size - pos := by simp
   -- Both sides then compare the same sizes and cut the same parts.
@@ -200,7 +203,7 @@ Any bytes after the frame come back untouched.
 -/
 theorem readFrame_writeFrame {st st' : FrameState} {frameData frame : ByteArray}
     (h : writeFrame st frameData = .ok (frame, st')) (rest : ByteArray) :
-    readFrame st (frame ++ rest) = .ok (frameData, st', rest) := by
+    readFrame st (frame ++ rest) = .ok { data := frameData, state := st', rest } := by
   unfold writeFrame at h
   by_cases hsize : 16777216 ≤ frameData.size
   · simp [hsize] at h
@@ -245,7 +248,7 @@ theorem readFrame_writeFrame {st st' : FrameState} {frameData frame : ByteArray}
   simp only [c1, c2, c3, c4, ite_false]
   -- The frame data is the first bytes of the padded data.
   rw [hF, crypt_crypt, hP]
-  simp only [ByteArray.data_append, Array.toList_append, Except.ok.injEq, Prod.mk.injEq]
+  simp only [ByteArray.data_append, Array.toList_append, Except.ok.injEq, FrameRead.mk.injEq]
   refine ⟨?_, ?_, trivial⟩
   · simp
   · rfl
@@ -255,7 +258,7 @@ theorem readFrame_writeFrame {st st' : FrameState} {frameData frame : ByteArray}
 /-- A frame that the reader accepts has both MACs right, and the input is long enough. -/
 theorem readFrame_eq_ok
     -- `st` is the state of the receiving direction, `input` the input, and `out` the result.
-    {st : FrameState} {input : ByteArray} {out : ByteArray × FrameState × ByteArray}
+    {st : FrameState} {input : ByteArray} {out : FrameRead}
     -- The reader accepts the input.
     (h : readFrame st input = .ok out) :
     -- `b` is the list of the input's bytes.
@@ -428,7 +431,7 @@ theorem readFrame_changed
     -- The MAC state of the direction is the state after the bytes `t`.
     (ht : st.mac = Hasher256.empty.absorb t)
     -- `f'` is the changed frame, `rest` the bytes after it, and `out` the result of the reader.
-    {f' rest : ByteArray} {out : ByteArray × FrameState × ByteArray}
+    {f' rest : ByteArray} {out : FrameRead}
     -- The changed frame has the length of the honest frame.
     (hsize : f'.size = f.size)
     -- The changed frame keeps the header MAC of the honest frame, its second block.
@@ -558,7 +561,7 @@ The initiator's receiving state is the recipient's sending state.
 theorem egress_ingress_of_respond {initiator recipient : Keys} {sealingI sealingR : Sealing}
     {auth ack : ByteArray} {remote : Secp256k1.Point} {secrets : Secrets}
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
-    (hresp : respond recipient sealingR auth = .ok (ack, remote, secrets)) :
+    (hresp : respond recipient sealingR auth = .ok { ack, initiatorStaticKey := remote, secrets }) :
     ∃ mine, finish initiator auth ack = .ok mine ∧ mine.egress = secrets.ingress ∧
       mine.ingress = secrets.egress :=
   ⟨_, finish_respond hauth hresp, rfl, rfl⟩
