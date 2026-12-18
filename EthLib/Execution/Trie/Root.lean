@@ -122,11 +122,14 @@ def commonPrefixLength : List Nibble → List Nibble → Nat
 
 That value comes from the values beside the children and the encodings held by hash. -/
 def composeStepM {m : Type → Type} [Monad m] {β : Type} (hash : ByteArray → m Hash32)
-    (empty : β) (extension : List Nibble → Option ByteArray → β → β)
+    (empty : β)
+    (extension : (sharedNibbles : List Nibble) → (childEncoding : Option ByteArray) →
+      (childValue : β) → β)
     (branch : Vector (Option ByteArray × β) 16 → β)
-    (recurse : List (List Nibble × ByteArray) → Nat →
+    (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT RlpError m (Option InternalNode × β)) :
-    List (List Nibble × ByteArray) → Nat → ExceptT RlpError m (Option InternalNode × β)
+    (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      ExceptT RlpError m (Option InternalNode × β)
   -- `obj` lists the full path of each key with its value.
   --
   -- The first `level` nibbles of every path are already consumed.
@@ -176,17 +179,19 @@ def composeStepM {m : Type → Type} [Monad m] {β : Type} (hash : ByteArray →
 
 The first `level` nibbles of every path are already consumed. -/
 def patricializeStepM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
-    (recurse : List (List Nibble × ByteArray) → Nat → ExceptT RlpError m (Option InternalNode))
+    (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      ExceptT RlpError m (Option InternalNode))
     (obj : List (List Nibble × ByteArray)) (level : Nat) :
     ExceptT RlpError m (Option InternalNode) := do
   -- The step that builds nothing beside each node.
-  let built ← composeStepM hash () (fun _ _ _ => ()) (fun _ => ())
-    (fun sub deeper => do return (← recurse sub deeper, ())) obj level
+  let built ← composeStepM hash () (fun _sharedNibbles _childEncoding _childValue => ())
+    (fun _children => ()) (fun sub deeper => do return (← recurse sub deeper, ())) obj level
   return built.1
 
 /-- One step of the node composition, with a plain hash. -/
 def patricializeStep (hash : ByteArray → Hash32)
-    (recurse : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode))
+    (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      Except RlpError (Option InternalNode))
     (obj : List (List Nibble × ByteArray)) (level : Nat) : Except RlpError (Option InternalNode) :=
   (patricializeStepM (m := Id) hash recurse obj level).run
 
@@ -194,7 +199,8 @@ def patricializeStep (hash : ByteArray → Hash32)
 
 When the budget runs out, a nested call gives no node. -/
 def patricializeAuxM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) :
-    Nat → List (List Nibble × ByteArray) → Nat → ExceptT RlpError m (Option InternalNode)
+    (fuel : Nat) → (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      ExceptT RlpError m (Option InternalNode)
   -- Why fuel: the kernel cannot unfold well-founded recursion.
   --
   -- So it could not evaluate a concrete root.
@@ -204,7 +210,7 @@ def patricializeAuxM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash3
   -- Each level of nested calls on two keys or more consumes more nibbles of the paths.
   --
   -- So a budget of one more than the longest path never runs out, as the proofs show.
-  | 0 => patricializeStepM hash fun _ _ => pure none
+  | 0 => patricializeStepM hash fun _obj _level => pure none
   | fuel + 1 => patricializeStepM hash (patricializeAuxM hash fuel)
 
 /-- The node composition with a budget, with a plain hash. -/

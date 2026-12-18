@@ -74,7 +74,9 @@ private theorem length_markedProofs_eq_count {mask : CellMask} {commitments proo
     (counted : proofs.length = CELLS_PER_EXT_BLOB * commitments.length)
     {p : Bytes48 × Nat} (hp : p ∈ commitments.zipIdx) :
     ((((proofs.drop (CELLS_PER_EXT_BLOB * p.2)).take CELLS_PER_EXT_BLOB).zipIdx.filter
-      (fun q => mask.has q.2)).map fun q => (p.1, q.2, q.1)).length = mask.count := by
+      (fun q => mask.has q.2)).map fun q =>
+        ({ commitment := p.1, cellIndex := q.2, proof := q.1 } : CellOpening)).length =
+      mask.count := by
   have hb : p.2 < commitments.length := by
     have := List.mem_zipIdx hp
     omega
@@ -99,7 +101,8 @@ theorem getElem?_cellOpenings {mask : CellMask} {commitments proofs : List Bytes
     (counted : proofs.length = CELLS_PER_EXT_BLOB * commitments.length)
     (hc : commitments[b]? = some commitment) (hj : mask.indices[i]? = some j)
     (hp : proofs[CELLS_PER_EXT_BLOB * b + j]? = some proof) :
-    (cellOpenings mask commitments proofs)[mask.count * b + i]? = some (commitment, j, proof) := by
+    (cellOpenings mask commitments proofs)[mask.count * b + i]? =
+      some { commitment, cellIndex := j, proof } := by
   have hbn : b < commitments.length := (List.getElem?_eq_some_iff.mp hc).1
   have hmap := map_snd_filter_zipIdx_eq_indices mask (length_blobProofs_eq counted hbn)
   have hi : i < mask.count := (List.getElem?_eq_some_iff.mp hj).1
@@ -154,20 +157,21 @@ theorem cellOpenings_of_count_eq {mask : CellMask} {commitments proofs : List By
     -- There are 128 cell proofs for each commitment.
     (counted : proofs.length = CELLS_PER_EXT_BLOB * commitments.length) :
     -- Commitment `b` comes 128 times in a row, once for each cell of blob `b`.
-    ((cellOpenings mask commitments proofs).map (·.1)).toArray =
+    ((cellOpenings mask commitments proofs).map (·.commitment)).toArray =
         commitments.toArray.flatMap (fun c => Array.replicate CELLS_PER_EXT_BLOB c) ∧
       -- The cell indices run from 0 to 127, once for each blob.
-      ((cellOpenings mask commitments proofs).map (·.2.1)).toArray =
+      ((cellOpenings mask commitments proofs).map (·.cellIndex)).toArray =
         (Array.replicate commitments.length (List.range CELLS_PER_EXT_BLOB).toArray).flatten ∧
       -- The cell proofs are those of the transaction, in their order.
-      ((cellOpenings mask commitments proofs).map (·.2.2)).toArray = proofs.toArray := by
+      ((cellOpenings mask commitments proofs).map (·.proof)).toArray = proofs.toArray := by
   have hlen := length_cellOpenings (mask := mask) counted
   rw [full] at hlen
   have hind := CellMask.indices_of_count_eq full
   -- Each place `128 b + j` holds commitment `b`, index `j` and proof `128 b + j`.
   have at_place : ∀ b < commitments.length, ∀ j < CELLS_PER_EXT_BLOB,
       ∃ c p, commitments[b]? = some c ∧ proofs[CELLS_PER_EXT_BLOB * b + j]? = some p ∧
-        (cellOpenings mask commitments proofs)[CELLS_PER_EXT_BLOB * b + j]? = some (c, j, p) := by
+        (cellOpenings mask commitments proofs)[CELLS_PER_EXT_BLOB * b + j]? =
+          some { commitment := c, cellIndex := j, proof := p } := by
     intro b hb j hj
     have hp : CELLS_PER_EXT_BLOB * b + j < proofs.length := by
       rw [counted]
@@ -220,8 +224,9 @@ theorem verifyBlobBundle_eq_of_count_eq {setup : TrustedSetup} {fork : Fork} {ma
     Transactions.verifyBlobBundle setup fork blobs commitments proofs =
       let openings := cellOpenings mask (commitments.map (·.bytes)) (proofs.map (·.bytes))
       blobs.mapM Cryptography.Kzg.computeCells >>= fun cells =>
-        verifyCellKzgProofBatch setup (openings.map (·.1)).toArray (openings.map (·.2.1)).toArray
-          cells.toArray.flatten (openings.map (·.2.2)).toArray := by
+        verifyCellKzgProofBatch setup (openings.map (·.commitment)).toArray
+          (openings.map (·.cellIndex)).toArray cells.toArray.flatten
+          (openings.map (·.proof)).toArray := by
   obtain ⟨h1, h2, h3⟩ := cellOpenings_of_count_eq (mask := mask) full
     (commitments := commitments.map (·.bytes)) (proofs := proofs.map (·.bytes))
     (by simpa using counted)
@@ -250,8 +255,9 @@ theorem verifyBlobBundle_eq_of_full {setup : TrustedSetup} {fork : Fork}
       let openings := cellOpenings (Vector.replicate 16 0xFF) (commitments.map (·.bytes))
         (proofs.map (·.bytes))
       blobs.mapM Cryptography.Kzg.computeCells >>= fun cells =>
-        verifyCellKzgProofBatch setup (openings.map (·.1)).toArray (openings.map (·.2.1)).toArray
-          cells.toArray.flatten (openings.map (·.2.2)).toArray :=
+        verifyCellKzgProofBatch setup (openings.map (·.commitment)).toArray
+          (openings.map (·.cellIndex)).toArray cells.toArray.flatten
+          (openings.map (·.proof)).toArray :=
   verifyBlobBundle_eq_of_count_eq fusaka CellMask.count_replicate_ff blobsCounted counted
 
 /-! ## The check of a group -/
@@ -288,9 +294,9 @@ theorem verifyCellGroup_eq_ok_iff {setup : TrustedSetup} {mask : CellMask}
       ∃ cells : List Cell, cells.map (·.toArray) = group.map (·.data) ∧
         -- The batch check on the layout gives `result`.
         verifyCellKzgProofBatch setup
-          ((cellOpenings mask commitments proofs).map (·.1)).toArray
-          ((cellOpenings mask commitments proofs).map (·.2.1)).toArray cells.toArray
-          ((cellOpenings mask commitments proofs).map (·.2.2)).toArray = .ok result := by
+          ((cellOpenings mask commitments proofs).map (·.commitment)).toArray
+          ((cellOpenings mask commitments proofs).map (·.cellIndex)).toArray cells.toArray
+          ((cellOpenings mask commitments proofs).map (·.proof)).toArray = .ok result := by
   unfold verifyCellGroup
   by_cases hp : proofs.length = CELLS_PER_EXT_BLOB * commitments.length
   · have hl := length_cellOpenings (mask := mask) hp
@@ -407,8 +413,8 @@ theorem verifyCells_ne_proofCount_of_validateElided {setup : TrustedSetup} {mask
 
 /-- Each opening of a group takes one of the commitments and one of the cell proofs. -/
 theorem mem_of_mem_cellOpenings {mask : CellMask} {commitments proofs : List Bytes48}
-    {o : Bytes48 × Nat × Bytes48} (h : o ∈ cellOpenings mask commitments proofs) :
-    o.1 ∈ commitments ∧ o.2.2 ∈ proofs := by
+    {o : CellOpening} (h : o ∈ cellOpenings mask commitments proofs) :
+    o.commitment ∈ commitments ∧ o.proof ∈ proofs := by
   unfold cellOpenings at h
   simp only [List.mem_flatMap, List.mem_map, List.mem_filter] at h
   obtain ⟨⟨commitment, b⟩, hb, ⟨proof, j⟩, ⟨hpj, -⟩, rfl⟩ := h
@@ -418,10 +424,10 @@ theorem mem_of_mem_cellOpenings {mask : CellMask} {commitments proofs : List Byt
 /-- The inputs of the batch check of a group, with its cells read as cells of 2048 bytes. -/
 def cellBatchInput (mask : CellMask) (commitments proofs : List Bytes48) (cells : List Cell) :
     Cryptography.Kzg.CellBatchInput where
-  commitments := ((cellOpenings mask commitments proofs).map (·.1)).toArray
-  cellIndices := ((cellOpenings mask commitments proofs).map (·.2.1)).toArray
+  commitments := ((cellOpenings mask commitments proofs).map (·.commitment)).toArray
+  cellIndices := ((cellOpenings mask commitments proofs).map (·.cellIndex)).toArray
   cells := cells.toArray
-  proofs := ((cellOpenings mask commitments proofs).map (·.2.2)).toArray
+  proofs := ((cellOpenings mask commitments proofs).map (·.proof)).toArray
 
 /-- A passing response passed the batch check of each group, with each cell at its place. -/
 theorem verifyCells_batch_of_eq_ok_true {setup : TrustedSetup} {mask : CellMask}

@@ -75,7 +75,8 @@ def callNewAccountCost (fork : Fork) (state : TransactionState) (to : Address) (
 /-- Pass the call cost, execution grant, and stipend to `result`. -/
 @[inline]
 def messageCallGasUsing {α : Type} (fork : Fork) (value : U256)
-    (gas gasLeft memoryCost extraGas stipend : Nat) (result : Nat → Nat → Nat → α) : α :=
+    (gas gasLeft memoryCost extraGas stipend : Nat)
+    (result : (cost grant stipend : Nat) → α) : α :=
   -- A call with value adds the stipend `G_callstipend`, 2300 by default, to the gas passed on.
   --
   -- This calculation adds no separate stipend to the cost.

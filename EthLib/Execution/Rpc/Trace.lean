@@ -447,11 +447,12 @@ def bodyStart (chain : BlockChain) {fork : Fork} (block : Block fork Transaction
 
 /-- The traces of the transactions of `block` on `chain`, in order, with a tracer of a transaction.
 
-`trace env index before tx` traces `tx`, the `index`-th transaction, after the body so far.
+`trace` traces one transaction from its index and the body before it.
 
 Each transaction runs after those before it, as the body of the block runs them. -/
 def traceBlockWith {α : Type} (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
-    (trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α) :
+    (trace : (env : BlockEnvironment fork) → (index : Nat) → (before : BodyOutput fork) →
+      (tx : Transaction) → Except BlockError α) :
     Except BlockError (List α) := do
   let (env, body) ← bodyStart chain block
   let (_, traces) ← block.transactions.zipIdx.foldlM
@@ -468,7 +469,8 @@ def traceBlockWith {α : Type} (chain : BlockChain) {fork : Fork} (block : Block
 `trace` traces a transaction after the body so far, as for the block. -/
 def traceTransactionAtWith {α : Type} (chain : BlockChain) {fork : Fork}
     (block : Block fork Transaction) (index : Nat)
-    (trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α) :
+    (trace : (env : BlockEnvironment fork) → (index : Nat) → (before : BodyOutput fork) →
+      (tx : Transaction) → Except BlockError α) :
     Except BlockError (Option α) := do
   match block.transactions[index]? with
   | none => return none
