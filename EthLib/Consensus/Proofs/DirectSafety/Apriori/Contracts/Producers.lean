@@ -881,9 +881,7 @@ theorem NewCohortCuts.allocation_electra_of_ceiling
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The first ceiling `T_plus_0` holds at least one increment of effective balance.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high 0)
-    -- Take a pre-Gloas run from `x` that ends by epoch `high + 1`.
-    --
-    -- Rewards and sync aside, it credits at most `Omega`.
+    -- A pre-Gloas run from `x` by epoch `high + 1` credits at most `Omega` past rewards and sync.
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
       u.fork < .glamsterdam → (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ found,
         head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
@@ -1074,33 +1072,41 @@ private theorem penaltyParts_le {first sync factor weight root : Nat}
     Nat.mul_div_mul_left _ _ (by decide : 0 < 16)] at joined
   exact joined
 
-/-- The penalties of one rewards pass and the sync debits of its epoch fit `lambda_t`.
-
-It holds with or without Gloas. -/
-theorem epoch_penalty_envelopeWith {gloas : Bool}
+/-- The penalties of one rewards pass and the sync debits of its epoch fit `lambda_t`. -/
+theorem epoch_penalty_envelopeWith
+    -- The flag `gloas` selects the ceiling and the floor with or without Gloas.
+    {gloas : Bool}
     {fork : Fork} {state : BeaconState preset fork} {total : Gwei} {x : ForkedBeaconState preset}
-    {high t : Nat} (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    {high t : Nat}
+    -- The fork of `state` is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry of `state` fits a 64-bit validator index.
+    (indexable : state.RegistryIndexable)
     {rewarded : BalanceReplay preset fork}
-    -- The pass is replayed from `state`, after the update of the scores, over a set `S` of keys.
+    -- The rewards pass, replayed from `state`, gives `rewarded`.
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded)
+    -- The total active balance of `state` is `total`, and `S` is a set of keys.
     (active : getTotalActiveBalance state = .ok total) (S : Finset Nat)
+    -- Each key of `S` is in the registry of `state`.
     (inside : ∀ j ∈ S, j < state.validators.data.size)
     -- Each score of `S` is at most `sigma + bias * (t + 1)`.
     (scores : ∀ j ∈ S, ∀ score : UInt64,
       (state.inactivityScores altair).data[j]? = some score →
         score.toNat ≤ startInactivityScore config x + config.INACTIVITY_SCORE_BIAS.toNat * (t + 1))
-    -- The eligible stake of `S` is at most `W_t`.
-    --
-    -- `W_t` is the ceiling `T_plus_t` plus `Y`.
+    -- The eligible stake of `S` is at most `W_t`, the ceiling `T_plus_t` plus `Y`.
     (weight : (∑ j ∈ S, eligibleWeight state j) ≤
       stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
-    -- The total active balance `T` lies between `T_minus_t` and `W_t`.
+    -- The total active balance `T` is at least the floor `T_minus_t`.
     (floor : stakeFloorAtWith config gloas x high t ≤ total.toNat)
+    -- It is at most `W_t`.
     (totalLe : total.toNat ≤ stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
+    -- The floor `T_minus_t` is positive.
     (positive : 0 < stakeFloorAtWith config gloas x high t)
+    -- The divisor of the inactivity penalty envelope is positive.
     (divisor : 0 < inactivityPenaltyDivisor preset config)
     -- The sync debits of the epoch, times `28`, are at most the issuance envelope of `T`.
     {sync : Nat} (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat) :
+    -- The pass penalties on `S`, plus `sync`, are at most `lambda_t` of `W_t` and `T_minus_t`.
     (∑ j ∈ S, (rewarded.2.map (penaltyDebit j)).sum) + sync ≤
       epochPenalty preset config (startInactivityScore config x)
         (stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
@@ -1143,28 +1149,36 @@ theorem epoch_penalty_envelopeWith {gloas : Bool}
 /-- The penalties of one rewards pass and the sync debits of its epoch fit `lambda_t`. -/
 theorem epoch_penalty_envelope
     {fork : Fork} {state : BeaconState preset fork} {total : Gwei} {x : ForkedBeaconState preset}
-    {high t : Nat} (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    {high t : Nat}
+    -- The fork of `state` is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry of `state` fits a 64-bit validator index.
+    (indexable : state.RegistryIndexable)
     {rewarded : BalanceReplay preset fork}
-    -- The pass is replayed from `state`, after the update of the scores, over a set `S` of keys.
+    -- The rewards pass, replayed from `state`, gives `rewarded`.
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded)
+    -- The total active balance of `state` is `total`, and `S` is a set of keys.
     (active : getTotalActiveBalance state = .ok total) (S : Finset Nat)
+    -- Each key of `S` is in the registry of `state`.
     (inside : ∀ j ∈ S, j < state.validators.data.size)
     -- Each score of `S` is at most `sigma + bias * (t + 1)`.
     (scores : ∀ j ∈ S, ∀ score : UInt64,
       (state.inactivityScores altair).data[j]? = some score →
         score.toNat ≤ startInactivityScore config x + config.INACTIVITY_SCORE_BIAS.toNat * (t + 1))
-    -- The eligible stake of `S` is at most `W_t`.
-    --
-    -- `W_t` is the ceiling `T_plus_t` plus `Y`.
+    -- The eligible stake of `S` is at most `W_t`, the ceiling `T_plus_t` plus `Y`.
     (weight : (∑ j ∈ S, eligibleWeight state j) ≤
       stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
-    -- The total active balance `T` lies between `T_minus_t` and `W_t`.
+    -- The total active balance `T` is at least the floor `T_minus_t`.
     (floor : stakeFloorAt config x high t ≤ total.toNat)
+    -- It is at most `W_t`.
     (totalLe : total.toNat ≤ stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
+    -- The floor `T_minus_t` is positive.
     (positive : 0 < stakeFloorAt config x high t)
+    -- The divisor of the inactivity penalty envelope is positive.
     (divisor : 0 < inactivityPenaltyDivisor preset config)
     -- The sync debits of the epoch, times `28`, are at most the issuance envelope of `T`.
     {sync : Nat} (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat) :
+    -- The pass penalties on `S`, plus `sync`, are at most `lambda_t` of `W_t` and `T_minus_t`.
     (∑ j ∈ S, (rewarded.2.map (penaltyDebit j)).sum) + sync ≤
       epochPenalty preset config (startInactivityScore config x)
         (stakeCeilingAt config x high t + slashedUnwithdrawnStake x) (stakeFloorAt config x high t)

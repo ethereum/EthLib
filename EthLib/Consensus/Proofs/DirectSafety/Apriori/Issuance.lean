@@ -124,25 +124,30 @@ private theorem four_le_five_sqrt {a T : Nat} (positive : 0 < T) (ratio : 2 * a 
       _ ≤ 5 * s * (S + 2) := Nat.mul_le_mul_right _ narrow
 
 /-- The credits of one epoch are at most twice the issuance envelope of the ceiling `a`. -/
-theorem issuance_certificate {I a T n perInc p q F G Y : Nat} (inc : 0 < I)
+theorem issuance_certificate {I a T n perInc p q F G Y : Nat}
+    -- The increment `I` is positive.
+    (inc : 0 < I)
     -- The credits are read at a total `T` of `n` whole increments `I`.
-    --
-    -- The total is at most `a` and at least two thirds of it.
-    --
-    -- So the ceiling `a` is at most three halves of the total active balance.
-    (aligned : n * I = T) (positive : 0 < T) (ratio : 2 * a ≤ 3 * T) (bounded : T ≤ a)
-    -- The base reward per increment is `perInc`.
+    (aligned : n * I = T)
+    -- The total is positive.
+    (positive : 0 < T)
+    -- The ceiling `a` is at most three halves of the total active balance.
+    (ratio : 2 * a ≤ 3 * T)
+    -- The total is at most the ceiling `a`.
+    (bounded : T ≤ a)
+    -- The rate `perInc`, times the square root of `T`, is at most `I` times the base reward factor.
     (rate : perInc * T.sqrt ≤ I * preset.BASE_REWARD_FACTOR.toNat)
-    -- `p` bounds the increments that set a flag, and `q` those that pay a proposer.
-    --
-    -- Both count over two epochs.
-    (part : p * I ≤ a) (attesters : q * I ≤ 2 * a)
+    -- `p` bounds the increments that set a flag over two epochs, which weigh at most `a`.
+    (part : p * I ≤ a)
+    -- `q` bounds the increments that pay a proposer over two epochs, which weigh at most `2 * a`.
+    (attesters : q * I ≤ 2 * a)
     -- `F` bounds the flag rewards, which the rewards pass pays for the flags of the previous epoch.
-    --
+    (flags : F * (n * 64) ≤ 54 * perInc * p ^ 2)
     -- `G` bounds the proposer credits, which the blocks pay for newly set flags.
-    (flags : F * (n * 64) ≤ 54 * perInc * p ^ 2) (proposers : G * 448 ≤ 54 * perInc * q)
+    (proposers : G * 448 ≤ 54 * perInc * q)
     -- `Y` bounds the sync credits, which the blocks pay to the sync committee for each slot.
     (sync : Y * 28 ≤ preset.epochIssuanceBeforeAltair T) :
+    -- The three credits sum to at most twice the issuance envelope of the ceiling `a`.
     F + G + Y ≤ 2 * preset.epochIssuanceBeforeAltair a := by
   -- The bound is `3439 / 1792` of the envelope, where `3439 / 1792 < 2`.
   have key := four_le_five_sqrt positive ratio
@@ -433,8 +438,8 @@ theorem replayRewards_passes
     (altair : .altair ≤ fork)
     -- The current epoch of the state is not the genesis epoch.
     (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
-    -- The replay of the rewards, from the state and no events, ends at `post`.
     {post : BalanceReplay preset fork}
+    -- The replay of the rewards, from the state and no events, ends at `post`.
     (replayed : replayRewards (config := config) (state, []) = .ok post) :
     -- The deltas of the source, target and head flags read, and so do the inactivity deltas.
     ∃ source target head inactivity first second third,
@@ -478,8 +483,8 @@ theorem replayRewards_passes
 theorem replayRewards_credit_sum
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)
-    -- The replay of the rewards, from the state and no events, ends at `after` with `events`.
     {events : List (BalanceEvent preset)}
+    -- The replay of the rewards, from the state and no events, ends at `after` with `events`.
     (replayed : replayRewards (config := config) (state, []) = .ok (after, events)) :
     -- Either the current epoch is the genesis epoch and the events credit nothing.
     (getCurrentEpoch state = GENESIS_EPOCH ∧
@@ -518,13 +523,13 @@ theorem replayRewards_credits_le
     (altair : .altair ≤ fork)
     -- Each position of the registry fits a 64-bit validator index.
     (indexable : state.RegistryIndexable)
-    -- The replay of the rewards, from the state and no events, ends at `after` with `events`.
     {events : List (BalanceEvent preset)}
+    -- The replay of the rewards, from the state and no events, ends at `after` with `events`.
     (replayed : replayRewards (config := config) (state, []) = .ok (after, events))
     -- The total active balance of the state reads `total`.
     (active : getTotalActiveBalance state = .ok total)
-    -- The base reward of one increment of effective balance reads `perIncrement`.
     {perIncrement : Gwei}
+    -- The base reward of one increment of effective balance reads `perIncrement`.
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
     -- A bound on the balance that sets each flag.
     (P : Nat)
@@ -580,8 +585,8 @@ theorem sum_div_le {ι : Type} (s : Finset ι) (f : ι → Nat) (d : Nat) :
 private theorem replayRewards_penalty_entries
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)
-    -- The replay of the rewards, from the state and no events, ends at `rewarded`.
     {rewarded : BalanceReplay preset fork}
+    -- The replay of the rewards, from the state and no events, ends at `rewarded`.
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded) :
     -- Either the penalty events of the pass debit no position, as at genesis.
     (∀ j, (rewarded.2.map (penaltyDebit j)).sum = 0) ∨
@@ -645,48 +650,45 @@ theorem replayRewards_penalty_scalar_cases (altair : .altair ≤ fork)
     obtain ⟨_, _, perIncrement, per, _⟩ := baseOk
     exact (reads ⟨perIncrement, per⟩).elim
 
-/-- The penalty debits of one rewards pass, from Altair, over a set `S` of keys.
-
-`E` is the eligible effective stake of `S` at the input of the pass.
-
-`T` is the total active balance there.
-
-```text
-debits of S <= (W_source + W_target) * BASE_REWARD_FACTOR * E / (WEIGHT_DENOMINATOR * isqrt T)
-               + E * maxScore / (INACTIVITY_SCORE_BIAS * INACTIVITY_PENALTY_QUOTIENT)
-```
--/
-theorem passPenalties_le (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+/-- The penalty debits of one rewards pass, from Altair, over a set `S` of keys. -/
+theorem passPenalties_le
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry fits a 64-bit validator index.
+    (indexable : state.RegistryIndexable)
     {rewarded : BalanceReplay preset fork}
     -- The pass is replayed from `state`, after the update of the inactivity scores.
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded)
+    -- The total active balance of the state reads `total`.
     (active : getTotalActiveBalance state = .ok total) (S : Finset Nat)
+    -- Each key of `S` is a position of the registry of `state`.
     (inside : ∀ j ∈ S, j < state.validators.data.size) {maxScore : Nat}
     -- Each score of `S` must be at most `maxScore`.
     (capped : ∀ j ∈ S, ∀ score : UInt64,
       (state.inactivityScores altair).data[j]? = some score → score.toNat ≤ maxScore) :
-    -- The pass pays the weight of the source flag and of the target flag, each when it is missing.
-    --
-    -- The base reward times the weight is divided by the weight denominator, rounding down.
-    --
-    -- It also pays the inactivity penalty when the target flag is missing.
-    --
-    -- That penalty is the effective balance times the new score.
-    --
-    -- It is divided by the score bias times the quotient.
-    --
-    -- A missing head flag costs nothing, and the rewards only raise the balance.
-    --
-    -- The sync committee penalties are not part of this pass.
-    --
-    -- The processing of the sync aggregate applies them in each block.
+    -- The penalty debits of the pass at the keys of `S` are at most the sum of two bounds.
     ∑ j ∈ S, (rewarded.2.map (penaltyDebit j)).sum ≤
+      -- The flag bound is the source and target weights, times the base reward factor.
       (TIMELY_SOURCE_WEIGHT.toNat + TIMELY_TARGET_WEIGHT.toNat) *
+          -- That product is multiplied by the eligible effective stake of `S` at the pass input.
           preset.BASE_REWARD_FACTOR.toNat * (∑ j ∈ S, eligibleWeight state j) /
+          -- It is divided by the weight denominator times the square root of `total`.
           (WEIGHT_DENOMINATOR.toNat * total.toNat.sqrt) +
+        -- The inactivity bound is that eligible stake times `maxScore`.
         (∑ j ∈ S, eligibleWeight state j) * maxScore /
+          -- It is divided by the score bias times the inactivity penalty quotient of the fork.
           (config.INACTIVITY_SCORE_BIAS.toNat *
             (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) := by
+  -- A missing source or target flag costs the base reward times its weight, over the denominator.
+  --
+  -- A missing target flag also costs the effective balance times the new score.
+  --
+  -- That penalty is divided by the score bias times the inactivity penalty quotient.
+  --
+  -- A missing head flag costs nothing, and the rewards only raise the balance.
+  --
+  -- Each block applies the sync committee penalties, which are not part of this pass.
+  --
   -- Each key rounds down on its own.
   --
   -- The sum of those quotients is at most the quotient of the sum.
