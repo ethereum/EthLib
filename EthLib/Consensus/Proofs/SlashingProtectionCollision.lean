@@ -40,7 +40,7 @@ def AttestationSignerCovers (signingRootOf : AttestationData → Root) (pubkey :
     (start.attestationsOf pubkey ≠ [] ∧ ∀ attestation ∈ start.attestationsOf pubkey,
       old.source.epoch ≤ attestation.sourceEpoch ∧ old.target.epoch < attestation.targetEpoch)
 
-/-- A vote the signer accounts for is not slashable with a vote it signs, in either order. -/
+/-- A covered vote and a signed vote are not slashable in either order, unless SHA-256 collides. -/
 theorem notSlashable_or_collision_of_attestationSignerCovers
     {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey} {start finish : Interchange}
     {steps : List AttestationSignerStep}

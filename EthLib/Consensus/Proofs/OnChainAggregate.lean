@@ -770,7 +770,7 @@ theorem onChainAggregate_checks_of_gossip_of_runKept
 theorem processAttestation_onChainAggregate_of_gossip
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- The premises are those of the checks after gossip and of the step, less those proved here.
+    -- Below are the premises of the checks after gossip and of the step, less those proved here.
     {config : Config} {signedAggregates : List (SignedAggregateAndProof preset fork)}
     {data : AttestationData} {attestation : Attestation preset fork}
     {common block : BeaconState preset fork} {budget scoreBound : Nat} (parentSlot : Slot)
@@ -852,9 +852,9 @@ theorem processAttestation_onChainAggregate_of_gossip
       index.toNat < block.validators.data.size) :
     -- The step with the BLS checks accepts the on-chain aggregate at `block`, with a state `after`.
     ∃ after, processAttestation config .bls block parentSlot attestation = .ok after ∧
-      -- Take the attesters of the on-chain aggregate at `block`.
+      -- The rest holds for the attesters `attesters` of the on-chain aggregate at `block`.
       ∀ attesters, getAttestingIndices block attestation = .ok attesters →
-        -- Let the root of the target epoch in `block` be the root of the target.
+        -- If the root of the target epoch in `block` is the root of the target, the rest holds.
         getBlockRoot block data.target.epoch = .ok data.target.root →
         -- Each attester then holds the timely target flag in the flags of `after` for that epoch.
         ∀ attester ∈ attesters, TargetFlagAt (recentParticipation after

@@ -1516,7 +1516,7 @@ theorem balance_slashValidator {config : Config} {state after : BeaconState pres
         -- The reward is the validator's effective balance over the whistleblower reward quotient.
         (validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT) =
           .ok share ∧
-      -- Take any position `j` with a balance `balance` before the slashing.
+      -- The rest holds at each position `j` that has a balance `balance` before the slashing.
       ∀ j balance, state.balances.data[j]? = some balance →
         -- The balance at position `j` after the slashing is some `paid`.
         ∃ paid, after.balances.data[j]? = some paid ∧

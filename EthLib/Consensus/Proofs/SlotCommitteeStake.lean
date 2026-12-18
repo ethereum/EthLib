@@ -127,13 +127,13 @@ theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset
     (committeesOk : (List.range
         (getCommitteeCountPerSlot w.state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee w.state slot position.toUInt64) = .ok committees)
-    -- Take any set of validators active at `x` in the epoch of the slot.
+    -- The margin below holds for each set of validators active at `x` in the epoch of the slot.
     (margin : ∀ excluded ⊆
         (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).toFinset,
-      -- The set holds at most their count over the slots of an epoch, plus one.
+      -- The set has at most the active count over the slots of an epoch, plus one.
       excluded.card ≤ (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1 →
-      -- At `x`, three times the honest stake outside it covers twice the active stake and margin.
+      -- At `x`, thrice the honest stake outside the set covers twice the active stake and margin.
       2 * stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
         stakeMarginWith config gloas x high ≤
@@ -208,13 +208,13 @@ theorem quorum_without_slot_of_stakeMargin {g x w : ForkedBeaconState preset}
     (committeesOk : (List.range
         (getCommitteeCountPerSlot w.state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee w.state slot position.toUInt64) = .ok committees)
-    -- Take any set of validators active at `x` in the epoch of the slot.
+    -- The margin below holds for each set of validators active at `x` in the epoch of the slot.
     (margin : ∀ excluded ⊆
         (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).toFinset,
-      -- The set holds at most their count over the slots of an epoch, plus one.
+      -- The set has at most the active count over the slots of an epoch, plus one.
       excluded.card ≤ (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1 →
-      -- At `x`, three times the honest stake outside it covers twice the active stake and margin.
+      -- At `x`, thrice the honest stake outside the set covers twice the active stake and margin.
       2 * stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
         stakeMargin config x high ≤
@@ -265,13 +265,13 @@ theorem quorum_without_slot_of_forkStakeMargin {g x w : ForkedBeaconState preset
     (committeesOk : (List.range
         (getCommitteeCountPerSlot w.state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee w.state slot position.toUInt64) = .ok committees)
-    -- Take any set of validators active at `x` in the epoch of the slot.
+    -- The margin below holds for each set of validators active at `x` in the epoch of the slot.
     (margin : ∀ excluded ⊆
         (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).toFinset,
-      -- The set holds at most their count over the slots of an epoch, plus one.
+      -- The set has at most the active count over the slots of an epoch, plus one.
       excluded.card ≤ (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1 →
-      -- At `x`, three times the honest stake outside it covers twice the active stake and margin.
+      -- At `x`, thrice the honest stake outside the set covers twice the active stake and margin.
       2 * stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
         forkStakeMargin config x high ≤

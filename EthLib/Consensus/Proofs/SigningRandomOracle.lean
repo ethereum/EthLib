@@ -49,7 +49,7 @@ theorem wins_signingValue_iff {shape : Desc} {first second : Value}
 
 /-- A collision of the signing root, at probability at most `Q^2 / 2^256`. -/
 theorem prEvent_signingRoot_le_two_pow (shape : Desc)
-      -- They win: the pairs differ, fit the well-formed type and its count words, and share a root.
+    -- The adversary outputs two objects of one type, each with a domain; the domains may differ.
     (adversary : OracleComp (unifSpec + HashOracle) ((Value × Domain) × (Value × Domain)))
     {Q : Nat}
     -- `Q` bounds the node-hash calls of the adversary and the extraction, repeats included.
@@ -59,7 +59,7 @@ theorem prEvent_signingRoot_le_two_pow (shape : Desc)
     -- The root is computed with the oracle as the node hash.
     Pr{let z ← (simulateQ HashOracle.romImpl
         (experiment (signingShape shape) (signingValues <$> adversary))).run ∅}[
-      -- The pairs win: they differ, fit the well-formed type and its count words, and share a root.
+      -- The pairs win: they differ, fit the well-formed type, have 256-bit counts and share a root.
       Wins (signingShape shape) z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) :=
   prEvent_wins_le_two_pow _ _ budget
 

@@ -122,7 +122,7 @@ theorem byzantine_support_add_le {W S I : Finset ν} (supportIn : S ⊆ W) (equi
 
 /-- The support of a block, less an adversary, is at most its honest support, each set by stake. -/
 theorem sub_le_honest_support {W S I : Finset ν} {adversary num den : ℕ}
-    -- Assumption 2: Byzantine validators hold at most `β = num / den` of the stake of `W`.
+    -- By Assumption 2 of the paper, Byzantine validators hold at most `β = num / den` of `W`.
     (bound : ByzantineStakeAtMost w W J num den)
     -- The validators of `W` that support a block form a set `S`.
     (supportIn : S ⊆ W)
@@ -136,7 +136,7 @@ theorem sub_le_honest_support {W S I : Finset ν} {adversary num den : ℕ}
     (covered : num * stake w W ≤ den * (adversary + stake w I)) :
     -- The support less the adversary, zero if the adversary is larger, is at most the bound below.
     stake w S - adversary ≤
-      -- The bound is the honest support, the honest lower bound of Definition 5 of the paper.
+      -- The honest support is the lower bound of arXiv 2405.00549v4, Definition 5, by Assumption 2.
       stake w {v ∈ S | v ∈ J} := by
   obtain ⟨positiveDen, byzantineBound⟩ := bound
   -- The support splits into honest and Byzantine validators.
@@ -160,7 +160,7 @@ theorem honest_ratio_of_support {W S I : Finset ν} {Φ num den : ℕ}
     (apart : Disjoint S I)
     -- No equivocator is honest.
     (dishonest : ∀ v ∈ I, v ∉ J)
-    -- The observed condition is `S > Φ / 2 + β W - I`, read by Definitions 2 and 3 of §3.2.
+    -- The observed condition `S > Φ / 2 + β W - I` holds, by Definitions 2 and 3 of §3.2.
     (observed : den * Φ + 2 * num * stake w W < 2 * den * (stake w S + stake w I)) :
     -- The conclusion is `H / (W ∩ J) > Φ / (2 (1 - β) W)`, with `H` the honest part of `S`.
     den * Φ * stake w {v ∈ W | v ∈ J} <
@@ -288,7 +288,7 @@ theorem lt_two_mul_honest_support_later [DecidableEq ν] {W W' H K N H' : Finset
 
 /-- The same, for thresholds that add an amount to the stake of the committees. -/
 theorem lt_two_mul_honest_support_later_of_add [DecidableEq ν] {W W' H K N H' : Finset ν}
-    -- An amount is the proposer boost less the empty-slot discount; a larger discount is left out.
+    -- Each amount is the boost less the empty-slot discount; a larger discount breaks this form.
     {c c' num den : ℕ}
     -- The honest ratio of Lemma 4 holds at the first slot, for the threshold `W + c`.
     (ratio : den * (stake w W + c) * stake w K < 2 * (den - num) * stake w W * stake w H)

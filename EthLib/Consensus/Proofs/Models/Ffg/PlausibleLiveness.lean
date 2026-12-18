@@ -73,7 +73,7 @@ theorem plausible_liveness
     {H : Finset ν}
     -- The set of votes is finite.
     (hfin : votes.Finite)
-    -- The set of each checkpoint has positive stake; one set for all votes gives Casper FFG.
+    -- Each checkpoint's set has positive stake; a constant set `V` gives Casper FFG's theorem.
     (hV : ∀ c, 0 < stake w (V c))
     -- The set `V c` of each checkpoint holds `H`, so the theorem does not cover an honest exit.
     (hH : ∀ c, H ⊆ V c)

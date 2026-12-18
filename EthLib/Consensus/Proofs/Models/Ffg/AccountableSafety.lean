@@ -177,9 +177,9 @@ open scoped Classical in
 omit [Preorder β] in
 /-- The slashable stake of two links up to slack, as in the proof of Gasper Theorem 8.3. -/
 theorem two_mul_stake_le_of_slashable {s₁ t₁ s₂ t₂ : Checkpoint β} {w₁ w₂ : ν → ℕ}
-    -- Under `w₁`, twice the stake of the set `L` of `t₁` is at most three times that of its voters.
+    -- Under `w₁`, twice the stake of the set `L` of `t₁` is at most the sum on the next line.
     (h₁ : 2 * stake w₁ (V t₁) ≤
-      -- Twice the slack of `L`, its stake outside the second set of `t₁`, is added to that bound.
+      -- The sum is three times the stake of its voters plus twice its stake outside `U t₁`.
       3 * stake w₁ (signers (V t₁) votes s₁ t₁) + 2 * stake w₁ (V t₁ \ U t₁))
     -- The same holds for the set `R` of `t₂` under weights `w₂`.
     (h₂ : 2 * stake w₂ (V t₂) ≤
@@ -241,13 +241,13 @@ theorem accountable_safety_dynamic_slack {W : Checkpoint β → Set (ν → ℕ)
           3 * stake w₀ {v ∈ V l ∩ V r | Slashable votes v} +
           -- It adds the stake of `R`.
           stake w₀ (V r) +
-          -- It adds three times the stakes of `L \ V₀`, activated since `V₀`, and `V₀ \ R`, exited.
+          -- It adds three times the stakes of `L \ V₀`, which joined, and of `V₀ \ R`, which left.
           3 * (stake w₀ (V l \ V₀) + stake w₀ (V₀ \ V r)) +
           -- The bound loses the change from `w₀` to `wl` on `L`; Gasper has one stake function.
           ((weightChange w₀ wl (V l) +
             -- It loses twice the slack of `l` under `wl`, the stake of `L` outside the second set.
             2 * stake wl (V l \ U l)) +
-            -- It loses the change from `w₀` to `wr` on `R`, so it needs `w₀` near `wl` and `wr`.
+            -- It loses the change from `w₀` to `wr` on `R`, which is small only for `w₀` near `wr`.
             (weightChange w₀ wr (V r) +
               -- It loses twice the slack of `r` under `wr`; Gasper Theorem 8.3 has no slack.
               2 * stake wr (V r \ U r))) ∧
@@ -290,19 +290,19 @@ theorem accountable_safety_dynamic {c₁ c₂ : Checkpoint β}
       Justified V w genesis votes l ∧ Justified V w genesis votes r ∧
       -- Every `V₀` works; if `L` or `R` has no stake, the bounds hold with no slashable validator.
       ∀ V₀ : Finset ν,
-        -- The first bound: twice the stake `w(L)` of `L` is at most the sum below.
+        -- In the first bound, twice the stake `w(L)` of `L` is at most the sum below.
         2 * stake w (V l) ≤
           -- The sum has three times the stake `x` of the slashable validators of both sets.
           3 * stake w {v ∈ V l ∩ V r | Slashable votes v} +
           -- It adds the stake `w(R)` of `R`.
           stake w (V r) +
-          -- It adds three times the stakes `aL` activated in `L \ V₀` and `eR` exited in `V₀ \ R`.
+          -- It adds three times the stake `aL` that joined, `L \ V₀`, and `eR` that left, `V₀ \ R`.
           3 * (stake w (V l \ V₀) + stake w (V₀ \ V r)) ∧
         -- The second bound swaps the sides, with the stakes `aR` of `R \ V₀` and `eL` of `V₀ \ L`.
         2 * stake w (V r) ≤
-          -- Gasper bounds `x` below by `max(w(L) - aL - eR, w(R) - aR - eL) - w(L)/3 - w(R)/3`.
+          -- It has `3 * x`; Gasper has `x ≥ max(w(L) - aL - eR, w(R) - aR - eL) - w(L)/3 - w(R)/3`.
           3 * stake w {v ∈ V l ∩ V r | Slashable votes v} +
-          -- Each bound takes one term of that maximum, times three, so it needs no division.
+          -- It adds `w(L)` and three times `aR + eL`, so it needs neither division nor subtraction.
           stake w (V l) + 3 * (stake w (V r \ V₀) + stake w (V₀ \ V l)) := by
   -- With no slack, a slack link is a supermajority link, which gives the bounds without slack.
   obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, wl, hwl, wr, hwr, h⟩ :=
@@ -341,9 +341,9 @@ theorem accountable_safety_reference_slack [DecidableEq ν] {W : Checkpoint β �
         3 * stake w₀ {v ∈ V l ∩ V r | Slashable votes v} +
         -- It adds the change of `L` since `V₀` under `w₀`: what joined plus twice what left.
         (stake w₀ (V l \ V₀) + 2 * stake w₀ (V₀ \ V l) +
-          -- A gain from `w₀` to `wl` on `L` counts as an activation, and a loss as an exit.
+          -- It adds the change from `w₀` to `wl` on `L`, a gain once like a join, a loss twice.
           weightChange w₀ wl (V l) +
-          -- Twice the slack of `l` under `wl` counts: slack weakens the quorum like an exit.
+          -- It adds twice the slack of `l` under `wl`, weighed like what left, yet still slashable.
           2 * stake wl (V l \ U l)) +
         -- It adds the same terms for `R` and `wr`.
         (stake w₀ (V r \ V₀) + 2 * stake w₀ (V₀ \ V r) + weightChange w₀ wr (V r) +
@@ -495,9 +495,9 @@ theorem accountable_safety_of_steps [DecidableEq ν] {c₁ c₂ : Checkpoint β}
       c.epoch ≤ max c₁.epoch c₂.epoch →
       -- The checkpoint `c` is justified.
       Justified V w genesis votes c →
-      -- Sets `S` lead from `V₀` to the set of `c` in at most `n` steps; each branch has its own.
+      -- Sets `S` lead from `V₀` to the set of `c` in at most `n` steps, and may depend on `c`.
       ∃ S : ℕ → Finset ν, ∃ m ≤ n, S 0 = V₀ ∧ S m = V c ∧
-        -- The bound holds at each step; with a step per epoch, `d` bounds activations and exits.
+        -- Each step before `m` obeys the bound below; a step can stand for one epoch.
         ∀ i < m,
           -- The stake that joins plus twice the stake that leaves is at most `d`.
           stake w (S (i + 1) \ S i) + 2 * stake w (S i \ S (i + 1)) ≤ d) :

@@ -157,7 +157,7 @@ theorem Run.mem_votes_of_append {first middle last : ForkedBeaconState preset}
 
 /-- Along a run from `x`, the epochs up to two after that of `x` keep their activity. -/
 theorem active_of_run {x w : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
-    -- The seed lookahead reaches two epochs.
+    -- `MAX_SEED_LOOKAHEAD` is at least two epochs.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- A run leads from `x` to `w`.
     (run : Run config checks x w)
@@ -217,15 +217,15 @@ theorem exists_counted_quorumWith {g x z : ForkedBeaconState preset}
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has two slots at least, and the buffer of roots reaches the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
-    -- The seed lookahead reaches two epochs.
+    -- `MAX_SEED_LOOKAHEAD` is at least two epochs.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The Gloas flag selects whether the guard and the margin take the churns of Gloas.
     (gloas : Bool)
     -- With the Gloas flag off, the state `z` is before Gloas.
     (flag : gloas = false → z.fork < .glamsterdam)
-    -- Assume that from Gloas the registry at the state has at most `2^40` keys.
+    -- Assume that from Gloas the registry of `z` has at most `2^40` validators.
     (room : .glamsterdam ≤ z.fork →
-      -- Then no index carries the flag of a builder index.
+      -- The registry size is at most `2^40`, so no index carries the builder index flag.
       z.state.validators.data.size ≤ 2 ^ 40)
     -- The a priori guard, with the Gloas flag, holds on the branch from `x` through two epochs.
     (guard : aprioriGuardAtWith config gloas x ((getCurrentEpoch x.state).toNat + 1))
@@ -270,12 +270,12 @@ theorem exists_counted_quorumWith {g x z : ForkedBeaconState preset}
         .ok committees)
     -- The votes of the other slots of its epoch are gathered.
     (gathered : VotesGathered honest z.state) :
-    -- Some set `counted` of validators.
+    -- Some set `counted` of validators has the two properties below.
     ∃ counted : Finset ValidatorIndex,
       -- The target test of the epoch of `z` counts every validator of `counted`.
       (∀ indices, targetIndices z.state (getCurrentEpoch z.state) = .ok indices →
         counted ⊆ indices.toFinset) ∧
-      -- The set `counted` holds two thirds of the active stake of that epoch.
+      -- The set `counted` holds at least two thirds of the active stake of that epoch.
       2 * stake (fun index => balanceAt z.state index.toNat)
           (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).toFinset ≤
         3 * stake (fun index => balanceAt z.state index.toNat) counted := by
@@ -312,7 +312,7 @@ theorem exists_counted_quorum {g x z : ForkedBeaconState preset}
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has two slots at least, and the buffer of roots reaches the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
-    -- The seed lookahead reaches two epochs.
+    -- `MAX_SEED_LOOKAHEAD` is at least two epochs.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The a priori guard, without Gloas, holds on the branch from `x` through two epochs after it.
     (guard : aprioriGuardAt config x ((getCurrentEpoch x.state).toNat + 1))
@@ -359,12 +359,12 @@ theorem exists_counted_quorum {g x z : ForkedBeaconState preset}
         .ok committees)
     -- The votes of the other slots of the epoch of `z` are gathered.
     (gathered : VotesGathered honest z.state) :
-    -- Some set `counted` of validators.
+    -- Some set `counted` of validators has the two properties below.
     ∃ counted : Finset ValidatorIndex,
       -- The target test of the epoch of `z` counts every validator of `counted`.
       (∀ indices, targetIndices z.state (getCurrentEpoch z.state) = .ok indices →
         counted ⊆ indices.toFinset) ∧
-      -- The set `counted` holds two thirds of the active stake of that epoch.
+      -- The set `counted` holds at least two thirds of the active stake of that epoch.
       2 * stake (fun index => balanceAt z.state index.toNat)
           (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).toFinset ≤
         3 * stake (fun index => balanceAt z.state index.toNat) counted :=
@@ -372,7 +372,7 @@ theorem exists_counted_quorum {g x z : ForkedBeaconState preset}
     (fun _ => beforeGloas) (fun gloas => absurd gloas (Nat.not_le_of_lt beforeGloas)) guard
     honestTail active unslashed margin altair low high last shuffleRoom committees gathered
 
-/-- At every fork, at the last slot of a later epoch, the honest validators outside it count. -/
+/-- At every fork, at the last slot of a later epoch, honest validators outside that slot count. -/
 theorem exists_counted_quorum_fork {g x z : ForkedBeaconState preset}
     -- A run leads from `g` to `x`.
     (shared : Run config checks g x)
@@ -388,11 +388,11 @@ theorem exists_counted_quorum_fork {g x z : ForkedBeaconState preset}
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has two slots at least, and the buffer of roots reaches the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
-    -- The seed lookahead reaches two epochs.
+    -- `MAX_SEED_LOOKAHEAD` is at least two epochs.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- Assume that from Gloas the registry at the state has at most `2^40` keys.
+    -- Assume that from Gloas the registry of `z` has at most `2^40` validators.
     (room : .glamsterdam ≤ z.fork →
-      -- Then no index carries the flag of a builder index.
+      -- The registry size is at most `2^40`, so no index carries the builder index flag.
       z.state.validators.data.size ≤ 2 ^ 40)
     -- The a priori guard holds on the branch from `x` through two epochs after it.
     (guard : forkGuardAt config x ((getCurrentEpoch x.state).toNat + 1))
@@ -416,7 +416,7 @@ theorem exists_counted_quorum_fork {g x z : ForkedBeaconState preset}
           preset.SLOTS_PER_EPOCH.toNat + 1 →
         2 * stake (fun i => balanceAt x.state i.toNat)
             (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
-          -- The window through two epochs after `x` sets the Gloas flag of the guard and margin.
+          -- The margin takes the Gloas flag that the window through two epochs after `x` sets.
           forkStakeMargin config x ((getCurrentEpoch x.state).toNat + 1) ≤
         3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded))
     -- The fork of `z` is Altair or later.
@@ -438,12 +438,12 @@ theorem exists_counted_quorum_fork {g x z : ForkedBeaconState preset}
         .ok committees)
     -- The votes of the other slots of its epoch are gathered.
     (gathered : VotesGathered honest z.state) :
-    -- Some set `counted` of validators.
+    -- Some set `counted` of validators has the two properties below.
     ∃ counted : Finset ValidatorIndex,
       -- The target test of the epoch of `z` counts every validator of `counted`.
       (∀ indices, targetIndices z.state (getCurrentEpoch z.state) = .ok indices →
         counted ⊆ indices.toFinset) ∧
-      -- The set `counted` holds two thirds of the active stake of that epoch.
+      -- The set `counted` holds at least two thirds of the active stake of that epoch.
       2 * stake (fun index => balanceAt z.state index.toNat)
           (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).toFinset ≤
         3 * stake (fun index => balanceAt z.state index.toNat) counted :=

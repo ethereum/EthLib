@@ -967,13 +967,13 @@ theorem Run.slotPaymentWeight_le {x y : ForkedBeaconState preset}
     (run : Run config checks x y) (slot : Slot)
     -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
     (apart :
-      -- So the RANDAO step of a block never writes a mix that the seeds of its votes read.
+      -- A block's RANDAO step thus never writes a mix that the seeds of its votes read.
       preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    -- Some voters have a balance each.
+    -- There are a set `voters` and a balance `balance` for each of them.
     ∃ (voters : Finset ValidatorIndex) (balance : ValidatorIndex → Nat),
       -- Each voter has a step from `u` to `w`.
       (∀ i ∈ voters, ∃ u w, ∃ step : Step config checks u w,
-        -- The run contains that step, any block with the vote, not only one that added its weight.
+        -- The run contains that step; it may be any block with the vote, not one that added weight.
         run.Contains step ∧
         -- The block carries a vote `data` of the voter, at the slot.
         ∃ data validator, (i, data) ∈ step.votes ∧ data.slot = slot ∧

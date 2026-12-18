@@ -137,9 +137,7 @@ theorem two_mul_stake_le_add_weightChange {w₀ : ν → ℕ} {L A : Finset ν} 
   omega
 
 /-- Two quorums up to slacks of two validator sets share stake, up to the change between them. -/
-theorem two_mul_stake_le_stake_inter_add_slack
-    -- With no slack, this is the bound in the proof of Gasper Theorem 8.3, times three.
-    [DecidableEq ν] {L R A B : Finset ν}
+theorem two_mul_stake_le_stake_inter_add_slack [DecidableEq ν] {L R A B : Finset ν}
     -- The stake of `L \ V₀` and `V₀ \ R` measures the change against any reference set `V₀`.
     (V₀ : Finset ν) {a b : ℕ}
     -- The quorum `A` is a subset of `L`.
@@ -154,7 +152,7 @@ theorem two_mul_stake_le_stake_inter_add_slack
     2 * stake w L ≤ 3 * stake w (A ∩ B) + stake w R +
       -- The sum adds three times the stake of `L \ V₀` and `V₀ \ R`, the change between the sets.
       3 * (stake w (L \ V₀) + stake w (V₀ \ R)) +
-      -- The bound loses each slack once.
+      -- Each slack counts once; with none, it is thrice the bound in the Gasper Theorem 8.3 proof.
       (a + b) := by
   have hsum : stake w (A ∪ B) + stake w (A ∩ B) = stake w A + stake w B :=
     Finset.sum_union_inter

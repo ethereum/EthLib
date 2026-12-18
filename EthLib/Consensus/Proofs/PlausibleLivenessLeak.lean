@@ -51,7 +51,7 @@ theorem finality_after_leakRun
     (removedLe : ∀ excluded : Finset ValidatorIndex, excluded.card ≤ bound →
       stake (fun index => balanceAt (states epochs) index.toNat)
         (voters.toFinset ∩ excluded) ≤ removed)
-    -- The preset meets the parameters of accountable safety.
+    -- The preset meets the parameters of accountable safety; those of the honest block follow.
     (safety : DirectSafety.Parameters preset)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
@@ -100,9 +100,9 @@ theorem finality_after_leakRun
     {old : Set (ValidatorIndex × AttestationData)}
     -- Assume the voters signed no slashable pair among old votes.
     (safe : ∀ i ∈ voters.toFinset, ¬SlashableIn old i)
-    -- Assume each old vote of a voter has a source at most the justified epoch at the end.
+    -- Assume each old vote of a voter has the bounds below; the leak alone gives no source bound.
     (fresh : ∀ i ∈ voters.toFinset, ∀ data, (i, data) ∈ old →
-      -- The leak does not give this: a vote from a branch that justified a later epoch breaks it.
+      -- Its source is at most the justified epoch at the end; a later-justified branch breaks this.
       data.source.epoch ≤ (states epochs).currentJustifiedCheckpoint.epoch ∧
         -- Its target is at most the epoch of the end.
         data.target.epoch ≤ getCurrentEpoch (states epochs))
@@ -111,7 +111,7 @@ theorem finality_after_leakRun
     (proposed : ∀ slot : Slot,
       (getCurrentEpoch (states epochs)).toNat < (computeEpochAtSlot preset slot).toNat →
       (computeEpochAtSlot preset slot).toNat ≤ (getCurrentEpoch (states epochs)).toNat + 2 →
-      -- With two slots or more in an epoch, the last slot of each then needs an honest proposer.
+      -- The slot is not last in its epoch; with 2 slots or more, the last needs an honest proposer.
       (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0 →
       ∃ proposal ∈ proposals, slot < proposal ∧
         -- That proposal is in the epoch of the slot, and at most `gap` slots after it.

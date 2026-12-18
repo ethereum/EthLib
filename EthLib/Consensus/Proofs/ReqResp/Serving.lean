@@ -398,7 +398,7 @@ theorem chain_backfillFromAnchor {config : Config} {checks : SignatureChecks}
       ResponseBlock.slotsAscending (blocks ++ [anchor]) = true :=
   chain_backfillBlocks computed named atSlot
 
-/-- **A node holding its backfill, an anchor block and a chain above serves valid lists.** -/
+/-- **A node whose blocks are its backfill, an anchor and a chain above serves valid lists.** -/
 theorem isValidBlocksByRangeResponse_of_backfillFromAnchor {config : Config}
     {checks : SignatureChecks} {anchorState : BeaconState preset fork}
     {signedBlocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}

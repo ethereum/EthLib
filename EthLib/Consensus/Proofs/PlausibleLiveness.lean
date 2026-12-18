@@ -121,7 +121,7 @@ theorem Preset.continuationCommitteesFit_minimal : Preset.minimal.ContinuationCo
 
 /-- With at most `2^40` keys, the active validators times the committees of the epoch fit. -/
 theorem shuffleRoom_of_size_le {fork : Base.Fork} (state : BeaconState preset fork)
-    -- Assume the committee bounds, so `2^40` keys times a bound on the committees fit in 64 bits.
+    -- Assume the committee bounds hold; one fits `2^40` keys times the committees in 64 bits.
     (fit : preset.ContinuationCommitteesFit)
     -- Assume the registry has at most `2^40` keys.
     (few : state.validators.data.size ≤ 2 ^ 40) :
@@ -141,7 +141,7 @@ theorem committees_of_size_le {fork : Base.Fork} (state : BeaconState preset for
     (fit : preset.ContinuationCommitteesFit)
     -- Assume the registry has at most `2^40` keys.
     (few : state.validators.data.size ≤ 2 ^ 40) :
-    -- Take a slot of the current epoch.
+    -- The facts below hold for every slot in the current epoch.
     ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch state →
       -- The committees of the slot, one for each committee index of a slot, have values.
       ∃ committees : List (Array ValidatorIndex), (List.range
@@ -190,10 +190,10 @@ theorem committeeSizes_of_length_le {fork : Base.Fork} (state : BeaconState pres
     (fit : preset.CommitteeSizesFit)
     -- Assume few validators are active in the current epoch.
     (few : (getActiveValidatorIndices state (getCurrentEpoch state)).length ≤
-      -- Few is at most `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE`.
+      -- The bound is `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE`.
       preset.SLOTS_PER_EPOCH.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat *
         preset.MAX_VALIDATORS_PER_COMMITTEE.toNat) :
-    -- Take a slot, a committee index and a committee.
+    -- The facts below hold for every slot, committee index and committee.
     ∀ (slot : Slot) (index : CommitteeIndex) committee,
       -- The slot is in the current epoch.
       computeEpochAtSlot preset slot = getCurrentEpoch state →
@@ -369,7 +369,7 @@ private theorem exists_epochStage
       z.state.currentJustifiedCheckpoint = s.state.currentJustifiedCheckpoint ∧
       -- The justification bits of `z` are those of `s`.
       z.state.justificationBits = s.state.justificationBits ∧
-      -- The run gathers the votes of all slots of the epoch but the last.
+      -- In `z`, each honest member of a committee of a slot but the last has the target flag.
       VotesGathered honest z.state := by
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     have := roots.twoSlots
@@ -430,7 +430,7 @@ theorem plausible_liveness_beaconWith
     (inclusion : preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ 1)
     -- The largest count of committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT)
-    -- A seed lookahead of at least two epochs fixes the activity of `e + 1` and `e + 2` at `x`.
+    -- `MAX_SEED_LOOKAHEAD` is at least two, so the activity of `e + 1` and `e + 2` is fixed at `x`.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- A run from a genesis state `g` reaches `x`.
     {g x : ForkedBeaconState preset} (shared : Run config .bls g x)
@@ -457,13 +457,13 @@ theorem plausible_liveness_beaconWith
     -- The honest validators are in the registry of `x`, and not slashed.
     (unslashed : ∀ i ∈ honest,
       (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
-    -- In `e + 1` and `e + 2`, take any set of at most one slot's share of the active validators.
+    -- In `e + 1` or `e + 2`, the rest holds for each active set of at most a slot's share plus one.
     (margin : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       ∀ excluded ⊆ (getActiveValidatorIndices x.state epoch).toFinset,
         excluded.card ≤ (getActiveValidatorIndices x.state epoch).length /
           preset.SLOTS_PER_EPOCH.toNat + 1 →
-        -- At `x`, thrice the honest stake outside it covers twice the active stake plus the margin.
+        -- Thrice the honest stake outside the set covers twice the active stake plus the margin.
         2 * stake (fun i => balanceAt x.state i.toNat)
             (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
           stakeMarginWith config gloas x ((getCurrentEpoch x.state).toNat + 1) ≤
@@ -697,7 +697,7 @@ theorem plausible_liveness_beacon
     (inclusion : preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ 1)
     -- The largest count of committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT)
-    -- A seed lookahead of at least two epochs fixes the activity of `e + 1` and `e + 2` at `x`.
+    -- `MAX_SEED_LOOKAHEAD` is at least two, so the activity of `e + 1` and `e + 2` is fixed at `x`.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- A run from a genesis state `g` reaches `x`.
     {g x : ForkedBeaconState preset} (shared : Run config .bls g x)
@@ -720,13 +720,13 @@ theorem plausible_liveness_beacon
     -- The honest validators are in the registry of `x`, and not slashed.
     (unslashed : ∀ i ∈ honest,
       (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
-    -- In `e + 1` and `e + 2`, take any set of at most one slot's share of the active validators.
+    -- In `e + 1` or `e + 2`, the rest holds for each active set of at most a slot's share plus one.
     (margin : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       ∀ excluded ⊆ (getActiveValidatorIndices x.state epoch).toFinset,
         excluded.card ≤ (getActiveValidatorIndices x.state epoch).length /
           preset.SLOTS_PER_EPOCH.toNat + 1 →
-        -- At `x`, thrice the honest stake outside it covers twice the active stake plus the margin.
+        -- Thrice the honest stake outside the set covers twice the active stake plus the margin.
         2 * stake (fun i => balanceAt x.state i.toNat)
             (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
           stakeMargin config x ((getCurrentEpoch x.state).toNat + 1) ≤
@@ -804,7 +804,7 @@ theorem plausible_liveness_beacon_fork
     (inclusion : preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ 1)
     -- The largest count of committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT)
-    -- A seed lookahead of at least two epochs fixes the activity of `e + 1` and `e + 2` at `x`.
+    -- `MAX_SEED_LOOKAHEAD` is at least two, so the activity of `e + 1` and `e + 2` is fixed at `x`.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- A run from a genesis state `g` reaches `x`.
     {g x : ForkedBeaconState preset} (shared : Run config .bls g x)
@@ -829,16 +829,16 @@ theorem plausible_liveness_beacon_fork
     -- The honest validators are in the registry of `x`, and not slashed.
     (unslashed : ∀ i ∈ honest,
       (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
-    -- In `e + 1` and `e + 2`, take any set of at most one slot's share of the active validators.
+    -- In `e + 1` or `e + 2`, the rest holds for each active set of at most a slot's share plus one.
     (margin : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       ∀ excluded ⊆ (getActiveValidatorIndices x.state epoch).toFinset,
         excluded.card ≤ (getActiveValidatorIndices x.state epoch).length /
           preset.SLOTS_PER_EPOCH.toNat + 1 →
-        -- At `x`, thrice the honest stake outside it covers twice the active stake plus the margin.
+        -- Thrice the honest stake outside the set covers twice the active stake plus the margin.
         2 * stake (fun i => balanceAt x.state i.toNat)
             (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
-          -- The window through `e + 2` sets the Gloas flag of the guard and the margin.
+          -- The margin takes the churns of Gloas when the window through `e + 2` reaches Gloas.
           forkStakeMargin config x ((getCurrentEpoch x.state).toNat + 1) ≤
         3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded))
     {old : Set (ValidatorIndex × AttestationData)}
@@ -912,7 +912,7 @@ theorem plausible_liveness_beacon_of_steps
     (inclusion : preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ 1)
     -- The largest count of committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT)
-    -- A seed lookahead of at least two epochs fixes the activity of `e + 1` and `e + 2` at `x`.
+    -- `MAX_SEED_LOOKAHEAD` is at least two, so the activity of `e + 1` and `e + 2` is fixed at `x`.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- A run from a genesis state `g` reaches `x`.
     {g x : ForkedBeaconState preset} (shared : Run config .bls g x)
@@ -934,13 +934,13 @@ theorem plausible_liveness_beacon_of_steps
     -- The honest validators are in the registry of `x`, and not slashed.
     (unslashed : ∀ i ∈ honest,
       (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
-    -- In `e + 1` and `e + 2`, take any set of at most one slot's share of the active validators.
+    -- In `e + 1` or `e + 2`, the rest holds for each active set of at most a slot's share plus one.
     (margin : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       ∀ excluded ⊆ (getActiveValidatorIndices x.state epoch).toFinset,
         excluded.card ≤ (getActiveValidatorIndices x.state epoch).length /
           preset.SLOTS_PER_EPOCH.toNat + 1 →
-        -- At `x`, thrice the honest stake outside it covers twice the active stake plus the margin.
+        -- Thrice the honest stake outside the set covers twice the active stake plus the margin.
         2 * stake (fun i => balanceAt x.state i.toNat)
             (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
           stakeMargin config x ((getCurrentEpoch x.state).toNat + 1) ≤
@@ -1021,7 +1021,7 @@ theorem plausible_liveness_beacon_fork_of_steps
     (inclusion : preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ 1)
     -- The largest count of committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT)
-    -- A seed lookahead of at least two epochs fixes the activity of `e + 1` and `e + 2` at `x`.
+    -- `MAX_SEED_LOOKAHEAD` is at least two, so the activity of `e + 1` and `e + 2` is fixed at `x`.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- A run from a genesis state `g` reaches `x`.
     {g x : ForkedBeaconState preset} (shared : Run config .bls g x)
@@ -1046,16 +1046,16 @@ theorem plausible_liveness_beacon_fork_of_steps
     -- The honest validators are in the registry of `x`, and not slashed.
     (unslashed : ∀ i ∈ honest,
       (x.state.validators.data[i.toNat]?).map (·.slashed) = some false)
-    -- In `e + 1` and `e + 2`, take any set of at most one slot's share of the active validators.
+    -- In `e + 1` or `e + 2`, the rest holds for each active set of at most a slot's share plus one.
     (margin : ∀ epoch : Epoch, (getCurrentEpoch x.state).toNat < epoch.toNat →
       epoch.toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
       ∀ excluded ⊆ (getActiveValidatorIndices x.state epoch).toFinset,
         excluded.card ≤ (getActiveValidatorIndices x.state epoch).length /
           preset.SLOTS_PER_EPOCH.toNat + 1 →
-        -- At `x`, thrice the honest stake outside it covers twice the active stake plus the margin.
+        -- Thrice the honest stake outside the set covers twice the active stake plus the margin.
         2 * stake (fun i => balanceAt x.state i.toNat)
             (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
-          -- The window through `e + 2` sets the Gloas flag of the guard and the margin.
+          -- The margin takes the churns of Gloas when the window through `e + 2` reaches Gloas.
           forkStakeMargin config x ((getCurrentEpoch x.state).toNat + 1) ≤
         3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded))
     {old : Set (ValidatorIndex × AttestationData)}

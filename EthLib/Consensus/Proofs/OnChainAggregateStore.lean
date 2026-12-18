@@ -160,7 +160,7 @@ theorem Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor
     (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok block)
     -- Assume that the target epoch is at most the epoch of `common` plus `MIN_SEED_LOOKAHEAD`.
     (final : data.target.epoch.toNat ≤
-      -- The bound is real: branches split over that many epochs earlier can have other committees.
+      -- The bound is real: branches that split this far before the target can differ in committees.
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- Assume that the preset fixes activity at least as far ahead, as mainnet and minimal do.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
