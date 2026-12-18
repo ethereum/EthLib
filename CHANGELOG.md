@@ -12,6 +12,8 @@ Not yet released.
 - In Lean, while a discv5 challenge is pending and the node has the peer's public key, a handshake packet keeps the state and gets no answer exactly when it fails to open under that challenge ([#6775](https://github.com/ethereum/EthLib/pull/6775), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `receiveHandshake_eq_self_iff` (new, `Networking/Proofs/Discv5/Node.lean`) states it.
   So a replay after a new challenge is ignored exactly when it fails to open under that challenge.
+  No existing statement changes.
+
 - In Lean, the IPv6 reader accepts every text form of [RFC 4291, section 2.2](https://www.rfc-editor.org/rfc/rfc4291#section-2.2) ([#6769](https://github.com/ethereum/EthLib/pull/6769), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   The forms are fields of one to four hexadecimal digits in either case, `::` for one or more zero groups, and an IPv4 tail in dotted decimal without leading zeros.
   `parseIpv6_intercalate` (new, `Networking/Proofs/Encoding/IpAddressForms.lean`) shows that the reader reads the forms without `::` as the groups of their fields.
