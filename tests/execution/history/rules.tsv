@@ -1641,10 +1641,19 @@ Execution.Fees.BlobBaseFee.MIN_BASE_FEE_PER_BLOB_GAS	-	1
 (Execution.Fees.BlobBaseFee.blobSchedule · _).target	hegota	some 14
 Execution.Fees.GasLimit.LIMIT_ADJUSTMENT_FACTOR	-	1024
 Execution.Fees.GasLimit.LIMIT_MINIMUM	-	5000
+Execution.History.ACCUMULATOR_PROOF_DEPTH	-	15
 Execution.History.E2HS_BLOCKS	-	8192
+Execution.History.EPOCH_SIZE	-	8192
+Execution.History.EXECUTION_PROOF_GINDEX	-	3228
+Execution.History.EXECUTION_PROOF_GINDEX_DENEB	-	6444
+Execution.History.EXECUTION_PROOF_GINDEX_GLOAS	-	25384
+Execution.History.HISTORICAL_ROOTS_PROOF_DEPTH	-	14
+Execution.History.HISTORICAL_SUMMARIES_PROOF_DEPTH	-	13
 Execution.History.MAX_ERA1_BLOCKS	-	8192
 Execution.History.MAX_HEADER_LENGTH	-	2048
 Execution.History.MAX_HEADER_PROOF_LENGTH	-	1024
+Execution.History.MAX_HISTORICAL_EPOCHS	-	2048
+Execution.History.SLOTS_PER_HISTORICAL_ROOT	-	8192
 Execution.Network.BLOCK_ACCESS_LISTS_ID	-	19
 Execution.Network.BLOCK_BODIES_ID	-	6
 Execution.Network.BLOCK_HEADERS_ID	-	4
@@ -1660,6 +1669,7 @@ Execution.Network.GET_POOLED_TRANSACTIONS_ID	-	9
 Execution.Network.GET_RECEIPTS_ID	-	15
 Execution.Network.HEADER_DIFFICULTY_INDEX	-	7
 Execution.Network.HEADER_NUMBER_INDEX	-	8
+Execution.Network.HEADER_TIMESTAMP_INDEX	-	11
 Execution.Network.NEW_BLOCK_HASHES_ID	-	1
 Execution.Network.NEW_BLOCK_ID	-	7
 Execution.Network.NEW_POOLED_TRANSACTION_HASHES_ID	-	8
