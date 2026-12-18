@@ -523,7 +523,7 @@ def gasSchedule (fork : Fork) : GasSchedule :=
     --
     -- So the value keeps its own numbers, and each rule that reads it checks the fork.
     MAX_INIT_CODE_SIZE := if fork ≥ .glamsterdam then 131072 else 49152
-    -- `R_block` of §11.3 of the Berlin paper, in wei.
+    -- `R_block` of the Berlin Yellow Paper, equation (176), in wei.
     BLOCK_REWARD :=
       -- `R_block = 10^18 × 5` before Byzantium.
       if fork < .byzantium then 5 * WEI_PER_ETHER

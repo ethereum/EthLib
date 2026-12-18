@@ -9,7 +9,7 @@ public import EthLib.Execution.State.Tracker
 
 The mining rewards of a block before Paris.
 
-Section 11.3 of the Yellow Paper, Berlin version, defines the rewards: [`Paper.tex`][yp].
+The [Yellow Paper][yp], Berlin version, defines them in section 11.3, equations (171) to (176).
 
 [EIP-649][eip-649] and [EIP-1234][eip-1234] lower the block reward.
 
@@ -25,47 +25,56 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.State
 
-/-- The block reward at a fork before Paris: `R_block` of the Yellow Paper, 11.3, in wei.
+/-- The block reward in wei: `R_block` of the [Yellow Paper][yp], equation (176).
 
-It is 5 ether before Byzantium, 3 ether from Byzantium, and 2 from Constantinople. -/
+- 5 ether before Byzantium.
+- 3 ether from Byzantium, by [EIP-649][eip-649].
+- 2 ether from Constantinople, by [EIP-1234][eip-1234].
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
+[eip-649]: https://eips.ethereum.org/EIPS/eip-649#specification
+[eip-1234]: https://eips.ethereum.org/EIPS/eip-1234#specification -/
 def blockReward (fork : Fork) : Nat :=
   (Evm.gasSchedule fork).BLOCK_REWARD
 
-/-- The reward of the beneficiary of a block with `ommers` ommers: `(1 + n / 32) · R_block`.
+/-- The reward of the beneficiary of a block: the block reward, and a 32nd of it per ommer.
 
-The beneficiary gains the block reward, and a 32nd of it for each ommer.
+It is `(1 + ||B_U|| / 32) R_block` of the [Yellow Paper][yp], equation (172).
 
-The 32nd of the block reward is rounded down, which leaves it exact for every fork. -/
+[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex -/
 def minerReward (fork : Fork) (ommers : Nat) : Nat :=
-  -- §11.3: `(1 + ||B_U|| / 32) R_block`, as `R_block + ||B_U|| × (R_block / 32)`.
-  --
-  -- That is exact, since 32 divides each `R_block`.
-  blockReward fork + ommers * (blockReward fork / 32)
+  -- `R_block`, the reward of the fork.
+  let reward := blockReward fork
+  -- `R_block + ||B_U|| * (R_block / 32)`, exact since 32 divides each `R_block`.
+  reward + ommers * (reward / 32)
 
 /-- The reward of the beneficiary of an ommer `age` blocks older than the block.
 
 It is the block reward, less an 8th of it per block of its age.
 
-It is `(1 + (U_i - H_i) / 8) · R_block = (8 - age) · R_block / 8` of the Yellow Paper, 11.3. -/
+It is `R = (1 + (U_i - B_H_i) / 8) R_block` of the [Yellow Paper][yp], equation (175).
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex -/
 def ommerReward (fork : Fork) (age : Nat) : Nat :=
-  -- §11.3: `R = (1 + (U_i - H_i) / 8) R_block`, and `U_i - H_i = -age`.
-  --
-  -- EIP-649 writes `(8 - k) R_block / 8`, exact since 8 divides `R_block`.
+  -- `U_i - B_H_i = -age`, so `R = (8 - age) R_block / 8`, exact since 8 divides `R_block`.
   (8 - age) * blockReward fork / 8
 
-/-- Pay the rewards of a block at `number`: its beneficiary first, then each ommer's.
+/-- Pay the rewards of a block at `number`: `Omega` of the [Yellow Paper][yp], equation (171).
 
-Each ommer is given by its beneficiary and its number.
+The beneficiary of the block is paid first, then that of each ommer, given with its number.
 
-From Paris on there is no reward, and the state is unchanged. -/
+From Paris, [EIP-3675][eip-3675] ends the rewards, and the state is unchanged.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
+[eip-3675]: https://eips.ethereum.org/EIPS/eip-3675#block-and-ommer-rewards -/
 def payRewards (fork : Fork) (tx : TransactionState) (coinbase : Address) (number : Nat)
     (ommers : List (Address × Nat)) : Except StateError TransactionState :=
-  -- From Paris, EIP-3675 ends the rewards.
+  -- From Paris, no reward.
   if .paris ≤ fork then .ok tx
   else do
-    -- §11.3, `Omega`: `sigma'[B_H_c]_b = sigma[B_H_c]_b + (1 + ||B_U|| / 32) R_block`.
+    -- Yellow Paper (172): the beneficiary of the block gains `(1 + ||B_U|| / 32) R_block`.
     let tx ← tx.createEther fork coinbase (BitVec.ofNat 256 (minerReward fork ommers.length))
-    -- Then `sigma'[U_c]_b = sigma[U_c]_b + R` for each ommer `U`, summed for a shared address.
+    -- Yellow Paper (173) and (174): each ommer's beneficiary gains `R`, summed per address.
     ommers.foldlM
       (fun tx (beneficiary, ommerNumber) => tx.createEther fork beneficiary
         (BitVec.ofNat 256 (ommerReward fork (number - ommerNumber))))
