@@ -182,7 +182,7 @@ private theorem fold_eq_scoreFromTally (node : ForkChoiceNode)
       -- The remaining validators are read in order, from the count so far.
       let total ← votes.foldlM (init := start)
           fun (total : Nat) (index, balance) =>
-            -- The latest message of the validator is looked up.
+            -- The latest message of the validator is read.
             match store.latestMessages[index]? with
             -- A validator without a message adds nothing.
             | none => pure total
@@ -311,7 +311,7 @@ theorem getAttestationScore_eq_fold (node : ForkChoiceNode) (state : BeaconState
       -- The unslashed active validators of `state` are read in order, from a count of zero.
       let total ← (unslashedActiveBalances state).foldlM (init := 0)
           fun (total : Nat) (index, balance) =>
-            -- The latest message of the validator is looked up.
+            -- The latest message of the validator is read.
             match store.latestMessages[index]? with
             -- A validator without a message adds nothing.
             | none => pure total

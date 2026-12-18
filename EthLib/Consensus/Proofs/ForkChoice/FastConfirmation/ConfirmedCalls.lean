@@ -796,8 +796,9 @@ theorem observed_epoch_le_justified
     -- At event `k`, the receiver's store is up to date with its view.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
-    -- When the receiver's finalized epoch is before the observed epoch, the caller reads it.
+    -- When the receiver's finalized epoch is before the observed one, the caller's store reads it.
     (reads : ((e.world k).state w).finalizedCheckpoint.epoch <
+        -- At an epoch's first call, the observed checkpoint is the caller's justified checkpoint.
         after.currentEpochObservedJustifiedCheckpoint.epoch →
       -- The observed root's checkpoint block at that epoch is the receiver's finalized root.
       ((e.world n).state u).getCheckpointBlock after.currentEpochObservedJustifiedCheckpoint.root
@@ -982,11 +983,11 @@ theorem justified_eq_observed
   exact selected w receiver u ctx.caller k m bounded mBound _ _ (.inl rfl) (.inr rfl) sameEpoch
     inHorizon
 
-/-- A near receiver justified from a call's source epoch to its target epoch reads the source. -/
+/-- A near receiver justified from a call's source to target reads the source, or stores collide. -/
 theorem justifiedRead_of_call
     -- The premises of the run of calls by the caller `u` hold.
     (ctx : CallsCtx (e := e) anchor u events firstSlot limit)
-    -- Up to the limit, honest justified and unrealized justified checkpoints agree by `horizon`.
+    -- Up to the limit, honest justified checkpoints, realized or not, agree on epochs to `horizon`.
     {horizon : Epoch} (selected : SelectedCheckpointsAgree (e := e) horizon limit)
     -- Up to the limit, honest stores read current epochs at most `horizon`.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
@@ -995,7 +996,7 @@ theorem justifiedRead_of_call
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     -- The call is by the limit.
     (callBound : (e.world n).time ≤ limit)
-    -- The parent's root, the call's head and the parent block.
+    -- Take the parent's root, the call's head and the parent block.
     {parentRoot head : Root} {parent : BeaconBlock preset fork}
     -- The call's source is on the parent's chain, at most two epochs before the parent's epoch.
     (onChain : SourceOnParentChain ((e.world n).state u)
@@ -2107,7 +2108,7 @@ private theorem root_descends_of_walk {store : Store preset fork} {head start ro
   · rw [List.mem_singleton.mp isRoot]
     exact Store.isAncestor_self (Store.block_ok_iff.mp rootFound)
 
-/-- Every member of a one-confirmed segment of a call's head chain is covered by honest heads. -/
+/-- Each member of a one-confirmed segment of a call's head chain is covered, or evidence holds. -/
 theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
@@ -2123,7 +2124,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     -- The call is by the limit.
     (nBound : (e.world n).time ≤ limit)
-    -- The call's head and slot, the base, the balance source, and the walk's two parts.
+    -- Take the call's head and slot, the base, the balance source and the walk's two parts.
     {head : ForkChoiceNode} {slot : Slot} {base : Root} {source : BeaconState preset fork}
     {members later : List Root}
     -- The caller's head at the call is `head`.
@@ -2143,13 +2144,14 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     (obligations : ∀ member ∈ members,
       MemberObligations (e := e) u n head.root after.currentEpochObservedJustifiedCheckpoint source
         slot member limit)
-    -- The observed checkpoint is on each member's parent chain, at most two epochs before it.
+    -- Take each member whose block and parent block the caller's store holds.
     (onChainAll : ∀ member ∈ members, ∀ (block parent : BeaconBlock preset fork),
       ((e.world n).state u).block member = .ok block →
       ((e.world n).state u).block block.parentRoot = .ok parent →
+      -- The observed checkpoint is on the parent's chain, at most two epochs before the parent's.
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent)
-    -- A historical block, two epochs, and the first slot and time of the call's epoch.
+    -- Take a historical block, two epochs, and the first slot and time of the call's epoch.
     {historical : Root} {epoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
     -- The historical block is at or below the base.
@@ -2167,7 +2169,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     (epochStartTimeOk : computeTimeAtSlotMs config genesisTimeMs epochStart = .ok epochStartTime)
     -- The historical block covers honest heads from the start of the call's epoch to the call.
     (historyCovers : HonestHeadsCover (e := e) historical epochStartTime.toNat (e.world n).time)
-    -- The base covers honest heads from the call to the horizon.
+    -- The base covers honest heads from the call through time `limit`.
     (baseCovers : HonestHeadsCover (e := e) base (e.world n).time (limit + 1))
     -- Each member is viable at each time `T` from the call to the limit, once all are covered.
     (viable : ∀ T, (e.world n).time ≤ T → T ≤ limit →
@@ -2175,7 +2177,7 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
       (∀ member ∈ members, HonestHeadsCover (e := e) member (e.world n).time T) →
       -- Each member is then viable at `T`, with a justified epoch at most `epoch` in the tree case.
       ∀ member ∈ members, RootViableAt (e := e) member T epoch) :
-    -- Every member covers honest heads from the call to the horizon.
+    -- Every member covers honest heads from the call through time `limit`.
     (∀ member ∈ members, HonestHeadsCover (e := e) member (e.world n).time (limit + 1)) ∨
       -- Or one of the five evidence alternatives holds by the limit.
       Bad (e := e) pre limit := by

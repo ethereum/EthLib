@@ -586,7 +586,7 @@ theorem findLatestConfirmedDescendant_eq_or {fcr : FastConfirmationStore}
     {head start root : Root}
     -- The search for the latest confirmed descendant of the start returns `root`.
     (found : store.findLatestConfirmedDescendant config optimistic fcr head start = .ok root) :
-    -- The root is the start or a walk root; the epoch, head, recency and target checks are omitted.
+    -- The root is the start or a walk root; epoch, prior-head, recency, target checks are left out.
     root = start ∨ ∃ balanceSource chain later,
       -- The votes are those of the state of the observed justified checkpoint.
       store.checkpointState fcr.currentEpochObservedJustifiedCheckpoint = .ok balanceSource ∧
@@ -762,7 +762,7 @@ theorem getLatestConfirmed_checked_start {fcr : FastConfirmationStore} {head roo
 theorem getLatestConfirmed_eq_or {fcr : FastConfirmationStore} {head root : Root}
     -- The rule returns `root` as the latest confirmed block for the head.
     (latest : store.getLatestConfirmed config optimistic fcr head = .ok root) :
-    -- The store reads a slot and the rule picks a start; its epoch and slot checks are omitted.
+    -- The store reads a slot and the rule picks a start; block epoch and slot checks are left out.
     ∃ slot start, store.getCurrentSlot config = .ok slot ∧
       -- The rule keeps the stored block only when that block is in the chain of the head.
       (start = fcr.confirmedRoot ∧

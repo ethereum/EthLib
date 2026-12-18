@@ -150,7 +150,7 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     (slotOk : ((e.world k).state w).getCurrentSlot config = .ok slot)
     -- The store's justified epoch is after `epoch`.
     (later : epoch < ((e.world k).state w).justifiedCheckpoint.epoch)
-    -- A set `p` of validators.
+    -- Take a decidable set `p` of validators.
     (p : ValidatorIndex → Prop) [DecidablePred p]
     -- In each state the store may count in, the quorum voters outside `p` hold under two thirds.
     (fewCounted : ∀ (root : Root) (base state : BeaconState preset fork) (total : Gwei),
@@ -389,9 +389,9 @@ theorem Execution.justifiedHonestlySigned [DecidablePred (· ∈ J)] {anchor : S
       anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
       anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
-    -- That header has a zero state root, as at genesis and after the processing of a block.
+    -- The anchor store checks neither header fact; without both, a justified root may go unheld.
     (anchorZero :
-      -- The anchor store checks neither; without them, a justified root may be one no store holds.
+      -- That header has a zero state root, as at genesis and after the processing of a block.
       anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
     -- A slot has a positive duration.
     (slots : 0 < config.SLOT_DURATION_MS)

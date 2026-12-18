@@ -550,7 +550,7 @@ def HonestHeadsExist (first last : Nat) : Prop :=
 theorem Execution.honestHeadsExist_or_evidence {Δ : ℕ}
     -- The fork is before Gloas.
     (preGloas : fork < .glamsterdam) {last : ℕ}
-    -- Synchrony with delay `Δ`, the slot timing, and the block and prompt assumptions to `last`.
+    -- Delivery is within `Δ`, the slot timing fits it, and blocks and stores keep up to `last`.
     (dutyCtx : DutyCtx (e := e) Δ last)
     -- Honest duties due by `last` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) last)
@@ -936,7 +936,7 @@ theorem Execution.honestHeadsExist_or_evidence_of_gloas {Δ : ℕ}
     (scoreFits : config.ProposerScoreFits preset (2 * 10 ^ 17))
     -- The committee windows must fit.
     (fit : config.CommitteeWindowsFit preset)
-    -- A slot lasts over 1 ms and the reorg threshold of `2 * 10^17` Gwei fits 64 bits.
+    -- A slot lasts over 1 ms and reorg thresholds of stakes to `2 * 10^17` Gwei fit 64 bits.
     (weights : config.HeadWeightsFit preset (2 * 10 ^ 17))
     -- The anchor's registry must leave room up to the horizon.
     (room : AnchorRegistryRoom preset anchorState horizon)
@@ -984,7 +984,7 @@ theorem Execution.honestHeadsExist_or_evidence_of_gloas {Δ : ℕ}
 /-- At any fork, up-to-date honest stores to `last` have heads, or a collision or evidence holds. -/
 theorem Execution.honestHeadsExist_or_evidence_of_gated {Δ : ℕ}
     {last : ℕ}
-    -- Synchrony with delay `Δ`, the slot timing, and the block and prompt assumptions to `last`.
+    -- Delivery is within `Δ`, the slot timing fits it, and blocks and stores keep up to `last`.
     (dutyCtx : DutyCtx (e := e) Δ last)
     -- Honest duties due by `last` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) last)
@@ -1019,11 +1019,11 @@ theorem Execution.honestHeadsExist_or_evidence_of_gated {Δ : ℕ}
     -- The epoch of the latest 64-bit time plus the history of mixes fits in 64 bits.
     (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
-    -- From Gloas the claim rests on the anchor's registry room.
+    -- From Gloas, the anchor's registry has room for each epoch's pending deposits to the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    -- From Gloas, a slot lasts over 1 ms and the reorg threshold of `2 * 10^17` Gwei fits 64 bits.
+    -- From Gloas, slots exceed 1 ms and reorg thresholds of stakes to `2 * 10^17` Gwei fit 64 bits.
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
-    -- From Gloas the claim also rests on a bound on each weight of the weak-head test.
+    -- From Gloas, up to `last`, honest justified states cap weak-head weights at `2 * 10^17` Gwei.
     (supply : .glamsterdam ≤ fork → CheckpointHeadWeightCeiling (e := e) (2 * 10 ^ 17) last)
     -- From Gloas, the parameters let every committee window read from a held head state.
     (fit : .glamsterdam ≤ fork → config.CommitteeWindowsFit preset)
@@ -1046,10 +1046,10 @@ theorem Execution.honestHeadsExist_or_evidence_of_gated {Δ : ℕ}
       votes anchorCtx signed roots absent bounded parameters genesis
       pre heldEarly enough terminal ceiling scoreFits seeds first
 
-/-- A checked call's caller reads its head at each rollover to `last`, or collision or evidence. -/
+/-- The caller of a checked call reads its head at rollovers, or a collision or evidence holds. -/
 theorem Execution.callRolloverRead_or_evidence {Δ : ℕ}
     {last : ℕ}
-    -- Synchrony with delay `Δ`, the slot timing, and the block and prompt assumptions to `last`.
+    -- Delivery is within `Δ`, the slot timing fits it, and blocks and stores keep up to `last`.
     (dutyCtx : DutyCtx (e := e) Δ last)
     -- Honest duties due by `last` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) last)
@@ -1087,11 +1087,11 @@ theorem Execution.callRolloverRead_or_evidence {Δ : ℕ}
     {u : ValidatorIndex}
     -- The caller `u` is honest.
     (caller : u ∈ J) (n : ℕ) (head : Root)
-    -- From Gloas the claim needs the anchor's registry room.
+    -- From Gloas, the anchor's registry has room for each epoch's pending deposits to the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    -- From Gloas, a slot lasts over 1 ms and the reorg threshold of `2 * 10^17` Gwei fits 64 bits.
+    -- From Gloas, slots exceed 1 ms and reorg thresholds of stakes to `2 * 10^17` Gwei fit 64 bits.
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
-    -- From Gloas the claim also needs the bound on each weight of the weak-head test.
+    -- From Gloas, up to `last`, honest justified states cap weak-head weights at `2 * 10^17` Gwei.
     (supply : .glamsterdam ≤ fork → CheckpointHeadWeightCeiling (e := e) (2 * 10 ^ 17) last)
     -- From Gloas, the parameters let every committee window read from a held head state.
     (fit : .glamsterdam ≤ fork → config.CommitteeWindowsFit preset) :
@@ -1101,13 +1101,6 @@ theorem Execution.callRolloverRead_or_evidence {Δ : ℕ}
     HonestCollision (e := e) last ∨
     -- Or an honest store has two runs from the anchor that give direct-safety evidence.
     HistoricalDirectSafetyEvidence (e := e) pre last := by
-  -- The steps of a checked call that read the caller's head take this read.
-  --
-  -- With it, an accepted current-target test has its honest signers up to these alternatives.
-  --
-  -- A confirmed root stays in the filtered tree up to these alternatives and the step's evidence.
-  --
-  -- That evidence is held-state finality evidence or cross-store justified evidence.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   rcases e.honestHeadsExist_or_evidence_of_gated dutyCtx votes
@@ -1125,7 +1118,7 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
     {anchor : Store preset fork} {Δ time T : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
     -- The genesis state `g` reaches the anchor state by a run.
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
-    -- Synchrony with delay `Δ`, the slot timing, and the block and prompt assumptions to `time`.
+    -- Delivery is within `Δ`, the slot timing fits it, and blocks and stores keep up to `time`.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
@@ -1173,7 +1166,7 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)
     -- The proposer score fits 64 bits for active stakes up to `2 * 10^17` Gwei.
     (scoreFits : config.ProposerScoreFits preset (2 * 10 ^ 17))
-    -- From Gloas, a slot lasts over 1 ms and the reorg threshold of `2 * 10^17` Gwei fits 64 bits.
+    -- From Gloas, slots exceed 1 ms and reorg thresholds of stakes to `2 * 10^17` Gwei fit 64 bits.
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
     -- From Gloas, up to `time`, honest justified states cap weak-head weights at `2 * 10^17` Gwei.
     (supply : .glamsterdam ≤ fork → CheckpointHeadWeightCeiling (e := e) (2 * 10 ^ 17) time)
@@ -1234,10 +1227,6 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
           -- Or two honest stores hold different justified checkpoints of one epoch, with evidence.
           CrossStoreJustifiedEvidence (e := e) pre time := by
   -- The caller's head read at each rollover is derived here, not assumed.
-  --
-  -- That read rests on the proposer-score bound, and before Gloas on the ceiling.
-  --
-  -- From Gloas it also rests on the head-weight bundle and on each weak-head weight.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have sound := (DirectSafety.run_justified_separated pre genesis).1
@@ -1262,7 +1251,7 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
 /-- Accepted target tests have honest signers with `2 * total + margin ≤ 3 * stake`, or evidence. -/
 theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Store preset fork}
     {Δ time : ℕ} {margin : ℕ}
-    -- Synchrony with delay `Δ`, the slot timing, and the block and prompt assumptions to `time`.
+    -- Delivery is within `Δ`, the slot timing fits it, and blocks and stores keep up to `time`.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
@@ -1332,7 +1321,7 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
     (scoreFits : config.ProposerScoreFits preset (2 * 10 ^ 17))
     -- From Gloas the anchor's registry room also bounds the registries of held block states.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    -- From Gloas, a slot lasts over 1 ms and the reorg threshold of `2 * 10^17` Gwei fits 64 bits.
+    -- From Gloas, slots exceed 1 ms and reorg thresholds of stakes to `2 * 10^17` Gwei fit 64 bits.
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
     -- From Gloas, up to `time`, honest justified states cap weak-head weights at `2 * 10^17` Gwei.
     (supply : .glamsterdam ≤ fork → CheckpointHeadWeightCeiling (e := e) (2 * 10 ^ 17) time) :
@@ -1355,8 +1344,6 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
       -- Or an honest store has two runs from the anchor that give direct-safety evidence.
       HistoricalDirectSafetyEvidence (e := e) pre time := by
   -- The caller's head read, the lookahead bound and, from Gloas, the registry bound are derived.
-  --
-  -- That head read at the next epoch's start rests on the hypotheses, up to two alternatives.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorAtBoundary, start⟩ := anchorCtx
   have sound := (DirectSafety.run_justified_separated pre genesis).1

@@ -1012,9 +1012,9 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
         if v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset
         then balanceAt state v.toNat else 0)
         {v ∈ store.supportersOf state ⟨root, .pending⟩ | v ∈ J} ∧
-    -- Take a node `p` at or below the parent's pending node, with children `c` and `d`.
+    -- Take three nodes `p`, `c` and `d`.
     ∀ p c d : Option Root × Status,
-      -- The path from the parent's pending node passes the node of the status the block builds on.
+      -- The node `p` is at or below the parent's pending node, and `c` and `d` are its children.
       (Store.nodeTree lower).Ancestor (some block.parentRoot, none) p →
       (Store.nodeTree lower).IsChild c p → (Store.nodeTree lower).IsChild d p →
       -- The child `c` is on the path to the block's pending node, and `d` is another child.

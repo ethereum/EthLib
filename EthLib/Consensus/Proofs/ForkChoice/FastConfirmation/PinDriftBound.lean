@@ -176,7 +176,7 @@ private theorem stake_le_total {state : BeaconState preset fork} {total : Gwei}
 
 /-- The quorum drifts from a call's pulled-up state to a counting state within the pin reserve. -/
 theorem le_pinReserve
-    -- The drift setting holds, from Altair at every fork; from Gloas it asks for registry room.
+    -- The drift setting holds; it needs Altair or later, and from Gloas finalized registry room.
     (h : Setting config checks g split fin pulled anc counted V)
     {total pulledTotal : Gwei}
     -- The total active balance of the counting state is `total`.

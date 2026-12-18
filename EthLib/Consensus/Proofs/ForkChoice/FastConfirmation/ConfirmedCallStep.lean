@@ -60,7 +60,7 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
     (fits : DelayFits fork config genesisTimeMs Δ)
     -- Up to the limit, honest stores read current epochs at most `horizon`.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
-    -- Up to the limit, honest justified and unrealized justified checkpoints agree by `horizon`.
+    -- Up to the limit, honest justified checkpoints, realized or not, agree through `horizon`.
     (agreement : SelectedCheckpointsAgree (e := e) horizon limit ∨
       -- Or cross-store justified evidence holds.
       CrossStoreJustifiedEvidence (e := e) pre limit)
@@ -83,7 +83,7 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
       fcr after)
     -- That event is by the limit.
     (callBound : (e.world n).time ≤ limit)
-    -- A head, a base and a slot.
+    -- Take a head, a base and a slot.
     {head base : Root} {slot : Slot}
     -- The caller reads the current slot `slot`.
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
@@ -623,7 +623,7 @@ private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset for
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     -- Up to the limit, an up-to-date honest store justified after the anchor has an honest signer.
     (signedAll : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 limit)
-    -- Up to the limit, honest justified and unrealized justified checkpoints agree by `horizon`.
+    -- Up to the limit, honest justified checkpoints, realized or not, agree through `horizon`.
     (agreement : SelectedCheckpointsAgree (e := e) horizon limit ∨
       -- Or cross-store justified evidence holds.
       CrossStoreJustifiedEvidence (e := e) pre limit)
@@ -877,7 +877,7 @@ private theorem observed_facts [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : S
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     -- That event is by the limit.
     (nBound : (e.world n).time ≤ limit)
-    -- A head, a base and a slot.
+    -- Take a head, a base and a slot.
     {head base : Root} {slot : Slot}
     -- The caller reads the current slot `slot`.
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
@@ -1077,7 +1077,7 @@ private theorem time_le_following {u : ValidatorIndex} {events : List ℕ} {firs
   rw [timeEqI]
   exact UInt64.le_iff_toNat_le.mp startLe
 
-/-- The run's premises give the premises of the call step and the facts that the walk reads. -/
+/-- The run's premises give the call step's premises and the walk's facts, or evidence holds. -/
 private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : ℕ}
     {anchor : Store preset fork}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
@@ -1135,7 +1135,7 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorEpochOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
-    -- `EFFECTIVE_BALANCE_INCREMENT` is a whole number of 100 Gwei.
+    -- `EFFECTIVE_BALANCE_INCREMENT` is a multiple of 100 Gwei.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- Up to the limit, honest stores read current epochs at most `horizon`.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
@@ -1164,8 +1164,10 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     (pinOrGuard : .altair ≤ fork →
       -- Each call's justification is pinned.
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
-        -- Or the guard and the preset facts hold, which give the pin with the other premises.
-        (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
+        -- Or the guard holds, which gives the pin with the preset facts and the other premises.
+        (PinGuarded (e := e) limit ∧
+          -- And the preset facts hold, as they do on mainnet and minimal.
+          PinPresetFacts preset))
     -- An assumption the anchor store does not check: the latest header has the block's slot.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       -- The header also has the anchor block's proposer, parent root and body root.
@@ -1176,7 +1178,7 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
     -- The inclusion delay is positive on mainnet and minimal.
     (delay : preset.InclusionDelayPositive)
-    -- An assumption: Byzantine stake is under two thirds in counting states after `anchorEpoch`.
+    -- Up to the limit, Byzantine stake is under two thirds in counted states after `anchorEpoch`.
     (byzantine : ByzantineCountedStake (e := e) anchorEpoch 0 limit)
     -- The increment is positive and at most the upward band of the hysteresis.
     (band : preset.IncrementWithinUpwardBand)
@@ -1227,6 +1229,7 @@ private theorem Execution.stepCtx_good_of_run [DecidablePred (· ∈ J)] {Δ : �
     obtain ⟨anchorRun⟩ := getForkchoiceStore_ok anchored
     rw [← anchorEpochOk, anchorRun.justifiedCheckpointOk]
     exact UInt64.le_refl _
+  -- The Byzantine bound buys the honest signer of each later justification.
   have signedAll := Execution.justifiedHonestlySigned anchored start anchorSlot anchorHeader
     anchorZero slots parameters delay genesis pre roots absent heldEarly bounded enough terminal
     afterAnchor byzantine
@@ -1352,7 +1355,7 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorEpochOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
-    -- `EFFECTIVE_BALANCE_INCREMENT` is a whole number of 100 Gwei.
+    -- `EFFECTIVE_BALANCE_INCREMENT` is a multiple of 100 Gwei.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- Up to the limit, honest stores read current epochs at most `horizon`.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
@@ -1381,8 +1384,10 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (pinOrGuard : .altair ≤ fork →
       -- Each call's justification is pinned.
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
-        -- Or the guard and the preset facts hold, which give the pin with the other premises.
-        (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
+        -- Or the guard holds, which gives the pin with the preset facts and the other premises.
+        (PinGuarded (e := e) limit ∧
+          -- And the preset facts hold, as they do on mainnet and minimal.
+          PinPresetFacts preset))
     -- An assumption the anchor store does not check: the latest header has the block's slot.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       -- The header also has the anchor block's proposer, parent root and body root.
@@ -1393,7 +1398,7 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
     -- The inclusion delay is positive on mainnet and minimal.
     (delay : preset.InclusionDelayPositive)
-    -- An assumption: Byzantine stake is under two thirds in counting states after `anchorEpoch`.
+    -- Up to the limit, Byzantine stake is under two thirds in counted states after `anchorEpoch`.
     (byzantine : ByzantineCountedStake (e := e) anchorEpoch 0 limit)
     -- The increment is positive and at most the upward band of the hysteresis.
     (band : preset.IncrementWithinUpwardBand)
@@ -1466,7 +1471,7 @@ theorem Execution.callInvariant_of_run [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     · exact holds
     · exact absurd evidence bad
 
-/-- Every member of a one-confirmed segment of a call's head chain is covered by honest heads. -/
+/-- Each member of a one-confirmed segment of a call's head chain is covered, or evidence holds. -/
 theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : ℕ}
     {anchor : Store preset fork}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
@@ -1524,7 +1529,7 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorEpochOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
-    -- `EFFECTIVE_BALANCE_INCREMENT` is a whole number of 100 Gwei.
+    -- `EFFECTIVE_BALANCE_INCREMENT` is a multiple of 100 Gwei.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- Up to the limit, honest stores read current epochs at most `horizon`.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
@@ -1553,8 +1558,10 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     (pinOrGuard : .altair ≤ fork →
       -- Each call's justification is pinned.
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
-        -- Or the guard and the preset facts hold, which give the pin with the other premises.
-        (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
+        -- Or the guard holds, which gives the pin with the preset facts and the other premises.
+        (PinGuarded (e := e) limit ∧
+          -- And the preset facts hold, as they do on mainnet and minimal.
+          PinPresetFacts preset))
     -- An assumption the anchor store does not check: the latest header has the block's slot.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       -- The header also has the anchor block's proposer, parent root and body root.
@@ -1565,7 +1572,7 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
     -- The inclusion delay is positive on mainnet and minimal.
     (delay : preset.InclusionDelayPositive)
-    -- An assumption: Byzantine stake is under two thirds in counting states after `anchorEpoch`.
+    -- Up to the limit, Byzantine stake is under two thirds in counted states after `anchorEpoch`.
     (byzantine : ByzantineCountedStake (e := e) anchorEpoch 0 limit)
     -- The increment is positive and at most the upward band of the hysteresis.
     (band : preset.IncrementWithinUpwardBand)
@@ -1607,7 +1614,7 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     -- That event is by the limit.
     (bound : (e.world n).time ≤ limit)
-    -- The call's head and slot, the base, the balance source, and the walk's two parts.
+    -- Take the call's head and slot, the base, the balance source and the walk's two parts.
     {head : ForkChoiceNode} {slot : Slot} {base : Root} {source : BeaconState preset fork}
     {members later : List Root}
     -- The caller's head at the call is `head`.
@@ -1633,7 +1640,7 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
       ((e.world n).state u).block block.parentRoot = .ok parent →
       SourceOnParentChain ((e.world n).state u) after.currentEpochObservedJustifiedCheckpoint
         block.parentRoot parent)
-    -- A historical block, two epochs, and the first slot and time of the call's epoch.
+    -- Take a historical block, two epochs, and the first slot and time of the call's epoch.
     {historical : Root} {epoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
     -- The historical block is at or below the base.
@@ -1651,7 +1658,7 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     (epochStartTimeOk : computeTimeAtSlotMs config genesisTimeMs epochStart = .ok epochStartTime)
     -- The historical block covers honest heads from the start of the call's epoch to the call.
     (historyCovers : HonestHeadsCover (e := e) historical epochStartTime.toNat (e.world n).time)
-    -- The base covers honest heads from the call to the horizon.
+    -- The base covers honest heads from the call through the limit.
     (baseCovers : HonestHeadsCover (e := e) base (e.world n).time (limit + 1))
     -- Each member is viable at each time `T` from the call to the limit, once all are covered.
     (viable : ∀ T, (e.world n).time ≤ T → T ≤ limit →
@@ -1659,7 +1666,7 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
       (∀ member ∈ members, HonestHeadsCover (e := e) member (e.world n).time T) →
       -- Each member is then viable at `T`, with a justified epoch at most `epoch` in the tree case.
       ∀ member ∈ members, RootViableAt (e := e) member T epoch) :
-    -- Either every member covers honest heads from the call to the horizon.
+    -- Either every member covers honest heads from the call through the limit.
     (∀ member ∈ members, HonestHeadsCover (e := e) member (e.world n).time (limit + 1)) ∨
       -- Or an honest-store collision or one of four kinds of accountable-safety evidence holds.
       Bad (e := e) pre limit := by
@@ -1675,7 +1682,7 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
       epochStartOk epochStartTimeOk historyCovers baseCovers viable
   · exact .inr bad
 
-/-- The root that the last call of an honest validator confirms covers honest heads. -/
+/-- An honest caller's last confirmed root covers honest heads, or collision or evidence holds. -/
 theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Store preset fork}
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     -- A run `pre` leads from `g` to the anchor state.
@@ -1732,7 +1739,7 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorEpochOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
-    -- `EFFECTIVE_BALANCE_INCREMENT` is a whole number of 100 Gwei.
+    -- `EFFECTIVE_BALANCE_INCREMENT` is a multiple of 100 Gwei.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- Up to the limit, honest stores read current epochs at most `horizon`.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
@@ -1761,8 +1768,10 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (pinOrGuard : .altair ≤ fork →
       -- Each call's justification is pinned.
       JustifiedPinned (e := e) anchorEpoch 0 0 limit ∨
-        -- Or the guard and the preset facts hold, which give the pin with the other premises.
-        (PinGuarded (e := e) limit ∧ PinPresetFacts preset))
+        -- Or the guard holds, which gives the pin with the preset facts and the other premises.
+        (PinGuarded (e := e) limit ∧
+          -- And the preset facts hold, as they do on mainnet and minimal.
+          PinPresetFacts preset))
     -- An assumption the anchor store does not check: the latest header has the block's slot.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       -- The header also has the anchor block's proposer, parent root and body root.
@@ -1773,7 +1782,7 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
     -- The inclusion delay is positive on mainnet and minimal.
     (delay : preset.InclusionDelayPositive)
-    -- An assumption: Byzantine stake is under two thirds in counting states after `anchorEpoch`.
+    -- Up to the limit, Byzantine stake is under two thirds in counted states after `anchorEpoch`.
     (byzantine : ByzantineCountedStake (e := e) anchorEpoch 0 limit)
     -- The increment is positive and at most the upward band of the hysteresis.
     (band : preset.IncrementWithinUpwardBand)
@@ -1831,7 +1840,7 @@ theorem Execution.confirmedRoot_covers [DecidablePred (· ∈ J)] {Δ : ℕ} {an
     (followingOk : computeTimeAtSlotMs config genesisTimeMs next = .ok following)
     -- That time is at most the limit.
     (followingLe : following.toNat ≤ limit) :
-    -- Either honest heads descend from the last confirmed root from `following` to the horizon.
+    -- Either honest heads descend from the last confirmed root from `following` through the limit.
     HonestHeadsCover (e := e) last.confirmedRoot following.toNat (limit + 1) ∨
       -- Or two honest stores collide by the limit, or historical direct-safety evidence holds.
       HonestCollision (e := e) limit ∨ HistoricalDirectSafetyEvidence (e := e) pre limit ∨

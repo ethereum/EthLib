@@ -185,8 +185,9 @@ private theorem Execution.target_eq_or_unseen_signer
     (afterAnchor : anchorEpoch < epoch)
     -- The target is of the epoch `epoch`.
     (targetEpoch : target.epoch = epoch)
-    -- Each voter is honest, active in `state`, and signs the target or is outside `participants`.
+    -- Each voter is honest and active in `state`.
     (members : ∀ v ∈ voters, v ∈ J ∧ v ∈ activeVoters state ∧
+      -- Each signed the target by the call's time, or is outside `participants`.
       (SignsTarget e v target (e.world n).time ∨ v ∉ participants))
     -- The total plus the margin and the pin reserve is below three times the stake of the voters.
     (quorum : total.toNat + (margin + pinReserve config state anc fin) <
@@ -207,7 +208,7 @@ private theorem Execution.target_eq_or_unseen_signer
     (justifiedEpoch : ((e.world k).state w).justifiedCheckpoint.epoch = epoch) :
     -- The receiver's justified checkpoint is the call's target.
     (((e.world k).state w).justifiedCheckpoint = target ∨
-      -- Or a voter outside `participants` sent a message that signs a vote `data`.
+      -- Or a sent message holds a vote `data` signed by a voter outside `participants`.
       ∃ v ∈ voters, v ∉ participants ∧ ∃ i, ∃ m ∈ (e.world i).sent, ∃ data,
         (v, data) ∈ statements config checks anchorState anchorBlock m ∧
         -- That vote has the receiver's justified checkpoint as its target.

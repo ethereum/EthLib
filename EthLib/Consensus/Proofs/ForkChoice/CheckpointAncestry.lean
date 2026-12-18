@@ -237,7 +237,7 @@ private theorem Store.Reachable.exists_run_of_blockState {config : Config}
     {g : ForkedBeaconState preset}
     -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- Each state has its block, each parent is earlier, and only the anchor's parent is unknown.
+    -- No state precedes its block, parents are earlier, and only the anchor's parent is unknown.
     (linked : store.Linked anchorBlock.parentRoot)
     -- Every block of the store was imported with the signature checks of the run.
     (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
@@ -255,7 +255,7 @@ private theorem Store.Reachable.exists_run_of_blockState {config : Config}
       (extra : List BeaconBlockHeader),
       -- The run adds the headers of the blocks on the chain to those of the run to the anchor.
       (pre.append tail).headers = pre.headers ++ extra ∧
-      -- At each slot from the anchor block on, the chain of `root` reaches a root `reached`.
+      -- At each slot from the anchor block on, `reached` ends the chain of `root` at or below it.
       ∀ slot : Slot, anchorBlock.slot ≤ slot → ∃ reached : Root,
         store.ancestorRoots root slot reached ∧
         -- It is the anchor block's root when no header of `extra` is at or before that slot.
@@ -351,7 +351,7 @@ theorem Store.Reachable.checkpoint_terminalView {config : Config}
       -- The run through `tail` adds headers `extra` after those of `pre`.
       ∃ extra : List BeaconBlockHeader,
         (pre.append tail).headers = pre.headers ++ extra ∧
-        -- At each slot from the anchor block on, the chain of `root` reaches a root `reached`.
+        -- At each slot from the anchor block on, `reached` ends the chain of `root` at or below it.
         ∀ slot : Slot, anchorBlock.slot ≤ slot → ∃ reached : Root,
           store.ancestorRoots root slot reached ∧
           -- It is the anchor block's root when no header of `extra` is at or before that slot.
@@ -476,7 +476,7 @@ theorem Store.ForwardReachableWith.countedRun_enoughStake {config : Config}
     (later : GENESIS_EPOCH + 1 < getCurrentEpoch counted)
     -- The current epoch of `counted` is at most one past `high`.
     (upper : (getCurrentEpoch counted).toNat ≤ high + 1) :
-    -- Twice the active effective balance of `counted` exceeds three `EFFECTIVE_BALANCE_INCREMENT`.
+    -- Twice the active effective stake of `counted` exceeds three effective balance increments.
     3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * Models.stake (fun index => balanceAt counted index.toNat)
         (getActiveValidatorIndices counted (getCurrentEpoch counted)).toFinset := by
@@ -606,12 +606,12 @@ private theorem Store.Reachable.terminalView_of_after {config : Config}
       checkpoint = field view.state ∧
       -- The view is `state`, or the justification step that fork choice runs on it.
       (view.state = state ∨ processJustificationAndFinalization state = .ok view.state) ∧
-      -- The step meets the stake floor of the view, up to one epoch past `high`.
+      -- If the view runs the step, `state` after epoch 1 and to one past `high` has the floor.
       view.enough high ∧
       -- The run through `tail` adds headers `extra` after those of `pre`.
       ∃ extra : List BeaconBlockHeader,
         (pre.append tail).headers = pre.headers ++ extra ∧
-        -- At each slot from the anchor block on, the chain of `root` reaches a root `reached`.
+        -- At each slot from the anchor block on, `reached` ends the chain of `root` at or below it.
         ∀ slot : Slot, anchorBlock.slot ≤ slot → ∃ reached : Root,
           store.ancestorRoots root slot reached ∧
           -- It is the anchor block's root when no header of `extra` is at or before that slot.
@@ -629,7 +629,7 @@ private theorem Store.Reachable.terminalView_of_after {config : Config}
     | pulled pulled ok => exact ⟨root, state, tail, .pulled pulled ok, held, eq, .inr ok,
         (fun horizon later => heldEnough held horizon later), headers⟩
 
-/-- After the anchor epoch, one store's finalized checkpoint is on a given justified chain. -/
+/-- After the anchor epoch, one finalized checkpoint is on a justified chain, or evidence holds. -/
 private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -638,7 +638,7 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {confi
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The first store `earlier` is reachable from the same anchor.
     (reachableEarlier : Store.Reachable config anchorState anchorBlock earlier)
-    -- The preset meets the parameters.
+    -- The preset meets the parameters of direct safety.
     (parameters : DirectSafety.Parameters preset)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
@@ -669,12 +669,12 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {confi
     (fieldB : j = vb.state.currentJustifiedCheckpoint)
     -- The view is `stateB`, or the justification step that fork choice runs on it.
     (selectedB : vb.state = stateB ∨ processJustificationAndFinalization stateB = .ok vb.state)
-    -- The step meets the stake floor of the view, up to one epoch past the epoch of `j`.
+    -- If the view runs the step, `stateB` after epoch 1 and to one past `j`'s epoch has the floor.
     (terminalB : vb.enough j.epoch.toNat)
     -- The run through `right` adds headers `extra` after those of `pre`.
     (pathB : ∃ extra : List BeaconBlockHeader,
       (pre.append right).headers = pre.headers ++ extra ∧
-      -- At each slot from the anchor block on, the chain of `rootB` reaches a root `reached`.
+      -- At each slot from the anchor block on, `reached` ends the chain of `rootB` at or below it.
       ∀ slot : Slot, anchorBlock.slot ≤ slot → ∃ reached : Root,
         store.ancestorRoots rootB slot reached ∧
         -- It is the anchor block's root when no header of `extra` is at or before that slot.
@@ -877,7 +877,7 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_between {confi
   · exact .inr (.inr ⟨stateA, stateB, left, right, va, vb, heldA, ⟨rootB, heldB⟩, fieldA,
       fieldB.symm, bound⟩)
 
-/-- The finalized checkpoint of a store is early, or on the chain of its justified checkpoint. -/
+/-- A store's finalized checkpoint is early, or on its justified chain, or evidence holds. -/
 theorem Store.Reachable.finalized_ancestor_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -905,7 +905,7 @@ theorem Store.Reachable.finalized_ancestor_or_accountable {config : Config}
       store.blockStates[root]? = some state →
       ∀ tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩,
         DirectSafety.EnoughStake (pre.append tail) store.justifiedCheckpoint.epoch.toNat)
-    -- We assume the floor at held states up to one epoch past the justified epoch, for the step.
+    -- Held states after epoch 1 and to one past the justified epoch have the floor the step needs.
     (heldEnough : ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       store.blockStates[root]? = some state →
       (getCurrentEpoch state).toNat ≤ store.justifiedCheckpoint.epoch.toNat + 1 →
@@ -934,9 +934,9 @@ theorem Store.Reachable.finalized_ancestor_or_accountable {config : Config}
       va.state.finalizedCheckpoint = store.finalizedCheckpoint ∧
       -- The justified checkpoint is the field of `stateB`, or of the step run on it.
       vb.state.currentJustifiedCheckpoint = store.justifiedCheckpoint ∧
-      -- Accountable stake bounds the anchor's unslashed active stake, or hashes collide or are 0.
+      -- Unslashed anchor stake is at most 3 accountable stakes plus 2 drifts, or a hash fails.
       DirectSafety.AccountableOrHashEvidence pre left right
-        -- The drift counts from the anchor to one epoch past this epoch, so the bound loosens.
+        -- The drift counts from the anchor to one epoch past the justified epoch.
         store.justifiedCheckpoint.epoch.toNat := by
   exact reachable.finalized_ancestor_or_accountable_between reachable parameters genesis pre
     anchorSlot unknownParent unknownParent imported imported early early (.inl rfl)
@@ -1016,7 +1016,7 @@ theorem Store.Reachable.getCheckpointBlock_anchor {config : Config}
   rw [rounded] at floor
   exact Store.getCheckpointBlock_ok_iff.mpr ⟨anchorBlock.slot, floor, node, walk, rooted⟩
 
-/-- One store's finalized checkpoint is on the justified chain of a held state of another store. -/
+/-- One store's finalized checkpoint is on another's held justified chain, or evidence holds. -/
 private theorem Store.Reachable.held_finalized_read_or_accountable {config : Config}
     {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
@@ -1025,7 +1025,7 @@ private theorem Store.Reachable.held_finalized_read_or_accountable {config : Con
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The first store `earlier` is reachable from the same anchor.
     (reachableEarlier : Store.Reachable config anchorState anchorBlock earlier)
-    -- The preset meets the parameters.
+    -- The preset meets the parameters of direct safety.
     (parameters : DirectSafety.Parameters preset)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
@@ -1074,7 +1074,7 @@ private theorem Store.Reachable.held_finalized_read_or_accountable {config : Con
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * Models.stake (DirectSafety.effectiveWeight state) (DirectSafety.activeKeys state)) :
-    -- At the first store's finalized epoch, that checkpoint's root reads the finalized root.
+    -- The justified chain of `st` holds the first store's finalized root at that finalized epoch.
     store.getCheckpointBlock st.currentJustifiedCheckpoint.root
         earlier.finalizedCheckpoint.epoch = .ok earlier.finalizedCheckpoint.root ∨
     -- Or runs `left` and `right` lead from the anchor state to states with terminal views.
@@ -1486,7 +1486,7 @@ theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Every honest node starts from the anchor's store.
     (start : ∀ w ∈ J, e.start w = anchor)
-    -- The preset meets the parameters.
+    -- The preset meets the parameters of direct safety.
     (parameters : DirectSafety.Parameters preset)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
@@ -1582,7 +1582,7 @@ theorem Execution.finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
   · exact .inr ⟨ordered, readOk, stateA, stateB, left, right, va, vb, heldA, heldB, fieldA, fieldB,
       evidence⟩
 
-/-- The earlier finalized checkpoint is on the later justified chain at every honest node. -/
+/-- The earlier finalized checkpoint is on the later honest justified chain, or evidence holds. -/
 theorem Execution.finalized_prefix_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
@@ -1594,7 +1594,7 @@ theorem Execution.finalized_prefix_or_accountable {ν κ : Type*} [DecidableEq �
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Every honest node starts from the anchor's store.
     (start : ∀ w ∈ J, e.start w = anchor)
-    -- The preset meets the parameters.
+    -- The preset meets the parameters of direct safety.
     (parameters : DirectSafety.Parameters preset)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
@@ -1660,7 +1660,7 @@ theorem Execution.finalized_prefix_or_accountable {ν κ : Type*} [DecidableEq �
         va.state.finalizedCheckpoint = ((e.world i).state w).finalizedCheckpoint ∧
         -- The justified checkpoint after `k` is the current justified field of the view `vb`.
         vb.state.currentJustifiedCheckpoint = ((e.world k).state w).justifiedCheckpoint ∧
-        -- Three times the accountable stake plus twice the drift covers the unslashed stake.
+        -- Unslashed anchor stake is at most 3 accountable stakes plus 2 drifts, or a hash fails.
         DirectSafety.AccountableOrHashEvidence pre left right
           -- The drift counts from the anchor, so with enough churn no key need be accountable.
           ((e.world k).state w).justifiedCheckpoint.epoch.toNat := by
@@ -1697,7 +1697,7 @@ theorem Execution.justified_eq_or_accountable {ν κ : Type*} [DecidableEq ν]
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Every honest node starts from the anchor's store.
     (start : ∀ w ∈ J, e.start w = anchor)
-    -- The preset meets the parameters.
+    -- The preset meets the parameters of direct safety.
     (parameters : DirectSafety.Parameters preset)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
@@ -1744,7 +1744,7 @@ theorem Execution.justified_eq_or_accountable {ν κ : Type*} [DecidableEq ν]
     -- The checkpoint `second` is the justified or unrealized justified one of the store of `b`.
     (selectedSecond : second = ((e.world j).state b).justifiedCheckpoint ∨
       second = ((e.world j).state b).unrealizedJustifiedCheckpoint)
-    -- The two checkpoints have one epoch.
+    -- The two checkpoints have the same epoch.
     (epoch : first.epoch = second.epoch)
     -- The common epoch is at most the horizon of the stake floors.
     (inHorizon : first.epoch ≤ horizon) :
@@ -1764,7 +1764,7 @@ theorem Execution.justified_eq_or_accountable {ν κ : Type*} [DecidableEq ν]
       va.state.currentJustifiedCheckpoint = first ∧
       -- The checkpoint `second` is the current justified field of the view `vb`.
       vb.state.currentJustifiedCheckpoint = second ∧
-      -- Three times the accountable stake plus twice the drift covers the unslashed stake.
+      -- Unslashed anchor stake is at most 3 accountable stakes plus 2 drifts, or a hash fails.
       DirectSafety.AccountableOrHashEvidence pre left right
         -- The drift counts from the anchor, up to one epoch past the common epoch.
         first.epoch.toNat := by
@@ -1779,7 +1779,7 @@ theorem Execution.justified_eq_or_accountable {ν κ : Type*} [DecidableEq ν]
     (early a honestA i timeA) (early b honestB j timeB) selectedFirst selectedSecond epoch
     calls terminal
 
-/-- One honest node's finalized checkpoint is on the justified chain of another's held state. -/
+/-- An honest finalized checkpoint is on another node's held justified chain, or evidence holds. -/
 theorem Execution.held_finalized_read_or_accountable {ν κ : Type*} [DecidableEq ν]
     {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
@@ -1791,7 +1791,7 @@ theorem Execution.held_finalized_read_or_accountable {ν κ : Type*} [DecidableE
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Every honest node starts from the anchor's store.
     (start : ∀ w ∈ J, e.start w = anchor)
-    -- The preset meets the parameters.
+    -- The preset meets the parameters of direct safety.
     (parameters : DirectSafety.Parameters preset)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
@@ -1867,7 +1867,7 @@ theorem Execution.held_finalized_read_or_accountable {ν κ : Type*} [DecidableE
       ((e.world j).state b).getCheckpointBlock stateB.currentJustifiedCheckpoint.root
         ((e.world i).state a).finalizedCheckpoint.epoch ≠
           .ok ((e.world i).state a).finalizedCheckpoint.root ∧
-      -- Three times the accountable stake plus twice the drift covers the unslashed stake.
+      -- Unslashed anchor stake is at most 3 accountable stakes plus 2 drifts, or a hash fails.
       DirectSafety.AccountableOrHashEvidence pre left right
         -- The drift counts from the anchor, up to one epoch past the held justified epoch.
         stateB.currentJustifiedCheckpoint.epoch.toNat := by

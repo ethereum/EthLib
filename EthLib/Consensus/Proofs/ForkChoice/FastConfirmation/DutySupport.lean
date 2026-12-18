@@ -309,13 +309,13 @@ private theorem blocks_or_justified_covers {Δ : ℕ}
       Store.isAncestor_of_getCheckpointBlock checkpoint
     exact Store.isAncestor_trans held known descends covered
 
-/-- An up-to-date receiver records an honest vote whose head supports a root, or fallbacks hold. -/
+/-- An up-to-date receiver records an honest vote that supports a root, or a fallback holds. -/
 theorem Execution.latest_rank_of_voteAt {Δ time : ℕ}
-    -- Synchrony in `Δ`, positive slots, admitted blocks, fitting delays, prompt stores to `time`.
+    -- Messages arrive within `Δ`, slots are positive, and blocks, vote delays and stores keep up.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest stores start at the anchor store, whose block is at the state's slot, an epoch start.
     {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
-    -- By `time`, each honest justified chain holds the block finalized at each event no later.
+    -- By `time`, each honest justified chain holds the node's finalized block at each event so far.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ time →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
@@ -503,13 +503,13 @@ theorem Execution.latest_rank_of_voteAt {Δ time : ℕ}
 
 /-- An interval of honest votes gives support, justification coverage, or a store collision. -/
 theorem Execution.mem_supportersOf_of_duty_interval_core {Δ first time : ℕ}
-    -- Synchrony in `Δ`, positive slots, admitted blocks, fitting delays, prompt stores to `time`.
+    -- Messages arrive within `Δ`, slots are positive, and blocks, vote delays and stores keep up.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest stores start at the anchor store, whose block is at the state's slot, an epoch start.
     {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
     -- The execution starts no later than `first`.
     (started : e.startTime ≤ first)
-    -- By `time`, each honest justified chain holds the block finalized at each event no later.
+    -- By `time`, each honest justified chain holds the node's finalized block at each event so far.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ time →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
@@ -577,7 +577,7 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ first time : ℕ}
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
-  -- A compatible finalized checkpoint passes the finality check; delayed blocks pass the rest.
+  -- A compatible finalized checkpoint passes the finality check, and `admitted` the rest.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   have forward := fun u hu j => e.forwardReachable
@@ -625,13 +625,13 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ first time : ℕ}
 
 /-- An epoch of honest votes gives support, justification coverage, or a store collision. -/
 private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ first time : ℕ}
-    -- Synchrony in `Δ`, positive slots, admitted blocks, fitting delays, prompt stores to `time`.
+    -- Messages arrive within `Δ`, slots are positive, and blocks, vote delays and stores keep up.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest stores start at the anchor store, whose block is at the state's slot, an epoch start.
     {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
     -- The execution starts no later than `first`.
     (started : e.startTime ≤ first)
-    -- By `time`, each honest justified chain holds the block finalized at each event no later.
+    -- By `time`, each honest justified chain holds the node's finalized block at each event so far.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ time →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
@@ -703,7 +703,7 @@ private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ first time : �
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision :=
-  -- A compatible finalized checkpoint passes the finality check; delayed blocks pass the rest.
+  -- A compatible finalized checkpoint passes the finality check, and `admitted` the rest.
   e.mem_supportersOf_of_duty_interval_core dutyCtx anchorCtx started chain nonzero votes beginTimeOk
     endTimeOk fresh
     complete safe receiver atTime upToDate known rootFinal honest active duty
@@ -779,7 +779,7 @@ private theorem justified_registry_within_limit {anchor : Store preset fork} {ti
     -- Up to `time`, each current epoch that an honest store reads is at most the horizon.
     (inHorizon : ∀ u ∈ J, ∀ j epoch, (e.world j).time ≤ time →
       ((e.world j).state u).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
-    -- From Gloas, the anchor's registry leaves room for the deposits of each epoch to the horizon.
+    -- From Gloas, the anchor's registry has room for each epoch's pending deposits to the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     -- The validator `u` is honest.
     {u : ValidatorIndex} (honest : u ∈ J)
@@ -841,7 +841,7 @@ private theorem finalized_prefix_of_chain {anchor : Store preset fork} {time : �
 
 /-- An epoch of honest votes gives support, justification coverage, or a store collision. -/
 theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
-    -- Synchrony in `Δ`, positive slots, admitted blocks, fitting delays, prompt stores to `time`.
+    -- Messages arrive within `Δ`, slots are positive, and blocks, vote delays and stores keep up.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest stores start at the anchor store, whose block is at the state's slot, an epoch start.
     {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
@@ -850,7 +850,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
     -- The execution starts no later than `first`.
     (started : e.startTime ≤ first)
     {horizon : Epoch}
-    -- Up to `time`, realized or unrealized honest justified chains hold lower finalized blocks.
+    -- Up to `time`, honest justified chains hold each honest finalized block of no later epoch.
     (chain : ∀ u ∈ J, ∀ w ∈ J, ∀ n k, (e.world n).time ≤ time → (e.world k).time ≤ time →
       ∀ checkpoint : Checkpoint,
       -- The chain is that of the justified or the unrealized justified checkpoint at `k`.
@@ -932,7 +932,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
-  -- A compatible finalized checkpoint passes the finality check; delayed blocks pass the rest.
+  -- A compatible finalized checkpoint passes the finality check, and `admitted` the rest.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   exact e.mem_supportersOf_of_duty_epoch_core dutyCtx anchorCtx started
@@ -1160,13 +1160,13 @@ theorem rootFinal_or_justified_covers {anchor : Store preset fork}
 open scoped Classical in
 /-- An honest duty majority preserves the safe head chain, or bounded stores name a collision. -/
 private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time : ℕ}
-    -- Synchrony in `Δ`, positive slots, admitted blocks, fitting delays, prompt stores to `time`.
+    -- Messages arrive within `Δ`, slots are positive, and blocks, vote delays and stores keep up.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest stores start at the anchor store, whose block is at the state's slot, an epoch start.
     {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
     -- The execution starts no later than `first`.
     (started : e.startTime ≤ first)
-    -- By `time`, each honest justified chain holds the block finalized at each event no later.
+    -- By `time`, each honest justified chain holds the node's finalized block at each event so far.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ time →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
@@ -1244,7 +1244,7 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
-  -- A compatible finalized checkpoint passes the finality check; delayed blocks pass the rest.
+  -- A compatible finalized checkpoint passes the finality check, and `admitted` the rest.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   classical
@@ -1306,7 +1306,7 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
 open scoped Classical in
 /-- An honest duty majority preserves the safe head chain, or bounded stores name a collision. -/
 theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
-    -- Synchrony in `Δ`, positive slots, admitted blocks, fitting delays, prompt stores to `time`.
+    -- Messages arrive within `Δ`, slots are positive, and blocks, vote delays and stores keep up.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest stores start at the anchor store, whose block is at the state's slot, an epoch start.
     {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
@@ -1315,7 +1315,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
     -- The execution starts no later than `first`.
     (started : e.startTime ≤ first)
     {horizon : Epoch}
-    -- Up to `time`, realized or unrealized honest justified chains hold lower finalized blocks.
+    -- Up to `time`, honest justified chains hold each honest finalized block of no later epoch.
     (chain : ∀ u ∈ J, ∀ w ∈ J, ∀ n k, (e.world n).time ≤ time → (e.world k).time ≤ time →
       ∀ checkpoint : Checkpoint,
       -- The chain is that of the justified or the unrealized justified checkpoint at `k`.
@@ -1330,7 +1330,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
     -- Up to `time`, each current epoch that an honest store reads is at most `horizon`.
     (inHorizon : ∀ w ∈ J, ∀ k epoch, (e.world k).time ≤ time →
       ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
-    -- From Gloas, the anchor's registry leaves room for the deposits of each epoch to the horizon.
+    -- From Gloas, the anchor's registry has room for each epoch's pending deposits to the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     -- By `time`, no block that an honest store holds has a zero state root.
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
@@ -1403,7 +1403,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
-  -- A compatible finalized checkpoint passes the finality check; delayed blocks pass the rest.
+  -- A compatible finalized checkpoint passes the finality check, and `admitted` the rest.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   classical
@@ -1451,7 +1451,7 @@ private theorem duty_prefix_bounds {anchor : Store preset fork} {time : ℕ} {ho
 
 /-- Honest duties give support or coverage, a store collision, or accountable safety evidence. -/
 theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time : ℕ}
-    -- Synchrony in `Δ`, positive slots, admitted blocks, fitting delays, prompt stores to `time`.
+    -- Messages arrive within `Δ`, slots are positive, and blocks, vote delays and stores keep up.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest stores start at the anchor store, whose block is at the state's slot, an epoch start.
     {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
@@ -1482,7 +1482,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
     (heldEnough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some state →
-      -- This holds when its epoch is after `GENESIS_EPOCH + 1` and at most one past `horizon`.
+      -- This holds when its epoch is after epoch 1 and at most one past `horizon`.
       (getCurrentEpoch state).toNat ≤ horizon.toNat + 1 →
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
@@ -1583,11 +1583,9 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
         va.state.finalizedCheckpoint = ((e.world i).state w).finalizedCheckpoint ∧
         -- The view `vb` has, as current justified checkpoint, the justified checkpoint at `k`.
         vb.state.currentJustifiedCheckpoint = ((e.world k).state w).justifiedCheckpoint ∧
-        -- 3 times the accountable stake plus twice the drift covers the unslashed anchor stake.
-        DirectSafety.AccountableOrHashEvidence pre
-          -- With enough churn in the tails `left` and `right`, it holds with no accountable key.
-          left right
-          -- The drift counts to one epoch past the justified epoch at `k`, or hash evidence holds.
+        -- Unslashed anchor stake is at most 3 accountable stakes plus 2 drifts, or a hash fails.
+        DirectSafety.AccountableOrHashEvidence pre left right
+          -- Drift runs from the anchor to one past `k`'s justified epoch, so churn may need no key.
           ((e.world k).state w).justifiedCheckpoint.epoch.toNat := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
@@ -1605,7 +1603,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
 open scoped Classical in
 /-- An honest-duty margin gives head ancestry, a store collision, or accountable safety evidence. -/
 theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time : ℕ}
-    -- Synchrony in `Δ`, positive slots, admitted blocks, fitting delays, prompt stores to `time`.
+    -- Messages arrive within `Δ`, slots are positive, and blocks, vote delays and stores keep up.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest stores start at the anchor store, whose block is at the state's slot, an epoch start.
     {anchor : Store preset fork} (anchorCtx : AnchorCtx (e := e) anchor)
@@ -1636,7 +1634,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
     (heldEnough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some state →
-      -- This holds when its epoch is after `GENESIS_EPOCH + 1` and at most one past `horizon`.
+      -- This holds when its epoch is after epoch 1 and at most one past `horizon`.
       (getCurrentEpoch state).toNat ≤ horizon.toNat + 1 →
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
@@ -1644,7 +1642,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
     -- Up to `time`, each current epoch that an honest store reads is at most `horizon`.
     (inHorizon : ∀ w ∈ J, ∀ k epoch, (e.world k).time ≤ time →
       ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
-    -- From Gloas, the anchor's registry leaves room for the deposits of each epoch to the horizon.
+    -- From Gloas, the anchor's registry has room for each epoch's pending deposits to the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     -- By `time`, no block that an honest store holds has a zero state root.
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
@@ -1740,11 +1738,9 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
         va.state.finalizedCheckpoint = ((e.world i).state w).finalizedCheckpoint ∧
         -- The view `vb` has, as current justified checkpoint, the justified checkpoint at `k`.
         vb.state.currentJustifiedCheckpoint = ((e.world k).state w).justifiedCheckpoint ∧
-        -- 3 times the accountable stake plus twice the drift covers the unslashed anchor stake.
-        DirectSafety.AccountableOrHashEvidence pre
-          -- With enough churn in the tails `left` and `right`, it holds with no accountable key.
-          left right
-          -- The drift counts to one epoch past the justified epoch at `k`, or hash evidence holds.
+        -- Unslashed anchor stake is at most 3 accountable stakes plus 2 drifts, or a hash fails.
+        DirectSafety.AccountableOrHashEvidence pre left right
+          -- Drift runs from the anchor to one past `k`'s justified epoch, so churn may need no key.
           ((e.world k).state w).justifiedCheckpoint.epoch.toNat := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx

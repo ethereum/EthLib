@@ -130,7 +130,7 @@ private theorem receiverFinality_of_viable {last : ℕ} {anchor : Store preset f
     {root : Root} {block : BeaconBlock preset fork}
     -- At event `k`, the receiver's store holds `block` at `root`.
     (known : ((e.world k).state w).blocks[root]? = some block)
-    -- The nodes of the receiver's filtered tree.
+    -- Let `nodes` be a list of fork-choice nodes.
     {nodes : List ForkChoiceNode}
     -- At event `k`, the receiver's filtered tree, from its justified block, is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)

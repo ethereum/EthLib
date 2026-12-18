@@ -685,7 +685,7 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
     exact Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp higher)
   exact ⟨target, targetOk, node, (agree target slotLe).trans nodeOk, rootOk⟩
 
-/-- From Gloas, synchrony delivers a payload that an honest sender verified to a later receiver. -/
+/-- From Gloas, synchrony delivers an honest sender's verified payload, or honest stores collide. -/
 theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
     -- The execution is synchronous from GST on, with delay `Δ`.
     (sync : e.PartiallySynchronous GST Δ)
@@ -702,7 +702,7 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
     (startSender : e.start v = anchor)
     -- The receiver starts from the anchor's store too.
     (startReceiver : e.start u = anchor) {n k : ℕ}
-    -- The receiver's event comes at least `Δ` after the sender's event and after GST.
+    -- The receiver's event comes at least `Δ` after both the sender's event and GST.
     (late : max (e.world n).time GST + Δ ≤ (e.world k).time)
     -- The receiver's event is no later than `last`.
     (bounded : (e.world k).time ≤ last)
@@ -719,7 +719,7 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
     (held : ∃ state, ((e.world k).state u).blockStates[root]? = some state) :
     -- The receiver's store marks the payload of the block `root` verified.
     ((e.world k).state u).isPayloadVerified gloas root = true ∨
-      -- Or any two honest stores collide by `last`, meaningful when all start at the anchor.
+      -- Or some two honest stores, not only these two, collide on one root at times at most `last`.
       HonestCollision (e := e) last := by
   rcases e.blocksAgree_or_collision last with agree | collision
   swap
@@ -752,7 +752,7 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
   -- The receiver already marks verified the root of each envelope of its view that it accepts.
   exact closed _ _ memK acceptedHere
 
-/-- Under synchrony, a receiver passes the parent payload check that an honest sender passed. -/
+/-- Synchrony lets a receiver pass an honest sender's parent payload check, or stores collide. -/
 theorem Execution.validateParentPayload_of_partiallySynchronous {GST Δ last : ℕ}
     -- The execution is synchronous from GST on, with delay `Δ`.
     (sync : e.PartiallySynchronous GST Δ) {anchor : Store preset fork}
@@ -766,7 +766,7 @@ theorem Execution.validateParentPayload_of_partiallySynchronous {GST Δ last : �
     (startSender : e.start v = anchor)
     -- The receiver starts from the anchor's store too.
     (startReceiver : e.start u = anchor) {i k : ℕ}
-    -- The receiver's event comes at least `Δ` after the sender's event and after GST.
+    -- The receiver's event comes at least `Δ` after both the sender's event and GST.
     (late : max (e.world i).time GST + Δ ≤ (e.world k).time)
     -- The receiver's event is no later than `last`.
     (bounded : (e.world k).time ≤ last)

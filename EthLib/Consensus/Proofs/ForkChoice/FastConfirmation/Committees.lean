@@ -185,7 +185,7 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {head root : Root} {balanceSource : BeaconState preset fork}
     {currentSlot firstSlot lastSlot startSlot : Slot} {block parentBlock : BeaconBlock preset fork}
-    -- Each supporter is a member of the participants, which the theorem proves, not assumes.
+    -- The participants are a set of indices; the theorem proves that each supporter is one.
     {participants : Std.TreeSet ValidatorIndex}
     {proposerScore maximumSupport discount adversary : Gwei}
     -- Each position of the registry of the source of balances must fit a 64-bit index.
@@ -232,7 +232,7 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     (dishonest : ∀ v ∈ store.equivocatingIndices, v ∉ J)
     -- Assume that the Byzantine validators hold at most β of the stake of `W`, Assumption 2.
     (byzantine : ByzantineStakeAtMost (fun v => balanceAt balanceSource v.toNat)
-      -- Here `W` is the active members of the committees of the range, as in Section 2.1.
+      -- Here `W` is the active members of the range's committees, as in Section 2.1 of the paper.
       (Store.activeMembers balanceSource participants) J
       -- Here β is the threshold of the configuration, in percent.
       config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100) :

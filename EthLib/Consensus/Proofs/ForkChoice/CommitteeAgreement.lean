@@ -180,7 +180,7 @@ theorem Store.ForwardReachableWith.committeesKept_of_voteOrigin {checks : Signat
       (computeEpochAtSlot preset block.slot).toNat + 1)
     -- The store holds `targetState` as the state of the target checkpoint of the vote.
     (targetFound : store.checkpointStates[attestation.data.target]? = some targetState)
-    -- The fast confirmation rule reads the committees of the vote's slot in the head state.
+    -- The store holds `headState` for the head, where the rule reads the vote's committees.
     (headFound : store.blockStates[head]? = some headState)
     -- The head state must be before the mix that the seed of the epoch reads is written again.
     (headInRing : (getCurrentEpoch headState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
@@ -232,7 +232,7 @@ theorem Store.ForwardReachableWith.committeesKept_of_voteOrigin {checks : Signat
   · exact run.committees_count (by omega) (le_activityFixedEpoch maxLookahead (by omega))
       headInRing
 
-/-- A voter was active in the head state in the epoch before its target, or activated at it. -/
+/-- A voter is active in the head state before its target, or its activation epoch is the target. -/
 theorem Store.ForwardReachableWith.active_or_newlyActive_of_voteOrigin {checks : SignatureChecks}
     -- The slot of the anchor block is at most the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)

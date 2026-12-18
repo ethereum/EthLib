@@ -849,7 +849,7 @@ private theorem Store.Traced.origin
   · exact .inr (.inl ⟨root, state, found, same⟩)
   · exact .inr (.inr ⟨root, state, pulled, found, pulledOk, same⟩)
 
-/-- Each justified checkpoint of a reachable store, realized or not, comes whole from one place. -/
+/-- Each justified checkpoint of a reachable store comes whole from one place, bounding no epoch. -/
 theorem Store.Reachable.justified_origins {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
@@ -873,7 +873,7 @@ theorem Store.Reachable.justified_origins {config : Config}
   rintro checkpoint (rfl | rfl)
   exacts [reachable.tracked.justified.origin, reachable.tracked.unrealizedJustified.origin]
 
-/-- Each finalized checkpoint of a reachable store, realized or not, comes whole from one place. -/
+/-- Each finalized checkpoint of a reachable store comes whole from one place, bounding no epoch. -/
 theorem Store.Reachable.finalized_origins {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}

@@ -178,7 +178,7 @@ theorem computeSafetyThreshold_of_steps {head root : Root}
     -- The committees of that range weigh `maximumSupport`.
     (weightOk : store.computeCommitteeWeightBetweenSlots head balanceSource firstSlot lastSlot =
       .ok maximumSupport)
-    -- The discount, the parent's votes from the empty slots before the block, is `discount`.
+    -- The discount of the block for its empty slots is `discount`.
     (discountOk :
       store.computeEmptySlotSupportDiscount config head balanceSource root = .ok discount)
     -- The adversary of the block is `adversary`.
@@ -187,7 +187,7 @@ theorem computeSafetyThreshold_of_steps {head root : Root}
     store.computeSafetyThreshold config head root balanceSource =
       -- A discount above the committee weight since the parent is an error of the store.
       if discount > maximumSupport then .error (.supportDiscountAboveMaximum root) else do
-        -- Otherwise `Φ` adds the boost to the weight, an addition that can leave 64 bits.
+        -- Otherwise `Φ` is the weight plus the boost, an addition that can leave 64 bits.
         let withBoost ← (addChecked maximumSupport proposerScore).mapError .arith
         -- The adversary is doubled, which can also fail by leaving 64 bits.
         let doubled ← (mulChecked 2 adversary).mapError .arith
@@ -381,15 +381,15 @@ theorem exists_threshold_lt_of_isOneConfirmed {head root : Root}
 /-- A confirmed block has support above its safety threshold. -/
 theorem threshold_lt_of_isOneConfirmed {head root : Root} {balanceSource : BeaconState preset fork}
     {tally : VoteTally} {support threshold : Gwei}
-    -- The support `S` of the block is `support`; `I` is the stake of the known equivocators.
+    -- The support `S` of the block, from the tally, is `support`.
     (supportOk : store.scoreFromTally tally ⟨root, .pending⟩ = .ok support)
-    -- The safety threshold of the block is `threshold`, with each term in Gwei and its roundings.
+    -- The threshold is `threshold`, with `W` the committees since the block, all in rounded Gwei.
     (thresholdOk :
-      -- `Φ` is the most weight that may still vote for a sibling, plus the boost, less a discount.
+      -- `Φ` is the most weight that may vote for a sibling, plus the boost, before the discount.
       store.computeSafetyThreshold config head root balanceSource = .ok threshold)
     -- The rule confirms the block.
     (confirmed : store.isOneConfirmed config optimistic head balanceSource tally root = .ok true) :
-    -- The paper's equation (5) is `S > Φ / 2 + β W - I`; `W` weighs the committees since the block.
+    -- This is the paper's equation (5), `S > Φ / 2 + β W - I`, with `I` known equivocators' stake.
     threshold.toNat < support.toNat := by
   obtain ⟨support', threshold', supportOk', thresholdOk', above⟩ :=
     exists_threshold_lt_of_isOneConfirmed confirmed
@@ -897,7 +897,7 @@ theorem lt_two_mul_honest_support_of_isOneConfirmed {J : Set ValidatorIndex}
       store.computeEmptySlotSupportDiscount config head balanceSource root = .ok discount)
     -- The adversary of the block is `adversary`.
     (adversaryOk : store.getAdversarialWeight config head balanceSource root = .ok adversary)
-    -- The adversary from `startSlot` to `lastSlot` is that of the block, as for the block's range.
+    -- The adversary from `startSlot` to `lastSlot` is `adversary`, the adversary of the block.
     (rangeOk : store.computeAdversarialWeight config head balanceSource startSlot lastSlot =
       .ok adversary)
     -- The store weighs the committees of that range at `weight`.
@@ -917,7 +917,7 @@ theorem lt_two_mul_honest_support_of_isOneConfirmed {J : Set ValidatorIndex}
     -- The equivocators are validators whose stake is that of the known equivocators in the store.
     (equivocationStake :
       stake (fun v => balanceAt balanceSource v.toNat) equivocators = equivocation.toNat)
-    -- The supporters lie in a set `W` of validators.
+    -- The supporters lie in a set `W`, which for a whole-epoch range may be every active validator.
     (supportersIn : supporters ⊆ W)
     -- The equivocators lie in `W` too.
     (equivocatorsIn : equivocators ⊆ W)
@@ -931,22 +931,16 @@ theorem lt_two_mul_honest_support_of_isOneConfirmed {J : Set ValidatorIndex}
     (apart : Disjoint supporters equivocators)
     -- No equivocator is honest.
     (dishonest : ∀ v ∈ equivocators, v ∉ J)
-    -- The Byzantine validators hold at most β of the stake of `W`.
-    (byzantine :
-      -- That is Assumption 2 when `W` is the set of active members of the committees of the range.
-      ByzantineStakeAtMost (fun v => balanceAt balanceSource v.toNat)
-        -- A range with a whole epoch may take as `W` every validator active in the source.
-        W J
-        -- Here β is the threshold of the configuration, in percent.
-        config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100) :
+    -- Byzantine validators hold at most β of `W`'s stake, Assumption 2 for the range's committees.
+    (byzantine : ByzantineStakeAtMost (fun v => balanceAt balanceSource v.toNat) W J
+      -- Here β is the threshold of the configuration, in percent.
+      config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100) :
     -- The store's `Φ`, the committee weight since the parent plus the boost, is below the sum.
     maximumSupport.toNat + proposerScore.toNat <
       -- The sum is twice the honest support plus the discount, moved here so nothing truncates.
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
         {v ∈ supporters | v ∈ J} := by
-  -- The store rounds the weight down to 100 Gwei for its adversary.
-  --
-  -- With whole 100 Gwei balances, β of the stake of `W` is at most the adversary and equivocators.
+  -- The store rounds the weight down to 100 Gwei for its adversary, which whole balances survive.
   set w := fun v : ValidatorIndex => balanceAt balanceSource v.toNat
   have bound := computeSafetyThreshold_bound slotOk blockOk parentOk boostOk firstOk lastOk
     maximumOk discountOk adversaryOk thresholdOk

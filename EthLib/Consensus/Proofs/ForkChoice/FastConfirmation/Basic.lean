@@ -1207,7 +1207,7 @@ theorem getRestartResilientConfirmedRoot_eq_ok_iff {fcr : FastConfirmationStore}
     (storedConfirmed : store.blocks[fcr.confirmedRoot]? = some confirmed)
     -- The current slot of the store is `currentSlot`.
     (now : store.getCurrentSlot config = .ok currentSlot) :
-    -- The restart gives `root` exactly in the cases below, and otherwise it fails.
+    -- The restart gives `root` exactly when the cases below allow it.
     store.getRestartResilientConfirmedRoot config fcr head rootBeforeRestart = .ok root ↔
       -- First, a block `before` at no later slot than the confirmed block leaves it in place.
       if before.slot.toNat ≤ confirmed.slot.toNat then root = fcr.confirmedRoot
@@ -1221,7 +1221,7 @@ theorem getRestartResilientConfirmedRoot_eq_ok_iff {fcr : FastConfirmationStore}
             2) * preset.SLOTS_PER_EPOCH.toNat ≤ currentSlot.toNat then root = fcr.confirmedRoot
         -- For a newer block not yet due, the restart fails when the test of the chain fails.
         else ∃ onChain,
-          -- From Gloas the head's payload status does not change which blocks are in its chain.
+          -- The chain test from the head gives `onChain`; from Gloas it ignores the payload status.
           store.isAncestor ⟨head, .pending⟩ ⟨rootBeforeRestart, .pending⟩ = .ok onChain ∧
             -- Third, the block `before` replaces the confirmed block exactly when on that chain.
             root = if onChain then rootBeforeRestart else fcr.confirmedRoot := by

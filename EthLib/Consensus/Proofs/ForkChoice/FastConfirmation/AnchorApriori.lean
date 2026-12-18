@@ -204,11 +204,11 @@ theorem Execution.heldState_registry_small {anchor : Store preset fork}
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     -- From Gloas, the anchor's registry leaves room for the deposits through the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    -- From Gloas, `VALIDATOR_REGISTRY_LIMIT` is at most `2^40`, as on mainnet and minimal.
+    -- From Gloas, the registry limit of the preset is at most `2^40`, as on mainnet and minimal.
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
-    -- An honest validator `w`.
+    -- The validator `w` is honest.
     {w : ValidatorIndex} (member : w ∈ J)
-    -- An event `k` at time `last` or before.
+    -- The event `k` is at time `last` or before.
     {k : Nat} (time : (e.world k).time ≤ last)
     {state : BeaconState preset fork}
     -- At that event, the store of `w` holds `state` as a block state.
@@ -226,7 +226,7 @@ theorem Execution.heldState_registry_small {anchor : Store preset fork}
 /-- Cross-store direct-safety evidence gives the a priori bound from the anchor, at every fork. -/
 theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩} {last : Nat}
-    -- Two honest stores by `last` have two runs from the anchor with direct-safety evidence.
+    -- By `last`, a justified root misses an honest finalized root of no later epoch, with evidence.
     (evidence : CrossStoreDirectSafetyEvidence (e := e) pre last)
     -- The store `anchor` is the one built from the anchor state and block.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -251,7 +251,7 @@ theorem CrossStoreDirectSafetyEvidence.apriori {anchor : Store preset fork}
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- From Gloas, the anchor's registry leaves room for the deposits through the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    -- From Gloas, `VALIDATOR_REGISTRY_LIMIT` is at most `2^40`, as on mainnet and minimal.
+    -- From Gloas, the registry limit of the preset is at most `2^40`, as on mainnet and minimal.
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40) :
     -- Two runs from the anchor to states that honest stores hold by `last` give the bound.
     AnchorAprioriEvidence (e := e) pre horizon last := by
@@ -303,7 +303,7 @@ theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- From Gloas, the anchor's registry leaves room for the deposits through the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    -- From Gloas, `VALIDATOR_REGISTRY_LIMIT` is at most `2^40`, as on mainnet and minimal.
+    -- From Gloas, the registry limit of the preset is at most `2^40`, as on mainnet and minimal.
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40) :
     -- Two runs from the anchor to states that honest stores hold by `last` give the bound.
     AnchorAprioriEvidence (e := e) pre horizon last := by
@@ -330,7 +330,7 @@ theorem CrossStoreJustifiedEvidence.apriori {anchor : Store preset fork}
 /-- Historical direct-safety evidence gives the a priori bound from the anchor, at every fork. -/
 theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩} {last : Nat}
-    -- An honest store by `last` has two runs from the anchor with direct-safety evidence.
+    -- By `last`, an honest store's justified root misses its earlier finalized root, with evidence.
     (evidence : HistoricalDirectSafetyEvidence (e := e) pre last)
     -- The store `anchor` is the one built from the anchor state and block.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -355,7 +355,7 @@ theorem HistoricalDirectSafetyEvidence.apriori {anchor : Store preset fork}
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- From Gloas, the anchor's registry leaves room for the deposits through the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    -- From Gloas, `VALIDATOR_REGISTRY_LIMIT` is at most `2^40`, as on mainnet and minimal.
+    -- From Gloas, the registry limit of the preset is at most `2^40`, as on mainnet and minimal.
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40) :
     -- Two runs from the anchor to states that honest stores hold by `last` give the bound.
     AnchorAprioriEvidence (e := e) pre horizon last := by
@@ -404,7 +404,7 @@ theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- From Gloas, the anchor's registry leaves room for the deposits through the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    -- From Gloas, `VALIDATOR_REGISTRY_LIMIT` is at most `2^40`, as on mainnet and minimal.
+    -- From Gloas, the registry limit of the preset is at most `2^40`, as on mainnet and minimal.
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40) :
     -- Two runs from the anchor to states that honest stores hold by `last` give the bound.
     AnchorAprioriEvidence (e := e) pre horizon last := by
@@ -426,7 +426,7 @@ theorem HeldStateFinalityEvidence.apriori {anchor : Store preset fork}
         (e.heldState_registry_small anchorStore anchored anchorSlot slots bounded room small honestB
           timeB ⟨root, held⟩ right))⟩
 
-/-- From the next slot, up-to-date honest heads descend from an honest caller's finalized root. -/
+/-- From the next slot, honest heads descend from a caller's finalized root, or evidence holds. -/
 theorem Execution.finalized_ancestor_of_heads_or_apriori
     {Δ last : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
     -- A run reaches the anchor state from `g`.
@@ -443,7 +443,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- From Gloas, the anchor's registry leaves room for the deposits through the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    -- From Gloas, `VALIDATOR_REGISTRY_LIMIT` is at most `2^40`, as on mainnet and minimal.
+    -- From Gloas, the registry limit of the preset is at most `2^40`, as on mainnet and minimal.
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- The execution is synchronous with delay `Δ`.
     (sync : e.Synchronous Δ)
@@ -471,7 +471,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
     (early : HeldStatesBeforeUpgrade (e := e) last)
     -- Up to `last`, each run to a held honest state meets the stake floor of direct safety.
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
-    -- Up to `last`, eligible held terminal states have over three halves of an increment in stake.
+    -- Up to `last`, eligible held terminal states have stake over three halves of an increment.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
     {u w : ValidatorIndex}
     -- The caller `u` is honest.
@@ -500,9 +500,9 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
     -- The head descends from the caller's finalized root.
     ((e.world k).state w).isAncestor head
         ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
-      -- Or two honest stores collide on one root, by `last`.
+      -- Or some two honest stores collide on one root at times at most `last`.
       HonestCollision (e := e) last ∨
-      -- Or honest held runs meet the bound with twice the anchor's drift, or hash evidence.
+      -- Or honest held runs give hash evidence or an a priori bound, void if the drift guard fails.
       AnchorAprioriEvidence (e := e) pre horizon last := by
   rcases e.finalized_ancestor_of_heads_or_evidence pre genesis parameters sync admitted fits
       anchored start anchorSlot boundary slots bounded roots absent early enough terminal caller
@@ -530,7 +530,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- From Gloas, the registry of genesis leaves room for the deposits through the horizon.
     (genesisRoom : .glamsterdam ≤ fork → GenesisRegistryRoom preset g.state horizon.toNat)
-    -- From Gloas, `VALIDATOR_REGISTRY_LIMIT` is at most `2^40`, as on mainnet and minimal.
+    -- From Gloas, the registry limit of the preset is at most `2^40`, as on mainnet and minimal.
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- The execution is synchronous with delay `Δ`.
     (sync : e.Synchronous Δ)
@@ -558,7 +558,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom
     (early : HeldStatesBeforeUpgrade (e := e) last)
     -- Up to `last`, each run to a held honest state meets the stake floor of direct safety.
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
-    -- Up to `last`, eligible held terminal states have over three halves of an increment in stake.
+    -- Up to `last`, eligible held terminal states have stake over three halves of an increment.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
     {u w : ValidatorIndex}
     -- The caller `u` is honest.
@@ -587,9 +587,9 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom
     -- The head descends from the caller's finalized root.
     ((e.world k).state w).isAncestor head
         ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
-      -- Or two honest stores collide on one root, by `last`.
+      -- Or some two honest stores collide on one root at times at most `last`.
       HonestCollision (e := e) last ∨
-      -- Or honest held runs meet the bound with twice the anchor's drift, or hash evidence.
+      -- Or honest held runs give hash evidence or an a priori bound, void if the drift guard fails.
       AnchorAprioriEvidence (e := e) pre horizon last :=
   -- The run from genesis to the anchor carries the room of genesis to the anchor.
   e.finalized_ancestor_of_heads_or_apriori
@@ -601,7 +601,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom
     boundary slots bounded roots absent early enough terminal caller receiver beginOk atStart
     nextOk followingOk afterNext byLast ready headOk
 
-/-- From the restart through the limit, up-to-date honest heads descend from the observed root. -/
+/-- Through the limit, honest heads descend from a restart's observed root, or evidence holds. -/
 theorem Execution.observedRestart_covers_or_apriori
     {Δ limit : ℕ} {anchor : Store preset fork} {horizon : Epoch} {g : ForkedBeaconState preset}
     -- A run reaches the anchor state from `g`.
@@ -618,7 +618,7 @@ theorem Execution.observedRestart_covers_or_apriori
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- From Gloas, the anchor's registry leaves room for the deposits through the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    -- From Gloas, `VALIDATOR_REGISTRY_LIMIT` is at most `2^40`, as on mainnet and minimal.
+    -- From Gloas, the registry limit of the preset is at most `2^40`, as on mainnet and minimal.
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- The execution is synchronous with delay `Δ`.
     (sync : e.Synchronous Δ)
@@ -667,14 +667,14 @@ theorem Execution.observedRestart_covers_or_apriori
     {head base : Root} {slot : Slot}
     -- The caller's store is at slot `slot` at that event.
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
-    -- At that slot, the call with the variables `after` replaces its base with the observed block.
+    -- At that slot, the call that returns `after` replaces its base with the observed block.
     (replaces : ((e.world n).state u).ReplacesBase config after head base slot) :
-    -- Up-to-date honest heads descend from the observed root from event `n` through the limit.
+    -- Up-to-date honest heads descend from the observed root from `n`'s time through the limit.
     HonestHeadsCover (e := e) after.currentEpochObservedJustifiedCheckpoint.root (e.world n).time
       (limit + 1) ∨
-    -- Or two honest stores collide on one root, by the limit.
+    -- Or some two honest stores collide on one root at times at most the limit.
     HonestCollision (e := e) limit ∨
-    -- Or honest held runs meet the bound with twice the anchor's drift, or hash evidence.
+    -- Or honest held runs give hash evidence or an a priori bound, void if the drift guard fails.
     AnchorAprioriEvidence (e := e) pre horizon limit := by
   have long : 1 < preset.SLOTS_PER_EPOCH := UInt64.lt_iff_toNat_lt.mpr (by simp; omega)
   rcases e.observedRestart_covers_or_evidence pre genesis parameters sync admitted fits anchored
@@ -705,7 +705,7 @@ theorem Execution.observedRestart_covers_or_apriori_of_genesisRoom
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- From Gloas, the registry of genesis leaves room for the deposits through the horizon.
     (genesisRoom : .glamsterdam ≤ fork → GenesisRegistryRoom preset g.state horizon.toNat)
-    -- From Gloas, `VALIDATOR_REGISTRY_LIMIT` is at most `2^40`, as on mainnet and minimal.
+    -- From Gloas, the registry limit of the preset is at most `2^40`, as on mainnet and minimal.
     (small : .glamsterdam ≤ fork → preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- The execution is synchronous with delay `Δ`.
     (sync : e.Synchronous Δ)
@@ -754,14 +754,14 @@ theorem Execution.observedRestart_covers_or_apriori_of_genesisRoom
     {head base : Root} {slot : Slot}
     -- The caller's store is at slot `slot` at that event.
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
-    -- At that slot, the call with the variables `after` replaces its base with the observed block.
+    -- At that slot, the call that returns `after` replaces its base with the observed block.
     (replaces : ((e.world n).state u).ReplacesBase config after head base slot) :
-    -- Up-to-date honest heads descend from the observed root from event `n` through the limit.
+    -- Up-to-date honest heads descend from the observed root from `n`'s time through the limit.
     HonestHeadsCover (e := e) after.currentEpochObservedJustifiedCheckpoint.root (e.world n).time
       (limit + 1) ∨
-    -- Or two honest stores collide on one root, by the limit.
+    -- Or some two honest stores collide on one root at times at most the limit.
     HonestCollision (e := e) limit ∨
-    -- Or honest held runs meet the bound with twice the anchor's drift, or hash evidence.
+    -- Or honest held runs give hash evidence or an a priori bound, void if the drift guard fails.
     AnchorAprioriEvidence (e := e) pre horizon limit :=
   -- The run from genesis to the anchor carries the room of genesis to the anchor.
   e.observedRestart_covers_or_apriori
