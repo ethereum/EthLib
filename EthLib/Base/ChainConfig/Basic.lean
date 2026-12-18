@@ -17,7 +17,9 @@ namespace EthLib.Base
 
 /-- A blob schedule of a chain, with its activation and the fork that it belongs to, if any. -/
 structure BlobScheduleActivation where
-  /-- Its fork, if any, as EIP-7840 keys it, so that forks at one time stay apart. -/
+  /-- Its fork, if any, as [EIP-7840][eip-7840] keys it, so that forks at one time stay apart.
+
+  [eip-7840]: https://eips.ethereum.org/EIPS/eip-7840#specification -/
   fork : Option Fork
   /-- When the blob schedule takes effect. -/
   activation : Activation
