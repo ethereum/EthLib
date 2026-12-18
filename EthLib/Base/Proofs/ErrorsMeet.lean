@@ -38,6 +38,11 @@ theorem error {e : ε} (h : P e) : ErrorsMeet P (.error e : Except ε α) :=
 theorem throw {e : ε} (h : P e) : ErrorsMeet P (MonadExcept.throw e : Except ε α) :=
   fun _ he => by cases he; exact h
 
+/-- A result that meets the property meets each weaker one. -/
+theorem imp {Q : ε → Prop} {r : Except ε α} (h : ∀ e, P e → Q e) (hr : ErrorsMeet P r) :
+    ErrorsMeet Q r :=
+  fun e he => h e (hr e he)
+
 /-- A sequence meets the property when its first part does, and its rest after it. -/
 theorem bind {x : Except ε α} {f : α → Except ε β} (hx : ErrorsMeet P x)
     (hf : ∀ a, x = .ok a → ErrorsMeet P (f a)) : ErrorsMeet P (x >>= f) := by

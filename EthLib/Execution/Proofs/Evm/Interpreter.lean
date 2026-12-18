@@ -11,6 +11,8 @@ This file proves what a step does at each byte of the code.
 
 It also proves how the loop runs steps until the frame stops.
 
+It lifts a property of the errors of each instruction to a step.
+
 No opcode lacks an instruction, so a step never fails at its dispatch for want of one.
 -/
 
@@ -100,15 +102,15 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
 
 /-- An instruction that gives the next frame meets a property of its errors.
 
-The property holds of each error that halts only the frame.
+It needs the property of each error that halts only the frame.
 
 Only four groups of instructions need their own proof. -/
 theorem errorsMeet_instruction [LawfulGasMeter Meter] {P : EvmError → Prop}
     -- Each error that halts only the frame meets the property.
-    (noAbort : ∀ e : EvmError, e.aborts = false → P e) {op : Op}
+    (noAbort : ∀ e : EvmError, e.aborts = false → P e)
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     -- The instruction of the opcode is `run`.
-    (hrun : instruction fork op = some run) {evm : Evm fork Meter}
+    {op : Op} (hrun : instruction fork op = some run) {evm : Evm fork Meter}
     -- Each instruction of the environment meets the property at `evm`.
     (environment : ∀ {run}, environmentStep fork op = some run → ErrorsMeet P (run evm))
     -- So does each instruction that reads another account.
@@ -119,18 +121,16 @@ theorem errorsMeet_instruction [LawfulGasMeter Meter] {P : EvmError → Prop}
     (selfdestruct : ∀ {run}, selfdestructOpStep fork op = some run → ErrorsMeet P (run evm)) :
     -- Then the instruction meets it at `evm`.
     ErrorsMeet P (run evm) := by
-  -- Each other instruction halts only the frame.
-  have halts {r : Except EvmError (Evm fork Meter)} (h : ErrorsMeet (·.aborts = false) r) :
-      ErrorsMeet P r := fun e he => noAbort e (h e he)
+  -- The errors of each other group of instructions halt only the frame.
   unfold Evm.instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
-  · exact halts (errorsMeet_stackOnlyStep hf evm)
+  · exact (errorsMeet_stackOnlyStep hf evm).imp noAbort
   rcases orElse_eq_some hrun with hf | hrun
-  · exact halts (errorsMeet_controlFlowStep hf evm)
+  · exact (errorsMeet_controlFlowStep hf evm).imp noAbort
   rcases orElse_eq_some hrun with hf | hrun
-  · exact halts (errorsMeet_memoryDataStep hf evm)
+  · exact (errorsMeet_memoryDataStep hf evm).imp noAbort
   rcases orElse_eq_some hrun with hf | hrun
-  · exact halts (errorsMeet_returnOpStep hf evm)
+  · exact (errorsMeet_returnOpStep hf evm).imp noAbort
   rcases orElse_eq_some hrun with hf | hrun
   · exact environment hf
   rcases orElse_eq_some hrun with hf | hrun
@@ -138,16 +138,16 @@ theorem errorsMeet_instruction [LawfulGasMeter Meter] {P : EvmError → Prop}
   rcases orElse_eq_some hrun with hf | hrun
   · exact storage hf
   rcases orElse_eq_some hrun with hf | hrun
-  · exact halts (errorsMeet_transientStorageStep hf evm)
+  · exact (errorsMeet_transientStorageStep hf evm).imp noAbort
   rcases orElse_eq_some hrun with hf | hf
-  · exact halts (errorsMeet_logOpStep hf evm)
+  · exact (errorsMeet_logOpStep hf evm).imp noAbort
   · exact selfdestruct hf
 
-/-- A step meets a property of its errors when each instruction it may run meets it.
+/-- A step meets a property of its errors when the instruction of every opcode meets it.
 
 The property must also hold of the error of a byte that is no opcode.
 
-Every opcode of a fork has an instruction there, so no step fails for an unspecified opcode. -/
+No hypothesis covers an unspecified opcode: every opcode of a fork has an instruction there. -/
 theorem errorsMeet_step {P : EvmError → Prop}
     -- The error of a byte that is no opcode meets the property.
     (invalid : ∀ byte, P (.invalidOpcode byte)) {evm : Evm fork Meter}

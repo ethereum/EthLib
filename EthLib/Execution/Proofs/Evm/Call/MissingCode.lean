@@ -259,8 +259,8 @@ private theorem noMiss_selfdestructOpStep [LawfulGasMeter Meter] {op : Op}
 private theorem noMiss_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run)
-    {evm : Evm fork Meter} (available : HasCodes evm.state) : NoMiss (run evm) := by
-  exact errorsMeet_instruction (fun _ h c he => by cases he; cases h) hrun
+    {evm : Evm fork Meter} (available : HasCodes evm.state) : NoMiss (run evm) :=
+  errorsMeet_instruction (fun _ h c he => by cases he; cases h) hrun
     (noMiss_environmentStep · evm) (noMiss_accountStep · available) (noMiss_storageStep · evm)
     (noMiss_selfdestructOpStep · evm)
 

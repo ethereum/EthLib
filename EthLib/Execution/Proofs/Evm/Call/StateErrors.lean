@@ -277,8 +277,8 @@ private theorem cls_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) (evm : Evm fork Meter) :
     Cls evm.message.currentTarget (evm.state.getAccountOptional evm.message.currentTarget)
-      (Overflows evm) (run evm) := by
-  exact errorsMeet_instruction (fun _ h _ he => by cases he; cases h) hrun
+      (Overflows evm) (run evm) :=
+  errorsMeet_instruction (fun _ h _ he => by cases he; cases h) hrun
     (cls_environmentStep · evm) (cls_accountStep · evm) (cls_storageStep · evm)
     (cls_selfdestructOpStep · evm)
 
