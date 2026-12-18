@@ -114,7 +114,7 @@ theorem departureQueues_decrease {fork : Fork} {s t : BeaconState preset fork}
 
 /-- Applying reward deltas keeps both departure queues. -/
 theorem allDeltas_departureQueues {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) {deltas : Array Gwei × Array Gwei}
+    (electra : .pectra ≤ fork) {deltas : RewardsAndPenalties}
     (ok : applyAllDeltas s deltas = .ok t) :
     departureQueues electra t = departureQueues electra s := by
   refine foldlM_ok_invariant (fun t => departureQueues electra t = departureQueues electra s)

@@ -70,7 +70,7 @@ theorem carryBalance_cases {f : Fork}
 
 /-- A replay of reward and penalty deltas keeps the registry and records no deposit. -/
 private theorem replayDeltas_grew {f : Fork} {source : BalanceSource}
-    {deltas : Array Gwei × Array Gwei} {p q : BalanceReplay preset f}
+    {deltas : RewardsAndPenalties} {p q : BalanceReplay preset f}
     (notDeposit : source ≠ .deposits) (ok : replayDeltas source deltas p = .ok q) : Grew p q := by
   unfold replayDeltas at ok
   refine foldlM_ok_invariant (fun r => Grew p r) (fun r i r' previous step => ?_) (Grew.refl p) ok

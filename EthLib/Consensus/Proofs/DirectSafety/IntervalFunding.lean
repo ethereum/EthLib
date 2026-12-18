@@ -80,12 +80,12 @@ def carryBalance {fork : Fork}
 
 /-- Separate the reward and penalty updates even when the concrete pass interleaves them. -/
 def replayDeltas {fork : Fork} (penaltySource : BalanceSource)
-    (deltas : Array Gwei × Array Gwei) (pre : BalanceReplay preset fork) :
+    (deltas : RewardsAndPenalties) (pre : BalanceReplay preset fork) :
     Except TransitionError (BalanceReplay preset fork) :=
   (List.range pre.1.validators.data.size).foldlM (fun pre i => do
     let index ← liftAccessor (liftArith (Uint64.ofNatChecked i))
-    let reward := deltas.1.getD i 0
-    let penalty := deltas.2.getD i 0
+    let reward := deltas.rewards.getD i 0
+    let penalty := deltas.penalties.getD i 0
     let pre ← recordBalance .rewards (fun _ => pure (reward.toNat, 0))
       (fun s => liftAccessor (increaseBalance s index reward)) pre
     recordBalance penaltySource (fun _ => pure (0, penalty.toNat))
@@ -103,12 +103,13 @@ def replayRewards {fork : Fork} (pre : BalanceReplay preset fork) :
     -- Phase 0 combines arrays first; splitting their saturating debits has the same endpoint.
     let rewards ← (List.range pre.1.validators.data.size).mapM fun i =>
       liftAccessor (liftArith (Uint64.ofNatChecked
-        ((ordinary.map fun p => (p.1.getD i 0).toNat).sum)))
+        ((ordinary.map fun deltas => (deltas.rewards.getD i 0).toNat).sum)))
     -- Each pass has one explicit zero per validator on the side it leaves alone.
     let zeros := Array.replicate pre.1.validators.data.size (0 : Gwei)
-    let pre ← replayDeltas .penalties (rewards.toArray, zeros) pre
-    let pre ← ordinary.foldlM (fun pre p => replayDeltas .penalties (zeros, p.2) pre) pre
-    replayDeltas .inactivity (zeros, inactivity.2) pre
+    let pre ← replayDeltas .penalties { rewards := rewards.toArray, penalties := zeros } pre
+    let pre ← ordinary.foldlM (fun pre deltas =>
+      replayDeltas .penalties { rewards := zeros, penalties := deltas.penalties } pre) pre
+    replayDeltas .inactivity { rewards := zeros, penalties := inactivity.penalties } pre
 
 /-- One stage of the epoch replay, over the stages that run before the payments. -/
 def epochReplayAction {fork : Fork} (stage : EpochStage) (pre : BalanceReplay preset fork) :
@@ -357,7 +358,7 @@ private theorem replay_fold_result {α : Type} {fork : Fork}
     exact ⟨final, (middle, recorded), replayed, replayedRest⟩
 
 private theorem replayDeltas_result {fork : Fork} (s t : BeaconState preset fork)
-    (source : BalanceSource) (deltas : Array Gwei × Array Gwei)
+    (source : BalanceSource) (deltas : RewardsAndPenalties)
     (ok : applyAllDeltas s deltas = .ok t) (events : List (BalanceEvent preset)) :
     ∃ recorded, replayDeltas source deltas (s, events) = .ok (t, recorded) := by
   unfold replayDeltas applyAllDeltas at *
@@ -418,7 +419,7 @@ private theorem replay_apply_exists {fork : Fork} (s : BeaconState preset fork)
     (ready : ∀ i, i < s.validators.data.size → i < 2 ^ 64 ∧
       ∃ balance, s.balances.data[i]? = some balance ∧
         balance.toNat + (rewards.getD i 0).toNat < 2 ^ 64) :
-    ∃ t, applyAllDeltas s (rewards, penalties) = .ok t := by
+    ∃ t, applyAllDeltas s { rewards, penalties } = .ok t := by
   unfold applyAllDeltas
   refine replay_distinct_exists id (fun (last : BeaconState preset fork) i =>
       ∃ inside : i < last.balances.data.size, i < 2 ^ 64 ∧ i < rewards.size ∧
@@ -436,7 +437,7 @@ private theorem replay_apply_exists {fork : Fork} (s : BeaconState preset fork)
       by simpa [BeaconState.putBalance, Array.getElem_set, ne] using fitJ⟩
 
 private theorem replay_indices_small {fork : Fork} {s t : BeaconState preset fork}
-    {deltas : Array Gwei × Array Gwei} (ok : applyAllDeltas s deltas = .ok t)
+    {deltas : RewardsAndPenalties} (ok : applyAllDeltas s deltas = .ok t)
     {i : Nat} (inside : i < s.validators.data.size) : i < 2 ^ 64 := by
   have all := foldlM_forall_of_ok (P := fun j => j < 2 ^ 64)
     (fun _ _ _ step => (applyDeltas_eq_ok_iff.mp step).1) _ _ _ ok
@@ -447,8 +448,8 @@ private theorem replay_penalties_exists {fork : Fork} (s : BeaconState preset fo
     (lengths : ∀ p ∈ penalties, p.size = n)
     (ready : ∀ i, i < s.validators.data.size → i < 2 ^ 64 ∧
       ∃ balance, s.balances.data[i]? = some balance) :
-    ∃ t, (penalties.map fun p => (Array.replicate n (0 : Gwei), p)).foldlM applyAllDeltas s =
-      .ok t := by
+    ∃ t, (penalties.map fun penalty => ({ rewards := Array.replicate n 0, penalties := penalty } :
+      RewardsAndPenalties)).foldlM applyAllDeltas s = .ok t := by
   induction penalties generalizing s with
   | nil => exact ⟨s, rfl⟩
   | cons p ps ih =>
@@ -488,12 +489,12 @@ private theorem replayRewards_result {fork : Fork} (s t : BeaconState preset for
   let amounts := (List.range s.validators.data.size).map fun i => rewards.getD i 0
   have amountsOk : (List.range s.validators.data.size).mapM (fun i =>
       liftAccessor (liftArith (Uint64.ofNatChecked
-        ((ordinary.map fun p => (p.1.getD i 0).toNat).sum)))) = .ok amounts := by
+        ((ordinary.map fun deltas => (deltas.rewards.getD i 0).toNat).sum)))) = .ok amounts := by
     apply mapM_eq_ok_iff.mpr
     refine ⟨by simp [amounts], fun i inside => ?_⟩
     simp only [List.length_range] at inside
     have sum := (sums i inside).1
-    have value : ((ordinary.map fun p => (p.1.getD i 0).toNat).sum) =
+    have value : ((ordinary.map fun deltas => (deltas.rewards.getD i 0).toNat).sum) =
         (rewards.getD i 0).toNat := by simpa [ordinary, Nat.add_assoc] using sum.symm
     simp only [amounts, List.getElem_map, List.getElem_range, value]
     rw [Uint64.ofNatChecked_ok_iff.mpr ⟨(rewards.getD i 0).toNat_lt_size, rfl⟩]
@@ -506,7 +507,8 @@ private theorem replayRewards_result {fork : Fork} (s t : BeaconState preset for
       (by simp [amounts, zeros]) (fun i inside => by
     obtain ⟨balance, found, fits, _⟩ := (applyAllDeltas_balances applied i).1 inside
     exact ⟨replay_indices_small applied inside, balance, found, by rwa [amountAt i inside]⟩)
-  let ps := [source.2, target.2, head.2, inclusion.2, inactivity.2]
+  let ps := [source.penalties, target.penalties, head.penalties, inclusion.penalties,
+      inactivity.penalties]
   have length (p : Array Gwei) (mem : p ∈ ps) : p.size = s.validators.data.size := by
     simp only [ps, List.mem_cons, List.not_mem_nil, or_false] at mem
     rcases mem with rfl | rfl | rfl | rfl | rfl
@@ -521,7 +523,7 @@ private theorem replayRewards_result {fork : Fork} (s t : BeaconState preset for
       (sameSizes_applyAllDeltas raisedOk).1 ▸ inside
     obtain ⟨balance, _, _, found⟩ := (applyAllDeltas_balances raisedOk i).1 original
     exact ⟨replay_indices_small applied original, _, found⟩)
-  have inclusionZero (i : Nat) : inclusion.2.getD i 0 = 0 := by
+  have inclusionZero (i : Nat) : inclusion.penalties.getD i 0 = 0 := by
     unfold getInclusionDelayDeltas at inclusionOk
     simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at inclusionOk
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := inclusionOk
@@ -567,8 +569,9 @@ private theorem replayRewards_result {fork : Fork} (s t : BeaconState preset for
         exact (applyAllDeltas_balances raisedOk i).2 (by omega)
     rw [finalFrame, applyAllDeltas_frame applied, balances]
   subst final
-  have folded : ((amounts.toArray, zeros) :: ps.map (fun p => (zeros, p))).foldlM
-      applyAllDeltas s = .ok t := by
+  have folded : (({ rewards := amounts.toArray, penalties := zeros } : RewardsAndPenalties) ::
+      ps.map fun penalties => { rewards := zeros, penalties }).foldlM applyAllDeltas s =
+      .ok t := by
     simpa only [List.foldlM_cons, raisedOk, bind, Except.bind] using loweredOk
   -- The final inactivity pass has the same state action, but a different event label.
   simp only [ps, List.map_cons, List.map_nil, List.foldlM_cons, List.foldlM_nil,
@@ -586,11 +589,13 @@ private theorem replayRewards_result {fork : Fork} (s t : BeaconState preset for
   change (do
     let rs ← (List.range s.validators.data.size).mapM (fun i =>
       liftAccessor (liftArith (Uint64.ofNatChecked
-        ((ordinary.map fun (p : Array Gwei × Array Gwei) => (p.1.getD i 0).toNat).sum))))
-    let pre ← replayDeltas .penalties (rs.toArray, zeros) (s, events)
-    let pre ← ordinary.foldlM
-      (fun pre (p : Array Gwei × Array Gwei) => replayDeltas .penalties (zeros, p.2) pre) pre
-    replayDeltas .inactivity (zeros, inactivity.2) pre) = .ok (t, et)
+        ((ordinary.map fun (deltas : RewardsAndPenalties) =>
+            (deltas.rewards.getD i 0).toNat).sum))))
+    let pre ← replayDeltas .penalties { rewards := rs.toArray, penalties := zeros } (s, events)
+    let pre ← ordinary.foldlM (fun pre (deltas : RewardsAndPenalties) =>
+      replayDeltas .penalties { rewards := zeros, penalties := deltas.penalties } pre) pre
+    replayDeltas .inactivity { rewards := zeros, penalties := inactivity.penalties } pre) =
+      .ok (t, et)
   simp only [amountsOk, erOk, ordinary, List.foldlM_cons, List.foldlM_nil,
     eaOk, ebOk, ecOk, edOk, etOk, bind, Except.bind, pure, Except.pure]
 
@@ -1521,13 +1526,13 @@ theorem replayRewards_induction {fork : Fork}
     P post := by
   -- One pass of deltas records a reward and then a penalty for each validator.
   have deltas {source : BalanceSource} (penalty : source = .penalties ∨ source = .inactivity)
-      (amounts : Array Gwei × Array Gwei) {pre post : BalanceReplay preset fork}
+      (amounts : RewardsAndPenalties) {pre post : BalanceReplay preset fork}
       (initial : P pre) (ok : replayDeltas source amounts pre = .ok post) : P post := by
     refine foldlM_ok_invariant P (fun _ _ _ prior ok => ?_) initial ok
     simp only [bind_ok_iff] at ok
     obtain ⟨_, _, _, rewardOk, penaltyOk⟩ := ok
     exact penalized penalty (rewarded prior rewardOk) penaltyOk
-  have passes {amounts : List (Array Gwei × Array Gwei)} {f : _ → Array Gwei × Array Gwei}
+  have passes {amounts : List RewardsAndPenalties} {f : _ → RewardsAndPenalties}
       {pre post : BalanceReplay preset fork} (initial : P pre)
       (ok : amounts.foldlM (fun pre p => replayDeltas .penalties (f p) pre) pre = .ok post) :
       P post :=
@@ -1613,7 +1618,7 @@ theorem replayRewards_bounded {fork : Fork} {pre post : BalanceReplay preset for
       exact ⟨bounds.1.le, bounds.2⟩) prior ok) initial ok
 
 private theorem replayDeltas_matches {fork : Fork} (source : BalanceSource)
-    (deltas : Array Gwei × Array Gwei) {pre post : BalanceReplay preset fork}
+    (deltas : RewardsAndPenalties) {pre post : BalanceReplay preset fork}
     (initial : BalancesMatch pre.1) (ok : replayDeltas source deltas pre = .ok post) :
     BalancesMatch post.1 := by
   apply foldlM_ok_invariant (fun pre => BalancesMatch pre.1) _ initial ok
@@ -1648,7 +1653,7 @@ private theorem replayRewards_matches {fork : Fork} {pre post : BalanceReplay pr
           (replayDeltas_matches _ _ initial rewardOk) folded) last
 
 private theorem replayDeltas_indexable {fork : Fork} (source : BalanceSource)
-    (deltas : Array Gwei × Array Gwei) {pre post : BalanceReplay preset fork}
+    (deltas : RewardsAndPenalties) {pre post : BalanceReplay preset fork}
     (initial : pre.1.RegistryIndexable) (ok : replayDeltas source deltas pre = .ok post) :
     post.1.RegistryIndexable := by
   apply foldlM_ok_invariant (fun pre => pre.1.RegistryIndexable) _ initial ok

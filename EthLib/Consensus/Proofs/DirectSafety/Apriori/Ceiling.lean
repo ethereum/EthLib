@@ -329,9 +329,10 @@ private theorem replayRewards_unscaled_credits_zero
   rcases replayRewards_credit_sum altair replayed with ⟨_, zero⟩ |
     ⟨source, target, head, sourceOk, targetOk, headOk, creditSum⟩
   · exact zero
-  have zero {index : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : Array Gwei × Array Gwei}
+  have zero {index : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : RewardsAndPenalties}
       (computed : getFlagIndexDeltas state altair index = .ok deltas) :
-      ((List.range state.validators.data.size).map fun i => (deltas.1.getD i 0).toNat).sum = 0 := by
+      ((List.range state.validators.data.size).map fun i =>
+        (deltas.rewards.getD i 0).toNat).sum = 0 := by
     obtain ⟨_, _, _, _, _, _, each⟩ := getFlagIndexDeltas_getD indexable computed
     apply List.sum_eq_zero
     intro value member

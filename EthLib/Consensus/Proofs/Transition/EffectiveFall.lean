@@ -2266,7 +2266,7 @@ private theorem rewards_fall_of_lt_altair {f : Fork} {s after : BeaconState pres
   -- Each kind of vote charges at most one base reward.
   have component : ∀ {attestations : Array (PendingAttestation preset)}
       {rewards penalties : Array Gwei},
-      getAttestationComponentDeltas s attestations = .ok (rewards, penalties) →
+      getAttestationComponentDeltas s attestations = .ok { rewards, penalties } →
       (penalties.getD j 0).toNat ≤ base := by
     intro attestations rewards penalties ok
     obtain ⟨total, attesters, attesting, totalOk, -, -, facts⟩ :=

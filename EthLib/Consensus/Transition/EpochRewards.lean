@@ -93,6 +93,14 @@ def addDelta (deltas : Array Gwei) (index : ValidatorIndex) (amount : Gwei) :
     return deltas.set index.toNat sum inside
   else throw (.accessor (.indexOutOfRange index))
 
+/-- The rewards and the penalties of the validators, each by position in the registry. -/
+structure RewardsAndPenalties where
+  /-- The reward of each validator, by position in the registry. -/
+  rewards : Array Gwei
+  /-- The penalty of each validator, by position in the registry. -/
+  penalties : Array Gwei
+  deriving DecidableEq, Repr
+
 /-- The reward and the penalty of one eligible validator for one kind of vote.
 
 The leak is read only for a vote that matches. -/
@@ -119,7 +127,7 @@ def componentDelta (state : BeaconState preset fork) (matched : Bool)
 The matching votes are those of some pending attestations. -/
 def getAttestationComponentDeltas (state : BeaconState preset fork)
     (attestations : Array (PendingAttestation preset)) :
-    Except TransitionError (Array Gwei × Array Gwei) := do
+    Except TransitionError RewardsAndPenalties := do
   let size := state.validators.data.size
   let total ← liftAccessor (getTotalActiveBalance state)
   -- The unslashed signers of the attestations match, with their total balance `A`.
@@ -128,30 +136,31 @@ def getAttestationComponentDeltas (state : BeaconState preset fork)
   let matched := markIndices size attesters
   let zeros : Array Gwei := Array.replicate size 0
   -- Each eligible validator gets its reward or its penalty, from its base reward.
-  (← getEligibleValidatorIndices state).foldlM (init := (zeros, zeros))
-    fun (rewards, penalties) index => do
+  (← getEligibleValidatorIndices state).foldlM (init := { rewards := zeros, penalties := zeros })
+    fun deltas index => do
       let base ← liftAccessor (getBaseReward state total index)
       let (reward, penalty) ←
         componentDelta state (matched.getD index.toNat false) base attestingBalance total
-      return (← addDelta rewards index reward, ← addDelta penalties index penalty)
+      return { rewards := ← addDelta deltas.rewards index reward
+               penalties := ← addDelta deltas.penalties index penalty }
 
 /-- Before Altair: the rewards and penalties of each validator for its source vote. -/
 def getSourceDeltas (state : BeaconState preset fork) (before : fork < .altair) :
-    Except TransitionError (Array Gwei × Array Gwei) := do
+    Except TransitionError RewardsAndPenalties := do
   -- The matching votes are the source votes of the previous epoch.
   getAttestationComponentDeltas state
     (← getMatchingSourceAttestations state before (getPreviousEpoch state))
 
 /-- Before Altair: the rewards and penalties of each validator for its target vote. -/
 def getTargetDeltas (state : BeaconState preset fork) (before : fork < .altair) :
-    Except TransitionError (Array Gwei × Array Gwei) := do
+    Except TransitionError RewardsAndPenalties := do
   -- The matching votes are the target votes of the previous epoch.
   getAttestationComponentDeltas state
     (← getMatchingTargetAttestations state before (getPreviousEpoch state))
 
 /-- Before Altair: the rewards and penalties of each validator for its head vote. -/
 def getHeadDeltas (state : BeaconState preset fork) (before : fork < .altair) :
-    Except TransitionError (Array Gwei × Array Gwei) := do
+    Except TransitionError RewardsAndPenalties := do
   -- The matching votes are the head votes of the previous epoch.
   getAttestationComponentDeltas state
     (← getMatchingHeadAttestations state before (getPreviousEpoch state))
@@ -217,7 +226,7 @@ def addInclusionReward (state : BeaconState preset fork) (totalActiveBalance : G
 /-- Before Altair: the rewards of each validator for the inclusion of the previous epoch's votes.
 -/
 def getInclusionDelayDeltas (state : BeaconState preset fork) (before : fork < .altair) :
-    Except TransitionError (Array Gwei × Array Gwei) := do
+    Except TransitionError RewardsAndPenalties := do
   let size := state.validators.data.size
   -- The source votes of the previous epoch, and the signers of each.
   let attestations ← getMatchingSourceAttestations state before (getPreviousEpoch state)
@@ -232,7 +241,7 @@ def getInclusionDelayDeltas (state : BeaconState preset fork) (before : fork < .
   -- Each of them earns its inclusion reward, and its includer the proposer share.
   let rewards ← attesters.foldlM (addInclusionReward state total earliest) (Array.replicate size 0)
   -- There are no penalties.
-  return (rewards, Array.replicate size 0)
+  return { rewards, penalties := Array.replicate size 0 }
 
 /-- The inactivity penalty of one eligible validator in a leak. -/
 def addInactivityPenalty (state : BeaconState preset fork) (totalActiveBalance : Gwei)
@@ -274,7 +283,7 @@ def addInactivityScorePenalty (config : Config) (state : BeaconState preset fork
 
 There are no rewards. -/
 def getInactivityPenaltyDeltas (config : Config) (state : BeaconState preset fork) :
-    Except TransitionError (Array Gwei × Array Gwei) := do
+    Except TransitionError RewardsAndPenalties := do
   let size := state.validators.data.size
   -- From Altair they fall on the eligible validators that missed the target, in a leak or not.
   --
@@ -285,7 +294,7 @@ def getInactivityPenaltyDeltas (config : Config) (state : BeaconState preset for
     let penalties ← (← getEligibleValidatorIndices state).foldlM
       (addInactivityScorePenalty config state altair (markIndices size matching))
       (Array.replicate size 0)
-    return (Array.replicate size 0, penalties)
+    return { rewards := Array.replicate size 0, penalties }
   else
     -- Before Altair only a leak has them, and they fall on every eligible validator.
     let leak ← isInInactivityLeak state
@@ -299,8 +308,8 @@ def getInactivityPenaltyDeltas (config : Config) (state : BeaconState preset for
       let delay ← getFinalityDelay state
       let penalties ← (← getEligibleValidatorIndices state).foldlM
         (addInactivityPenalty state total delay targetMatched) (Array.replicate size 0)
-      return (Array.replicate size 0, penalties)
-    else return (Array.replicate size 0, Array.replicate size 0)
+      return { rewards := Array.replicate size 0, penalties }
+    else return { rewards := Array.replicate size 0, penalties := Array.replicate size 0 }
 
 /-- From Altair: the reward and the penalty of one eligible validator for one flag.
 
@@ -308,15 +317,14 @@ The leak is read only for a validator that set the flag. -/
 def addFlagDelta (state : BeaconState preset fork)
     (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) (participated : Array Bool)
     (totalActiveBalance participatingIncrements activeIncrements : Gwei)
-    (deltas : Array Gwei × Array Gwei) (index : ValidatorIndex) :
-    Except TransitionError (Array Gwei × Array Gwei) := do
-  let (rewards, penalties) := deltas
+    (deltas : RewardsAndPenalties) (index : ValidatorIndex) :
+    Except TransitionError RewardsAndPenalties := do
   -- The weight `w` of the flag and the base reward `b` of the validator.
   let weight := PARTICIPATION_FLAG_WEIGHTS[flagIndex]
   let base ← liftAccessor (getBaseReward state totalActiveBalance index)
   if participated.getD index.toNat false then
     -- A validator that set the flag earns nothing in a leak.
-    if ← isInInactivityLeak state then return (rewards, penalties)
+    if ← isInInactivityLeak state then return deltas
     else
       -- Else it earns `floor(b * w * P / (N * WEIGHT_DENOMINATOR))`.
       --
@@ -325,20 +333,21 @@ def addFlagDelta (state : BeaconState preset fork)
         mulChecked (← mulChecked base weight) participatingIncrements)
       let denominator ← liftAccessor (liftArith (mulChecked activeIncrements WEIGHT_DENOMINATOR))
       let reward ← liftAccessor (liftArith (divChecked numerator denominator))
-      return (← addDelta rewards index reward, penalties)
+      return { deltas with rewards := ← addDelta deltas.rewards index reward }
   -- A validator that did not set the head flag pays nothing.
-  else if flagIndex.val.toUInt64 = TIMELY_HEAD_FLAG_INDEX then return (rewards, penalties)
+  else if flagIndex.val.toUInt64 = TIMELY_HEAD_FLAG_INDEX then return deltas
   -- One that did not set another flag pays `floor(b * w / WEIGHT_DENOMINATOR)`.
   else
     let scaled ← liftAccessor (liftArith (mulChecked base weight))
-    return (rewards, ← addDelta penalties index (scaled / WEIGHT_DENOMINATOR))
+    return { deltas with
+      penalties := ← addDelta deltas.penalties index (scaled / WEIGHT_DENOMINATOR) }
 
 /-- From Altair: the rewards and penalties of each validator for one participation flag.
 
 The flag is the one that the votes of the previous epoch set. -/
 def getFlagIndexDeltas (state : BeaconState preset fork) (altair : .altair ≤ fork)
     (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) :
-    Except TransitionError (Array Gwei × Array Gwei) := do
+    Except TransitionError RewardsAndPenalties := do
   let size := state.validators.data.size
   -- The unslashed validators with the flag set in the previous epoch, and their balance.
   let participating ← liftAccessor (getUnslashedParticipatingIndices state altair
@@ -350,7 +359,8 @@ def getFlagIndexDeltas (state : BeaconState preset fork) (altair : .altair ≤ f
   -- Each eligible validator gets its reward or its penalty, with balances in whole increments.
   (← getEligibleValidatorIndices state).foldlM
     (addFlagDelta state flagIndex (markIndices size participating) total
-      (participatingBalance / increment) (total / increment)) (zeros, zeros)
+      (participatingBalance / increment) (total / increment))
+    { rewards := zeros, penalties := zeros }
 
 /-- The sums of four lists of deltas at each position below a size; a missing entry is an error. -/
 def sumDeltas (size : Nat) (first second third fourth : Array Gwei) :
@@ -366,22 +376,23 @@ def sumDeltas (size : Nat) (first second third fourth : Array Gwei) :
 /-- Before Altair: the rewards and the penalties of each validator for the previous epoch. -/
 def getAttestationDeltas (config : Config) (state : BeaconState preset fork)
     (before : fork < .altair) :
-    Except TransitionError (Array Gwei × Array Gwei) := do
+    Except TransitionError RewardsAndPenalties := do
   -- The deltas of the source, target and head votes, of inclusion and of inactivity.
-  let (sourceRewards, sourcePenalties) ← getSourceDeltas state before
-  let (targetRewards, targetPenalties) ← getTargetDeltas state before
-  let (headRewards, headPenalties) ← getHeadDeltas state before
-  let (inclusionRewards, _) ← getInclusionDelayDeltas state before
-  let (_, inactivityPenalties) ← getInactivityPenaltyDeltas config state
+  let source ← getSourceDeltas state before
+  let target ← getTargetDeltas state before
+  let head ← getHeadDeltas state before
+  let inclusion ← getInclusionDelayDeltas state before
+  let inactivity ← getInactivityPenaltyDeltas config state
   -- The rewards and the penalties are summed apart.
   --
   -- Inclusion has no penalty and inactivity no reward, so their zero lists are left out.
   --
   -- Each sum runs over the positions of the registry.
   let size := state.validators.data.size
-  let rewards ← sumDeltas size sourceRewards targetRewards headRewards inclusionRewards
-  let penalties ← sumDeltas size sourcePenalties targetPenalties headPenalties inactivityPenalties
-  return (rewards, penalties)
+  let rewards ← sumDeltas size source.rewards target.rewards head.rewards inclusion.rewards
+  let penalties ←
+    sumDeltas size source.penalties target.penalties head.penalties inactivity.penalties
+  return { rewards, penalties }
 
 /-- The state with the reward and then the penalty of the validator at a position applied.
 
@@ -394,10 +405,10 @@ def applyDeltas (rewards penalties : Array Gwei) (state : BeaconState preset for
   decreaseBalance state index (← rewardEntry penalties position)
 
 /-- The state with the rewards, then the penalties, of some deltas applied in order of position. -/
-def applyAllDeltas (state : BeaconState preset fork) (deltas : Array Gwei × Array Gwei) :
+def applyAllDeltas (state : BeaconState preset fork) (deltas : RewardsAndPenalties) :
     Except TransitionError (BeaconState preset fork) :=
   -- Each validator of the registry, by increasing index.
-  (List.range state.validators.data.size).foldlM (applyDeltas deltas.1 deltas.2) state
+  (List.range state.validators.data.size).foldlM (applyDeltas deltas.rewards deltas.penalties) state
 
 /-- The state after the rewards and penalties of the previous epoch.
 

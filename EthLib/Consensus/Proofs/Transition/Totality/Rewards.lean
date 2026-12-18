@@ -280,9 +280,9 @@ private theorem addFlagDelta_exists_ok
     (zeroPenalties : penalties.getD index.toNat 0 = 0) :
     -- The step succeeds with some `next`.
     ∃ next, addFlagDelta state flagIndex participated total participatingIncrements
-      activeIncrements (rewards, penalties) index = .ok next ∧
+      activeIncrements { rewards, penalties } index = .ok next ∧
         -- It keeps the sizes of the two arrays.
-        next.1.size = rewards.size ∧ next.2.size = penalties.size := by
+        next.rewards.size = rewards.size ∧ next.penalties.size = penalties.size := by
   -- The base reward times the weight, and that times the participating increments, must fit.
   have weightOk := mulChecked_of_lt weighted
   have product : (base * PARTICIPATION_FLAG_WEIGHTS[flagIndex]).toNat *
@@ -384,7 +384,7 @@ theorem applyAllDeltas_exists_ok {rewards penalties : Array Gwei}
     (penaltySize : state.validators.data.size ≤ penalties.size)
     (fits : ∀ i (inside : i < state.balances.data.size),
       state.balances.data[i].toNat + (rewards.getD i 0).toNat < 2 ^ 64) :
-    ∃ after, applyAllDeltas state (rewards, penalties) = .ok after := by
+    ∃ after, applyAllDeltas state { rewards, penalties } = .ok after := by
   unfold applyAllDeltas BalancesMatch at *
   refine foldlM_exists_ok_of_distinct id (fun (last : BeaconState preset fork) i =>
       ∃ inside : i < last.balances.data.size, i < 2 ^ 64 ∧ i < rewards.size ∧
@@ -405,18 +405,18 @@ private theorem foldlM_applyAllDeltas_exists_ok
     -- A bound on the balances.
     {cap : Nat} :
     -- For a list of pairs of rewards and penalties, and a state.
-    ∀ (deltas : List (Array Gwei × Array Gwei)) (state : BeaconState preset fork),
+    ∀ (deltas : List RewardsAndPenalties) (state : BeaconState preset fork),
       -- There is one balance for each validator, and fewer than `2^64` validators.
       BalancesMatch state → state.validators.data.size < 2 ^ 64 →
       -- Each array of rewards and of penalties has one entry for each validator.
-      (∀ d ∈ deltas, d.1.size = state.validators.data.size ∧
-        d.2.size = state.validators.data.size) →
+      (∀ delta ∈ deltas, delta.rewards.size = state.validators.data.size ∧
+        delta.penalties.size = state.validators.data.size) →
       -- Each balance plus all its rewards is below `2^64`.
       (∀ i (inside : i < state.balances.data.size), state.balances.data[i].toNat +
-        (deltas.map fun delta => (delta.1.getD i 0).toNat).sum < 2 ^ 64) →
+        (deltas.map fun delta => (delta.rewards.getD i 0).toNat).sum < 2 ^ 64) →
       -- Each balance plus all its rewards is at most the bound.
       (∀ i (inside : i < state.balances.data.size), state.balances.data[i].toNat +
-        (deltas.map fun delta => (delta.1.getD i 0).toNat).sum ≤ cap) →
+        (deltas.map fun delta => (delta.rewards.getD i 0).toNat).sum ≤ cap) →
       -- The deltas apply in turn, with some `after`.
       ∃ after, deltas.foldlM applyAllDeltas state = .ok after ∧
         -- Each balance after the deltas is at most the bound.
@@ -425,7 +425,7 @@ private theorem foldlM_applyAllDeltas_exists_ok
     ⟨state, rfl, fun balance member => by
       obtain ⟨i, inside, rfl⟩ := Array.getElem_of_mem member
       simpa using bounded i inside⟩
-  | (rewards, penalties) :: rest, state, matched, small, lengths, fits, bounded => by
+  | { rewards, penalties } :: rest, state, matched, small, lengths, fits, bounded => by
     obtain ⟨rs, ps⟩ := lengths _ List.mem_cons_self
     simp only [List.map_cons, List.sum_cons] at fits bounded
     obtain ⟨middle, applied⟩ := applyAllDeltas_exists_ok (rewards := rewards)
@@ -538,10 +538,10 @@ private theorem getFlagIndexDeltas_exists_ok
   have numerator := fit.flagNumerator _ (List.getElem_mem flagIndex.isLt)
   have one := one_le_budgetIncrements positive budget
   obtain ⟨deltas, folded⟩ := foldlM_exists_ok_of_distinct UInt64.toNat
-    (fun (last : Array Gwei × Array Gwei) (index : ValidatorIndex) =>
-      index.toNat < state.validators.data.size ∧ index.toNat < last.1.size ∧
-        index.toNat < last.2.size ∧ last.1.getD index.toNat 0 = 0 ∧
-          last.2.getD index.toNat 0 = 0)
+    (fun (deltas : RewardsAndPenalties) (index : ValidatorIndex) =>
+      index.toNat < state.validators.data.size ∧ index.toNat < deltas.rewards.size ∧
+        index.toNat < deltas.penalties.size ∧ deltas.rewards.getD index.toNat 0 = 0 ∧
+          deltas.penalties.getD index.toNat 0 = 0)
     (step := addFlagDelta state flagIndex
       (markIndices state.validators.data.size participating) total
       (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT)
@@ -568,8 +568,10 @@ private theorem getFlagIndexDeltas_exists_ok
       exact ⟨lt', by rw [sizeRewards]; exact insideRewards',
         by rw [sizePenalties]; exact insidePenalties', kept.1.trans zeroRewards',
         kept.2.trans zeroPenalties'⟩)
-    eligible (Array.replicate state.validators.data.size 0,
-      Array.replicate state.validators.data.size 0) distinct
+    eligible
+      { rewards := Array.replicate state.validators.data.size 0
+        penalties := Array.replicate state.validators.data.size 0 }
+      distinct
     (fun index member => by
       have lt := eligibleLt index member
       exact ⟨lt, by simpa using lt, by simpa using lt, replicate_getD_zero _ _,
@@ -614,7 +616,7 @@ private theorem getFlagIndexDeltas_reward_le
     -- The value `flagIndex` is a flag, and `rewards` and `penalties` are arrays of Gwei.
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
     -- The deltas of the flag are `rewards` and `penalties`.
-    (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
+    (computed : getFlagIndexDeltas state altair flagIndex = .ok { rewards, penalties })
     -- A position of the registry.
     (j : Nat) (inside : j < state.validators.data.size) :
     -- The reward times the denominator is at most the base bound times the weight and increments.
@@ -715,7 +717,7 @@ private theorem getInactivityPenaltyDeltas_exists_ok
     (fun index member => by
       have lt := eligibleLt index member
       exact ⟨lt, by simpa using lt, replicate_getD_zero _ _⟩)
-  refine ⟨(Array.replicate state.validators.data.size 0, penalties), ?_⟩
+  refine ⟨{ rewards := Array.replicate state.validators.data.size 0, penalties }, ?_⟩
   simp only [getInactivityPenaltyDeltas, altair, ↓reduceDIte, liftAccessor, matchingOk,
     eligibleOk, Except.mapError, bind, Except.bind, folded]
   rfl
@@ -795,29 +797,29 @@ theorem processRewardsAndPenalties_total
     (xs := List.finRange PARTICIPATION_FLAG_WEIGHTS.length) fun flagIndex _ =>
       getFlagIndexDeltas_exists_ok altair positive.increment fit within summed finalized sized
         totalOk low high baseOk flagIndex
-  obtain ⟨⟨inactivityRewards, inactivityPenalties⟩, inactivityOk⟩ :=
+  obtain ⟨inactivity, inactivityOk⟩ :=
     getInactivityPenaltyDeltas_exists_ok altair positive configPositive.scoreBias fit within largest
       scored scoresMatch sized
   have small : state.validators.data.size < 2 ^ 64 :=
     Nat.lt_of_le_of_lt within preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
   -- A balance rises by at most the rewards of the three flags, which the budget leaves room for.
   have ceiled : ∀ i (inside : i < state.balances.data.size), state.balances.data[i].toNat +
-      ((flagDeltas ++ [(inactivityRewards, inactivityPenalties)]).map
-        fun delta => (delta.1.getD i 0).toNat).sum ≤ preset.rewardsCeiling budget :=
+      ((flagDeltas ++ [inactivity]).map
+        fun delta => (delta.rewards.getD i 0).toNat).sum ≤ preset.rewardsCeiling budget :=
     fun i inside => by
       have inRegistry : i < state.validators.data.size := by
         unfold BalancesMatch at matched
         omega
       have rewards := sum_map_le_sum_map_of_mapM_ok
-        (value := fun delta : Array Gwei × Array Gwei =>
-          (delta.1.getD i 0).toNat * WEIGHT_DENOMINATOR.toNat)
+        (value := fun delta : RewardsAndPenalties =>
+          (delta.rewards.getD i 0).toNat * WEIGHT_DENOMINATOR.toNat)
         (bound := fun flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length =>
           preset.baseRewardCeiling * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
             preset.budgetIncrements budget)
         (fun flagIndex ⟨rewards, penalties⟩ computed =>
           getFlagIndexDeltas_reward_le positive.increment fit within summed sized totalOk low
             baseOk computed i inRegistry) flagOk
-      rw [sum_map_mul_right (fun delta : Array Gwei × Array Gwei => (delta.1.getD i 0).toNat),
+      rw [sum_map_mul_right (fun delta : RewardsAndPenalties => (delta.rewards.getD i 0).toNat),
         sum_map_mul_right (fun flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length =>
           preset.baseRewardCeiling * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat),
         sum_map_mul_left preset.baseRewardCeiling
@@ -832,7 +834,7 @@ theorem processRewardsAndPenalties_total
       unfold Preset.rewardsCeiling
       omega
   obtain ⟨after, applied, afterBounded⟩ := foldlM_applyAllDeltas_exists_ok
-    (cap := preset.rewardsCeiling budget) (flagDeltas ++ [(inactivityRewards, inactivityPenalties)])
+    (cap := preset.rewardsCeiling budget) (flagDeltas ++ [inactivity])
     state matched small (fun d mem => by
       rcases List.mem_append.mp mem with flag | inactive
       · obtain ⟨_, _, computed⟩ := mapM_ok_mem flagOk d flag
