@@ -781,7 +781,7 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
         member.1 = validator.pubkey → member.2 = true)
     -- From Electra and before Gloas, no withdrawal or consolidation request comes from its key.
     (unrequested : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
-      -- A withdrawal request queues a partial withdrawal; a compounding switch moves the excess.
+      -- No such request comes from its key, as each would queue a withdrawal or move the excess.
       (block.body.executionRequests electra).NoneFrom validator.pubkey)
     -- From Gloas the block applies the requests of the parent payload, and none comes from its key.
     (unrequestedParent : ∀ gloas : .glamsterdam ≤ fork,

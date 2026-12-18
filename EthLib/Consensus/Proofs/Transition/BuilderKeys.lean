@@ -109,7 +109,7 @@ theorem addBuilderToRegistry
     (held : BuilderKeysHold law state)
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
-    -- The fields of the new builder and of its deposit message.
+    -- These are the fields of the new builder and of its deposit message.
     {pubkey : BLSPubkey} {version : UInt8}
     {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot}
     {domainType : DomainType} {withdrawalCredentials : Bytes32} {depositAmount : Gwei}

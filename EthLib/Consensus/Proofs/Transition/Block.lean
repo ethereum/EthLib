@@ -803,7 +803,7 @@ theorem slashIfSlashable_ok {config : Config} {step after : BeaconState preset f
 
 /-- The steps of an attester slashing over some indices keep the sizes and every set flag. -/
 theorem foldlM_slashIfSlashable {config : Config} (indices : List ValidatorIndex) :
-    -- For each starting pair `step` and final pair `after` of a state and a flag:
+    -- The statement holds for each starting and final pair of a state and a flag.
     ∀ {step after : BeaconState preset fork × Bool},
       -- The steps over the indices take `step` to `after`.
       indices.foldlM (slashIfSlashable config) step = .ok after →
@@ -849,7 +849,7 @@ theorem foldlM_slashIfSlashable {config : Config} (indices : List ValidatorIndex
 
 /-- A reflexive and transitive relation holds across the steps of an attester slashing. -/
 theorem foldlM_slashIfSlashable_rel {config : Config}
-    -- A relation `R` between two states.
+    -- The binder `R` is a relation between two states.
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
     -- The relation `R` is reflexive.
     (refl : ∀ state, R state state)

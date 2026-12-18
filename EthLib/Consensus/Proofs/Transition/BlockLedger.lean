@@ -1084,7 +1084,7 @@ private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
     (chosen : ValidatorIndex)
     -- The proposer that `r` reads, if any, is `chosen`.
     (choice : ∀ p, getBeaconProposerIndex r = .ok p → p = chosen) :
-    -- For each list of indices, states `u` and `w`, and flags `flag` and `flag'`:
+    -- The statement holds for all indices, states `u` and `w`, and flags `flag` and `flag'`.
     ∀ (indices : List ValidatorIndex) {u w : BeaconState preset fork} {flag flag' : Bool},
       -- The step from `r` to `u` keeps the slot and activity, and does not shrink the registry.
       StepKeeps r u →

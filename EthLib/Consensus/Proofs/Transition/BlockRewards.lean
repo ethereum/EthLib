@@ -50,7 +50,7 @@ theorem foldlM_applySyncReward_balance {reward proposerReward : Gwei}
     {proposer : Except AccessorError ValidatorIndex} {chosen : ValidatorIndex}
     -- Any proposer index that the read gives is `chosen`.
     (read : ∀ index, proposer = .ok index → index = chosen) :
-    -- For each list of members with their bits, and each pair of states:
+    -- The statement holds for each list of members with their bits and each pair of states.
     ∀ {members : List (ValidatorIndex × Bool)} {state after : BeaconState preset fork},
       -- The steps of the members, in order, take `state` to `after`.
       members.foldlM (applySyncReward reward proposerReward proposer) state = .ok after →
@@ -316,7 +316,7 @@ def newFlagsNumerator (earned : List UInt64) (flags : ParticipationFlags) (base 
 /-- Setting the flags of one attester in turn, with no flag twice in the list. -/
 private theorem foldlM_addFlagReward {total : Gwei} {earned : List UInt64}
     {index : ValidatorIndex} :
-    -- It holds for each list of flags, and for the flags and numerators before and after.
+    -- The statement holds for each list of flags, and the flags and numerators before and after.
     ∀ {flagList : List (Fin PARTICIPATION_FLAG_WEIGHTS.length)} {flags flags' : ParticipationFlags}
       -- No flag is twice in the list.
       {numerator numerator' : Gwei}, flagList.Nodup →
@@ -442,7 +442,7 @@ private theorem foldlM_addFlagReward {total : Gwei} {earned : List UInt64}
 
 /-- The flags of some attesters, each named once, set in turn. -/
 private theorem foldlM_addAttesterFlags_full {total : Gwei} {earned : List UInt64} :
-    -- It holds for each list of attesters, participation, numerator and result.
+    -- The statement holds for each list of attesters, participation, numerator and result.
     ∀ {attesters : List ValidatorIndex} {participation : EpochParticipation preset fork}
       {numerator : Gwei} {result : EpochParticipation preset fork × Gwei},
       -- Each attester is named once.
@@ -522,7 +522,7 @@ private theorem foldlM_addAttesterFlags_full {total : Gwei} {earned : List UInt6
 
 /-- The flags of some attesters, each named once, set in turn. -/
 theorem foldlM_addAttesterFlags {total : Gwei} {earned : List UInt64} :
-    -- It holds for each list of attesters, participation, numerator and result.
+    -- The statement holds for each list of attesters, participation, numerator and result.
     ∀ {attesters : List ValidatorIndex} {participation : EpochParticipation preset fork}
       {numerator : Gwei} {result : EpochParticipation preset fork × Gwei},
       -- Each attester is named once.
@@ -597,7 +597,7 @@ theorem processAttestationAltair_balance {config : Config} {checks : SignatureCh
         attestation.data (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
       -- The total active balance is `total`.
       getTotalActiveBalance state = .ok total ∧
-      -- From Electra the attesters may come from several committees, as EIP-7549 specifies.
+      -- From Electra, `attesters` may span several committees (EIP-7549, consensus layer).
       getAttestingIndices state attestation = .ok attesters ∧
       -- The proposer of the slot is `proposer`.
       getBeaconProposerIndex state = .ok proposer ∧
@@ -605,7 +605,7 @@ theorem processAttestationAltair_balance {config : Config} {checks : SignatureCh
       ∃ shares : List (ValidatorIndex × ParticipationFlags × Gwei),
         -- The shares name the attesters, in order.
         shares.map (·.1) = attesters ∧
-        -- The flags of each share are its attester's flags in the epoch of the target, before.
+        -- The flags of each share are its attester's target-epoch flags before the attestation.
         (∀ share ∈ shares, (if attestation.data.target.epoch == getCurrentEpoch state then
             state.currentEpochParticipation altair
           else state.previousEpochParticipation altair).data[share.1.toNat]? = some share.2.1 ∧

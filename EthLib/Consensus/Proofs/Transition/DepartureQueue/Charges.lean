@@ -175,7 +175,7 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_ne_of_assigned
 
 /-- A departure charge of a run splits the run at the step that assigns its exit. -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_site {x y : ForkedBeaconState preset}
-    -- A run from `x` to `y`, and a charge.
+    -- A run leads from `x` to `y`, and `charge` is a departure charge.
     (tail : Run config checks x y) (charge : DepartureCharge)
     -- The charge is one of the departure charges of the run.
     (member : charge ∈ tail.departureCharges) :
@@ -274,6 +274,7 @@ private theorem _root_.EthLib.Consensus.Run.departure_origin
 
 /-- The baseline lookup either selects this exit's charge or falls back to an inherited exit. -/
 theorem _root_.EthLib.Consensus.Run.departure_baseline
+    -- A run leads from `x` to `y`.
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     -- The position `i` is inside the registry of `x`, the start of the run.
     (i : Nat) (inside : i < x.state.validators.data.size) (v : Validator)

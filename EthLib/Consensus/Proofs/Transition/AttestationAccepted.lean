@@ -79,7 +79,7 @@ private theorem addFlagReward_exists_ok {total base : Gwei} {earned : List UInt6
 private theorem foldlM_addFlagReward_exists_ok {total base : Gwei} {earned : List UInt64}
     -- The base reward of the attester is `base`.
     {index : ValidatorIndex} (based : getBaseReward state total index = .ok base) :
-    -- Take any list of flags, flags to start from and a numerator.
+    -- The statement holds for each list of flags, each set of starting flags and each numerator.
     ∀ (flagList : List (Fin PARTICIPATION_FLAG_WEIGHTS.length)) (flags : ParticipationFlags)
       (numerator : Gwei),
       -- The numerator plus the base reward times the weights of the flags fits in 64 bits.
@@ -481,7 +481,7 @@ theorem paymentWeight_add_unflagged_le {before updated : EpochParticipation pres
 
 /-- The new attesters of a list, each added in turn, weigh a payment when the sum fits. -/
 private theorem foldlM_addPaymentWeight_exists {before updated : EpochParticipation preset fork} :
-    -- Take any list of attesters and a weight to start from.
+    -- The statement holds for each list of attesters and each starting weight.
     ∀ (attesters : List ValidatorIndex) (weight : Gwei),
       -- Each attester has a byte before and after, and is a validator of the registry.
       (∀ attester ∈ attesters, attester.toNat < before.data.size ∧
@@ -766,7 +766,7 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
       index.toNat < state.validators.data.size) :
     -- The step gives `after`; from Gloas it reads the payload vote and weighs a builder payment.
     ∃ after, processAttestation config checks state parentSlot attestation = .ok after ∧
-      -- Take the attesters of the attestation, read at `state`.
+      -- For any attesters read at `state`, the following holds.
       ∀ attesters, getAttestingIndices state attestation = .ok attesters →
         -- The target root is the root that the state holds for the first slot of the target epoch.
         getBlockRoot state attestation.data.target.epoch = .ok attestation.data.target.root →

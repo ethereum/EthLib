@@ -633,6 +633,7 @@ theorem Run.withdrawableKept_of_same_epoch {x y : ForkedBeaconState preset}
 
 /-- Along a run inside one epoch, balances move by bounded amounts. -/
 theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
+    -- A run takes `x` to `y`.
     (tail : Run config checks x y)
     -- The last state of the run is in the epoch of the first.
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
@@ -648,21 +649,21 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
     let p := parameters preset y.fork
     -- The positions are those of the registry.
     let positions := Finset.range state.validators.data.size
-    -- The validator at a position, if there is one.
+    -- The binder `validator` reads the validator at a position, if there is one.
     let validator (i : ℕ) := state.validators.data[i]?
-    -- The effective balance at a position, or zero outside the registry.
+    -- The binder `effective` is the effective balance at a position, zero outside the registry.
     let effective (i : ℕ) := balanceAt state i
-    -- Whether the validator at a position is active in the current epoch.
+    -- The flag `current` says whether the validator at a position is active in the current epoch.
     let current (i : ℕ) := isActiveAt state (getCurrentEpoch state) i
-    -- Whether the validator at a position is active in the previous epoch.
+    -- The flag `before` says whether the validator at a position is active in the previous epoch.
     let before (i : ℕ) := isActiveAt state (getPreviousEpoch state) i
-    -- Whether the validator at a position is active in the previous or the current epoch.
+    -- The flag `recent` says whether it is active in the previous or the current epoch.
     let recent (i : ℕ) := before i || current i
-    -- Whether the validator at a position is slashed, and false outside the registry.
+    -- The flag `slashed` says whether the validator at a position is slashed, false outside.
     let slashed (i : ℕ) := ((validator i).map (·.slashed)).getD false
-    -- The total active balance, or zero when it cannot be read.
+    -- The total `totalGwei` is the total active balance, or zero when it cannot be read.
     let totalGwei := (getTotalActiveBalance state).toOption.getD 0
-    -- The base reward of the validator at a position, or zero when it cannot be read.
+    -- The binder `base` gives the base reward at a position, or zero when it cannot be read.
     let base (i : ℕ) := ((getBaseReward state totalGwei (UInt64.ofNat i)).toOption.getD 0).toNat
     -- From Altair, the seat reward is the sync participant reward, or zero when not read.
     let seatReward := if .altair ≤ y.fork then ((syncParticipantReward state).toOption.getD 0).toNat
@@ -685,7 +686,7 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
     let whistleblowerP :=
       -- They are the effective balances of those validators, summed, over the reward quotient.
       (∑ i ∈ positions with slashed i, effective i) / p.WHISTLEBLOWER_REWARD_QUOTIENT.toNat
-    -- The slashing penalty of a slashed validator, and zero for any other.
+    -- The binder `slashBack` gives the slashing penalty of a slashed validator, and zero otherwise.
     let slashBack (i : ℕ) :=
       -- It is the effective balance over the minimum slashing penalty quotient.
       if slashed i then effective i / p.MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0
@@ -700,7 +701,7 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
     let blockDeposits := if h : y.fork < .hegota then
         -- From Electra, the block deposits are zero.
         (if .pectra ≤ y.fork then 0
-         -- Before Electra, they are `MAX_DEPOSITS` per block, at most the last deposit index.
+         -- Before Electra, they are `MAX_DEPOSITS` a block, capped by the deposit index of `state`.
          else min (preset.MAX_DEPOSITS.toNat * blocks) (state.eth1DepositIndex h).toNat)
       -- From Heze, the block deposits are zero.
       else 0
@@ -741,7 +742,7 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
         -- Other credits sum to at most the proposer credit and the whistleblower rewards for those.
         ∑ v ∈ creditedKeys, pc v ≤ (∑ i ∈ positions with recent i, base i) + syncProposer +
           (∑ v ∈ slashedNow, effective v.toNat) / p.WHISTLEBLOWER_REWARD_QUOTIENT.toNat) ∧
-      -- Take a validator, read at the first state and at the last state.
+      -- The statement holds for each validator, read at the first state and at the last state.
       (∀ v validator later, x.state.validators.data[v.toNat]? = some validator →
         y.state.validators.data[v.toNat]? = some later →
         -- A validator whose largest effective balance changed was converted.

@@ -1381,7 +1381,7 @@ private theorem down_processBlock
 
 /-- At every fork, a block raises no balance of a validator that it does not credit. -/
 theorem balanceNotRaised_processBlock
-    -- The mixes span more than the seed lookahead plus two epochs, as on mainnet and minimal.
+    -- As on mainnet and minimal, mixes span over lookahead + 2 epochs, so proposer reads agree.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {block : BeaconBlock preset fork}
     -- The block succeeds and takes `state` to `after`.
@@ -1396,16 +1396,14 @@ theorem balanceNotRaised_processBlock
     (unsigned : ∀ altair : .altair ≤ fork,
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
-        -- Each member of the sync committee that signs earns a reward.
+        -- A member with its bit set, which earns a reward, does not hold the key of the validator.
         member.2 = true → member.1 ≠ validator.pubkey)
     -- Before Heze, no deposit of the block carries the key of the validator.
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
-      -- Before Electra, such a deposit would add its amount to the validator at once.
+      -- Its key differs, since before Electra such a deposit would credit the validator at once.
       deposit.data.pubkey ≠ validator.pubkey) :
     -- The balance at `index` does not rise in the block.
     BalanceNotRaised index state after :=
-  -- The proposer is read at several steps of the block, and each read gives the same validator.
-
   -- Every other step of a block lowers a balance or keeps it, at every fork.
   (down_processBlock apart computed found notProposer unsigned undeposited).balanceNotRaised held
 

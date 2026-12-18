@@ -1141,7 +1141,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       paid.card ≤ (if .shapella ≤ fork then preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat else 0) ∧
       -- From Electra, consolidation requests convert at most a payload's limit of validators.
       conv.card ≤
-        -- From Gloas these requests run in the payload of the parent, before the header.
+        -- From Electra the limit is per payload; from Gloas the requests run in the parent payload.
         (if .pectra ≤ fork then preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat else 0) ∧
       -- The other credits go only to the proposer of the slot, at most the three amounts below.
       (∀ v, other v ≤ if v = proposer then
@@ -1175,7 +1175,7 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       (¬.altair ≤ fork → sync = 0 ∧ share = 0 ∧ credit = 0) ∧
       -- From Altair, the participant reward of the sync committee reads successfully at `s`.
       (.altair ≤ fork → SyncRewardRead s) ∧
-      -- From Altair, take weights `base` and a count of positions of at least `2^64`.
+      -- From Altair, the statement holds for all weights `base` and each count of at least `2^64`.
       (∀ (altair : .altair ≤ fork) (base : ℕ → ℕ) (count : ℕ), 2 ^ 64 ≤ count →
         -- At `s`, each validator active in the previous or current epoch has base reward `base`.
         Reads s base →
@@ -1184,13 +1184,13 @@ theorem block_balances {engine : ExecutionEngine preset fork}
         -- Then `448 * credit`, plus the flag sums of `s`, is at most the flag sums of `t`.
         credit * proposerDenominator + recentFlagSum s altair base count ≤
           recentFlagSum t altair base count) ∧
-      -- The registry of `t` is later inside the epoch, and its new validators are not activated.
+      -- Each old validator of `s` is later in `t`; each new one has no assigned activation epoch.
       Lives s t ∧
       -- The registry of `t` is no shorter, and keeps each validator at its index and set epochs.
       RegistryLifecycle s t ∧
       -- Each slashed validator was in the registry of `s`.
       (∀ v ∈ slashed, ∃ old, s.validators.data[v.toNat]? = some old ∧
-        -- It was eligible at the current epoch of `s`: unslashed, activated, not yet withdrawable.
+        -- It was eligible at the current epoch of `s`.
         Eligible (getCurrentEpoch s) old) := by
   obtain ⟨run, processed⟩ := processBlock_ok computed
   have started := OperationsInput.of_run run.input

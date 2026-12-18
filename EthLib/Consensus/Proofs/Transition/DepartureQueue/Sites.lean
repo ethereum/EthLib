@@ -2559,7 +2559,7 @@ theorem Step.consolidationSites_of_request {fork : Fork}
     (electra : .pectra ≤ fork)
     -- The fork is before Gloas.
     (early : fork < .glamsterdam) {s t : BeaconState preset fork}
-    -- The engine and the signed block of a block step from `s` to `t`.
+    -- These are the engine and the signed block of a block step from `s` to `t`.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     -- No fork upgrade is due at `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
@@ -2633,7 +2633,7 @@ theorem Step.consolidationSites_of_parent_request {fork : Fork}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
     {s t : BeaconState preset fork}
-    -- The engine and the signed block of a block step from `s` to `t`.
+    -- These are the engine and the signed block of a block step from `s` to `t`.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     -- No fork upgrade is due at `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
@@ -2689,7 +2689,7 @@ theorem Step.consolidationSites_of_parent_request {fork : Fork}
 
 /-- One step's indexed calls trace both departure queues with exit churn at most `exitCap`. -/
 private theorem step_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
-    -- A step from `x` to `y`.
+    -- A step takes `x` to `y`.
     (step : Step config checks x y)
     -- The fork of `x` is Electra or later.
     (electra : .pectra ≤ x.fork)
@@ -2784,7 +2784,7 @@ private theorem step_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
       Option.getD_some] using traced
 
 private theorem step_indexedTrace_sites {x y : ForkedBeaconState preset}
-    -- A step from `x` to `y`.
+    -- A step takes `x` to `y`.
     (step : Step config checks x y)
     -- The fork of `x` is Electra or later.
     (electra : .pectra ≤ x.fork)

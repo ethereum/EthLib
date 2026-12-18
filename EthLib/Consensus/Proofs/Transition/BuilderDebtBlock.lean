@@ -352,7 +352,7 @@ theorem BuilderDebtCovered.processBlock_builderBalance
       Consensus.processParentExecutionPayload config checks state gloas block.body = .ok paid ∧
       -- The header takes `paid` to `headed`.
       processBlockHeader paid block = .ok headed ∧
-      -- From Capella, take a payload, a state `withdrawn` and the expected withdrawals.
+      -- From Capella, it holds for each payload, state `withdrawn` and expected withdrawals.
       ∀ (capella : .shapella ≤ fork)
         (payload : Until .glamsterdam fork (ExecutionPayload preset fork))
         (withdrawn : BeaconState preset fork) (expected : ExpectedWithdrawals),
@@ -362,7 +362,7 @@ theorem BuilderDebtCovered.processBlock_builderBalance
         getExpectedWithdrawals headed capella = .ok expected →
         -- The withdrawals take `headed` to `withdrawn`.
         Consensus.processWithdrawals headed capella payload = .ok withdrawn →
-        -- Take a builder of the registry of `headed`.
+        -- It holds for each builder of the registry of `headed`.
         ∀ index : BuilderIndex, index.toNat < (headed.builders gloas).data.size →
           -- The withdrawals lower its balance by what they take, so none falls short.
           builderBalance withdrawn gloas index +
@@ -460,7 +460,7 @@ theorem BuilderDebtCovered.stateTransitions
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     {validateResult : Bool} :
-    -- It holds for each list of blocks, and for the states before and after the chain.
+    -- The statement holds for each list of blocks and the states before and after the chain.
     ∀ {blocks : List (SignedBeaconBlock preset fork)} {state after : BeaconState preset fork},
       -- The invariant holds at `state`.
       BuilderDebtCovered state gloas →
@@ -505,9 +505,9 @@ private theorem upgradeNext_fromGloas
     (toHeze : ∀ {pre : BeaconState preset .glamsterdam} {post : BeaconState preset .hegota},
       property _ pre (by decide) → upgradeToHeze config pre = .ok post →
         property _ post (by decide))
-    -- A state `pre` of any fork.
+    -- The state `pre` is of any fork.
     {pre : ForkedBeaconState preset}
-    -- A state `post` of a later fork.
+    -- The state `post` is of a later fork than `pre`.
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     -- The property holds at `pre` if its fork is Gloas or later.
     (holds : ∀ gloas : .glamsterdam ≤ pre.fork, property _ pre.state gloas)

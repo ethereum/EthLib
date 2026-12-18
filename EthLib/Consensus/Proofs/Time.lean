@@ -496,7 +496,7 @@ theorem computeTimeAtSlot_of_saturation {genesisTime : UInt64} {slot : Slot}
 theorem computeSlotAtTime_computeTimeAtSlot {genesisTime time : UInt64} {slot : Slot}
     -- A slot lasts a positive number of milliseconds.
     (positive : 0 < config.SLOT_DURATION_MS)
-    -- A slot lasts whole seconds: with slots of 500 milliseconds, slots 2 and 3 share a second.
+    -- A slot lasts whole seconds; at 500 milliseconds, slots 2 and 3 would start in one second.
     (whole : config.SLOT_DURATION_MS % 1000 = 0)
     -- The time of genesis fits in milliseconds, since a time that does not fit saturates.
     (genesis : genesisTime ≤ UINT64_MAX / 1000)

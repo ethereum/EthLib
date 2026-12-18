@@ -575,7 +575,7 @@ theorem balanceNotRaised_processPendingDeposits {electra : .pectra ≤ fork}
 
 /-- A pass over consolidations keeps the registry and the scores. -/
 private theorem kept_passPendingConsolidations {nextEpoch : Epoch} {index : Nat} :
-    -- For each list of consolidations, starting state and result of the pass:
+    -- The statement holds for each list of consolidations, starting state and result.
     ∀ {consolidations : List PendingConsolidation} {state : BeaconState preset fork}
       {result : BeaconState preset fork × Nat},
       -- The pass over the consolidations gives `result`.
@@ -768,7 +768,7 @@ private theorem processEpochAltair_walk
       -- Every score after the epoch was there after the update of the scores, or is zero.
       (∀ (i : Nat) (v : UInt64), (after.inactivityScores altair).data[i]? = some v →
         (scored.inactivityScores altair).data[i]? = some v ∨
-          -- Only the pending deposits write a score, and each such score is zero.
+          -- Or the score is zero, since only pending deposits write one, each zero.
           v = 0) ∧
       -- At the position of a validator of the registry before the epoch, the rest follows.
       ∀ {index : Nat} {validator : Validator},

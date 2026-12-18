@@ -573,6 +573,7 @@ theorem Run.le_of_records {β : Type*} [Preorder β] {block : Root → β}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- A run leads from `first` to `last`.
     {first last : ForkedBeaconState preset} (run : Run config checks first last)
     -- The links of each state of the run must be in order for a map from roots.
     (links : ∀ forked ∈ run.states, ∀ link ∈ rootLinks forked.state, block link.1 ≤ block link.2)
@@ -792,7 +793,7 @@ theorem Run.block_slot_lt {fork₁ fork₂ : Fork}
 /-- Two block steps of a run start at one state with one signed block, or come in order. -/
 theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
-    -- The fork, the states, the engine and the signed block of a first block step.
+    -- These are the fork, the states, the engine and the signed block of a first block step.
     {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork}
     -- No fork upgrade is due at `before`.
@@ -801,7 +802,7 @@ theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
     {ok : applySignedBlock config checks engine before signed true = .ok after}
     -- The run contains it.
     (contained : run.Contains (Step.block engine signed due ok))
-    -- The fork, the states, the engine and the signed block of a second block step.
+    -- These are the fork, the states, the engine and the signed block of a second block step.
     {fork' : Fork} {before' after' : BeaconState preset fork'}
     {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
     -- No fork upgrade is due at `before'`.
@@ -834,7 +835,7 @@ theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
 /-- A run applies at most one block per slot. -/
 theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
-    -- The fork, the states, the engine and the signed block of a first block step.
+    -- These are the fork, the states, the engine and the signed block of a first block step.
     {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork}
     -- No fork upgrade is due at `before`.
@@ -843,7 +844,7 @@ theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
     {ok : applySignedBlock config checks engine before signed true = .ok after}
     -- The run contains it.
     (contained : run.Contains (Step.block engine signed due ok))
-    -- The fork, the states, the engine and the signed block of a second block step.
+    -- These are the fork, the states, the engine and the signed block of a second block step.
     {fork' : Fork} {before' after' : BeaconState preset fork'}
     {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
     -- No fork upgrade is due at `before'`.

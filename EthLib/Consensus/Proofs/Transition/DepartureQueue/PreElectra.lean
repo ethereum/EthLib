@@ -892,9 +892,9 @@ theorem pre_electra_charges_count_le_window {g x y : ForkedBeaconState preset}
       (pre_electra_charge_bounds shared tail genesis caps early charge member).1)
 
 private theorem crossing_charges_le_window {g x middle y : ForkedBeaconState preset}
-    -- A run from `g` to `x`, and a run `pre` from `x` to `middle`.
+    -- A run leads from `g` to `x`, and a run `pre` leads from `x` to `middle`.
     (shared : Run config checks g x) (pre : Run config checks x middle)
-    -- A step from `middle` to `y`.
+    -- A step leads from `middle` to `y`.
     (step : Step config checks middle y)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
