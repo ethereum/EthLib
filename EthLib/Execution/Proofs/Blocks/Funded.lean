@@ -70,14 +70,14 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   start _ _ := StateErrorOf.not_aborted fun a =>
     startSystemCalls_ne_error (fun _ => True)
       (fun block target data _ => systemCall_ne_insufficientBalance env block target data a)
-      (fun b _ _ out _ _ => b.join_ne_error (getCode_ne_insufficientBalance out.state · a))
+      (fun b _ _ out _ _ => b.joinCall_ne_error (getCode_ne_insufficientBalance out.state · a))
       (fun _ _ _ _ _ _ _ _ => trivial) trivial
   inclusion _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   -- Each transaction runs only once it passes its checks on the state it runs on.
   process _ _ _ _ included :=
     StateErrorOf.not_aborted (Transactions.processTransaction_ne_insufficientBalance included)
-  join body tx _ := StateErrorOf.not_state fun a =>
-    body.join_ne_error (getCode_ne_insufficientBalance tx · a)
+  joinCall body tx _ := StateErrorOf.not_state fun a =>
+    body.joinCall_ne_error (getCode_ne_insufficientBalance tx · a)
   -- The withdrawals create ether, and take none.
   withdraw _ _ _ := StateErrorOf.not_state fun _ => withdrawalState_ne_error nofun
   code _ _ _ := StateErrorOf.not_aborted fun a h => by

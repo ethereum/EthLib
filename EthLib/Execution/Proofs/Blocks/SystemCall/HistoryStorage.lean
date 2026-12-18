@@ -508,20 +508,21 @@ theorem startSystemCalls_of_empty
     -- The fork is Pectra or later, with either gas meter.
     (hfork : .pectra ≤ fork)
     -- The system call to the beacon roots contract with the parent beacon root returns `out`.
-    (hbeacon : systemCall env body.block BEACON_ROOTS_ADDRESS
+    (hbeacon : systemCall env body.blockState BEACON_ROOTS_ADDRESS
       ⟨(env.parentBeaconBlockRoot (Nat.le_trans (by decide) hfork)).toArray⟩ = .ok out)
     -- Joining the state of that call to the body gives `mid`.
-    (hjoin : body.join out.state = .ok mid)
+    (hjoin : body.joinCall out.state = .ok mid)
     -- The history storage code is empty in `mid`, not necessarily before the beacon call.
-    (hcode : codeAt mid.block HISTORY_STORAGE_ADDRESS = .ok .empty) :
+    (hcode : codeAt mid.blockState HISTORY_STORAGE_ADDRESS = .ok .empty) :
     -- The calls that start the block give `mid` with the history storage address recorded.
     startSystemCalls env parentHash body =
-      .ok { mid with builder := mid.builder.record HISTORY_STORAGE_ADDRESS id } := by
+      .ok { mid with
+        accessListBuilder := mid.accessListBuilder.modifyRecord HISTORY_STORAGE_ADDRESS id } := by
   have hdencun : .dencun ≤ fork := Nat.le_trans (by decide) hfork
   simp only [startSystemCalls_unfold, BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, hdencun,
     ↓reduceDIte, hbeacon, bind, Except.bind, hjoin,
     Except.mapError, hfork, ↓reduceIte,
     systemCall_of_empty (Nat.le_trans (by decide) hfork) hcode addedAt_HISTORY_STORAGE_ADDRESS,
-    BodyState.join_recordAccountRead]
+    BodyState.joinCall_recordAccountRead]
 
 end EthLib.Execution.Blocks.HistoryStorage

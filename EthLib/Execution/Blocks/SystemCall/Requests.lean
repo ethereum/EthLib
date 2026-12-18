@@ -61,8 +61,8 @@ def readRequestWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf
   -- EIP-7002: a call to `WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS` as `SYSTEM_ADDRESS`, with no data.
   --
   -- EIP-7251 and EIP-8282 call their contracts the same way.
-  let out ← checkedSystemCallWith obs env state.1.block contract.2 .empty
-  let body ← liftExcept ((state.1.join out.state).mapError BlockError.state)
+  let out ← checkedSystemCallWith obs env state.1.blockState contract.2 .empty
+  let body ← liftExcept ((state.1.joinCall out.state).mapError BlockError.state)
   -- EIP-7002: the requests come in the exact order in which the contract dequeues them.
   --
   -- EIP-7251 and EIP-8282 say the same of their queues.

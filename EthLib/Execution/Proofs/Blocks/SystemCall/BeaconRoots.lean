@@ -443,23 +443,24 @@ theorem startSystemCalls_of_empty
     -- The fork is Dencun or later, with either gas meter.
     (hfork : .dencun ≤ fork)
     -- The account at the beacon roots address has no code.
-    (hcode : codeAt body.block BEACON_ROOTS_ADDRESS = .ok .empty) :
+    (hcode : codeAt body.blockState BEACON_ROOTS_ADDRESS = .ok .empty) :
     -- The start calls of the block are the steps below.
     startSystemCalls env parentHash body = (do
       -- The beacon roots call records its address and changes no block state.
-      let mid := { body with builder := body.builder.record BEACON_ROOTS_ADDRESS id }
+      let mid := { body with
+        accessListBuilder := body.accessListBuilder.modifyRecord BEACON_ROOTS_ADDRESS id }
       -- From Pectra, the history storage call follows.
       if .pectra ≤ fork then do
         -- The history storage call runs with the parent hash as its input and gives `out`.
-        let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
+        let out ← systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
         -- The state of `out` joins the body; a failed join gives its state error as an EVM error.
-        (mid.join out.state).mapError EvmError.state
+        (mid.joinCall out.state).mapError EvmError.state
       -- Before Pectra, the start calls end there.
       else pure mid) := by
   simp only [startSystemCalls_unfold, BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, hfork,
     ↓reduceDIte,
     systemCall_of_empty (Nat.le_trans (by decide) hfork) hcode addedAt_BEACON_ROOTS_ADDRESS,
-    bind, Except.bind, BodyState.join_recordAccountRead, Except.mapError, pure, Except.pure]
+    bind, Except.bind, BodyState.joinCall_recordAccountRead, Except.mapError, pure, Except.pure]
   rfl
 
 /-! ## A trace of writes -/

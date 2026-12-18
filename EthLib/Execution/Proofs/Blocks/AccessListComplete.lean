@@ -47,25 +47,29 @@ variable {fork : Fork}
 /-! ## One step of the body -/
 
 /-- A call that joins the body extends the builder, and the builder then covers the call. -/
-theorem BodyState.join_covers {body body' : BodyState} {tx : State.TransactionState}
-    (h : body.join tx = .ok body') :
+theorem BodyState.joinCall_covers {body body' : BodyState} {tx : State.TransactionState}
+    (h : body.joinCall tx = .ok body') :
     -- The state of a call records what it read and wrote.
     --
     -- Coverage is relative to that record.
-    body.builder.Extends body'.builder ∧ body'.builder.Covers tx := by
-  obtain ⟨b, hb, rfl⟩ := BodyState.join_eq_ok h
-  exact AccessListBuilder.recordTransaction_covers hb
+    body.accessListBuilder.Extends body'.accessListBuilder ∧ body'.accessListBuilder.Covers tx := by
+  obtain ⟨b, hb, rfl⟩ := BodyState.joinCall_eq_ok h
+  exact AccessListBuilder.recordCall_covers hb
 
 /-- A transaction that enters the body extends the builder, which then covers its run. -/
 theorem applyTransaction_covers {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction}
+    -- The transaction enters the body after `before` and gives `after`.
     (h : applyTransaction env index before tx = .ok after) :
+    -- It passes its checks of inclusion, and its run gives `out`.
     ∃ included out,
       checkInclusion env.chainId env before.gas (.ofBlock before.block) tx = .ok included ∧
       processTransaction env before.block included tx = .ok out ∧
-      before.body.builder.Extends after.body.builder ∧ after.body.builder.Covers out.state := by
+      -- The builder after it extends the builder before it, and covers the run.
+      before.body.accessListBuilder.Extends after.body.accessListBuilder ∧
+        after.body.accessListBuilder.Covers out.state := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
-  obtain ⟨hExt, hCovers⟩ := BodyState.join_covers txRun.bodyOk
+  obtain ⟨hExt, hCovers⟩ := BodyState.joinCall_covers txRun.bodyOk
   exact ⟨txRun.included, txRun.out, txRun.includedOk, txRun.outOk, hExt, hCovers⟩
 
 /-! ## The transactions -/
@@ -78,7 +82,7 @@ theorem applyTransactions_covers
     -- The transactions run in order from `body` and give `output`.
     (h : applyTransactions env body transactions = .ok output) :
     -- The builder at the end keeps every record of the builder of `body`.
-    body.builder.Extends output.body.builder ∧
+    body.accessListBuilder.Extends output.body.accessListBuilder ∧
       -- Each index `i` of the list, from 0, has an output `before` and a run `out`, as follows.
       ∀ i (hi : i < transactions.length), ∃ before included out,
         -- The transactions before index `i` run from `body` and give `before`.
@@ -89,9 +93,9 @@ theorem applyTransactions_covers
         -- It then runs on the block state of `before` and ends with the run `out`.
         processTransaction env before.block included transactions[i] = .ok out ∧
         -- The builder at the end covers the final state of that run.
-        output.body.builder.Covers out.state := by
+        output.body.accessListBuilder.Covers out.state := by
   obtain ⟨hExt, hSteps⟩ := applyTransactions_steps
-    (fun a b : BodyOutput fork => a.body.builder.Extends b.body.builder)
+    (fun a b : BodyOutput fork => a.body.accessListBuilder.Extends b.body.accessListBuilder)
     (fun _ => Extends.refl _) (fun h h' => h.trans h')
     (fun hStep => by obtain ⟨-, -, -, -, hExt, -⟩ := applyTransaction_covers hStep; exact hExt) h
   refine ⟨hExt, fun i hi => ?_⟩
@@ -109,37 +113,37 @@ theorem startSystemCalls_covers
     -- The system calls at the start run from `body` and give `body'`.
     (h : startSystemCalls env parentHash body = .ok body') :
     -- The builder of `body'` keeps every record of the builder of `body`.
-    body.builder.Extends body'.builder ∧
+    body.accessListBuilder.Extends body'.accessListBuilder ∧
       -- From Dencun, there are a call `out` and a body `mid`, as follows.
       ∀ hDencun : .dencun ≤ fork, ∃ out mid,
         -- The beacon roots call with the parent beacon root runs on the block state of `body`.
-        systemCall env body.block BEACON_ROOTS_ADDRESS
+        systemCall env body.blockState BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
         -- That call joins `body` and gives `mid`.
-        body.join out.state = .ok mid ∧
+        body.joinCall out.state = .ok mid ∧
         -- The builder of `body'` covers the final state of that call.
-        body'.builder.Covers out.state ∧
+        body'.accessListBuilder.Covers out.state ∧
         -- From Pectra, there is a call `out'`, as follows.
         (.pectra ≤ fork → ∃ out',
           -- The history storage call with the parent hash runs on the block state of `mid`.
-          systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
+          systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
           -- The builder of `body'` covers the final state of that call.
-          body'.builder.Covers out'.state) := by
+          body'.accessListBuilder.Covers out'.state) := by
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
   -- The second call, from the body after the first.
-  have second : mid.builder.Extends body'.builder ∧
+  have second : mid.accessListBuilder.Extends body'.accessListBuilder ∧
       (.pectra ≤ fork → ∃ out',
-        systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
-        body'.builder.Covers out'.state) := by
+        systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
+        body'.accessListBuilder.Covers out'.state) := by
     by_cases hPectra : .pectra ≤ fork
     · obtain ⟨out', hOut', hJoin⟩ := hSecond hPectra
-      obtain ⟨hExt, hCovers⟩ := BodyState.join_covers hJoin
+      obtain ⟨hExt, hCovers⟩ := BodyState.joinCall_covers hJoin
       exact ⟨hExt, fun _ => ⟨out', hOut', hCovers⟩⟩
     · rw [hNoSecond hPectra]
       exact ⟨Extends.refl _, fun h => absurd h hPectra⟩
   by_cases hDencun : .dencun ≤ fork
   · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
-    obtain ⟨hExt, hCovers⟩ := BodyState.join_covers hJoin
+    obtain ⟨hExt, hCovers⟩ := BodyState.joinCall_covers hJoin
     exact ⟨hExt.trans second.1, fun _ => ⟨out, mid, hOut, hJoin, hCovers.mono second.1, second.2⟩⟩
   · obtain rfl := hNoFirst hDencun
     exact ⟨second.1, fun h => absurd h hDencun⟩
@@ -148,11 +152,11 @@ theorem startSystemCalls_covers
 theorem readRequest_covers {env : BlockEnvironment fork}
     {state state' : BodyState × List ByteArray} {contract : UInt8 × Address}
     (h : readRequest env state contract = .ok state') :
-    state.1.builder.Extends state'.1.builder ∧ ∃ out,
-      checkedSystemCall env state.1.block contract.2 .empty = .ok out ∧
-      state'.1.builder.Covers out.state := by
+    state.1.accessListBuilder.Extends state'.1.accessListBuilder ∧ ∃ out,
+      checkedSystemCall env state.1.blockState contract.2 .empty = .ok out ∧
+      state'.1.accessListBuilder.Covers out.state := by
   obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok h
-  obtain ⟨hExt, hCovers⟩ := BodyState.join_covers hJoin
+  obtain ⟨hExt, hCovers⟩ := BodyState.joinCall_covers hJoin
   exact ⟨hExt, out, hOut, hCovers⟩
 
 /-- Reading the requests extends the builder, which then covers each call to a contract.
@@ -160,15 +164,15 @@ theorem readRequest_covers {env : BlockEnvironment fork}
 From Pectra, the contract at index `j` runs on the body after the calls before it. -/
 theorem readRequests_covers {env : BlockEnvironment fork} {body body' : BodyState}
     {requests : List ByteArray} (h : readRequests env body = .ok (body', requests)) :
-    body.builder.Extends body'.builder ∧
+    body.accessListBuilder.Extends body'.accessListBuilder ∧
       (.pectra ≤ fork → ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         ((requestContracts fork).take j).foldlM (readRequest env) (body, []) = .ok mid ∧
-        checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
-        body'.builder.Covers out.state) := by
+        checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
+        body'.accessListBuilder.Covers out.state) := by
   by_cases hPectra : .pectra ≤ fork
   · rw [readRequests_of_pectra hPectra] at h
     obtain ⟨hExt, hSteps⟩ := foldlM_ok_steps
-      (fun a b : BodyState × List ByteArray => a.1.builder.Extends b.1.builder)
+      (fun a b : BodyState × List ByteArray => a.1.accessListBuilder.Extends b.1.accessListBuilder)
       (fun _ => Extends.refl _) (fun h h' => h.trans h')
       (fun _ _ _ hStep => (readRequest_covers hStep).1) h
     refine ⟨hExt, fun _ j hj => ?_⟩
@@ -187,15 +191,15 @@ theorem blockRequests_covers
     -- The requests of the block are read from `body` and give `body'` and `requests`.
     (h : blockRequests depositContract env body logs = .ok (body', requests)) :
     -- The builder of `body'` keeps every record of the builder of `body`.
-    body.builder.Extends body'.builder ∧
+    body.accessListBuilder.Extends body'.accessListBuilder ∧
       -- From Pectra, each index `j` of the request contracts has `mid` and `out`, as follows.
       (.pectra ≤ fork → ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         -- The contracts before index `j` are read in order from `body` and give `mid`.
         ((requestContracts fork).take j).foldlM (readRequest env) (body, []) = .ok mid ∧
         -- The checked call to contract `j`, with no data, runs on the block state of `mid`.
-        checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
         -- The builder of `body'` covers the final state of that call.
-        body'.builder.Covers out.state) := by
+        body'.accessListBuilder.Covers out.state) := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨_, ⟨mid, read⟩, -, hRead, hResult⟩ := hPectra hp
@@ -220,53 +224,55 @@ theorem applyBody_covers
       -- The system calls at the start run on the block state after the DAO transfer.
       startSystemCalls env block.header.parentHash (.init state) = .ok body ∧
       -- The builder of the output keeps every record of the builder at the start.
-      (BodyState.init state).builder.Extends output.body.builder ∧
+      (BodyState.init state).accessListBuilder.Extends output.body.accessListBuilder ∧
       -- From Dencun, there are a call `out` and a body `mid`, as follows.
       (∀ hDencun : .dencun ≤ fork, ∃ out mid,
         -- The beacon roots call with the parent beacon root runs on `state`.
         systemCall env state BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
         -- That call joins the body at the start and gives `mid`.
-        (BodyState.init state).join out.state = .ok mid ∧
+        (BodyState.init state).joinCall out.state = .ok mid ∧
         -- The builder of the output covers the final state of that call.
-        output.body.builder.Covers out.state ∧
+        output.body.accessListBuilder.Covers out.state ∧
         -- From Pectra, there is a call `out'`, as follows.
         (.pectra ≤ fork → ∃ out',
           -- The history storage call with the parent hash runs on the block state of `mid`.
-          systemCall env mid.block HISTORY_STORAGE_ADDRESS
+          systemCall env mid.blockState HISTORY_STORAGE_ADDRESS
             ⟨block.header.parentHash.toArray⟩ = .ok out' ∧
           -- The builder of the output covers the final state of that call.
-          output.body.builder.Covers out'.state)) ∧
+          output.body.accessListBuilder.Covers out'.state)) ∧
       -- The transactions then run.
       applyTransactions env body block.transactions = .ok txOutput ∧
       -- The builder after them keeps every record to the end.
-      txOutput.body.builder.Extends output.body.builder ∧
+      txOutput.body.accessListBuilder.Extends output.body.accessListBuilder ∧
       -- From Shapella, the withdrawals then join as one state `tx`, as follows.
       (∀ hShapella : .shapella ≤ fork, ∃ tx,
         -- The withdrawals of the block run on the block state after the transactions.
-        withdrawalState fork txOutput.body.block (block.withdrawals hShapella) = .ok tx ∧
+        withdrawalState fork txOutput.body.blockState (block.withdrawals hShapella) = .ok tx ∧
         -- They join at the position after the transactions, which gives `withdrawn`.
-        (txOutput.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn ∧
+        (txOutput.body.beginBlockAccessIndex
+          (UInt32.ofNat (block.transactions.length + 1))).joinCall tx = .ok withdrawn ∧
         -- The builder of the output covers the state of the withdrawals.
-        output.body.builder.Covers tx) ∧
+        output.body.accessListBuilder.Covers tx) ∧
       -- Before Shapella, `withdrawn` is the body after the transactions, at the next position.
-      (¬.shapella ≤ fork → withdrawn = txOutput.body.beginIndex (block.transactions.length + 1)) ∧
+      (¬.shapella ≤ fork → withdrawn = txOutput.body.beginBlockAccessIndex
+        (UInt32.ofNat (block.transactions.length + 1))) ∧
       -- From Pectra, each index `j` of the request contracts has `mid` and `out`, as follows.
       (.pectra ≤ fork → ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         -- The contracts before index `j` are read in order from `withdrawn` and give `mid`.
         ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
         -- The checked call to contract `j`, with no data, runs on the block state of `mid`.
-        checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
         -- The builder of the output covers the final state of that call.
-        output.body.builder.Covers out.state) := by
+        output.body.accessListBuilder.Covers out.state) := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
   -- The requests extend the builder after the withdrawals to the builder of the output.
   obtain ⟨hReqExt, hReqCovers⟩ := blockRequests_covers run.requestedOk
   -- The withdrawals extend the builder after the transactions, and their state is covered.
-  have hWExt : run.txs.body.builder.Extends run.withdrawn.builder := by
+  have hWExt : run.txs.body.accessListBuilder.Extends run.withdrawn.accessListBuilder := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨tx, -, hJoin⟩ := run.withdrawnOk hShapella
-      exact (BodyState.join_covers hJoin).1
+      exact (BodyState.joinCall_covers hJoin).1
     · rw [run.withdrawnBefore hShapella]
       exact Extends.refl _
   have hTxExt := hWExt.trans hReqExt
@@ -280,7 +286,7 @@ theorem applyBody_covers
     obtain ⟨out', hOut', hCovers'⟩ := hSecond hPectra
     exact ⟨out', hOut', hCovers'.mono hBodyExt⟩
   · obtain ⟨tx, hTxState, hJoin⟩ := run.withdrawnOk hS
-    exact ⟨tx, hTxState, hJoin, (BodyState.join_covers hJoin).2.mono hReqExt⟩
+    exact ⟨tx, hTxState, hJoin, (BodyState.joinCall_covers hJoin).2.mono hReqExt⟩
 
 /-- The builder at the end of a body covers the run of each of its transactions. -/
 theorem applyBody_covers_transaction
@@ -305,7 +311,7 @@ theorem applyBody_covers_transaction
         -- It then runs on the block state of `before` and ends with the run `out`.
         processTransaction env before.block included block.transactions[i] = .ok out ∧
         -- The builder of the output covers the final state of that run.
-        output.body.builder.Covers out.state := by
+        output.body.accessListBuilder.Covers out.state := by
   obtain ⟨state, body, txOutput, -, hState, hBody, -, -, hTx, hExt, -⟩ := applyBody_covers h
   refine ⟨state, body, hState, hBody, fun i hi => ?_⟩
   obtain ⟨before, included, out, hBefore, hIncluded, hOut, hCovers⟩ :=
@@ -318,7 +324,8 @@ A recipient is the address of a withdrawal of the block, of any amount. -/
 theorem applyBody_namesAccount_withdrawals {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (hShapella : .shapella ≤ fork) (h : applyBody config env block start = .ok output) :
-    ∀ w ∈ block.withdrawals hShapella, output.body.builder.build.NamesAccount w.address := by
+    ∀ w ∈ block.withdrawals hShapella,
+      output.body.accessListBuilder.build.NamesAccount w.address := by
   obtain ⟨_, _, _, _, -, -, -, -, -, -, hWithdrawn, -⟩ := applyBody_covers h
   obtain ⟨tx, hTx, -, hCovers⟩ := hWithdrawn hShapella
   -- The withdrawals read the account of each recipient, and the list covers every read account.
@@ -331,7 +338,8 @@ Each contract joins at its own fork, so before Dencun there is none. -/
 theorem applyBody_namesAccount_systemContracts {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
     {output : BlockOutput fork} (h : applyBody config env block start = .ok output) :
-    ∀ contract ∈ systemContracts fork, output.body.builder.build.NamesAccount contract.address := by
+    ∀ contract ∈ systemContracts fork,
+      output.body.accessListBuilder.build.NamesAccount contract.address := by
   obtain ⟨_, _, _, _, -, -, -, hStart, -, -, -, -, hRequests⟩ := applyBody_covers h
   intro contract hContract
   cases hKind : contract.kind with
@@ -372,7 +380,8 @@ theorem applyBody_namesAccount_senders {config : ChainConfig} {env : BlockEnviro
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (h : applyBody config env block start = .ok output) :
     ∀ tx ∈ block.transactions, ∃ sender,
-      recoverSender fork tx = .ok sender ∧ output.body.builder.build.NamesAccount sender := by
+      recoverSender fork tx = .ok sender ∧
+        output.body.accessListBuilder.build.NamesAccount sender := by
   obtain ⟨_, _, -, -, hRuns⟩ := applyBody_covers_transaction h
   intro tx hTx
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hTx
@@ -390,7 +399,7 @@ theorem applyBody_namesAccount_coinbase {config : ChainConfig} {env : BlockEnvir
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (hFork : fork < .spuriousDragon ∨ .paris ≤ fork) (hTransactions : block.transactions ≠ [])
     (h : applyBody config env block start = .ok output) :
-    output.body.builder.build.NamesAccount env.coinbase := by
+    output.body.accessListBuilder.build.NamesAccount env.coinbase := by
   obtain ⟨_, _, -, -, hRuns⟩ := applyBody_covers_transaction h
   -- The first transaction runs, and its run reads the beneficiary.
   obtain ⟨_, _, out, -, -, hOut, hCovers⟩ := hRuns 0 (List.length_pos_iff.mpr hTransactions)
@@ -415,7 +424,7 @@ theorem stateTransition_accessList
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in its header is the hash of the list that the builder built after the body.
-      BlockAccessList.hash output.body.builder.build =
+      BlockAccessList.hash output.body.accessListBuilder.build =
         .ok (block.header.blockAccessListHash hFork) := by
   obtain ⟨run, -⟩ := stateTransition_steps h
   obtain ⟨hashes, hHashes, hOutput, -⟩ := runBody_eq_ok.mp run.bodyOk
@@ -443,7 +452,7 @@ theorem stateTransition_accessList_covers
       -- The body runs on the state of the chain, in `env`, and gives `output`.
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in its header is the hash of the list that the builder built after the body.
-      BlockAccessList.hash output.body.builder.build =
+      BlockAccessList.hash output.body.accessListBuilder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
       -- The body starts from the state after the parent, with two system calls `out` and `out'`.
       (∃ out mid out',
@@ -452,14 +461,14 @@ theorem stateTransition_accessList_covers
           ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
           .ok out ∧
         -- That call joins the body at the start and gives `mid`.
-        (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).join out.state = .ok mid ∧
+        (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).joinCall out.state = .ok mid ∧
         -- The history storage call with the parent hash runs on the block state of `mid`.
-        systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
+        systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
           .ok out' ∧
         -- The list covers the beacon roots call.
-        output.body.builder.build.Covers out.state ∧
+        output.body.accessListBuilder.build.Covers out.state ∧
         -- The list covers the history storage call after it.
-        output.body.builder.build.Covers out'.state) ∧
+        output.body.accessListBuilder.build.Covers out'.state) ∧
       -- The system calls at the start run on the state of the chain and give `body`.
       startSystemCalls env block.header.parentHash (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok body ∧
       -- The transactions then run from `body` and give `txOutput`.
@@ -474,24 +483,25 @@ theorem stateTransition_accessList_covers
         -- It then runs on the block state of `before` and ends with the run `out`.
         processTransaction env before.block included block.transactions[i] = .ok out ∧
         -- The list covers the final state of that run.
-        output.body.builder.build.Covers out.state) ∧
+        output.body.accessListBuilder.build.Covers out.state) ∧
       -- It covers the withdrawals, which join as one state `tx`.
       (∃ tx,
         -- The withdrawals of the block run on the block state after the transactions.
-        withdrawalState fork txOutput.body.block
+        withdrawalState fork txOutput.body.blockState
           (block.withdrawals (Nat.le_trans (by decide) hFork)) = .ok tx ∧
         -- They join at the position after the transactions, which gives `withdrawn`.
-        (txOutput.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn ∧
+        (txOutput.body.beginBlockAccessIndex
+          (UInt32.ofNat (block.transactions.length + 1))).joinCall tx = .ok withdrawn ∧
         -- The list covers the state of the withdrawals.
-        output.body.builder.build.Covers tx) ∧
+        output.body.accessListBuilder.build.Covers tx) ∧
       -- It then covers each call to a request contract, at each index `j`.
       ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         -- The contracts before index `j` are read in order from `withdrawn` and give `mid`.
         ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
         -- The checked call to contract `j`, with no data, runs on the block state of `mid`.
-        checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
         -- The list covers the final state of that call.
-        output.body.builder.build.Covers out.state := by
+        output.body.accessListBuilder.build.Covers out.state := by
   obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
   have hShapella : Fork.shapella ≤ fork := Nat.le_trans (by decide) hFork
   have hDencun : Fork.dencun ≤ fork := Nat.le_trans (by decide) hFork
@@ -530,11 +540,11 @@ theorem stateTransition_accessList_namesAccount_withdrawals
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in its header is the hash of the list that the builder built after the body.
-      BlockAccessList.hash output.body.builder.build =
+      BlockAccessList.hash output.body.accessListBuilder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
       -- That list has an entry for the address of each withdrawal of the block, of any amount.
       ∀ w ∈ block.withdrawals (Nat.le_trans (by decide) hFork),
-        output.body.builder.build.NamesAccount w.address := by
+        output.body.accessListBuilder.build.NamesAccount w.address := by
   obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
   exact ⟨hashes, output, hHashes, hOutput, hHash, applyBody_namesAccount_withdrawals _ hOutput⟩
 
@@ -553,11 +563,11 @@ theorem stateTransition_accessList_namesAccount_systemContracts {chain : BlockCh
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in its header is the hash of the list that the builder built after the body.
-      BlockAccessList.hash output.body.builder.build =
+      BlockAccessList.hash output.body.accessListBuilder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
       -- That list has an entry for each system contract that the block calls.
       ∀ contract ∈ systemContracts fork,
-        output.body.builder.build.NamesAccount contract.address := by
+        output.body.accessListBuilder.build.NamesAccount contract.address := by
   obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
   exact ⟨hashes, output, hHashes, hOutput, hHash, applyBody_namesAccount_systemContracts hOutput⟩
 
@@ -576,14 +586,14 @@ theorem stateTransition_accessList_namesAccount_senders {chain : BlockChain}
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in its header is the hash of the list that the builder built after the body.
-      BlockAccessList.hash output.body.builder.build =
+      BlockAccessList.hash output.body.accessListBuilder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
       -- Each transaction has a sender, as follows.
       ∀ tx ∈ block.transactions, ∃ sender,
         -- The signature of the transaction recovers the address `sender`.
         recoverSender fork tx = .ok sender ∧
         -- That list has an entry for `sender`.
-        output.body.builder.build.NamesAccount sender := by
+        output.body.accessListBuilder.build.NamesAccount sender := by
   obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
   exact ⟨hashes, output, hHashes, hOutput, hHash, applyBody_namesAccount_senders hOutput⟩
 
@@ -604,10 +614,10 @@ theorem stateTransition_accessList_namesAccount_coinbase {chain : BlockChain}
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in its header is the hash of the list that the builder built after the body.
-      BlockAccessList.hash output.body.builder.build =
+      BlockAccessList.hash output.body.accessListBuilder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
       -- That list has an entry for the beneficiary of the block.
-      output.body.builder.build.NamesAccount block.header.coinbase := by
+      output.body.accessListBuilder.build.NamesAccount block.header.coinbase := by
   obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
   exact ⟨hashes, output, hHashes, hOutput, hHash,
     applyBody_namesAccount_coinbase (.inr (Nat.le_trans (by decide) hFork)) hTransactions hOutput⟩

@@ -150,7 +150,7 @@ structure BodyOutput (fork : Fork) where
 
 /-- The block state, with the writes of the body so far. -/
 def BodyOutput.block {fork : Fork} (output : BodyOutput fork) : BlockState :=
-  output.body.block
+  output.body.blockState
 
 /-- What a simulation changes in the run of a body.
 
@@ -184,8 +184,11 @@ def applyTransactionWith {fork : Fork} {M N : Type → Type} [Monad N] [MonadExc
     overrides.lifted)
   obs.onTransaction index included tx out
   -- The transaction runs at position `index + 1` of the block access list.
-  let body ←
-    liftExcept (((before.body.beginIndex (index + 1)).join out.state).mapError BlockError.state)
+  --
+  -- From Fusaka, EIP-7934 keeps a checked block below 2^32 - 1 transactions, so it fits 32 bits.
+  let body ← liftExcept
+    (((before.body.beginBlockAccessIndex (UInt32.ofNat (index + 1))).joinCall out.state).mapError
+      BlockError.state)
   -- The block counts the gas of the transaction by its counts of gas.
   let gas := before.gas.add out.blockGas
   -- The receipts add up the gas used after the refunds, as EIP-8037 keeps it.
@@ -193,7 +196,7 @@ def applyTransactionWith {fork : Fork} {M N : Type → Type} [Monad N] [MonadExc
   -- Before Byzantium, the receipt holds the state root after the transaction.
   let outcome : Outcome fork ← if h : .byzantium ≤ fork then pure (.status h out.error.isNone)
     else liftExcept (.postState (Nat.lt_of_not_le h) <$>
-      (stateRoot keccak256 body.block.applyChanges).mapError BlockError.trie)
+      (stateRoot keccak256 body.blockState.applyChanges).mapError BlockError.trie)
   return { body, gas, cumulativeGasUsed
            receipts :=
              before.receipts ++ [(tx.type, makeReceipt outcome cumulativeGasUsed out.logs.toList)]
@@ -307,7 +310,7 @@ def accessListHashOf (fork : Fork) (body : BodyState) (gasLimit : Nat)
     Except BlockError (Option Hash32) := do
   if fork ≥ .glamsterdam then
     -- The block access list, from the reads and writes of the body.
-    let bal := body.builder.build
+    let bal := body.accessListBuilder.build
     -- The list must fit the gas limit of the block, unless the simulation lifts the cap.
     if enforceItemCap then (BlockAccessList.check bal gasLimit).mapError .blockAccessList
     -- The hash of the list.
@@ -342,14 +345,16 @@ def applyBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf E
   -- EIP-7928: the operations after the `N` transactions use index `N + 1`.
   --
   -- The index is kept at every fork, and only a body from Glamsterdam builds the list.
-  let body := output.body.beginIndex (block.transactions.length + 1)
+  --
+  -- From Fusaka, EIP-7934 keeps a checked block below 2^32 - 1 transactions, so it fits 32 bits.
+  let body := output.body.beginBlockAccessIndex (UInt32.ofNat (block.transactions.length + 1))
   -- EIP-4895, from Shapella: the withdrawals apply after all the transactions.
   --
   -- The root of the withdrawals is computed with the other roots.
   let body ← if h : .shapella ≤ fork then do
-      let tx ← liftExcept ((withdrawalState fork body.block (block.withdrawals h)).mapError
+      let tx ← liftExcept ((withdrawalState fork body.blockState (block.withdrawals h)).mapError
         BlockError.state)
-      liftExcept ((body.join tx).mapError BlockError.state)
+      liftExcept ((body.joinCall tx).mapError BlockError.state)
     else pure body
   -- The requests of EIP-7685, from Pectra; the builder requests join at Glamsterdam.
   let (body, requests) ← blockRequestsWith obs config.depositContractAddress env body output.logs
@@ -357,12 +362,12 @@ def applyBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf E
   --
   -- The beneficiary and the ommers get their rewards here.
   let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
-  let state ← liftExcept (runAsTransaction body.block fun tx =>
+  let state ← liftExcept (runAsTransaction body.blockState fun tx =>
     payRewards fork tx block.header.coinbase block.header.number ommers)
   -- From Glamsterdam: the block access list, its gas limit check, then its hash.
   let accessListHash ←
     liftExcept (accessListHashOf fork body block.header.gasLimit overrides.enforceItemCap)
-  return { output with body := { body with block := state }, requests, accessListHash }
+  return { output with body := { body with blockState := state }, requests, accessListHash }
 
 /-- Run the body of the block `block` on the block state `start`, at `fork`.
 

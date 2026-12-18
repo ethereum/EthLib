@@ -115,45 +115,45 @@ theorem Covers.mono {b b' : AccessListBuilder} {tx : TransactionState} (h : b.Co
 /-- Changing the record of an account in a way that keeps its named keys extends the builder.
 
 The account then has a record. -/
-theorem record_extends (b : AccessListBuilder) (address : Address)
+theorem modifyRecord_extends (b : AccessListBuilder) (address : Address)
     {f : AccountRecord → AccountRecord} (hf : ∀ r key, r.NamesKey key → (f r).NamesKey key) :
-    b.Extends (b.record address f) ∧ address ∈ (b.record address f).accounts := by
+    b.Extends (b.modifyRecord address f) ∧ address ∈ (b.modifyRecord address f).accounts := by
   refine ⟨⟨fun a ha => ?_, fun a k ⟨r, hr, hk⟩ => ?_⟩, ?_⟩
-  · simp [record, Std.ExtTreeMap.mem_insert, ha]
+  · simp [modifyRecord, Std.ExtTreeMap.mem_insert, ha]
   · by_cases hEq : address = a
     · subst hEq
       refine ⟨f r, ?_, hf r k hk⟩
-      simp [record, Std.ExtTreeMap.getD_eq_getD_getElem?, hr]
+      simp [modifyRecord, Std.ExtTreeMap.getD_eq_getD_getElem?, hr]
     · refine ⟨r, ?_, hk⟩
-      simp [record, Std.ExtTreeMap.getElem?_insert, hEq, hr]
-  · simp [record]
+      simp [modifyRecord, Std.ExtTreeMap.getElem?_insert, hEq, hr]
+  · simp [modifyRecord]
 
 /-- Changing a record that keeps its named keys, if the account has one, extends the builder. -/
-theorem amend_extends (b : AccessListBuilder) (address : Address)
+theorem modifyExistingRecord_extends (b : AccessListBuilder) (address : Address)
     {f : AccountRecord → AccountRecord} (hf : ∀ r key, r.NamesKey key → (f r).NamesKey key) :
-    b.Extends (b.amend address f) := by
+    b.Extends (b.modifyExistingRecord address f) := by
   refine ⟨fun a ha => ?_, fun a k ⟨r, hr, hk⟩ => ?_⟩
-  · simpa [amend, Std.ExtTreeMap.mem_modify] using ha
+  · simpa [modifyExistingRecord, Std.ExtTreeMap.mem_modify] using ha
   · by_cases hEq : address = a
     · subst hEq
-      exact ⟨f r, by simp [amend, hr], hf r k hk⟩
-    · exact ⟨r, by simp [amend, Std.ExtTreeMap.getElem?_modify, hEq, hr], hk⟩
+      exact ⟨f r, by simp [modifyExistingRecord, hr], hf r k hk⟩
+    · exact ⟨r, by simp [modifyExistingRecord, Std.ExtTreeMap.getElem?_modify, hEq, hr], hk⟩
 
 /-- Recording the balance, the nonce or the code at the current position extends the builder. -/
 theorem setField_extends {α : Type} (b : AccessListBuilder) (address : Address) (changed : Bool)
-    (value : α) (field : AccountRecord → Std.ExtTreeMap UInt32 α)
-    (update : AccountRecord → Std.ExtTreeMap UInt32 α → AccountRecord)
+    (value : α) (field : AccountRecord → Std.ExtTreeMap BlockAccessIndex α)
+    (update : AccountRecord → Std.ExtTreeMap BlockAccessIndex α → AccountRecord)
     (hchanges : ∀ r m, (update r m).storageChanges = r.storageChanges)
     (hreads : ∀ r m, (update r m).storageReads = r.storageReads) :
     b.Extends (b.setField address changed value field update) := by
-  have keep : ∀ (m : AccountRecord → Std.ExtTreeMap UInt32 α) r key,
+  have keep : ∀ (m : AccountRecord → Std.ExtTreeMap BlockAccessIndex α) r key,
       r.NamesKey key → (update r (m r)).NamesKey key := by
     intro m r key hk
     simpa [AccountRecord.NamesKey, hchanges, hreads] using hk
   unfold setField
   split
-  · exact (record_extends b address (keep _)).1
-  · exact amend_extends b address (keep _)
+  · exact (modifyRecord_extends b address (keep _)).1
+  · exact modifyExistingRecord_extends b address (keep _)
 
 /-- An account write extends the builder, and gives the account a record. -/
 theorem recordAccountWrite_extends {b b' : AccessListBuilder} {tx : TransactionState}
@@ -163,10 +163,10 @@ theorem recordAccountWrite_extends {b b' : AccessListBuilder} {tx : TransactionS
   refine ⟨?_, mem_recordAccountWrite h⟩
   unfold recordAccountWrite at h
   dsimp only at h
-  have hid := (record_extends b address (f := id) fun _ _ hk => hk).1
+  have hid := (modifyRecord_extends b address (f := id) fun _ _ hk => hk).1
   have keep : ∀ {α : Type} {c : AccessListBuilder} {changed : Bool} {value : α}
-      {field : AccountRecord → Std.ExtTreeMap UInt32 α}
-      {update : AccountRecord → Std.ExtTreeMap UInt32 α → AccountRecord},
+      {field : AccountRecord → Std.ExtTreeMap BlockAccessIndex α}
+      {update : AccountRecord → Std.ExtTreeMap BlockAccessIndex α → AccountRecord},
       (∀ r m, (update r m).storageChanges = r.storageChanges) →
       (∀ r m, (update r m).storageReads = r.storageReads) → b.Extends c →
       b.Extends (c.setField address changed value field update) :=
@@ -190,7 +190,7 @@ theorem recordStorageWrite_extends (b : AccessListBuilder) (address : Address) (
       (b.recordStorageWrite address key value).NamesKey address key := by
   unfold recordStorageWrite
   split
-  · refine ⟨(record_extends b address fun r k hk => ?_).1, ?_⟩
+  · refine ⟨(modifyRecord_extends b address fun r k hk => ?_).1, ?_⟩
     · by_cases hEq : key = k
       · subst hEq
         left
@@ -199,7 +199,7 @@ theorem recordStorageWrite_extends (b : AccessListBuilder) (address : Address) (
     · refine ⟨_, Std.ExtTreeMap.getElem?_insert_self, ?_⟩
       left
       simp [Std.ExtTreeMap.getD_insert_self]
-  · refine ⟨(record_extends b address fun r k hk => ?_).1, ?_⟩
+  · refine ⟨(modifyRecord_extends b address fun r k hk => ?_).1, ?_⟩
     · by_cases hEq : key = k
       · subst hEq
         exact Or.inr Std.ExtTreeSet.mem_insert_self
@@ -259,25 +259,25 @@ theorem extends_foldl_recordStorageWrite (b : AccessListBuilder) (address : Addr
 /-- After it records a call, the builder extends the builder before, and covers the call.
 
 The call may be a transaction or a system call. -/
-theorem recordTransaction_covers {b b' : AccessListBuilder} {tx : TransactionState}
-    (h : b.recordTransaction tx = .ok b') : b.Extends b' ∧ b'.Covers tx := by
-  unfold recordTransaction at h
+theorem recordCall_covers {b b' : AccessListBuilder} {tx : TransactionState}
+    (h : b.recordCall tx = .ok b') : b.Extends b' ∧ b'.Covers tx := by
+  unfold recordCall at h
   obtain ⟨b₃, h₃, h⟩ := bind_ok_iff.mp h
   cases h
   -- The accounts read.
   rw [Std.ExtTreeSet.foldl_eq_foldl_toList] at h₃
-  obtain ⟨e₁, c₁⟩ := foldl_extends (fun b address => b.record address id)
+  obtain ⟨e₁, c₁⟩ := foldl_extends (fun b address => b.modifyRecord address id)
     (fun b address => address ∈ b.accounts) (fun _ _ _ h ha => h.1 _ ha)
-    (fun b address => record_extends b address fun _ _ hk => hk) tx.accountReads.toList b
+    (fun b address => modifyRecord_extends b address fun _ _ hk => hk) tx.accountReads.toList b
   -- The storage keys read.
   rw [Std.ExtTreeMap.foldl_eq_foldl_toList] at h₃
   obtain ⟨e₂, c₂⟩ := foldl_extends
-    (fun b (x : Address × Std.ExtTreeSet Bytes32) => b.record x.1 fun r =>
+    (fun b (x : Address × Std.ExtTreeSet Bytes32) => b.modifyRecord x.1 fun r =>
       { r with storageReads := r.storageReads.insertMany x.2.toList })
     (fun b x => x.1 ∈ b.accounts ∧ ∀ key ∈ x.2, b.NamesKey x.1 key)
     (fun _ _ _ h ⟨ha, hk⟩ => ⟨h.1 _ ha, fun key hkey => h.2 _ _ (hk key hkey)⟩)
     (fun b x => by
-      have grow := record_extends b x.1 (f := fun r =>
+      have grow := modifyRecord_extends b x.1 (f := fun r =>
         { r with storageReads := r.storageReads.insertMany x.2.toList }) fun r key hk => by
           rcases hk with hk | hk
           · exact Or.inl hk

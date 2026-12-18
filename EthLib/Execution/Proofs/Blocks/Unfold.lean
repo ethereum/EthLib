@@ -79,15 +79,16 @@ theorem startSystemCalls_unfold {fork : Fork}
     startSystemCalls env parentHash body = (do
       -- Once the beacon roots contract exists, a call with the parent beacon root joins the body.
       let body ← if h : BEACON_ROOTS_CONTRACT.since ≤ fork then do
-          let out ← systemCall env body.block BEACON_ROOTS_CONTRACT.address
+          let out ← systemCall env body.blockState BEACON_ROOTS_CONTRACT.address
             ⟨(env.parentBeaconBlockRoot h).toArray⟩
-          (body.join out.state).mapError .state
+          (body.joinCall out.state).mapError .state
         else pure body
       -- Once the history storage contract exists, a call with the parent hash joins the body.
       if HISTORY_STORAGE_CONTRACT.since ≤ fork then do
         -- It calls the history storage contract with the parent hash, and joins its state.
-        let out ← systemCall env body.block HISTORY_STORAGE_CONTRACT.address ⟨parentHash.toArray⟩
-        (body.join out.state).mapError .state
+        let out ← systemCall env body.blockState HISTORY_STORAGE_CONTRACT.address
+          ⟨parentHash.toArray⟩
+        (body.joinCall out.state).mapError .state
       else pure body) := by
   rw [startSystemCalls, startSystemCallsWith]
   simp only [liftExcept_except]
@@ -97,8 +98,8 @@ theorem startSystemCalls_unfold {fork : Fork}
 theorem readRequest_unfold {fork : Fork} (env : BlockEnvironment fork)
     (state : BodyState × List ByteArray) (contract : UInt8 × Address) :
     readRequest env state contract = (do
-      let out ← checkedSystemCall env state.1.block contract.2 .empty
-      let body ← (state.1.join out.state).mapError .state
+      let out ← checkedSystemCall env state.1.blockState contract.2 .empty
+      let body ← (state.1.joinCall out.state).mapError .state
       return (body, state.2 ++ requestList contract.1 out.output)) := by
   rw [readRequest, readRequestWith]
   simp only [liftExcept_except]
@@ -147,7 +148,9 @@ theorem applyTransaction_unfold {fork : Fork}
       let out ← (processTransaction env before.block included tx overrides.precompiles
         overrides.lifted).mapError .aborted
       -- Its writes join the body, at the next index of the block access list.
-      let body ← ((before.body.beginIndex (index + 1)).join out.state).mapError .state
+      let body ← ((before.body.beginBlockAccessIndex
+        (UInt32.ofNat (index + 1))).joinCall out.state).mapError
+        .state
       -- The gas counts of the block add the gas of the transaction.
       let gas := before.gas.add out.blockGas
       -- The cumulative gas adds the gas that the transaction used.
@@ -155,7 +158,7 @@ theorem applyTransaction_unfold {fork : Fork}
       -- From Byzantium the receipt holds a status, and before it the state root after the run.
       let outcome : Outcome fork ← if h : .byzantium ≤ fork then pure (.status h out.error.isNone)
         else .postState (Nat.lt_of_not_le h) <$>
-          (stateRoot keccak256 body.block.applyChanges).mapError .trie
+          (stateRoot keccak256 body.blockState.applyChanges).mapError .trie
       -- The receipt, the logs and the result of the transaction join those of the body.
       return { body, gas, cumulativeGasUsed
                receipts := before.receipts ++
@@ -192,23 +195,24 @@ theorem applyBody_unfold {fork : Fork}
       -- The transactions run one after another.
       let output ← applyTransactions env body block.transactions overrides
       -- The block access list moves to the index after the last transaction.
-      let body := output.body.beginIndex (block.transactions.length + 1)
+      let body := output.body.beginBlockAccessIndex (UInt32.ofNat (block.transactions.length + 1))
       -- From Shapella, the withdrawals apply and join the body.
       let body ← if h : .shapella ≤ fork then do
-          let tx ← (withdrawalState fork body.block (block.withdrawals h)).mapError .state
-          (body.join tx).mapError .state
+          let tx ← (withdrawalState fork body.blockState (block.withdrawals h)).mapError .state
+          (body.joinCall tx).mapError .state
         else pure body
       -- The requests of the block are read.
       let (body, requests) ← blockRequests config.depositContractAddress env body output.logs
       -- The ommers are given by their beneficiaries and numbers.
       let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
       -- The rewards of the block and its ommers are paid.
-      let state ← runAsTransaction body.block fun tx =>
+      let state ← runAsTransaction body.blockState fun tx =>
         payRewards fork tx block.header.coinbase block.header.number ommers
       -- The hash of the block access list is computed.
       let accessListHash ← accessListHashOf fork body block.header.gasLimit overrides.enforceItemCap
       -- The output holds the state after the rewards, the requests and that hash.
-      return { output with body := { body with block := state }, requests, accessListHash }) := by
+      return { output with
+        body := { body with blockState := state }, requests, accessListHash }) := by
   rw [applyBody, applyBodyWith]
   simp only [liftExcept_except]
   rfl

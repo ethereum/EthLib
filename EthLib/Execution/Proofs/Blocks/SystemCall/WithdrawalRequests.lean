@@ -824,7 +824,7 @@ This is the rejection that [EIP-7002][eip7002] requires.
 [eip7002]: https://eips.ethereum.org/EIPS/eip-7002#system-call -/
 theorem readRequests_of_empty {env : BlockEnvironment fork} {body : BodyState}
     (hfork : .pectra ≤ fork)
-    (hcode : codeAt body.block WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :
+    (hcode : codeAt body.blockState WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :
     readRequests env body = .error (.systemContractEmpty WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS) :=
   readRequests_of_empty_after (pre := []) (requestContracts_of_pectra hfork) rfl hcode
 
@@ -836,7 +836,7 @@ This is the rejection required by [EIP-7002][eip7002].
 theorem blockRequests_ne_ok_of_empty {env : BlockEnvironment fork} {body : BodyState}
     {depositContract : Address} {logs : List Log} {result : BodyState × List ByteArray}
     (hfork : .pectra ≤ fork)
-    (hcode : codeAt body.block WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :
+    (hcode : codeAt body.blockState WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :
     blockRequests depositContract env body logs ≠ .ok result :=
   blockRequests_ne_ok_of_readRequests_error hfork (readRequests_of_empty hfork hcode)
 

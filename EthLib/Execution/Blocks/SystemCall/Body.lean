@@ -23,24 +23,27 @@ open EthLib.Execution.State (BlockState TransactionState)
 /-- The block state, and the builder of the block access list, as the body of a block runs. -/
 structure BodyState where
   /-- The block state, with the writes so far. -/
-  block : BlockState
+  blockState : BlockState
   /-- The builder of the block access list. -/
-  builder : AccessListBuilder
+  accessListBuilder : AccessListBuilder
 
-/-- The body before it runs, on the block state `block`, at position 0. -/
-def BodyState.init (block : BlockState) : BodyState := ⟨block, .init block⟩
+/-- The body before it runs, on the block state `blockState`, at position 0. -/
+def BodyState.init (blockState : BlockState) : BodyState :=
+  { blockState, accessListBuilder := .init blockState }
 
-/-- Begin the position `index` of the body, from the block state so far. -/
-def BodyState.beginIndex (body : BodyState) (index : Nat) : BodyState :=
-  -- From Fusaka, no position of a checked block wraps in this conversion to 32 bits.
-  { body with builder := body.builder.beginIndex (UInt32.ofNat index) body.block }
+/-- Begin the position `blockAccessIndex` of the body, from the block state so far. -/
+def BodyState.beginBlockAccessIndex (body : BodyState) (blockAccessIndex : BlockAccessIndex) :
+    BodyState :=
+  { body with
+    accessListBuilder :=
+      body.accessListBuilder.beginBlockAccessIndex blockAccessIndex body.blockState }
 
-/-- The body once a call that ends with the state `tx` joins it.
-
-The builder records the call, then its writes join the block. -/
-def BodyState.join (body : BodyState) (tx : TransactionState) :
+/-- The body once a call that ends with the state `callState` joins it. -/
+def BodyState.joinCall (body : BodyState) (callState : TransactionState) :
     Except State.StateError BodyState := do
-  let builder ← body.builder.recordTransaction tx
-  return ⟨tx.incorporateTxIntoBlock.parent, builder⟩
+  -- The builder records the call.
+  let accessListBuilder ← body.accessListBuilder.recordCall callState
+  -- Then the writes of the call join the block state.
+  return { blockState := callState.incorporateTxIntoBlock.parent, accessListBuilder }
 
 end EthLib.Execution.Blocks

@@ -91,25 +91,25 @@ theorem stateTransition_rebuild_of_wipeAllowed
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in the header is the hash of the list that the builder built after the body.
-      BlockAccessList.hash output.body.builder.build =
+      BlockAccessList.hash output.body.accessListBuilder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
       -- An account missing from a state reads as the empty account.
       ∀ address,
         -- The balance after the block is its last change in the list, or else its balance before.
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
-          output.body.builder.build.balanceAfter address
+          output.body.accessListBuilder.build.balanceAfter address
             ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
         -- The nonce is in 64 bits, as the list holds it.
         UInt64.ofNat ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
-          output.body.builder.build.nonceAfter address
+          output.body.accessListBuilder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
         -- The code hash after is that of its last code change in the list, or else its hash before.
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash =
-          output.body.builder.build.codeHashAfter address
+          output.body.accessListBuilder.build.codeHashAfter address
             ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash ∧
         -- Each word of storage after is its last change in the list, or else its word before.
         ∀ key, post.getStorage address key =
-          output.body.builder.build.storageAfter address key
+          output.body.accessListBuilder.build.storageAfter address key
             (chain.state.getStorage address key) :=
   -- A creation wipes its address, so none lands on a nonce 0 account with no code and storage.
   stateTransition_rebuild hFork
@@ -147,13 +147,13 @@ theorem stateTransition_rebuild_nonce_of_wipeAllowed
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in the header is the hash of the list that the builder built after the body.
-      BlockAccessList.hash output.body.builder.build =
+      BlockAccessList.hash output.body.accessListBuilder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
       -- Take each account after the block, read as the empty account when it is missing.
       ∀ address,
         -- Its nonce is its last nonce change in the list, or else its nonce before in 64 bits.
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
-          UInt64.toNat (output.body.builder.build.nonceAfter address
+          UInt64.toNat (output.body.accessListBuilder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
   stateTransition_rebuild_nonce hFork
     (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _)

@@ -29,10 +29,10 @@ open EthLib.Execution.Transactions
 variable {fork : Fork}
 
 /-- Joining a state within the bound gives a body within the bound. -/
-theorem BodyState.noncesFit_join {body body' : BodyState} {tx : TransactionState}
-    (h : body.join tx = .ok body') (hfit : tx.NoncesFit) : body'.block.NoncesFit := by
+theorem BodyState.noncesFit_joinCall {body body' : BodyState} {tx : TransactionState}
+    (h : body.joinCall tx = .ok body') (hfit : tx.NoncesFit) : body'.blockState.NoncesFit := by
   intro address
-  rw [BodyState.getAccount_join h]
+  rw [BodyState.getAccount_joinCall h]
   exact hfit address
 
 /-- A transaction that enters the body keeps every nonce within the bound. -/
@@ -41,12 +41,12 @@ theorem applyTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
     (h : applyTransaction env index before tx = .ok after) :
     after.block.NoncesFit := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
-  exact BodyState.noncesFit_join txRun.bodyOk
+  exact BodyState.noncesFit_joinCall txRun.bodyOk
     (noncesFit_processTransaction hfit txRun.includedOk txRun.outOk)
 
 /-- The transactions of a block keep every nonce within the bound. -/
 theorem applyTransactions_noncesFit {env : BlockEnvironment fork} {body : BodyState}
-    {transactions : List Transaction} {output : BodyOutput fork} (hfit : body.block.NoncesFit)
+    {transactions : List Transaction} {output : BodyOutput fork} (hfit : body.blockState.NoncesFit)
     (h : applyTransactions env body transactions = .ok output) :
     output.block.NoncesFit :=
   (applyTransactions_steps (fun a b : BodyOutput fork => a.block.NoncesFit → b.block.NoncesFit)
@@ -64,50 +64,52 @@ theorem systemCall_noncesFit {env : BlockEnvironment fork} {block : BlockState}
     exact noncesFit_processMessageCall hfit hcall
 
 /-- A system call that joins the body keeps every nonce within the bound. -/
-private theorem join_systemCall_noncesFit {env : BlockEnvironment fork} {body body' : BodyState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput} (hfit : body.block.NoncesFit)
-    (hcall : systemCall env body.block target data = .ok out)
-    (hjoin : body.join out.state = .ok body') : body'.block.NoncesFit :=
-  BodyState.noncesFit_join hjoin (systemCall_noncesFit hfit hcall)
+private theorem joinCall_systemCall_noncesFit {env : BlockEnvironment fork} {body body' : BodyState}
+    {target : Address} {data : ByteArray} {out : SystemCallOutput}
+      (hfit : body.blockState.NoncesFit)
+    (hcall : systemCall env body.blockState target data = .ok out)
+    (hjoin : body.joinCall out.state = .ok body') : body'.blockState.NoncesFit :=
+  BodyState.noncesFit_joinCall hjoin (systemCall_noncesFit hfit hcall)
 
 /-- From Pectra, the request contracts keep every nonce within the bound. -/
 private theorem readRequests_noncesFit {env : BlockEnvironment fork} {body : BodyState}
-    {result : BodyState × List ByteArray} (hfit : body.block.NoncesFit)
-    (h : readRequests env body = .ok result) : result.1.block.NoncesFit := by
+    {result : BodyState × List ByteArray} (hfit : body.blockState.NoncesFit)
+    (h : readRequests env body = .ok result) : result.1.blockState.NoncesFit := by
   by_cases hp : .pectra ≤ fork
   · rw [readRequests_of_pectra hp] at h
-    refine foldlM_ok_invariant (fun st : BodyState × List ByteArray => st.1.block.NoncesFit)
+    refine foldlM_ok_invariant (fun st : BodyState × List ByteArray => st.1.blockState.NoncesFit)
       ?_ hfit h
     intro st c st' fit hstep
     obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
-    exact join_systemCall_noncesFit fit (checkedSystemCall_ok hout).2.1 hjoin
+    exact joinCall_systemCall_noncesFit fit (checkedSystemCall_ok hout).2.1 hjoin
   · rw [readRequests_of_lt_pectra (Nat.lt_of_not_le hp)] at h
     cases h
     exact hfit
 
 /-- The system calls at the start of a block keep every nonce within the bound. -/
 theorem startSystemCalls_noncesFit {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body body' : BodyState} (hfit : body.block.NoncesFit)
+    {body body' : BodyState} (hfit : body.blockState.NoncesFit)
     (h : startSystemCalls env parentHash body = .ok body') :
-    body'.block.NoncesFit := by
+    body'.blockState.NoncesFit := by
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
-  have first : mid.block.NoncesFit := by
+  have first : mid.blockState.NoncesFit := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
-      exact join_systemCall_noncesFit hfit hout hjoin
+      exact joinCall_systemCall_noncesFit hfit hout hjoin
     · rw [hNoFirst hd]
       exact hfit
   by_cases hp : .pectra ≤ fork
   · obtain ⟨out, hout, hjoin⟩ := hSecond hp
-    exact join_systemCall_noncesFit first hout hjoin
+    exact joinCall_systemCall_noncesFit first hout hjoin
   · rw [hNoSecond hp]
     exact first
 
 /-- The requests of a block keep every nonce within the bound. -/
 theorem blockRequests_noncesFit {depositContract : Address} {env : BlockEnvironment fork}
     {body : BodyState} {logs : List Log} {result : BodyState × List ByteArray}
-    (hfit : body.block.NoncesFit) (h : blockRequests depositContract env body logs = .ok result) :
-    result.1.block.NoncesFit := by
+    (hfit : body.blockState.NoncesFit)
+      (h : blockRequests depositContract env body logs = .ok result) :
+    result.1.blockState.NoncesFit := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨_, read, -, hread, rfl⟩ := hPectra hp
@@ -153,11 +155,11 @@ theorem applyBody_noncesFit {config : ChainConfig} {env : BlockEnvironment fork}
     (startSystemCalls_noncesFit (daoTransfer_noncesFit hfit run.transferredOk) run.startedOk)
     run.txsOk
   -- The withdrawals change only balances.
-  have fitWithdrawn : run.withdrawn.block.NoncesFit := by
+  have fitWithdrawn : run.withdrawn.blockState.NoncesFit := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
       intro address
-      rw [BodyState.getAccount_join hj,
+      rw [BodyState.getAccount_joinCall hj,
         (TransactionState.getAccount_foldlM_createEther _ _ _ htx address).2.1]
       exact fitTxs address
     · rw [run.withdrawnBefore hShapella]
@@ -220,13 +222,13 @@ theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork T
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in the header is the hash of the list that the builder built after the body.
-      BlockAccessList.hash output.body.builder.build =
+      BlockAccessList.hash output.body.accessListBuilder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
       -- Each nonce after the block is its last change in that list, or else its nonce before.
       ∀ address,
         -- The list holds a nonce in 64 bits, which loses nothing for nonces at most `2^64 - 1`.
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
-          UInt64.toNat (output.body.builder.build.nonceAfter address
+          UInt64.toNat (output.body.accessListBuilder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
   let ⟨hashes, output, hHashes, hOutput, hHash, hall⟩ :=
     stateTransition_rebuild hFork hkeep hstart hwipes h
@@ -238,27 +240,29 @@ theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork T
 
 /-- Every nonce that the builder records, at any account and position, is within the bound. -/
 private def RecordedFit (b : AccessListBuilder) : Prop :=
-  ∀ (address : Address) (index : UInt32) (nonce : Nat),
-    (b.accounts[address]?.bind fun r : AccountRecord => r.nonceChanges[index]?) = some nonce →
+  ∀ (address : Address) (blockAccessIndex : BlockAccessIndex) (nonce : Nat),
+    (b.accounts[address]?.bind
+      fun r : AccountRecord => r.nonceChanges[blockAccessIndex]?) = some nonce →
       nonce ≤ MAX_NONCE
 
 /-- A change of a record that keeps its nonces keeps every recorded nonce within the bound. -/
-private theorem RecordedFit.record {b : AccessListBuilder} (hb : RecordedFit b) (address : Address)
+private theorem RecordedFit.modifyRecord {b : AccessListBuilder} (hb : RecordedFit b)
+    (address : Address)
     (f : AccountRecord → AccountRecord) (hget : ∀ r, (f r).nonceChanges = r.nonceChanges) :
-    RecordedFit (b.record address f) := by
-  refine fun other index nonce h => ?_
-  rw [AccessListBuilder.record_at_of_get b address other f (·.nonceChanges) hget rfl] at h
-  exact hb other index nonce h
+    RecordedFit (b.modifyRecord address f) := by
+  refine fun other blockAccessIndex nonce h => ?_
+  rw [AccessListBuilder.modifyRecord_at_of_get b address other f (·.nonceChanges) hget rfl] at h
+  exact hb other blockAccessIndex nonce h
 
 /-- An account write whose new nonce is within the bound keeps every recorded nonce within it. -/
 private theorem RecordedFit.recordAccountWrite {b b' : AccessListBuilder}
     {tx : TransactionState} {address : Address} {written : Option State.Account}
     (hb : RecordedFit b) (hle : (written.getD EMPTY_ACCOUNT).nonce ≤ MAX_NONCE)
     (h : b.recordAccountWrite tx address written = .ok b') : RecordedFit b' := by
-  refine fun other index nonce hn => ?_
+  refine fun other blockAccessIndex nonce hn => ?_
   by_cases ha : address = other
   · subst ha
-    rw [AccessListBuilder.recordAccountWrite_nonce_at h index] at hn
+    rw [AccessListBuilder.recordAccountWrite_nonce_at h blockAccessIndex] at hn
     dsimp only at hn
     split at hn
     · -- At the current position, the write records its own nonce, or nothing.
@@ -266,26 +270,27 @@ private theorem RecordedFit.recordAccountWrite {b b' : AccessListBuilder}
       · cases hn
         exact hle
       · cases hn
-    · exact hb address index nonce hn
+    · exact hb address blockAccessIndex nonce hn
   · rw [AccessListBuilder.recordAccountWrite_ne h ha] at hn
-    exact hb other index nonce hn
+    exact hb other blockAccessIndex nonce hn
 
 /-- Recording a call within the bound keeps every recorded nonce within the bound. -/
-private theorem RecordedFit.recordTransaction {b b' : AccessListBuilder} {tx : TransactionState}
-    (hb : RecordedFit b) (hfit : tx.NoncesFit) (h : b.recordTransaction tx = .ok b') :
+private theorem RecordedFit.recordCall {b b' : AccessListBuilder} {tx : TransactionState}
+    (hb : RecordedFit b) (hfit : tx.NoncesFit) (h : b.recordCall tx = .ok b') :
     RecordedFit b' := by
-  unfold AccessListBuilder.recordTransaction at h
+  unfold AccessListBuilder.recordCall at h
   obtain ⟨b₃, h₃, h⟩ := bind_ok_iff.mp h
   cases h
   -- The reads bring accounts into the list and keep every nonce.
   have h₂ : RecordedFit (tx.storageReads.foldl
-      (fun b address keys => b.record address fun r =>
+      (fun b address keys => b.modifyRecord address fun r =>
         { r with storageReads := r.storageReads.insertMany keys.toList })
-      (tx.accountReads.foldl (fun b address => b.record address id) b)) := by
+      (tx.accountReads.foldl (fun b address => b.modifyRecord address id) b)) := by
     rw [Std.ExtTreeMap.foldl_eq_foldl_toList, Std.ExtTreeSet.foldl_eq_foldl_toList]
     refine List.foldlRecOn _ _ (motive := RecordedFit) ?_
-      fun c hc _ _ => hc.record _ _ fun _ => rfl
-    exact List.foldlRecOn _ _ (motive := RecordedFit) hb fun c hc _ _ => hc.record _ _ fun _ => rfl
+      fun c hc _ _ => hc.modifyRecord _ _ fun _ => rfl
+    exact List.foldlRecOn _ _ (motive := RecordedFit) hb fun c hc _ _ => hc.modifyRecord _ _
+      fun _ => rfl
   -- Each account write records the nonce of an account of the call.
   rw [Std.ExtTreeMap.foldlM_eq_foldlM_toList] at h₃
   have hfit₃ : RecordedFit b₃ := by
@@ -299,29 +304,29 @@ private theorem RecordedFit.recordTransaction {b b' : AccessListBuilder} {tx : T
   refine List.foldlRecOn _ _ (motive := RecordedFit) hfit₃ fun c hc x _ => ?_
   rw [Std.ExtTreeMap.foldl_eq_foldl_toList]
   refine List.foldlRecOn _ _ (motive := RecordedFit) hc fun d hd y _ => ?_
-  refine fun other index nonce hn => ?_
+  refine fun other blockAccessIndex nonce hn => ?_
   rw [AccessListBuilder.recordStorageWrite_keep d x.1 other y.1 y.2 (·.nonceChanges)
     (fun _ _ _ => rfl) rfl] at hn
-  exact hd other index nonce hn
+  exact hd other blockAccessIndex nonce hn
 
 /-- The block state and the recorded nonces of a body are all within the bound. -/
 private def BodyFits (body : BodyState) : Prop :=
-  body.block.NoncesFit ∧ RecordedFit body.builder
+  body.blockState.NoncesFit ∧ RecordedFit body.accessListBuilder
 
 /-- A call within the bound that joins a body within the bound keeps it within the bound. -/
-private theorem BodyFits.join {body body' : BodyState} {tx : TransactionState}
-    (hb : BodyFits body) (hfit : tx.NoncesFit) (h : body.join tx = .ok body') :
+private theorem BodyFits.joinCall {body body' : BodyState} {tx : TransactionState}
+    (hb : BodyFits body) (hfit : tx.NoncesFit) (h : body.joinCall tx = .ok body') :
     BodyFits body' := by
-  refine ⟨BodyState.noncesFit_join h hfit, ?_⟩
-  obtain ⟨builder, hrecord, rfl⟩ := BodyState.join_eq_ok h
-  exact hb.2.recordTransaction hfit hrecord
+  refine ⟨BodyState.noncesFit_joinCall h hfit, ?_⟩
+  obtain ⟨builder, hrecord, rfl⟩ := BodyState.joinCall_eq_ok h
+  exact hb.2.recordCall hfit hrecord
 
 /-- A system call that joins a body within the bound keeps it within the bound. -/
 private theorem BodyFits.systemCall {env : BlockEnvironment fork} {body body' : BodyState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput} (hb : BodyFits body)
-    (hcall : systemCall env body.block target data = .ok out)
-    (hjoin : body.join out.state = .ok body') : BodyFits body' :=
-  hb.join (systemCall_noncesFit hb.1 hcall) hjoin
+    (hcall : systemCall env body.blockState target data = .ok out)
+    (hjoin : body.joinCall out.state = .ok body') : BodyFits body' :=
+  hb.joinCall (systemCall_noncesFit hb.1 hcall) hjoin
 
 /-- The body of a block records every new nonce within the bound of EIP-2681.
 
@@ -330,10 +335,17 @@ Every nonce of the block state that it starts from must be within the bound.
 So the 64-bit nonces of its block access list hold every recorded nonce unchanged. -/
 theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
-    (hfit : start.NoncesFit) (h : applyBody config env block start = .ok output)
+    -- The state before the block meets the bound.
+    (hfit : start.NoncesFit)
+    -- The body runs on it and gives `output`.
+    (h : applyBody config env block start = .ok output)
     {address : Address} {record : AccountRecord}
-    (hrecord : output.body.builder.accounts[address]? = some record)
-    {index : UInt32} {nonce : Nat} (hnonce : record.nonceChanges[index]? = some nonce) :
+    -- An account has a record in the builder of the output.
+    (hrecord : output.body.accessListBuilder.accounts[address]? = some record)
+    {blockAccessIndex : BlockAccessIndex} {nonce : Nat}
+    -- The record holds a nonce at some position.
+    (hnonce : record.nonceChanges[blockAccessIndex]? = some nonce) :
+    -- That nonce is within the bound.
     nonce ≤ MAX_NONCE := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
   -- The builder starts with no record, on a block state within the bound.
@@ -361,16 +373,17 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
       (fun hstep fit => by
         obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
         -- A new position keeps the block state and the records.
-        exact BodyFits.join (by exact fit)
+        exact BodyFits.joinCall (by exact fit)
           (noncesFit_processTransaction fit.1 txRun.includedOk txRun.outOk) txRun.bodyOk)
       run.txsOk).1 fitSys
   -- A new position keeps the block state and the records.
-  have fitBegin : BodyFits (run.txs.body.beginIndex (block.transactions.length + 1)) := fitTxs
+  have fitBegin : BodyFits (run.txs.body.beginBlockAccessIndex
+    (UInt32.ofNat (block.transactions.length + 1))) := fitTxs
   -- The withdrawals change only balances.
   have fitWithdrawn : BodyFits run.withdrawn := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨tx, htx, hj⟩ := run.withdrawnOk hShapella
-      refine fitBegin.join (fun address => ?_) hj
+      refine fitBegin.joinCall (fun address => ?_) hj
       rw [(State.TransactionState.getAccount_foldlM_createEther _ _ _ htx address).2.1]
       exact fitTxs.1 address
     · rw [run.withdrawnBefore hShapella]
@@ -388,9 +401,9 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
     · rw [(Prod.mk.inj (hNoPectra hp)).1]
       exact fitWithdrawn
   -- The rewards leave the builder as the requests left it.
-  refine fitRequested.2 address index nonce ?_
+  refine fitRequested.2 address blockAccessIndex nonce ?_
   -- The builder of the output is the builder after the requests.
-  rw [show run.requested.builder = run.result.body.builder from rfl, hrecord]
+  rw [show run.requested.accessListBuilder = run.result.body.accessListBuilder from rfl, hrecord]
   exact hnonce
 
 end EthLib.Execution.Blocks

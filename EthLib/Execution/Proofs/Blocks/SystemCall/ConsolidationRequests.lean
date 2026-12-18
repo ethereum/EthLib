@@ -737,7 +737,7 @@ theorem readRequests_of_empty {env : BlockEnvironment fork} {body : BodyState}
     {mid : BodyState × List ByteArray} (hfork : .pectra ≤ fork)
     (hwithdrawal : readRequest env (body, [])
       (WITHDRAWAL_REQUEST_TYPE, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS) = .ok mid)
-    (hcode : codeAt mid.1.block CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :
+    (hcode : codeAt mid.1.blockState CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :
     readRequests env body =
       .error (.systemContractEmpty CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS) :=
   readRequests_of_empty_after
@@ -754,7 +754,7 @@ theorem blockRequests_ne_ok_of_empty {env : BlockEnvironment fork} {body : BodyS
     {result : BodyState × List ByteArray} (hfork : .pectra ≤ fork)
     (hwithdrawal : readRequest env (body, [])
       (WITHDRAWAL_REQUEST_TYPE, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS) = .ok mid)
-    (hcode : codeAt mid.1.block CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :
+    (hcode : codeAt mid.1.blockState CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :
     blockRequests depositContract env body logs ≠ .ok result :=
   blockRequests_ne_ok_of_readRequests_error hfork (readRequests_of_empty hfork hwithdrawal hcode)
 

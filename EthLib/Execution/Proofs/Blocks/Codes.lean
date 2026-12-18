@@ -80,8 +80,8 @@ private theorem recordAccountWrite_ok (b : AccessListBuilder) {tx : TransactionS
   split <;> simp [hcode, bind, Except.bind, pure, Except.pure]
 
 /-- A call that holds every code joins the body. -/
-theorem BodyState.join_ok_of_hasCodes (body : BodyState) {tx : TransactionState}
-    (available : HasCodes tx) : ∃ body', body.join tx = .ok body' := by
+theorem BodyState.joinCall_ok_of_hasCodes (body : BodyState) {tx : TransactionState}
+    (available : HasCodes tx) : ∃ body', body.joinCall tx = .ok body' := by
   have writes : ∀ b : AccessListBuilder, ∃ b', tx.accountWrites.foldlM
       (fun b address written => b.recordAccountWrite tx address written) b = .ok b' := by
     intro b
@@ -90,19 +90,19 @@ theorem BodyState.join_ok_of_hasCodes (body : BodyState) {tx : TransactionState}
     obtain ⟨r, hr⟩ :=
       recordAccountWrite_ok acc available (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hx)
     exact ⟨r, hr, trivial⟩
-  unfold BodyState.join AccessListBuilder.recordTransaction
+  unfold BodyState.joinCall AccessListBuilder.recordCall
   obtain ⟨b', hb'⟩ := writes (tx.storageReads.foldl
-    (fun b address keys => b.record address fun r =>
+    (fun b address keys => b.modifyRecord address fun r =>
       { r with storageReads := r.storageReads.insertMany keys.toList })
-    (tx.accountReads.foldl (fun b address => b.record address id) body.builder))
+    (tx.accountReads.foldl (fun b address => b.modifyRecord address id) body.accessListBuilder))
   simp only [hb', bind, Except.bind, pure, Except.pure]
   exact ⟨_, rfl⟩
 
 /-- A call that holds every code leaves a body that holds every code once it joins. -/
-theorem BodyState.hasCodes_join {body body' : BodyState} {tx : TransactionState}
-    (h : body.join tx = .ok body') (available : HasCodes tx) :
-    HasCodes (.ofBlock body'.block) := by
-  obtain ⟨_, -, rfl⟩ := BodyState.join_eq_ok h
+theorem BodyState.hasCodes_joinCall {body body' : BodyState} {tx : TransactionState}
+    (h : body.joinCall tx = .ok body') (available : HasCodes tx) :
+    HasCodes (.ofBlock body'.blockState) := by
+  obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok h
   exact Transactions.hasCodes_incorporateTxIntoBlock available
 
 /-- A system call on a block that holds every code keeps the code of each account available. -/
@@ -134,13 +134,13 @@ private theorem applyTransaction_hasCodes {env : BlockEnvironment fork} {index :
     (h : applyTransaction env index before tx = .ok after) :
     HasCodes (.ofBlock after.block) := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
-  exact BodyState.hasCodes_join txRun.bodyOk
+  exact BodyState.hasCodes_joinCall txRun.bodyOk
     (Transactions.processTransaction_hasCodes txRun.outOk available).1
 
 /-- The transactions of a block keep the code of each account available. -/
 private theorem applyTransactions_hasCodes {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
-    (available : HasCodes (.ofBlock body.block))
+    (available : HasCodes (.ofBlock body.blockState))
     (h : applyTransactions env body transactions = .ok output) :
     HasCodes (.ofBlock output.block) :=
   (applyTransactions_steps
@@ -149,52 +149,52 @@ private theorem applyTransactions_hasCodes {env : BlockEnvironment fork} {body :
     (fun h fit => applyTransaction_hasCodes fit h) h).1 available
 
 /-- A system call that joins the body keeps the code of each account available. -/
-private theorem join_systemCall_hasCodes {env : BlockEnvironment fork} {body body' : BodyState}
+private theorem joinCall_systemCall_hasCodes {env : BlockEnvironment fork} {body body' : BodyState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (available : HasCodes (.ofBlock body.block))
-    (hcall : systemCall env body.block target data = .ok out)
-    (hjoin : body.join out.state = .ok body') : HasCodes (.ofBlock body'.block) :=
-  BodyState.hasCodes_join hjoin (systemCall_hasCodes available hcall)
+    (available : HasCodes (.ofBlock body.blockState))
+    (hcall : systemCall env body.blockState target data = .ok out)
+    (hjoin : body.joinCall out.state = .ok body') : HasCodes (.ofBlock body'.blockState) :=
+  BodyState.hasCodes_joinCall hjoin (systemCall_hasCodes available hcall)
 
 /-- The reads of the request contracts keep the code of each account available. -/
 private theorem readRequests_hasCodes {env : BlockEnvironment fork} {body : BodyState}
-    {result : BodyState × List ByteArray} (available : HasCodes (.ofBlock body.block))
-    (h : readRequests env body = .ok result) : HasCodes (.ofBlock result.1.block) := by
+    {result : BodyState × List ByteArray} (available : HasCodes (.ofBlock body.blockState))
+    (h : readRequests env body = .ok result) : HasCodes (.ofBlock result.1.blockState) := by
   by_cases hp : .pectra ≤ fork
   · rw [readRequests_of_pectra hp] at h
     refine foldlM_ok_invariant
-      (fun st : BodyState × List ByteArray => HasCodes (.ofBlock st.1.block)) ?_ available h
+      (fun st : BodyState × List ByteArray => HasCodes (.ofBlock st.1.blockState)) ?_ available h
     intro st c st' fit hstep
     obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
-    exact join_systemCall_hasCodes fit (checkedSystemCall_ok hout).2.1 hjoin
+    exact joinCall_systemCall_hasCodes fit (checkedSystemCall_ok hout).2.1 hjoin
   · rw [readRequests_of_lt_pectra (Nat.lt_of_not_le hp)] at h
     cases h
     exact available
 
 /-- The system calls at the start of a block keep the code of each account available. -/
 private theorem startSystemCalls_hasCodes {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body body' : BodyState} (available : HasCodes (.ofBlock body.block))
+    {body body' : BodyState} (available : HasCodes (.ofBlock body.blockState))
     (h : startSystemCalls env parentHash body = .ok body') :
-    HasCodes (.ofBlock body'.block) := by
+    HasCodes (.ofBlock body'.blockState) := by
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
-  have first : HasCodes (.ofBlock mid.block) := by
+  have first : HasCodes (.ofBlock mid.blockState) := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
-      exact join_systemCall_hasCodes available hout hjoin
+      exact joinCall_systemCall_hasCodes available hout hjoin
     · rw [hNoFirst hd]
       exact available
   by_cases hp : .pectra ≤ fork
   · obtain ⟨out, hout, hjoin⟩ := hSecond hp
-    exact join_systemCall_hasCodes first hout hjoin
+    exact joinCall_systemCall_hasCodes first hout hjoin
   · rw [hNoSecond hp]
     exact first
 
 /-- The requests of a block keep the code of each account available. -/
 private theorem blockRequests_hasCodes {depositContract : Address} {env : BlockEnvironment fork}
     {body : BodyState} {logs : List Log} {result : BodyState × List ByteArray}
-    (available : HasCodes (.ofBlock body.block))
+    (available : HasCodes (.ofBlock body.blockState))
     (h : blockRequests depositContract env body logs = .ok result) :
-    HasCodes (.ofBlock result.1.block) := by
+    HasCodes (.ofBlock result.1.blockState) := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨_, read, -, hread, rfl⟩ := hPectra hp
@@ -247,10 +247,10 @@ theorem applyBody_hasCodes {config : ChainConfig} {env : BlockEnvironment fork}
   have codesTxs := applyTransactions_hasCodes
     (startSystemCalls_hasCodes (daoTransfer_hasCodes available run.transferredOk) run.startedOk)
     run.txsOk
-  have codesWithdrawn : HasCodes (.ofBlock run.withdrawn.block) := by
+  have codesWithdrawn : HasCodes (.ofBlock run.withdrawn.blockState) := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
-      exact BodyState.hasCodes_join hj (foldlM_ok_invariant HasCodes
+      exact BodyState.hasCodes_joinCall hj (foldlM_ok_invariant HasCodes
         (fun _ _ _ fit step => Transactions.hasCodes_createEther step fit) codesTxs htx)
     · rw [run.withdrawnBefore hShapella]
       exact codesTxs
@@ -314,10 +314,10 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     startSystemCalls_ne_error (fun s => HasCodes (.ofBlock s))
       (fun _ target data codes => systemCall_ne_missingCode env target data codes c)
       (fun b _ _ _ codes called h => by
-        obtain ⟨_, hb⟩ := BodyState.join_ok_of_hasCodes b (systemCall_hasCodes codes called)
+        obtain ⟨_, hb⟩ := BodyState.joinCall_ok_of_hasCodes b (systemCall_hasCodes codes called)
         rw [hb] at h
         cases h)
-      (fun _ _ _ _ _ codes called joined => join_systemCall_hasCodes codes called joined)
+      (fun _ _ _ _ _ codes called joined => joinCall_systemCall_hasCodes codes called joined)
       available
   start_inv _ _ available h := startSystemCalls_hasCodes available h
   inclusion _ _ _ available _ he := fun ⟨_, h⟩ => by
@@ -327,14 +327,14 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     notMissing_aborted (Transactions.processTransaction_ne_missingCode available)
   process_out _ _ _ _ available _ h := (Transactions.processTransaction_hasCodes h available).1
   transaction_inv _ _ _ _ available h := applyTransaction_hasCodes available h
-  join body _ available _ h := by
-    obtain ⟨b, hb⟩ := BodyState.join_ok_of_hasCodes body available
+  joinCall body _ available _ h := by
+    obtain ⟨b, hb⟩ := BodyState.joinCall_ok_of_hasCodes body available
     rw [hb] at h
     cases h
   withdraw _ _ _ := notMissing_state fun _ => withdrawalState_ne_error nofun
   withdraw_out _ _ _ available h := withdrawalState_hasCodes available h
   withdraw_inv _ _ _ _ available withdrawn joined :=
-    BodyState.hasCodes_join joined (withdrawalState_hasCodes available withdrawn)
+    BodyState.hasCodes_joinCall joined (withdrawalState_hasCodes available withdrawn)
   skip_inv _ _ available := available
   code s target available _ h := by
     obtain ⟨code, hcode⟩ := available target
@@ -347,7 +347,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     available)
   call_failed _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h | ⟨_, h⟩ <;> cases h
   call_out _ _ _ _ available h := systemCall_hasCodes available h
-  call_inv _ _ _ _ _ available called joined := join_systemCall_hasCodes available called joined
+  call_inv _ _ _ _ _ available called joined := joinCall_systemCall_hasCodes available called joined
   rewards _ _ := notMissing_state fun _ => payRewards_ne_error nofun
 
 /-- The body of a block on a block state that holds every code never aborts for a missing code.

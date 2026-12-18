@@ -70,7 +70,7 @@ private theorem buildPayload_spec
         else 0) transactions result.output.receipts ∧
       -- From Glamsterdam, the access list of the payload encodes the list the body recorded.
       ∀ hFork : .glamsterdam ≤ fork,
-        Serialization.Rlp.Codec.encode result.output.body.builder.build =
+        Serialization.Rlp.Codec.encode result.output.body.accessListBuilder.build =
           .ok (built.blockAccessList hFork) := by
   have hH : ¬ .hegota ≤ fork := fun hc => by simp [buildPayload_eq_error_of_hegota_le hc] at h
   simp only [buildPayload, hH, reduceIte] at h
@@ -88,13 +88,14 @@ private theorem buildPayload_spec
       intro hFork
       -- The encoding runs only from Glamsterdam, where the field holds its result.
       simp only [Since.sequence, hFork, dite_true] at hList
-      cases hE : (Serialization.Rlp.Codec.encode result.output.body.builder.build).mapError
+      cases hE : (Serialization.Rlp.Codec.encode
+        result.output.body.accessListBuilder.build).mapError
           BlockError.encoding with
       | error e => simp [hE, Functor.map, Except.map] at hList
       | ok a =>
         simp only [hE, Functor.map, Except.map] at hList
         obtain rfl := Except.ok.inj hList
-        cases hc : Serialization.Rlp.Codec.encode result.output.body.builder.build <;>
+        cases hc : Serialization.Rlp.Codec.encode result.output.body.accessListBuilder.build <;>
           simp_all [Except.mapError]
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
