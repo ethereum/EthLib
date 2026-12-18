@@ -157,7 +157,7 @@ theorem payloadAttributesEvent_prepareExecutionPayloadGloas {config : Config}
       feeRecipient targetGasLimit = .ok (update, attributes))
     -- The parent on which the proposer builds gives `base`, the withdrawals and `parentHash`.
     (parented : payloadParentGloas config checks store head state gloas =
-      .ok (base, withdrawals, parentHash))
+      .ok { state := base, withdrawals, headBlockHash := parentHash })
     -- The event is made from `base`, the update and the attributes.
     (made : payloadAttributesEvent base forks update attributes terminalNumber = .ok event) :
     -- The parent block hash of the event is the hash of the execution block built on.
@@ -175,7 +175,7 @@ theorem payloadAttributesEvent_prepareExecutionPayloadGloas {config : Config}
   obtain ⟨base', withdrawals', parented', hsafe, hfinalized, timed, -, -, -, rooted, slotted, -⟩ :=
     prepareExecutionPayloadGloas_eq_ok prepared
   rw [parented] at parented'
-  simp only [Except.ok.injEq, Prod.mk.injEq] at parented'
+  simp only [Except.ok.injEq, PayloadParent.mk.injEq] at parented'
   obtain ⟨rfl, -, hparent⟩ := parented'
   obtain ⟨-, hroot, hslot, hhash, hsafe', hfinalized', -⟩ := payloadAttributesEvent_spec made
   refine ⟨hhash.trans hparent.symm, (hsafe' gloas).trans hsafe,

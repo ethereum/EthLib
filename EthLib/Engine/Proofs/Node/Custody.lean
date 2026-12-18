@@ -66,7 +66,7 @@ private theorem validPostState_with_custody (node : Node) (custody : Option (Vec
 -/
 theorem recordExecution_with_custody (node : Node) (custody : Option (Vector UInt8 16))
     (hash : Hash32) (block : (fork : Fork) × Block fork Transaction) (status : PayloadStatus)
-    (next : Option (Execution.Blocks.RecentBlock × Execution.State.State)) :
+    (next : Option ImportedPayload) :
     ({ node with custody } : Node).recordExecution hash block status next =
       { node.recordExecution hash block status next with custody } := by
   simp only [recordExecution]

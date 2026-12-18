@@ -218,14 +218,14 @@ private theorem validateHead_of_invalid_head {state : ForkchoiceState}
 private theorem latestValidHash_of_newPayloadOnChain {transition : TransitionConfiguration}
     {totalDifficulty : Nat} {chain : Execution.Blocks.BlockChain} {checked : CheckedBlock version}
     {parent : RecentBlock} {status : PayloadStatus} {reason : Option PayloadError}
-    {next : Option (RecentBlock × Execution.State.State)}
+    {next : Option ImportedPayload}
     -- The payload passes the checks before execution, as the block `checked`.
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
     -- The last recent block of the chain is `parent`.
     (hParent : chain.recent.getLast? = some parent)
     -- The method on the chain answers the status `status`.
     (h : newPayloadOnChain transition totalDifficulty chain version params =
-      .ok (status, reason, next))
+      .ok { payloadStatus := status, reason := reason, imported := next })
     -- That status is invalid.
     (hs : status.status = .invalid) :
     -- Its latest valid hash is zero for a parent before Paris, and the parent hash otherwise.
@@ -234,7 +234,7 @@ private theorem latestValidHash_of_newPayloadOnChain {transition : TransitionCon
   unfold newPayloadOnChain at h
   simp only [hCheck, hParent, bind, Except.bind] at h
   repeat' split at h
-  all_goals simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+  all_goals simp only [pure, Except.pure, Except.ok.injEq] at h
   all_goals obtain ⟨rfl, -, -⟩ := h
   all_goals first
     | (simp at hs; done)
@@ -383,10 +383,17 @@ theorem forkchoiceUpdatedStep_of_invalid_head_of_grounded {state : ForkchoiceSta
 The node is grounded, and the payload passes the checks with the hash of its block. -/
 theorem newPayloadStep_latestValidHash {checked : CheckedBlock version} {hash : Hash32}
     {latest : Option Hash32} {reason : Option PayloadError} {next : Node}
+    -- The node is grounded.
     (hg : node.Grounded)
+    -- The payload passes the checks before execution, as the block `checked`.
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
+    -- The block has the hash `hash`.
     (hHash : checked.block.header.hash = .ok hash)
-    (h : node.newPayloadStep version params = (.ok (⟨.invalid, latest⟩, reason), next)) :
+    -- The step on the payload answers `INVALID` with the hash `latest`, and gives the node `next`.
+    (h : node.newPayloadStep version params =
+      (.ok { payloadStatus := { status := .invalid, latestValidHash := latest }, reason := reason },
+        next)) :
+    -- The hash `latest` is the latest valid hash of the payload in the node `next`.
     latest = latestValidHash next.payloadTree hash := by
   by_cases hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true
   · rw [newPayloadStep_of_fresh hCheck hHash hFresh] at h
@@ -398,8 +405,9 @@ theorem newPayloadStep_latestValidHash {checked : CheckedBlock version} {hash : 
         simp only [executeOn] at h
         split at h
         · simp at h
-        · rename_i st re nx hOn
-          simp only [Prod.mk.injEq, Except.ok.injEq] at h
+        · rename_i answer hOn
+          obtain ⟨st, re, nx⟩ := answer
+          simp only [Prod.mk.injEq, Except.ok.injEq, NewPayloadOnChainAnswer.toAnswer] at h
           obtain ⟨⟨rfl, -⟩, rfl⟩ := h
           -- An invalid answer brings back no block, so the payload is recorded as invalid.
           cases nx with
@@ -419,7 +427,7 @@ theorem newPayloadStep_latestValidHash {checked : CheckedBlock version} {hash : 
     · simp at h
     · -- The parent is invalid.
       rename_i blk pow hp
-      simp only [Prod.mk.injEq, Except.ok.injEq, PayloadStatus.mk.injEq] at h
+      simp only [Prod.mk.injEq, Except.ok.injEq] at h
       obtain ⟨⟨⟨-, rfl⟩, -⟩, rfl⟩ := h
       exact (hg.latestValidHash_recordBlock_invalid (blk := ⟨checked.fork, checked.block⟩)
         (p := ⟨blk, pow, .invalid⟩) hFresh hp rfl).symm
@@ -432,7 +440,7 @@ theorem newPayloadStep_latestValidHash {checked : CheckedBlock version} {hash : 
       simp at h
     | invalid =>
       rw [newPayloadStep_of_known_invalid hCheck hHash hk rfl] at h
-      simp only [Prod.mk.injEq, Except.ok.injEq, PayloadStatus.mk.injEq] at h
+      simp only [Prod.mk.injEq, Except.ok.injEq] at h
       obtain ⟨⟨⟨-, rfl⟩, -⟩, rfl⟩ := h
       rfl
     | accepted v' p' => simp [Validity.isAccepted] at hv
@@ -452,7 +460,9 @@ theorem forkchoiceUpdatedStep_of_newPayloadStep_invalid {config : ChainConfig}
     -- The block has the hash `hash`.
     (hHash : checked.block.header.hash = .ok hash)
     -- The step on the payload answers `INVALID` with the hash `latest`, and gives the node `next`.
-    (h : node.newPayloadStep version params = (.ok (⟨.invalid, latest⟩, reason), next))
+    (h : node.newPayloadStep version params =
+      (.ok { payloadStatus := { status := .invalid, latestValidHash := latest }, reason := reason },
+        next))
     -- The steps reach `later` from `next`.
     (hLater : Reachable next later)
     -- The parameters of the update parse, with the forkchoice state `state`.

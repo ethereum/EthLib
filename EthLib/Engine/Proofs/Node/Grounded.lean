@@ -235,7 +235,8 @@ private theorem Grounded.executeOn {hash : Hash32}
   simp only [Node.executeOn]
   split
   · exact hg
-  · rename_i status reason next hRun
+  · rename_i answer hRun
+    obtain ⟨status, reason, next⟩ := answer
     simp only [Node.recordExecution]
     split
     · -- A valid payload is recorded, and its parent passed the terminal check with its own total.

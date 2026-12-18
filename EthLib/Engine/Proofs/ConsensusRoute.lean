@@ -155,7 +155,7 @@ private theorem json_route
       ∃ answer, newPayloadOnChain transition totalDifficulty chain (newPayloadVersion fork)
         params = .ok answer ∧
         -- The status of that answer is valid.
-        answer.1.status = .valid) := by
+        answer.payloadStatus.status = .valid) := by
   obtain ⟨hv, layout, dencunShape, five, four, three⟩ := version_facts hFork
   unfold newPayloadRequestJson at hJson
   have hne : newPayloadVersion fork ≠ 0 := by omega
@@ -314,7 +314,7 @@ theorem newPayloadOnChain_valid_iff_accepts
         newPayloadOnChain transition totalDifficulty chain (newPayloadVersion fork) params =
           .ok answer ∧
         -- Its status is valid.
-        answer.1.status = .valid) ↔
+        answer.payloadStatus.status = .valid) ↔
       -- The model of the execution layer accepts `r`.
       (executionEngine chain).verifyAndNotifyNewPayload r = .ok true := by
   -- Without the parent as last block, the method is syncing or refuses, and the transition fails.

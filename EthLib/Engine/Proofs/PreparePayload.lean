@@ -642,7 +642,7 @@ theorem payloadParentGloas_timeMs (timeMs : UInt64) :
 theorem payloadParentGloas_eq_ok {withdrawals : Array Consensus.Withdrawal} {headBlockHash : Hash32}
     -- The proposer builds on the state `base`, with the withdrawals and the head hash given.
     (computed : payloadParentGloas config checks store head state gloas =
-      .ok (base, withdrawals, headBlockHash)) :
+      .ok { state := base, withdrawals, headBlockHash }) :
     -- On the full node, the fork choice builds on the full head at the slot of the state.
     (store.shouldBuildOnFull gloas head state.slot = .ok true ∧
         -- The head is the hash of the latest bid.
@@ -673,14 +673,14 @@ theorem payloadParentGloas_eq_ok {withdrawals : Array Consensus.Withdrawal} {hea
     · rename_i envelope found
       obtain ⟨applied, appliedOk, computed⟩ := bind_ok_iff.mp computed
       obtain ⟨expected, expectedOk, computed⟩ := bind_ok_iff.mp computed
-      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
+      simp only [pure, Except.pure, Except.ok.injEq, PayloadParent.mk.injEq] at computed
       obtain ⟨rfl, rfl, rfl⟩ := computed
       exact .inl ⟨mapError_ok_iff.mp chosen, rfl, envelope, found, mapError_ok_iff.mp appliedOk,
         expected, mapError_ok_iff.mp expectedOk, rfl⟩
     · cases computed
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
-      Prod.mk.injEq] at computed
+      PayloadParent.mk.injEq] at computed
     obtain ⟨rfl, rfl, rfl⟩ := computed
     exact .inr ⟨mapError_ok_iff.mp chosen, rfl, rfl, rfl⟩
 
@@ -696,7 +696,7 @@ theorem prepareExecutionPayloadGloas_eq_ok
     ∃ base withdrawals,
       -- The head of the update is the head of that parent.
       payloadParentGloas config checks store head state gloas =
-        .ok (base, withdrawals, update.headBlockHash) ∧
+        .ok { state := base, withdrawals, headBlockHash := update.headBlockHash } ∧
       -- The safe block is the one given.
       update.safeBlockHash = safe ∧
       -- The finalized block is the one given.
@@ -732,7 +732,7 @@ private theorem processParentExecutionPayload_of_payloadParentGloas
     {body : BeaconBlockBody preset fork} {after : BeaconState preset fork}
     -- The proposer builds on the state `base`, with the withdrawals and the head hash given.
     (parented : payloadParentGloas config checks store head state gloas =
-      .ok (base, withdrawals, headBlockHash))
+      .ok { state := base, withdrawals, headBlockHash })
     -- The block hash of the latest bid differs from its parent block hash.
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
@@ -771,7 +771,7 @@ private theorem withdrawals_of_prepareExecutionPayloadGloas
     {payload : Until .glamsterdam fork (Consensus.ExecutionPayload preset fork)}
     -- The proposer builds on the state `base`, with the withdrawals and the head hash given.
     (computed : payloadParentGloas config checks store head state gloas =
-      .ok (base, withdrawals, headBlockHash))
+      .ok { state := base, withdrawals, headBlockHash })
     -- The block hash of the latest bid differs from its parent block hash.
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
