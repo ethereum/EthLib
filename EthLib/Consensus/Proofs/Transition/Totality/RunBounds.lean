@@ -172,9 +172,9 @@ theorem RunBounded.of_processEpoch {config : Config} {checks : SignatureChecks}
     (budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) ≤ budget)
     -- From Altair, the lists of participation flags must have one entry for each validator.
     (sized : ParticipationMatches state)
-    -- The signers of each recent pending attestation must succeed.
+    -- Before Altair, the committee and the signers of each recent pending attestation must succeed.
     (resolved : PendingResolved state)
-    -- A run assumes that the signers of the previous epoch hold at most the total active balance.
+    -- As no theorem derives it, runs assume previous signers hold at most the total active balance.
     (signers : SignersWithinActive state)
     -- The current epoch plus one plus the seed lookahead must be at most the exit ceiling.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤

@@ -545,7 +545,7 @@ private theorem getInclusionDelayDeltas_exists_le
       state.validators.data[index.toNat]? = some validator →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardBoundBeforeAltair validator.effectiveBalance.toNat)
-    -- The signers of each recent pending attestation succeed.
+    -- The committee and the signers of each recent pending attestation succeed.
     (resolved : PendingResolved state)
     -- Each recent pending attestation is as inclusion in a block stored it.
     (wellFormed : PendingWellFormed state) :
@@ -738,7 +738,7 @@ private theorem getInactivityPenaltyDeltas_exists_le
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
     -- The finalized epoch is at most the previous epoch.
     (finalized : FinalizedSettled state)
-    -- The signers of each recent pending attestation succeed.
+    -- The committee and the signers of each recent pending attestation succeed.
     (resolved : PendingResolved state)
     -- The total active balance succeeds with `total`.
     {total : Gwei} (totalOk : getTotalActiveBalance state = .ok total)
@@ -866,7 +866,7 @@ private theorem sumDeltas_exists_ok {size : Nat} {first second third fourth : Ar
 
 /-- Before Altair, the rewards and penalties succeed under bounds on the state and the epoch. -/
 theorem processRewardsAndPenalties_total_of_lt_altair
-    -- A configuration and two bounds, with the state as justification and finalization leave it.
+    -- Two bounds limit the balances and the epoch; `state` is after justification and finalization.
     {config : Config} {budget epochBound : Nat}
     -- The fork is before Altair.
     (before : fork < .altair)

@@ -210,7 +210,7 @@ theorem processEpoch_total_of_lt_altair {config : Config} {checks : SignatureChe
     -- The current epoch plus half the length of the slashings vector must be below 2^64.
     (halfway : (getCurrentEpoch state).toNat + (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat <
       2 ^ 64)
-    -- Each effective balance in increments, times the sum of the effective balances, is below 2^64.
+    -- Each effective balance in increments times the sum of effective balances must be below 2^64.
     (product : ∀ validator ∈ state.validators.data,
       (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat *
         effectiveBalanceSum state < 2 ^ 64)

@@ -611,7 +611,7 @@ private theorem getFlagIndexDeltas_reward_le
     (baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardCeiling)
-    -- A flag and the arrays of rewards and penalties.
+    -- The value `flagIndex` is a flag, and `rewards` and `penalties` are arrays of Gwei.
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
     -- The deltas of the flag are `rewards` and `penalties`.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))

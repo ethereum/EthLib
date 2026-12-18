@@ -199,7 +199,7 @@ theorem advanceSlot_exists_ok {config : Config} {checks : SignatureChecks}
 /-- A run of slots within one fork succeeds when each state it reaches allows one more slot. -/
 theorem advanceSlots_exists_ok {config : Config} {checks : SignatureChecks}
     [LawfulSszType (BeaconState preset fork)] [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat] :
-    -- The claim holds for every count of slots and every state.
+    -- For every count of slots and every state, the facts below hold.
     ∀ {count : Nat} {state : BeaconState preset fork},
       -- Assume each state that the run reaches before its end allows one more slot.
       (∀ steps < count, ∀ reached, advanceSlots config checks steps state = .ok reached →

@@ -59,7 +59,7 @@ theorem processEpoch_supplyPotential_le {config : Config} {checks : SignatureChe
     (signers : SignersWithinActive state)
     -- The epoch transition takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after) :
-    -- The potential of `after` at the next epoch plus the slashed balances of `state` is bounded.
+    -- The next potential of `after` plus the slashed balances of `state` is at most the sum below.
     supplyPotential after ((getCurrentEpoch state).toNat + 1) + slashedBalanceSum state ≤
       -- The bound sums the potential of `state`, the slashed balances of `after` and the issuance.
       supplyPotential state (getCurrentEpoch state).toNat + slashedBalanceSum after +

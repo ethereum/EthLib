@@ -221,7 +221,7 @@ theorem processRewardsAndPenalties_credit_le_of_lt_altair {state after : BeaconS
     let inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat
     -- The set `positions` holds the positions of the registry.
     let positions := Finset.range state.validators.data.size
-    -- The value `effective i` is the effective balance at position `i`, or zero without one.
+    -- The value `effective i` is the effective balance at position `i`, or zero if none is there.
     let effective (i : ℕ) := ((state.validators.data[i]?).map (·.effectiveBalance.toNat)).getD 0
     -- The test `previous i` says whether position `i` is active in the previous epoch.
     let previous (i : ℕ) := isActiveAt state (getPreviousEpoch state) i

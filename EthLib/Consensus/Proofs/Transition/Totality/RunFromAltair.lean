@@ -134,9 +134,9 @@ private theorem AtCap.mono {epoch later : Epoch} {validator : Validator}
 
 /-- From Altair before Electra, an upgrade due before the Electra fork epoch carries the state. -/
 private theorem upgradeNext_early
-    -- The state before the upgrade.
+    -- The state `pre` is the state before the upgrade.
     {pre : ForkedBeaconState preset}
-    -- The state after the upgrade, at a later fork.
+    -- The state `post` is the state after the upgrade, at a later fork.
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     -- The fork of `pre` is from Altair.
     (altair : .altair ≤ pre.fork)
@@ -434,7 +434,7 @@ private theorem Tracked.of_advanceSlotsAcross {origin index : Nat} {validator : 
       (limit / preset.SLOTS_PER_EPOCH.toNat - origin) ≤ balance.toNat)
     -- The epoch of the last slot is before the Electra fork epoch.
     (electra : limit / preset.SLOTS_PER_EPOCH.toNat < config.ELECTRA_FORK_EPOCH.toNat) :
-    -- The claim holds for every count of slots, from a state `start` to a state `reached`.
+    -- For every count of slots and states `start` and `reached`, the facts below hold.
     ∀ (steps : Nat) {start reached : ForkedBeaconState preset},
       -- Assume the state `start` keeps the tracked facts.
       Tracked config origin index validator balance scoreStart start →

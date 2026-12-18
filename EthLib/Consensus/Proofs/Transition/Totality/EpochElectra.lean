@@ -162,7 +162,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
       getUnslashedParticipatingIndices state (Nat.le_trans (by decide) electra)
           flagIndex.val.toUInt64 (getPreviousEpoch state) = .ok indices ∧
         getTotalBalance state indices = .ok (participatingBalance flagIndex))
-    -- Assume, beyond validity, that no flag of the previous epoch has more balance than is active.
+    -- The issuance bound assumes, beyond validity, that no flag has more balance than is active.
     (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
     -- The balances plus the pending deposits plus the issuance bound are below `2^63`.
     (supply : balanceSum state + pendingDepositSum state + preset.epochIssuance total.toNat <
@@ -211,7 +211,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (slots : .glamsterdam ≤ fork → 6 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The least balance to activate is at most the cap of a compounding validator.
     (activationCap : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The validators plus the pending deposits, the load, number at most `2^40`.
+    -- The validators plus the pending deposits, called the load, number at most `2^40`.
     (few : registryLoad state ≤ 2 ^ 40)
     -- The load times the size of a sync committee fits in 64 bits.
     (syncRoom : preset.SYNC_COMMITTEE_SIZE.toNat * registryLoad state < 2 ^ 64)
@@ -222,14 +222,14 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
       -- The load times the committees per slot plus one, times the epoch slots, fits in 64 bits.
       registryLoad state * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
         preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- When the next epoch starts a sync committee period, the keys that the draw reads are valid.
+    -- When the next epoch starts a sync committee period, the state before the draw has valid keys.
     (keys : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
       -- The steps before the draw reach a state `ready`.
       ∀ ready, run (action config checks) readyStages state = .ok ready →
         -- Each key of `ready` passes validation as a point.
         ∀ validator ∈ ready.validators.data,
           ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point)
-    -- No bound on the state makes a draw end, so the end of the sync committee draw is assumed.
+    -- No bound makes a draw end or puts a validator at its cap, so the draw's end is assumed.
     (syncEnds :
       -- The assumption applies when the next epoch starts a sync committee period.
       (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
@@ -240,9 +240,9 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
           validator.effectiveBalance.toNat ≤ drawCap preset fork) →
         -- The registry of `ready` holds at most `2^40` validators.
         ready.validators.data.size ≤ 2 ^ 40 →
-        -- The committee size times the registry size of `ready` fits in 64 bits.
+        -- The sync committee size times the registry size of `ready` fits in 64 bits.
         preset.SYNC_COMMITTEE_SIZE.toNat * ready.validators.data.size < 2 ^ 64 →
-        -- The draw ends on `ready`, which covers its need of a validator at its cap.
+        -- The sync committee draw among validators active at the next epoch ends on `ready`.
         SyncDrawEnds ready (getCurrentEpoch state + 1))
     -- From Fulu, the proposer draws for the epoch one past the seed lookahead are assumed to end.
     (proposersEnd : .fusaka ≤ fork → ∀ synced,
@@ -325,7 +325,6 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     .cons (action_cases.mpr justifiedOk)
       (.cons (action_cases.mpr (by simp only [Edge, altair, ↓reduceDIte]; exact inactiveOk))
       (.cons (action_cases.mpr rewardedOk) .nil))
-  -- The issuance bound needs that no flag of the previous epoch has more balance than is active.
   have supply3 := supply_le_of_head altair within
     (Nat.pos_of_ne_zero fun zero => positive.increment (UInt64.toNat_inj.mp zero))
     fit.perIncrement active weighed kept head

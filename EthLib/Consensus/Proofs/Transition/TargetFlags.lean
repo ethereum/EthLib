@@ -307,17 +307,17 @@ theorem processAttestationAltair_targetFlag {attestation : Attestation preset fo
     -- The attestation step succeeds with the state `after`.
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after)
-    -- The flag `current` selects the current epoch when true, else the previous one.
+    -- The boolean `current` selects the current epoch when true, else the previous one.
     (current : Bool) (position : Nat)
     -- The flag is at a position of the flags of the current epoch, or else of the previous one.
     (flagged : TargetFlagAt (recentParticipation after altair current) position) :
-    -- Either it was there before (no other position or epoch gains the target flag).
+    -- Either the target flag was already at that position of the same epoch before the step.
     TargetFlagAt (recentParticipation state altair current) position ∨
       -- Or the attestation set it, and its indexed attestation exists.
       ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
-        -- Its aggregate signature passes the checks of the step, under keys with the attester's.
+        -- Its aggregate signature passes the checks of the step, under the keys of its attesters.
         isValidIndexedAttestation config checks state indexed =
-          -- With the BLS checks it is valid, and theirs only if no one forges a BLS aggregate.
+          -- With the BLS checks it verifies; it is the attester's unless a BLS aggregate is forged.
           .ok true ∧
         -- It holds the data of the attestation.
         indexed.data = attestation.data ∧

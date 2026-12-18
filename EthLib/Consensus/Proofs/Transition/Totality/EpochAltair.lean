@@ -129,7 +129,7 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
     -- From Capella, the list of historical summaries has room for one more entry.
     (summariesRoom : ∀ capella : .shapella ≤ fork,
       (state.historicalSummaries capella).data.size < preset.HISTORICAL_ROOTS_LIMIT.toNat)
-    -- When the next epoch starts a sync committee period, the keys that the draw reads are valid.
+    -- When the next epoch starts a sync committee period, the state before the draw has valid keys.
     (keys : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
       -- The steps before the draw reach a state `ready`.
       ∀ ready, run (action config checks) (prefixStages ++ middleStages ++ [.participation])
@@ -137,10 +137,10 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
         -- Each key of `ready` passes validation as a point.
         ∀ validator ∈ ready.validators.data,
           ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point)
-    -- If a sync committee period starts at the next epoch, there are at most `2^40` validators.
+    -- When the next epoch starts a sync committee period, there are at most `2^40` validators.
     (few : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
       state.validators.data.size ≤ 2 ^ 40)
-    -- If such a period starts next, the committee size times the registry size fits in 64 bits.
+    -- In that case, the sync committee size times the registry size fits in 64 bits.
     (syncRoom : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
       preset.SYNC_COMMITTEE_SIZE.toNat * state.validators.data.size < 2 ^ 64)
     -- The end of the draw is an assumption on the steps, not a bound on the state.
@@ -155,9 +155,9 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
           validator.effectiveBalance.toNat ≤ drawCap preset fork) →
         -- The registry of `ready` holds at most `2^40` validators.
         ready.validators.data.size ≤ 2 ^ 40 →
-        -- The committee size times the registry size of `ready` fits in 64 bits.
+        -- The sync committee size times the registry size of `ready` fits in 64 bits.
         preset.SYNC_COMMITTEE_SIZE.toNat * ready.validators.data.size < 2 ^ 64 →
-        -- Under those bounds, the draw of the sync committee for the next epoch ends on `ready`.
+        -- Under those bounds, the draw among validators active at the next epoch ends on `ready`.
         SyncDrawEnds ready (getCurrentEpoch state + 1)) :
     -- The epoch transition succeeds.
     ∃ after, processEpoch config checks state = .ok after := by

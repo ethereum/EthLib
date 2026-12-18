@@ -590,9 +590,9 @@ private theorem RunBounded.of_upgradeToGloas {pre : BeaconState preset .fusaka}
 theorem RunBounded.of_upgradeNext
     -- The bounds at the start, a budget and the epochs passed.
     {start : RunStart} {budget elapsed : Nat}
-    -- The state before the upgrade.
+    -- The state `pre` is the state before the upgrade.
     {pre : ForkedBeaconState preset}
-    -- The state after the upgrade, at a later fork.
+    -- The state `next` is the state after the upgrade, at a later fork.
     {next : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     -- The state before keeps the bounds of the run.
     (holds : RunBounded config start budget elapsed pre.state)

@@ -99,7 +99,7 @@ section Transition
 variable {fork : Fork} {engine : ExecutionEngine preset fork}
   {state after : BeaconState preset fork}
 
-/-- A root read after an accepted block is an older root, its parent root, or a header root. -/
+/-- A root read after a block is older, the parent root, or the header root of a zero-hash state. -/
 private theorem getBlockRootAtSlot_stateTransition {signed : SignedBeaconBlock preset fork}
     {validateResult : Bool}
     -- The state transition takes `state` to `after` with the block `signed`.
@@ -514,7 +514,7 @@ theorem rootLinks_cases_of_chainSteps {first last : ForkedBeaconState preset}
     (recorded : first.state.slot = 0 ∨ first.state.latestBlockHeader.slot = first.state.slot ∨
       -- Or it records the root of its latest header, as after a slot.
       ∃ root,
-        -- It reads `root` at the slot before its own, so a block on it names a recorded parent.
+        -- It reads `root` at the slot before its own; else a block could name an unrecorded parent.
         readCircular first.state.blockRoots.elements (first.state.slot - 1) = .ok root ∧
           -- That root is the root of its latest block header.
           hashTreeRoot first.state.latestBlockHeader = .ok root)
@@ -543,7 +543,7 @@ theorem rootLinks_cases_of_chainSteps {first last : ForkedBeaconState preset}
           readCircular first.state.blockRoots.elements (first.state.slot - 1) = .ok root₁) ∧
         -- The first state hashes to `stateRoot`.
         ∃ stateRoot, hashTreeRoot first.state = .ok stateRoot ∧
-          -- Its second root is that of the first header, with a zero state root filled by it.
+          -- Its second root is that of the first header, its zero state root filled by `stateRoot`.
           hashTreeRoot (if first.state.latestBlockHeader.stateRoot = Vector.replicate 32 0 then
             { first.state.latestBlockHeader with stateRoot := stateRoot }
           else first.state.latestBlockHeader) = .ok root₂) ∨

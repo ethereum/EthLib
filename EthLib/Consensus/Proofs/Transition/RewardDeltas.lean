@@ -35,7 +35,7 @@ variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
 theorem getEligibleValidatorIndices_ok {eligible : List ValidatorIndex}
     -- The eligible validator indices of the state are `eligible`.
     (computed : getEligibleValidatorIndices state = .ok eligible) :
-    -- No validator appears twice among the eligible indices, so a fold touches its entry once.
+    -- No validator index appears twice among the eligible indices.
     (eligible.map UInt64.toNat).Nodup ∧
       -- The eligibility of each validator of the registry is decided without an error.
       ∀ j (inside : j < state.validators.data.size), ∃ decided,
@@ -799,7 +799,7 @@ theorem getInactivityPenaltyDeltas_getD_of_lt_altair {config : Config}
       (leak = false → ∀ j, penalties.getD j 0 = 0) ∧
       -- The next facts hold in a leak.
       (leak = true → ∃ attestations attesters total delay,
-        -- The attestations of the previous epoch whose target is its first block are read.
+        -- The attestations of the previous epoch that target its first block are `attestations`.
         getMatchingTargetAttestations state before (getPreviousEpoch state) = .ok attestations ∧
         -- Their unslashed signers are `attesters`.
         getUnslashedAttestingIndices state attestations = .ok attesters ∧
@@ -1169,7 +1169,7 @@ theorem getInclusionDelayDeltas_getD
     (∀ j, penalties.getD j 0 = 0) ∧
     -- The attestations, their signers, the unslashed signers and the total are read.
     ∃ attestations signers attesters total,
-      -- The pending attestations of the previous epoch, with a matching source, are read.
+      -- The pending attestations of the previous epoch with a matching source are `attestations`.
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
       -- The signers of each of them are listed in `signers`.
       attestations.toList.mapM (getPendingAttestingIndices state) = .ok signers ∧

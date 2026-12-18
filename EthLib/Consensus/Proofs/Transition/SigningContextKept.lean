@@ -109,9 +109,9 @@ theorem runKept_attestationsPrefix {block : BeaconBlock preset fork}
     (slashings : block.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposersDone = .ok first)
     {parentSlot : Slot} {earlier : List (Attestation preset fork)}
-    -- Any attestations, such as those of the block that run before it, lead from `first` to `mid`.
+    -- Earlier attestations, such as those of the block, lead from `first` to `mid`.
     (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok mid) :
-    -- The state `mid` follows `state` by a run that keeps the committees of nearby epochs.
+    -- The state `mid` follows `state` by a run of slots and blocks within one fork.
     RunKept state mid ∧
       -- The state `mid` keeps what a signature check reads in `state`.
       SigningContextKept state mid :=

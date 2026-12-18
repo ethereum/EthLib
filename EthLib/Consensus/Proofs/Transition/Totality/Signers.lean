@@ -168,7 +168,7 @@ theorem NoExitAtBoundary.of_genesis (first : (getCurrentEpoch state).toNat = 0) 
 
 /-- The first three steps of the epoch raise a measure by at most the issuance of a budget. -/
 theorem measure_le_of_head_of_signers {config : Config} {checks : SignatureChecks}
-    -- A measure of states.
+    -- The function `measure` is a measure of states.
     {measure : BeaconState preset fork → Nat}
     -- The deltas at one position raise the measure by at most the reward there.
     (raise : DeltasRaise measure)
@@ -187,14 +187,14 @@ theorem measure_le_of_head_of_signers {config : Config} {checks : SignatureCheck
     (budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) ≤ budget)
     -- From Altair, the lists of participation flags must have one entry for each validator.
     (sized : ParticipationMatches state)
-    -- Before Altair, the signers of each recent pending attestation must succeed.
+    -- Before Altair, the committee and the signers of each recent pending attestation must succeed.
     (resolved : PendingResolved state)
-    -- The signers of the previous epoch hold at most the total active balance, as when none signed.
+    -- The previous epoch's signers must hold at most the total active balance, true if none signed.
     (signers : SignersWithinActive state)
     -- The steps of justification, inactivity and rewards take `state` to `after`.
     (trace : EpochTrace (action config checks) [.justification, .inactivity, .rewards]
       state after) :
-    -- The measure rises by at most the larger issuance, that before Altair, at the budget.
+    -- The measure rises by at most the issuance of `budget` before Altair, the larger of the two.
     measure after ≤ measure state + preset.epochIssuanceBeforeAltair budget := by
   obtain ⟨total, active, _, totalLe⟩ := getTotalActiveBalance_exists_ok within summed
   have totalBudget : total.toNat ≤ budget := by
@@ -242,13 +242,13 @@ theorem processEpoch_supply_le_of_signers {config : Config} {checks : SignatureC
     (budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) ≤ budget)
     -- From Altair, the lists of participation flags must have one entry for each validator.
     (sized : ParticipationMatches state)
-    -- Before Altair, the signers of each recent pending attestation must succeed.
+    -- Before Altair, the committee and the signers of each recent pending attestation must succeed.
     (resolved : PendingResolved state)
-    -- The signers of the previous epoch hold at most the total active balance, as when none signed.
+    -- The previous epoch's signers must hold at most the total active balance, true if none signed.
     (signers : SignersWithinActive state)
     -- The epoch step succeeds with a state `after`.
     (computed : processEpoch config checks state = .ok after) :
-    -- The balances plus pending deposits rise by at most the larger issuance, that before Altair.
+    -- The balances plus pending deposits rise by at most the issuance of `budget` before Altair.
     balanceSum after + pendingDepositSum after ≤
       balanceSum state + pendingDepositSum state + preset.epochIssuanceBeforeAltair budget := by
   obtain ⟨total, active, _, totalLe⟩ := getTotalActiveBalance_exists_ok within summed
