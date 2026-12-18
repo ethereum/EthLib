@@ -14,9 +14,11 @@ The sources are four sections of gossipsub v1.1.
 - [Peer Scoring][scoring], [Score Thresholds][thr] and [Overview of New Parameters][params].
 - [Topic Parameter Calculation and Decay][decay] and [Spam Protection Measures][spam].
 
-Gossipsub v1.3 penalizes its [protocol violations][violations] through `P₇`.
+Through `P₇`, v1.3 penalizes [violations][violations] of its rules.
 
-The score counts one of them, a late Extensions message.
+It does the same for violations of the [partial message extension][partial].
+
+The score counts two of them: a late Extensions message, and unrequested partial message data.
 
 [scoring]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#peer-scoring
 [thr]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds
@@ -24,6 +26,7 @@ The score counts one of them, a late Extensions message.
 [decay]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#topic-parameter-calculation-and-decay
 [spam]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#spam-protection-measures
 [violations]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#peer-scoring-on-protocol-violations
+[partial]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#peer-scoring-on-protocol-violations
 -/
 
 @[expose] public section
@@ -165,6 +168,17 @@ def ScoreState.apply (params : ScoreParams) (now : Nat) (st : ScoreState) :
   | (q, .graftInBackoff _) => st.modify q (·.penalize)
   -- v1.3, Peer Scoring: so are extensions after the first RPC.
   | (q, .extensionsAfterFirst) => st.modify q (·.penalize)
+  -- Partial messages: and so is partial message data on a topic where this node did not ask.
+  | (q, .unrequestedPartial) => st.modify q (·.penalize)
+  -- Partial columns of Fulu: useful novel data counts as a first message delivery.
+  --
+  -- P₂, and P₃ for a mesh peer; the parts carry no message ID, so no promise or record changes.
+  | (q, .partialDelivery t .accept) =>
+    st.modify q (·.updateTopic t (params.onTopic t (·.firstDelivery)))
+  -- P₄: invalid data counts as an invalid message delivery.
+  | (q, .partialDelivery t (.reject _)) => st.modify q (·.updateTopic t (·.invalidDelivery))
+  -- Extended Validators: ignored data counts for nothing.
+  | (_, .partialDelivery _ (.ignore _)) => st
 
 /-- The choice of the message ID of an IWANT that a promise tracks.
 

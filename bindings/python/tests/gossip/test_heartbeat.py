@@ -720,3 +720,13 @@ def test_invalid_client_choices_are_rejected(choices: ClientChoices) -> None:
             rpc=Rpc(),
             state=RouterState(),
         )
+
+
+def test_partial_grace_topic_that_is_also_a_request_is_rejected() -> None:
+    # This node keeps a grace only on topics where it stopped asking for partial messages.
+    choices = replace(CHOICES, partial_requests=(TOPIC,), partial_grace=(TOPIC,))
+    message = "client choices with a partial grace topic that is also a partial request"
+    with raises(GossipError, message):
+        _beat(RouterState(), choices=choices)
+    # A grace topic apart from the requests is valid.
+    _beat(RouterState(), choices=replace(choices, partial_requests=()))

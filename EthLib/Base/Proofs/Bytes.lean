@@ -619,4 +619,9 @@ theorem byteArray_mk_toArray_toList (bytes : ByteArray) :
 theorem byteArray_eq_of_toList {a b : ByteArray} (h : a.data.toList = b.data.toList) : a = b :=
   ByteArray.ext (Array.toList_inj.mp h)
 
+/-- The UTF-8 bytes of a text decode back to it. -/
+theorem fromUTF8?_toByteArray (text : String) :
+    String.fromUTF8? text.toByteArray = some text := by
+  simp [String.fromUTF8?, String.fromUTF8, text.isValidUTF8]
+
 end EthLib.Base

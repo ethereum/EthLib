@@ -1604,6 +1604,15 @@
 #define DOC_gossip_disconnect \
   "The router after a peer disconnects, and the events of the score that it names."
 
+#define DOC_gossip_publish_partial \
+  "The router after the application publishes a partial message of a group, and where it goes."
+
+#define DOC_gossip_report_partial \
+  "The score events of the parts that the application validated, given the reports and state."
+
+#define DOC_gossip_send_partials \
+  "What the router sends of the partial messages of the application, each to its peer."
+
 #define DOC_receipt_reencode \
   "The bytes of a receipt, decoded at the fork and encoded again with its transaction type."
 

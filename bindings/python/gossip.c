@@ -62,6 +62,21 @@ eth_gossip_disconnect(
   lean_object* args
 );
 
+extern lean_object*
+eth_gossip_publish_partial(
+  lean_object* args
+);
+
+extern lean_object*
+eth_gossip_send_partials(
+  lean_object* args
+);
+
+extern lean_object*
+eth_gossip_report_partial(
+  lean_object* args
+);
+
 /* ---- Wrappers --------------------------------------------------------- */
 
 /* The bytes of a `bytes` object, or NULL with a TypeError set. */
@@ -171,4 +186,28 @@ py_gossip_disconnect(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_gossip_disconnect, args, 2, GOSSIP_ERROR);
+}
+
+PyObject*
+py_gossip_publish_partial(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_gossip_publish_partial, args, 8, GOSSIP_ERROR);
+}
+
+PyObject*
+py_gossip_send_partials(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_gossip_send_partials, args, 4, GOSSIP_ERROR);
+}
+
+PyObject*
+py_gossip_report_partial(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_gossip_report_partial, args, 2, GOSSIP_ERROR);
 }

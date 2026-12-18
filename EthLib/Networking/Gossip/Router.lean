@@ -23,6 +23,9 @@ The sources are these sections of gossipsub v1.0 to v1.3, and of the pubsub inte
 - v1.2: [Basic scenario][idontwant] of the IDONTWANT message.
 - v1.3: [The Extensions Control Message][extensions].
 - v1.3: [Peer Scoring on Protocol Violations][violations].
+- Partial messages: [the subscription options][subopts] and [the parts metadata][metadata].
+- Partial messages: [Partial Message Gossip][pgossip] and [the application interface][app].
+- Partial messages: [Fanout and Gossip messages][fanout].
 - pubsub: [The RPC][rpc], for the subscriptions of a peer.
 
 The rules of v1.1 apply on top of those of v1.0.
@@ -47,6 +50,11 @@ Where the sources leave a case open, the comment says how EthLib reads it.
 [idontwant]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario
 [extensions]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#the-extensions-control-message
 [violations]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#peer-scoring-on-protocol-violations
+[subopts]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#changes-to-subopts-and-interaction-with-the-existing-gossipsub-mesh
+[metadata]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#partsmetadata
+[pgossip]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#partial-message-gossip
+[app]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#application-library-interface
+[fanout]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#fanout-and-gossip-messages
 -/
 
 @[expose] public section
@@ -106,6 +114,16 @@ structure GossipCounts where
   idontwants : List (PeerId × Nat) := []
   deriving DecidableEq
 
+/-- What a peer said of partial messages on a topic, in its latest subscription to it. -/
+inductive PartialMode where
+  /-- The peer neither asked for partial messages nor can send them. -/
+  | neither
+  /-- The peer can send partial messages, and did not ask for them. -/
+  | sends
+  /-- The peer asked for partial messages, so it can send them too. -/
+  | requests
+  deriving DecidableEq, Repr
+
 /-- The state of a gossipsub router.
 
 The router is a pure function of its state, the time, and its inputs. -/
@@ -136,6 +154,9 @@ structure RouterState where
   dontSend : List (PeerId × SeenCache) := []
   /-- For each peer whose first RPC arrived, read or ignored, the extensions of that RPC, if any. -/
   peerExtensions : List (PeerId × Option ControlExtensions) := []
+  -- A peer and topic with nothing to say have no entry.
+  /-- For each peer and topic, what the latest subscription change of the peer said of them. -/
+  peerPartial : List ((PeerId × String) × PartialMode) := []
   deriving DecidableEq
 
 /-- What the router saw a peer do that the score of gossipsub v1.1 and v1.3 counts.
@@ -154,6 +175,10 @@ inductive ScoreEvent where
   | graftInBackoff (topic : String)
   /-- The peer sent the extensions it supports in an RPC after its first one. -/
   | extensionsAfterFirst
+  /-- The peer sent partial message data on a topic where this node did not ask for it. -/
+  | unrequestedPartial
+  /-- The peer sent parts of a topic that the application validated, as novel data or not. -/
+  | partialDelivery (topic : String) (result : ValidationResult)
   deriving DecidableEq, Repr
 
 /-- What the router sends, delivers and names for the score on one step, each list in order.
@@ -170,12 +195,86 @@ structure RouterOutput where
   delivered : List Message := []
   /-- The events of the score, each with the peer it concerns. -/
   events : List (PeerId × ScoreEvent) := []
+  /-- The partial messages, each with the peer it goes to. -/
+  partials : List (PeerId × PartialMessagesExtension) := []
+  /-- The partial messages delivered to the application, each with the peer that sent it. -/
+  deliveredPartials : List (PeerId × PartialMessagesExtension) := []
+  -- The application chooses what to send them, and drops a peer when it has nothing to announce.
+  /-- The peers that get partial messages in place of an IHAVE, each with its topic of gossip. -/
+  partialGossip : List (PeerId × String) := []
+  -- The application sends them the parts of the message, as it chooses.
+  /-- The peers that a full message skipped because they get partial messages, with its topic. -/
+  partialForward : List (PeerId × String) := []
   deriving DecidableEq
 
-/-- The RPCs to send, one per message and one per control message, in the order of the fields. -/
+/-- The RPCs to send, one per message, control message and partial message, in field order. -/
 def RouterOutput.rpcs (out : RouterOutput) : List (PeerId × Rpc) :=
   (out.forward ++ out.answers).map (fun (q, m) => (q, { publish := [m] })) ++
-    out.control.map fun (q, c) => (q, { control := c })
+    out.control.map (fun (q, c) => (q, { control := c })) ++
+    out.partials.map fun (q, x) => (q, { partialMessage := some x })
+
+/-- The values that gossipsub v1.1 and the partial message extension leave to the client.
+
+The consensus layer does not fix them, and they are an argument of the router.
+
+Backoffs are in seconds, as a PRUNE carries them. -/
+structure ClientChoices where
+  /-- The number of best-scoring peers that a mesh keeps when it is pruned. -/
+  dScore : Nat
+  /-- The number of outbound peers that a mesh keeps when it can. -/
+  dOut : Nat
+  /-- The share of the peers that get gossip, as a numerator and a denominator. -/
+  gossipFactor : Nat × Nat
+  /-- Whether the share of the peers that get gossip is rounded up, rather than down. -/
+  gossipRoundUp : Bool
+  /-- Whether this node sends its own messages to every peer of the topic. -/
+  floodPublish : Bool
+  /-- The backoff that a PRUNE carries when a mesh is pruned.
+
+  A PRUNE that refuses a GRAFT because the score of its sender is negative carries it too. -/
+  pruneBackoffS : UInt64
+  /-- The backoff that a PRUNE carries when this node leaves a topic. -/
+  unsubscribeBackoffS : UInt64
+  /-- The number of IHAVEs of a peer that the router reads in one heartbeat. -/
+  maxIHaveMessages : Nat
+  /-- The number of message IDs that the router asks a peer for in one heartbeat. -/
+  maxIHaveLength : Nat
+  /-- The number of times the router sends one message to one peer in answer to an IWANT. -/
+  gossipRetransmission : Nat
+  /-- The number of IDONTWANT messages of a peer that the router reads in one heartbeat. -/
+  maxIDontWantMessages : Nat
+  -- The caller advertises the extension, and sets its subscription flags to match these two lists.
+  /-- The topics on which this node asks for partial messages. -/
+  partialRequests : List String := []
+  /-- The topics on which this node can send partial messages, without asking for them. -/
+  partialSupports : List String := []
+  -- The caller moves a topic here from the requests when this node stops asking there or leaves it.
+  --
+  -- Valid choices hold no topic both here and in the requests.
+  --
+  -- Only the score event reads them: partial message data there names no event.
+  /-- The topics on which this node no longer asks, while a peer may not have read that yet. -/
+  partialGrace : List String := []
+  deriving DecidableEq, Repr
+
+/-- The bounds on the client choices: those of gossipsub v1.1, and one on partial messages.
+
+The number of outbound peers is below the low bound, and at most half of the target.
+
+The gossip factor is a fraction between zero and one, with a denominator that is not zero.
+
+Both backoffs are positive, since a PRUNE with no backoff asks its receiver for the default.
+
+No topic on which this node keeps a grace is one on which it asks for partial messages. -/
+def ClientChoices.Valid (p : GossipsubParameters) (c : ClientChoices) : Prop :=
+  c.dOut < p.D_low ∧ 2 * c.dOut ≤ p.D ∧ 0 < c.gossipFactor.2 ∧
+    c.gossipFactor.1 ≤ c.gossipFactor.2 ∧ 0 < c.pruneBackoffS ∧ 0 < c.unsubscribeBackoffS ∧
+    ∀ t ∈ c.partialGrace, t ∉ c.partialRequests
+
+/-- Whether this node supports partial messages on a topic. -/
+def ClientChoices.supportsPartial (c : ClientChoices) (t : String) : Bool :=
+  -- The schema of the extension: a node that asks for partial messages is assumed to send them.
+  t ∈ c.partialRequests || t ∈ c.partialSupports
 
 /-- The peers of a topic in a map from topics to peers; none if the topic is absent. -/
 def peersOf (map : List (String × List PeerId)) (topic : String) : List PeerId :=
@@ -213,6 +312,82 @@ def applySubscription (src : PeerId) (peerTopics : List (PeerId × List String))
     else old.filter (· != sub.topicId)
   (src, new) :: peerTopics.filter (·.1 != src)
 
+/-- What a subscription change says of partial messages. -/
+def SubOpts.partialMode (sub : SubOpts) : PartialMode :=
+  -- Partial messages: the flags are ignored when the peer unsubscribes.
+  --
+  -- A peer that asks for partial messages can send them, whatever its other flag.
+  if sub.asksPartial then .requests else if sub.sendsPartial then .sends else .neither
+
+/-- What each peer said of partial messages on each topic, after one subscription change. -/
+def applyPartial (src : PeerId) (modes : List ((PeerId × String) × PartialMode))
+    (sub : SubOpts) : List ((PeerId × String) × PartialMode) :=
+  -- The latest subscription change of the peer for the topic replaces what it said before.
+  let rest := modes.filter (·.1 != (src, sub.topicId))
+  -- EthLib keeps no entry when the peer says nothing of partial messages.
+  if sub.partialMode = .neither then rest else ((src, sub.topicId), sub.partialMode) :: rest
+
+/-- Whether the first RPC of a peer advertised the partial message extension. -/
+def advertisesPartial (known : List (PeerId × Option ControlExtensions)) (q : PeerId) : Bool :=
+  match known.lookup q with
+  | some (some e) => e.partialMessages
+  -- No RPC of the peer yet, or a first RPC without the Extensions control message.
+  | _ => false
+
+/-- What a peer said of partial messages on a topic, as this node reads it. -/
+def partialOf (s : RouterState) (q : PeerId) (t : String) : PartialMode :=
+  -- v1.3: the specification of an extension describes how each peer combines the two sets.
+  --
+  -- EIP-8136: the optimization only takes effect when both nodes support this extension.
+  --
+  -- The partial columns of Fulu say that peers negotiate it with the Extensions control message.
+  --
+  -- So EthLib reads the flags of a peer only when its first RPC advertised the extension.
+  --
+  -- The caller of the router makes this node advertise the extension too.
+  match advertisesPartial s.peerExtensions q, s.peerPartial.lookup (q, t) with
+  | true, some m => m
+  | _, _ => .neither
+
+/-- Whether this node sends a peer partial messages on a topic, in place of full ones. -/
+def getsPartial (c : ClientChoices) (s : RouterState) (q : PeerId) (t : String) : Bool :=
+  -- The behaviour table: a peer that asked gets partial messages, if this node supports them.
+  --
+  -- Every other peer gets full messages.
+  c.supportsPartial t && partialOf s q t == .requests
+
+/-- Whether this node may send a peer its parts metadata on a topic. -/
+def takesMetadata (c : ClientChoices) (s : RouterState) (q : PeerId) (t : String) : Bool :=
+  -- Partial messages: the flag of a peer that says it can send partial messages allows metadata.
+  c.supportsPartial t && partialOf s q t != .neither
+
+/-- What a peer gets of a partial message that the application sends it, if anything. -/
+def partialFor (c : ClientChoices) (s : RouterState) (q : PeerId) (x : PartialMessagesExtension) :
+    Option PartialMessagesExtension :=
+  match x.topic? with
+  -- A topic that is not UTF-8 is the topic of no subscription, so no peer asked for it.
+  | none => none
+  | some t =>
+    -- Partial messages: a peer that did not ask on the topic must get no partial message data.
+    --
+    -- So the router omits that field for such a peer.
+    let y := if getsPartial c s q t then x else { x with partialMessage := none }
+    -- EthLib sends nothing to a peer that may not get parts metadata, and no empty message.
+    if takesMetadata c s q t && (y.partialMessage.isSome || y.partsMetadata.isSome) then some y
+    else none
+
+/-- What the router sends of partial messages that the application sends, each to its peer. -/
+def sendPartials (c : ClientChoices) (s : RouterState)
+    (msgs : List (PeerId × PartialMessagesExtension)) : RouterOutput :=
+  -- The router sends each one that its peer may get, without the data that it did not ask for.
+  --
+  -- Application-Library Interface: the application sends partial messages to mesh and other peers.
+  --
+  -- Those other peers include the peers of gossip and fanout.
+  --
+  -- Parts metadata: the application chooses the parts, such as only those the peer lacks.
+  { partials := msgs.filterMap fun (q, x) => (partialFor c s q x).map (q, ·) }
+
 /-- The IDs that a peer does not want, as a seen cache; empty for a peer that sent none. -/
 def dontSendOf (dontSend : List (PeerId × SeenCache)) (peer : PeerId) : SeenCache :=
   (dontSend.lookup peer).getD {}
@@ -225,7 +400,7 @@ def relaysTo (p : GossipsubParameters) (now : Nat) (s : RouterState) (id : Messa
   !(dontSendOf s.dontSend peer).contains now (p.seen_ttl * 1000) id
 
 /-- The router after one published message of an RPC: what it records, delivers and forwards. -/
-def receiveMessage (p : GossipsubParameters) (msgId : Message → MessageId)
+def receiveMessage (p : GossipsubParameters) (c : ClientChoices) (msgId : Message → MessageId)
     (validate : Message → ValidationResult) (now : Nat) (src : PeerId)
     (acc : RouterState × RouterOutput)
     (m : Message) : RouterState × RouterOutput :=
@@ -262,13 +437,20 @@ def receiveMessage (p : GossipsubParameters) (msgId : Message → MessageId)
     -- v1.2 leaves the sending of IDONTWANT optional, and EthLib sends none.
     --
     -- EthLib skips it among the explicit peers too, since it said that it has the message.
+    --
+    -- Partial messages: a peer that gets partial messages on the topic gets no full message.
+    --
+    -- EthLib lists such a peer with the topic, so the application can send it the parts.
     | .accept =>
       ({ s with mcache := s.mcache.put id m },
         { out with
           forward := out.forward ++
-            ((peersOf s.mesh m.topic ++ s.explicit).filter
-              fun q => q != src && relaysTo p now s id q).map (·, m)
-          delivered := out.delivered ++ [m] })
+            ((peersOf s.mesh m.topic ++ s.explicit).filter fun q =>
+              q != src && relaysTo p now s id q && !getsPartial c s q m.topic).map (·, m)
+          delivered := out.delivered ++ [m]
+          partialForward := out.partialForward ++
+            ((peersOf s.mesh m.topic ++ s.explicit).filter fun q =>
+              q != src && relaysTo p now s id q && getsPartial c s q m.topic).map (·, m.topic) })
     -- Reject or ignore: neither delivered nor forwarded; the score reads the penalty of a reject.
     | _ => (s, out)
 
@@ -368,49 +550,6 @@ def receivePrune (pruneBackoffMs now : Nat) (src : PeerId)
       backoff := setBackoff s.backoff t src (max (backoffEnd s.backoff t src) (now + duration)) },
     -- The score reads the departure of a mesh peer.
     events ++ if src ∈ peersOf s.mesh t then [(src, .prune t)] else [])
-
-/-- The values that gossipsub v1.1 leaves to the client, and the consensus layer does not fix.
-
-They are an argument of the router.
-
-Backoffs are in seconds, as a PRUNE carries them. -/
-structure ClientChoices where
-  /-- The number of best-scoring peers that a mesh keeps when it is pruned. -/
-  dScore : Nat
-  /-- The number of outbound peers that a mesh keeps when it can. -/
-  dOut : Nat
-  /-- The share of the peers that get gossip, as a numerator and a denominator. -/
-  gossipFactor : Nat × Nat
-  /-- Whether the share of the peers that get gossip is rounded up, rather than down. -/
-  gossipRoundUp : Bool
-  /-- Whether this node sends its own messages to every peer of the topic. -/
-  floodPublish : Bool
-  /-- The backoff that a PRUNE carries when a mesh is pruned.
-
-  A PRUNE that refuses a GRAFT because the score of its sender is negative carries it too. -/
-  pruneBackoffS : UInt64
-  /-- The backoff that a PRUNE carries when this node leaves a topic. -/
-  unsubscribeBackoffS : UInt64
-  /-- The number of IHAVEs of a peer that the router reads in one heartbeat. -/
-  maxIHaveMessages : Nat
-  /-- The number of message IDs that the router asks a peer for in one heartbeat. -/
-  maxIHaveLength : Nat
-  /-- The number of times the router sends one message to one peer in answer to an IWANT. -/
-  gossipRetransmission : Nat
-  /-- The number of IDONTWANT messages of a peer that the router reads in one heartbeat. -/
-  maxIDontWantMessages : Nat
-  deriving DecidableEq, Repr
-
-/-- The bounds of gossipsub v1.1 on the client choices.
-
-The number of outbound peers is below the low bound, and at most half of the target.
-
-The gossip factor is a fraction between zero and one, with a denominator that is not zero.
-
-Both backoffs are positive, since a PRUNE with no backoff asks its receiver for the default. -/
-def ClientChoices.Valid (p : GossipsubParameters) (c : ClientChoices) : Prop :=
-  c.dOut < p.D_low ∧ 2 * c.dOut ≤ p.D ∧ 0 < c.gossipFactor.2 ∧
-    c.gossipFactor.1 ≤ c.gossipFactor.2 ∧ 0 < c.pruneBackoffS ∧ 0 < c.unsubscribeBackoffS
 
 /-- The IDs of an IHAVE that the router asks for: those of 20 bytes that it has not seen.
 
@@ -532,9 +671,32 @@ def receiveExtensions (src : PeerId) (ext : Option ControlExtensions)
   -- EthLib names one event for each such RPC, and keeps the extensions of the first RPC.
   | some _ => (known, if ext.isSome then [(src, .extensionsAfterFirst)] else [])
 
+/-- The event of the partial message of an RPC from a peer, if its data is unrequested. -/
+def partialEvents (c : ClientChoices) (advertised : Bool) (src : PeerId) :
+    Option PartialMessagesExtension → List (PeerId × ScoreEvent)
+  -- The flag says whether the first RPC of the peer advertised the extension.
+  --
+  -- Partial messages: data on a topic where this node did not ask for it should be downscored.
+  --
+  -- v1.3: the receiver downscores through `P₇` a violation of an extension the peer advertises.
+  --
+  -- EIP-8136: the extension takes effect only when both nodes support it.
+  --
+  -- So, as for its flags, a peer that did not advertise it names no event.
+  --
+  -- v1.3: the receiver must not downscore a message sent before the peer read its subscription.
+  --
+  -- So a topic on which this node stopped asking names no event while it is in the grace list.
+  | some x =>
+    if advertised && x.partialMessage.isSome &&
+        !(x.topic?.any fun t => t ∈ c.partialRequests || t ∈ c.partialGrace) then
+      [(src, .unrequestedPartial)]
+    else []
+  | none => []
+
 /-- What the router does with one RPC from a peer, at a time in milliseconds.
 
-The caller passes the client choices: the router reads their spam limits and pruning backoff.
+The router reads the spam limits, the pruning backoff and the partial message topics of the choices.
 
 It also passes two durations in milliseconds.
 
@@ -561,9 +723,13 @@ def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBac
   if (standing src).belowGraylist ∧ src ∉ s.explicit then ({ s with peerExtensions }, {})
   else
     -- The RPC of pubsub: each subscription change updates the topics of the peer, in order.
-    let s := { s with peerTopics := rpc.subscriptions.foldl (applySubscription src) s.peerTopics }
+    --
+    -- Partial messages: each one also sets what the peer says of partial messages on its topic.
+    let s := { s with
+      peerTopics := rpc.subscriptions.foldl (applySubscription src) s.peerTopics
+      peerPartial := rpc.subscriptions.foldl (applyPartial src) s.peerPartial }
     -- Message Processing: first the message payloads, in order.
-    let acc := rpc.publish.foldl (receiveMessage p msgId validate now src) (s, {})
+    let acc := rpc.publish.foldl (receiveMessage p c msgId validate now src) (s, {})
     -- Then the control messages; EthLib takes them in the order of the source's list.
     --
     -- First the GRAFTs, then the PRUNEs.
@@ -591,9 +757,37 @@ def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBac
     --
     -- The events of the PRUNEs follow those of the messages and GRAFTs.
     --
-    -- The event of a late Extensions comes last; the sources fix no order, so EthLib chooses it.
+    -- The event of a late Extensions comes next; the sources fix no order, so EthLib chooses it.
+    --
+    -- Application-Library Interface: the router must forward a partial message to the application.
+    --
+    -- That holds whether the sender is in the mesh or not.
+    --
+    -- EthLib also forwards it whatever the topic, since the application checks the topic.
+    --
+    -- EIP-8136: the extension takes effect only when both nodes support it.
+    --
+    -- So the router forwards nothing from a peer whose first RPC did not advertise it.
+    --
+    -- The event of unrequested partial message data comes last, by EthLib's choice.
+    let advertised := advertisesPartial peerExtensions src
     ({ receiveIDontWants c now src rpc.control.idontwant { s with counts } with peerExtensions },
-      { out with events := out.events ++ pruned ++ late })
+      { out with
+        events := out.events ++ pruned ++ late ++ partialEvents c advertised src rpc.partialMessage
+        deliveredPartials := if advertised then rpc.partialMessage.toList.map (src, ·) else [] })
+
+/-- The score events of the parts that the application validated, each with its sender and topic. -/
+def reportPartial (s : RouterState) (reports : List (PeerId × String × ValidationResult)) :
+    RouterOutput :=
+  -- Partial columns of Fulu: the client reports useful novel data as a first message delivery.
+  --
+  -- It reports invalid data as an invalid message delivery.
+  --
+  -- The application validates the parts, so it gives the result of each report.
+  --
+  -- Like a full message, a report on a topic that this node has not joined counts for nothing.
+  { events := (reports.filter fun (_, t, _) => t ∈ s.topics).map fun (q, t, r) =>
+      (q, .partialDelivery t r) }
 
 /-- The choice that a client makes among candidate peers, given how many it wants.
 
@@ -735,6 +929,10 @@ def publish (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
   let id := msgId m
   -- EthLib does not publish again a message whose ID is in the seen cache.
   if s.seen.contains now (p.seen_ttl * 1000) id then (s, {}) else
+  -- Partial messages: a peer that gets partial messages on the topic gets no full message.
+  --
+  -- EthLib lists such a peer with the topic, so the application can send it the parts.
+  let full (q : PeerId) : Bool := !getsPartial c s q m.topic
   -- The ID joins the seen cache, so the router skips the message when a peer sends it back.
   --
   -- The message goes into the current window of the message cache, so an IWANT can get it.
@@ -743,7 +941,25 @@ def publish (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
   -- The peers chosen for publishing, then every explicit peer, whatever its score or topics.
   --
   -- EthLib reads the unconditional forwarding of Explicit Peering Agreements as covering them.
-  (s, { forward := (peers ++ s.explicit).map (·, m) })
+  (s, { forward := ((peers ++ s.explicit).filter full).map (·, m)
+        partialForward := ((peers ++ s.explicit).filter (!full ·)).map (·, m.topic) })
+
+/-- The router after the application publishes a partial message of a group, and where it goes. -/
+def publishPartial (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
+    (standing : PeerId → Standing) (now : Nat) (topic : String) (group : ByteArray)
+    -- For each peer, the encoded parts, then the parts metadata, each optional.
+    (parts : PeerId → Option ByteArray × Option ByteArray) (s : RouterState) :
+    RouterState × RouterOutput :=
+  -- EthLib takes the peers of a publish: the mesh, the fanout or every peer of the topic.
+  --
+  -- Partial messages use the same mesh and fanout as full messages.
+  let (s, peers) := publishPeers p c sel standing now topic s
+  -- The explicit peers follow, as for a full message.
+  --
+  -- Each message names the topic and the group, then the data and the metadata of its peer.
+  (s, sendPartials c s ((peers ++ s.explicit).map fun q =>
+    (q, { topicId := topic.toUTF8, groupId := group
+          partialMessage := (parts q).1, partsMetadata := (parts q).2 })))
 
 /-- The client's order of the peers by score.
 
@@ -869,21 +1085,41 @@ def gossipCandidates (standing : PeerId → Standing) (s : RouterState) (topic :
     q ∉ peersOf s.mesh topic && q ∉ peersOf s.fanout topic && q ∉ s.explicit &&
       !(standing q).belowGossip).eraseDups
 
-/-- The IHAVEs for a topic, naming the messages of the topic in the gossip windows. -/
-def gossipOf (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
-    (standing : PeerId → Standing) (s : RouterState) (topic : String) : List (PeerId × Control) :=
+/-- The peers chosen for the gossip of a topic: the gossip share of its candidates. -/
+def gossipPeers (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
+    (standing : PeerId → Standing) (s : RouterState) (topic : String) : List PeerId :=
+  -- v1.0 selects peers of the topic, then emits only to those outside the mesh and fanout.
+  --
+  -- EthLib leaves those out first, then takes the gossip share of the rest.
+  let candidates := gossipCandidates standing s topic
+  sel (gossipCount p c candidates.length) candidates
+
+/-- The IHAVEs for a topic to the peers chosen for its gossip, naming the IDs of its windows. -/
+def gossipOf (p : GossipsubParameters) (c : ClientChoices) (s : RouterState) (topic : String)
+    (peers : List PeerId) : List (PeerId × Control) :=
   -- Gossip Emission: the IDs of the topic in the gossip windows, and no IHAVE if there are none.
   match s.mcache.gossipIds p.mcache_gossip topic with
   | [] => []
   | ids =>
-    -- v1.0 selects peers of the topic, then emits only to those outside the mesh and fanout.
-    --
-    -- EthLib leaves those out first, then takes the gossip share of the rest.
-    --
     -- Each chosen peer gets one IHAVE with every ID.
-    let candidates := gossipCandidates standing s topic
-    (sel (gossipCount p c candidates.length) candidates).map fun q =>
+    --
+    -- Partial Message Gossip: a peer that requested partial messages should get no IHAVE.
+    (peers.filter fun q => !getsPartial c s q topic).map fun q =>
       (q, { ihave := [{ topicId := topic, messageIds := ids.map MessageId.toBytes }] })
+
+/-- The peers chosen for the gossip of a topic that get partial messages in place of an IHAVE. -/
+def partialGossipOf (c : ClientChoices) (s : RouterState) (topic : String)
+    (peers : List PeerId) : List (PeerId × String) :=
+  -- The application drops an entry when it has no group of the topic to announce.
+  --
+  -- By EthLib's choice, the list holds only peers that asked for partial messages.
+  --
+  -- Partial Message Gossip: the node should send them a partial message in place of an IHAVE.
+  --
+  -- Parts metadata can tell some peers outside the mesh which parts this node holds.
+  --
+  -- The message cache holds no parts, so EthLib lists the peers whatever the cache holds.
+  (peers.filter fun q => getsPartial c s q topic).map (·, topic)
 
 /-- The router after a peer disconnects, and the events of its departures from the meshes.
 
@@ -896,13 +1132,16 @@ def disconnect (q : PeerId) (s : RouterState) : RouterState × RouterOutput :=
   -- It also drops its outbound connection and the IDs it does not want.
   --
   -- It forgets its extensions too, since a new connection opens a new stream.
+  --
+  -- It forgets what the peer said of partial messages with its topics.
   ({ s with
       mesh := s.mesh.map fun (t, peers) => (t, peers.filter (· != q))
       fanout := s.fanout.map fun (t, peers) => (t, peers.filter (· != q))
       peerTopics := s.peerTopics.filter (·.1 != q)
       outbound := s.outbound.filter (· != q)
       dontSend := s.dontSend.filter (·.1 != q)
-      peerExtensions := s.peerExtensions.filter (·.1 != q) },
+      peerExtensions := s.peerExtensions.filter (·.1 != q)
+      peerPartial := s.peerPartial.filter (·.1.1 != q) },
     -- The score reads its departure from each mesh that holds it.
     { events := (s.mesh.filter fun e => q ∈ e.2).map fun e => (q, .prune e.1) })
 
@@ -934,7 +1173,12 @@ def heartbeat (p : GossipsubParameters) (c : ClientChoices) (sel : Select) (rank
     lastPublish := s.lastPublish.filter fun e => (fanout.lookup e.1).isSome
     backoff }
   -- Gossip Emission, for each topic in mesh and fanout, after their maintenance.
-  let gossip := (s.topics ++ s.fanout.map (·.1)).flatMap (gossipOf p c sel standing s)
+  --
+  -- One choice of peers per topic serves both the IHAVEs and the partial gossip.
+  let chosen := (s.topics ++ s.fanout.map (·.1)).map fun t => (t, gossipPeers p c sel standing s t)
+  let gossip := chosen.flatMap fun (t, peers) => gossipOf p c s t peers
+  -- Partial Message Gossip: the peers that get partial messages in place of an IHAVE.
+  let partialGossip := chosen.flatMap fun (t, peers) => partialGossipOf c s t peers
   -- Message Cache: the windows shift after gossip emission.
   let mcache := s.mcache.shift p.mcache_len
   -- EthLib also drops the expired entries of the seen cache here, and keeps the ended backoffs.
@@ -958,6 +1202,7 @@ def heartbeat (p : GossipsubParameters) (c : ClientChoices) (sel : Select) (rank
     -- The score reads each arrival in a mesh, then each departure.
     { control := grafts ++ prunes ++ gossip
       events := changes.flatMap (fun (t, added, _) => added.map (·, .graft t)) ++
-        changes.flatMap fun (t, _, removed) => removed.map (·, .prune t) })
+        changes.flatMap fun (t, _, removed) => removed.map (·, .prune t)
+      partialGossip })
 
 end EthLib.Networking.Gossip

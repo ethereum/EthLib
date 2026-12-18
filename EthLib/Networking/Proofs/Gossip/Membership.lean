@@ -378,25 +378,57 @@ theorem publish_fanout_fill
   simp only [after, publish_fanout_eq p c sel standing msgId now s hn hf ht, hc]
   exact hsel _ _
 
-/-- The peers that a publish to the fanout sends the message to.
-
-They are exactly the explicit peers and the resulting fanout peers not below the publish threshold.
-
-It needs a message not in the seen cache, a topic not joined and flood publishing off. -/
+/-- The peers that a publish to the fanout sends the message to. -/
 theorem publish_forward_fanout {m : Message}
+    -- The message is not in the seen cache.
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    -- Flood publishing is off, and this node has not joined the topic.
     (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics) (q : PeerId) :
     (q, m) ∈ (publish p c sel standing msgId now m s).2.forward ↔
-      q ∈ s.explicit ∨ q ∈ peersOf (publish p c sel standing msgId now m s).1.fanout m.topic ∧
-        (standing q).belowPublish = false := by
+      -- The peer is explicit, or in the resulting fanout and not below the publish threshold.
+      (q ∈ s.explicit ∨ q ∈ peersOf (publish p c sel standing msgId now m s).1.fanout m.topic ∧
+        (standing q).belowPublish = false) ∧
+      -- It gets no partial messages on the topic.
+      getsPartial c s q m.topic = false := by
   have hfwd : (publish p c sel standing msgId now m s).2.forward =
-      ((peersOf (publish p c sel standing msgId now m s).1.fanout m.topic).filter
-        (fun q => q ∉ s.explicit && !(standing q).belowPublish) ++ s.explicit).map (·, m) := by
+      (((peersOf (publish p c sel standing msgId now m s).1.fanout m.topic).filter
+        (fun q => q ∉ s.explicit && !(standing q).belowPublish) ++ s.explicit).filter
+          fun q => !getsPartial c s q m.topic).map (·, m) := by
     rw [publish_fanout_eq p c sel standing msgId now s hn hf ht]
     simp only [publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte]
     rfl
   rw [hfwd]
-  by_cases hx : q ∈ s.explicit <;> simp [hx]
+  by_cases hx : q ∈ s.explicit
+  · simp [hx]
+  · simp only [hx, List.mem_map, List.mem_filter, List.mem_append, Prod.mk.injEq, and_true,
+      exists_eq_right, decide_not, decide_false, Bool.not_false, Bool.true_and,
+      Bool.not_eq_eq_eq_not, or_false, false_or]
+    exact ⟨fun ⟨⟨a, b⟩, c⟩ => ⟨⟨a, b⟩, c⟩, fun ⟨⟨a, b⟩, c⟩ => ⟨⟨a, b⟩, c⟩⟩
+
+/-- The peers that a publish to the fanout lists for partial messages, with the topic. -/
+theorem publish_partialForward_fanout {m : Message}
+    -- The message is not in the seen cache.
+    (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    -- Flood publishing is off, and this node has not joined the topic.
+    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics) (q : PeerId) :
+    (q, m.topic) ∈ (publish p c sel standing msgId now m s).2.partialForward ↔
+      -- The peer is explicit, or in the resulting fanout and not below the publish threshold.
+      (q ∈ s.explicit ∨ q ∈ peersOf (publish p c sel standing msgId now m s).1.fanout m.topic ∧
+        (standing q).belowPublish = false) ∧
+      -- It gets partial messages on the topic.
+      getsPartial c s q m.topic = true := by
+  have hfwd : (publish p c sel standing msgId now m s).2.partialForward =
+      (((peersOf (publish p c sel standing msgId now m s).1.fanout m.topic).filter
+        (fun q => q ∉ s.explicit && !(standing q).belowPublish) ++ s.explicit).filter
+          fun q => getsPartial c s q m.topic).map (·, m.topic) := by
+    rw [publish_fanout_eq p c sel standing msgId now s hn hf ht]
+    simp only [publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte, Bool.not_not]
+    rfl
+  rw [hfwd]
+  by_cases hx : q ∈ s.explicit
+  · simp [hx]
+  · simp [hx]
+    exact ⟨fun ⟨a, b, c⟩ => ⟨⟨a, c⟩, b⟩, fun ⟨⟨a, c⟩, b⟩ => ⟨a, b, c⟩⟩
 
 /-- A publish forwards only the message it publishes. -/
 theorem publish_forward_message {m m' : Message} {q : PeerId}
@@ -416,9 +448,9 @@ theorem publish_forward_peer {m m' : Message} {q : PeerId}
   by_cases hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = true
   · simp [publish, hn] at h
   · have hn' : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false := by simpa using hn
-    simp only [publish, hn', Bool.false_eq_true, ↓reduceIte, List.mem_map,
+    simp only [publish, hn', Bool.false_eq_true, ↓reduceIte, List.mem_map, List.mem_filter,
       List.mem_append] at h
-    obtain ⟨x, hx, hxe⟩ := h
+    obtain ⟨x, ⟨hx, -⟩, hxe⟩ := h
     obtain ⟨rfl, -⟩ := Prod.mk.inj hxe
     rcases hx with hx | hx
     · exact Or.inr (publishPeers_mem p c sel standing now _ _ hx).2
@@ -426,22 +458,46 @@ theorem publish_forward_peer {m m' : Message} {q : PeerId}
       rw [(publishPeers_keep p c sel standing now _ _).2] at hx
       exact hx
 
-/-- With flood publishing, a new message goes to each mesh peer and announcing peer of its topic.
-
-That holds for each such peer not below the publish threshold. -/
+/-- With flood publishing, a new message goes to each mesh peer and announcing peer of its topic. -/
 theorem publish_flood {m : Message} (hf : c.floodPublish = true)
+    -- The message is not in the seen cache.
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false) {q : PeerId}
+    -- The peer is in the mesh of the topic, or announced the topic.
     (hq : q ∈ peersOf s.mesh m.topic ∨ q ∈ topicPeers s m.topic)
-    (hb : (standing q).belowPublish = false) :
+    -- It is not below the publish threshold, and gets full messages on the topic.
+    (hb : (standing q).belowPublish = false) (hg : getsPartial c s q m.topic = false) :
     (q, m) ∈ (publish p c sel standing msgId now m s).2.forward := by
   simp only [publish, hn, Bool.false_eq_true, ↓reduceIte, publishPeers, hf]
   simp only [List.mem_map, List.mem_append, List.mem_filter]
   by_cases hx : q ∈ s.explicit
-  · exact ⟨q, Or.inr hx, rfl⟩
-  · refine ⟨q, Or.inl ⟨?_, by simp [hx, hb]⟩, rfl⟩
+  · exact ⟨q, ⟨Or.inr hx, by simp [hg]⟩, rfl⟩
+  · refine ⟨q, ⟨Or.inl ⟨?_, by simp [hx, hb]⟩, by simp [hg]⟩, rfl⟩
     by_cases hm : q ∈ peersOf s.mesh m.topic
     · exact Or.inl hm
     · exact Or.inr ⟨hq.resolve_left hm, by simpa using hm⟩
+
+/-- A published message goes to no peer that gets partial messages on its topic. -/
+theorem publish_forward_full {m : Message} {x : PeerId × Message}
+    (h : x ∈ (publish p c sel standing msgId now m s).2.forward) :
+    -- The partial message extension lets that peer get the parts instead.
+    getsPartial c s x.1 m.topic = false := by
+  simp only [publish] at h
+  cases hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m)
+  · simp only [hn, Bool.false_eq_true, ↓reduceIte, List.mem_map, List.mem_filter] at h
+    obtain ⟨q, ⟨-, hq⟩, rfl⟩ := h
+    simpa using hq
+  · simp [hn] at h
+
+/-- Each peer that a publish lists for partial messages gets them on the topic of the message. -/
+theorem publish_partialForward {m : Message} {x : PeerId × String}
+    (h : x ∈ (publish p c sel standing msgId now m s).2.partialForward) :
+    x.2 = m.topic ∧ getsPartial c s x.1 m.topic = true := by
+  simp only [publish] at h
+  cases hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m)
+  · simp only [hn, Bool.false_eq_true, ↓reduceIte, List.mem_map, List.mem_filter] at h
+    obtain ⟨q, ⟨-, hq⟩, rfl⟩ := h
+    exact ⟨rfl, by simpa using hq⟩
+  · simp [hn] at h
 
 /-- Once this node publishes a new message, no later RPC forwards or delivers a message with its ID.
 -/

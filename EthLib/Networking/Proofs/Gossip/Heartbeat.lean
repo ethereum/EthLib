@@ -414,14 +414,28 @@ private theorem meshAfter_outbound (hsel : sel.Lawful) (hD : p.D ≤ p.D_high)
     omega
   · exact hk
 
+/-- A peer chosen for the gossip of a topic is outside its mesh and fanout, and not below gossip. -/
+private theorem gossipPeers_spec (hsel : sel.Lawful) (s' : RouterState) (u : String) {q : PeerId}
+    (hq : q ∈ gossipPeers p c sel standing s' u) :
+    q ∉ peersOf s'.mesh u ∧ q ∉ peersOf s'.fanout u ∧ (standing q).belowGossip = false := by
+  unfold gossipPeers at hq
+  have := (hsel _ _).1.subset hq
+  simp only [gossipCandidates, List.mem_eraseDups] at this
+  replace this := List.mem_filter.1 this
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at this
+  exact ⟨this.2.1.1.1, this.2.1.1.2, this.2.2⟩
+
 /-- Every IHAVE of the gossip of a topic names that topic.
 
-It goes to a peer outside its mesh and fanout, not below the gossip threshold. -/
+It goes to a peer outside its mesh and fanout, not below the gossip threshold.
+
+That peer gets no partial messages on the topic. -/
 private theorem gossipOf_spec (hsel : sel.Lawful) (s' : RouterState) (u : String) {q : PeerId}
-    {ctl : Control} (hc : (q, ctl) ∈ gossipOf p c sel standing s' u) {h : IHave}
+    {ctl : Control} (hc : (q, ctl) ∈ gossipOf p c s' u (gossipPeers p c sel standing s' u))
+    {h : IHave}
     (hh : h ∈ ctl.ihave) :
     h.topicId = u ∧ q ∉ peersOf s'.mesh u ∧ q ∉ peersOf s'.fanout u ∧
-      (standing q).belowGossip = false := by
+      (standing q).belowGossip = false ∧ getsPartial c s' q u = false := by
   unfold gossipOf at hc
   split at hc
   · simp at hc
@@ -429,11 +443,24 @@ private theorem gossipOf_spec (hsel : sel.Lawful) (s' : RouterState) (u : String
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
     simp only [List.mem_singleton] at hh
     subst hh
-    have := (hsel _ _).1.subset hr
-    simp only [gossipCandidates, List.mem_eraseDups] at this
-    replace this := List.mem_filter.1 this
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at this
-    exact ⟨rfl, this.2.1.1.1, this.2.1.1.2, this.2.2⟩
+    obtain ⟨hr, hg⟩ := List.mem_filter.1 hr
+    obtain ⟨h1, h2, h3⟩ := gossipPeers_spec p c sel standing hsel s' u hr
+    exact ⟨rfl, h1, h2, h3, by simpa using hg⟩
+
+/-- Every peer listed for the partial gossip of a topic gets partial messages there. -/
+private theorem partialGossipOf_spec (hsel : sel.Lawful) (s' : RouterState) (u : String)
+    {q : PeerId} {t : String}
+    (hx : (q, t) ∈ partialGossipOf c s' u (gossipPeers p c sel standing s' u)) :
+    -- The entry names the topic, and its peer is outside the mesh and fanout of the topic.
+    t = u ∧ q ∉ peersOf s'.mesh u ∧ q ∉ peersOf s'.fanout u ∧
+      -- The peer is not below the gossip threshold, and gets partial messages on the topic.
+      (standing q).belowGossip = false ∧ getsPartial c s' q u = true := by
+  unfold partialGossipOf at hx
+  obtain ⟨r, hr, he⟩ := List.mem_map.1 hx
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+  obtain ⟨hr, hg⟩ := List.mem_filter.1 hr
+  obtain ⟨h1, h2, h3⟩ := gossipPeers_spec p c sel standing hsel s' u hr
+  exact ⟨rfl, h1, h2, h3, hg⟩
 
 /-- After a heartbeat, every mesh has at most the high bound plus the outbound count of peers.
 
@@ -732,13 +759,13 @@ theorem heartbeat_gossip_mesh (hsel : sel.Lawful) {q : PeerId} {ctl : Control}
     (hc : (q, ctl) ∈ (heartbeat p c sel rank standing now s).2.control) {h : IHave}
     (hh : h ∈ ctl.ihave) :
     q ∉ peersOf (heartbeat p c sel rank standing now s).1.mesh h.topicId := by
-  simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map] at hc
+  simp only [heartbeat, List.flatMap_map, List.mem_append, List.mem_flatMap, List.mem_map] at hc
   rcases hc with (⟨_, _, a, _, he⟩ | ⟨_, _, a, _, he⟩) | ⟨u, hu, hg⟩
   · obtain ⟨-, rfl⟩ := Prod.mk.inj he
     simp [graftOf] at hh
   · obtain ⟨-, rfl⟩ := Prod.mk.inj he
     simp [pruneOf] at hh
-  · obtain ⟨rfl, h1, h2, h3⟩ := gossipOf_spec p c sel standing hsel _ u hg hh
+  · obtain ⟨rfl, h1, h2, h3, -⟩ := gossipOf_spec p c sel standing hsel _ u hg hh
     exact h1
 
 /-- No IHAVE of a heartbeat goes to a peer in the fanout of its topic after the heartbeat. -/
@@ -746,13 +773,13 @@ theorem heartbeat_gossip_fanout (hsel : sel.Lawful) {q : PeerId} {ctl : Control}
     (hc : (q, ctl) ∈ (heartbeat p c sel rank standing now s).2.control) {h : IHave}
     (hh : h ∈ ctl.ihave) :
     q ∉ peersOf (heartbeat p c sel rank standing now s).1.fanout h.topicId := by
-  simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map] at hc
+  simp only [heartbeat, List.flatMap_map, List.mem_append, List.mem_flatMap, List.mem_map] at hc
   rcases hc with (⟨_, _, a, _, he⟩ | ⟨_, _, a, _, he⟩) | ⟨u, hu, hg⟩
   · obtain ⟨-, rfl⟩ := Prod.mk.inj he
     simp [graftOf] at hh
   · obtain ⟨-, rfl⟩ := Prod.mk.inj he
     simp [pruneOf] at hh
-  · obtain ⟨rfl, h1, h2, h3⟩ := gossipOf_spec p c sel standing hsel _ u hg hh
+  · obtain ⟨rfl, h1, h2, h3, -⟩ := gossipOf_spec p c sel standing hsel _ u hg hh
     exact h2
 
 /-- No IHAVE of a heartbeat goes to a peer below the gossip threshold. -/
@@ -760,27 +787,79 @@ theorem heartbeat_gossip_standing (hsel : sel.Lawful) {q : PeerId} {ctl : Contro
     (hc : (q, ctl) ∈ (heartbeat p c sel rank standing now s).2.control) {h : IHave}
     (hh : h ∈ ctl.ihave) :
     (standing q).belowGossip = false := by
-  simp only [heartbeat, List.mem_append, List.mem_flatMap, List.mem_map] at hc
+  simp only [heartbeat, List.flatMap_map, List.mem_append, List.mem_flatMap, List.mem_map] at hc
   rcases hc with (⟨_, _, a, _, he⟩ | ⟨_, _, a, _, he⟩) | ⟨u, hu, hg⟩
   · obtain ⟨-, rfl⟩ := Prod.mk.inj he
     simp [graftOf] at hh
   · obtain ⟨-, rfl⟩ := Prod.mk.inj he
     simp [pruneOf] at hh
-  · obtain ⟨rfl, h1, h2, h3⟩ := gossipOf_spec p c sel standing hsel _ u hg hh
+  · obtain ⟨rfl, h1, h2, h3, -⟩ := gossipOf_spec p c sel standing hsel _ u hg hh
     exact h3
 
-/-- The gossip of a topic whose windows hold message IDs reaches the gossip share of its candidates.
-
-That share is at least the lazy degree, or every candidate when there are fewer. -/
+/-- The gossip of a topic with IDs in its windows reaches the gossip share of its candidates. -/
 theorem gossipOf_length (hsel : sel.Lawful) (s' : RouterState) {t : String}
     (h : s'.mcache.gossipIds p.mcache_gossip t ≠ []) :
-    (gossipOf p c sel standing s' t).length =
+    -- Each chosen peer gets an IHAVE, or is listed for partial gossip in its place.
+    (gossipOf p c s' t (gossipPeers p c sel standing s' t)).length +
+        (partialGossipOf c s' t (gossipPeers p c sel standing s' t)).length =
+      -- The share is at least the lazy degree, or every candidate when there are fewer.
       min (gossipCount p c (gossipCandidates standing s' t).length)
         (gossipCandidates standing s' t).length := by
+  have hs := List.length_eq_countP_add_countP (fun q => getsPartial c s' q t)
+    (l := gossipPeers p c sel standing s' t)
+  simp only [List.countP_eq_length_filter, decide_not, Bool.decide_eq_true] at hs
+  unfold gossipOf partialGossipOf
+  split
+  · contradiction
+  · rw [List.length_map, List.length_map, Nat.add_comm, ← hs]
+    exact (hsel _ _).2
+
+/-- The IHAVEs of a topic with IDs in its windows go to the chosen peers that get full messages. -/
+theorem gossipOf_peers (s' : RouterState) {t : String} (peers : List PeerId)
+    (h : s'.mcache.gossipIds p.mcache_gossip t ≠ []) :
+    -- Each such peer gets one IHAVE, in the order of the choice.
+    (gossipOf p c s' t peers).map (·.1) = peers.filter fun q => !getsPartial c s' q t := by
   unfold gossipOf
   split
   · contradiction
-  · rw [List.length_map, (hsel _ _).2]
+  · simp [List.map_map, Function.comp_def]
+
+/-- The partial gossip of a topic lists the chosen peers that get partial messages there. -/
+theorem partialGossipOf_peers (s' : RouterState) (t : String) (peers : List PeerId) :
+    (partialGossipOf c s' t peers).map (·.1) = peers.filter fun q => getsPartial c s' q t := by
+  simp [partialGossipOf, List.map_map, Function.comp_def]
+
+/-- No IHAVE of a heartbeat goes to a peer that gets partial messages on its topic. -/
+theorem heartbeat_gossip_partial (hsel : sel.Lawful) {q : PeerId} {ctl : Control}
+    (hc : (q, ctl) ∈ (heartbeat p c sel rank standing now s).2.control) {h : IHave}
+    (hh : h ∈ ctl.ihave) :
+    -- Partial Message Gossip asks for a partial message in place of an IHAVE to such a peer.
+    getsPartial c s q h.topicId = false := by
+  simp only [heartbeat, List.flatMap_map, List.mem_append, List.mem_flatMap, List.mem_map] at hc
+  rcases hc with (⟨_, _, a, _, he⟩ | ⟨_, _, a, _, he⟩) | ⟨u, hu, hg⟩
+  · obtain ⟨-, rfl⟩ := Prod.mk.inj he
+    simp [graftOf] at hh
+  · obtain ⟨-, rfl⟩ := Prod.mk.inj he
+    simp [pruneOf] at hh
+  · obtain ⟨rfl, -, -, -, h4⟩ := gossipOf_spec p c sel standing hsel _ u hg hh
+    exact h4
+
+/-- Each peer that a heartbeat lists for partial gossip gets partial messages on that topic. -/
+theorem heartbeat_partialGossip
+    -- The selector picks a sublist of the asked length.
+    (hsel : sel.Lawful) {q : PeerId} {t : String}
+    -- The peer and the topic are listed for partial gossip.
+    (hx : (q, t) ∈ (heartbeat p c sel rank standing now s).2.partialGossip) :
+    -- It gets partial messages there, and is outside the mesh of the topic after the heartbeat.
+    getsPartial c s q t = true ∧ q ∉ peersOf (heartbeat p c sel rank standing now s).1.mesh t ∧
+      -- It is outside the fanout of the topic after the heartbeat.
+      q ∉ peersOf (heartbeat p c sel rank standing now s).1.fanout t ∧
+      -- It is not below the gossip threshold.
+      (standing q).belowGossip = false := by
+  simp only [heartbeat, List.flatMap_map, List.mem_flatMap] at hx
+  obtain ⟨u, -, hg⟩ := hx
+  obtain ⟨rfl, h1, h2, h3, h4⟩ := partialGossipOf_spec p c sel standing hsel _ u hg
+  exact ⟨h4, h1, h2, h3⟩
 
 /-- The fanout of a topic after a heartbeat, from its entry before. -/
 private theorem lookup_fanoutAfter (t : String) :

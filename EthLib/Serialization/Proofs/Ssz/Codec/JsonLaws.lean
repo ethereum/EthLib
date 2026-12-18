@@ -6,6 +6,7 @@ public import Std.Data.TreeMap.Raw.WF
 public import Std.Data.TreeMap.Raw.Lemmas
 public import Std.Data.String.ToNat
 public import EthLib.Base.Proofs.Json.Object
+import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 
 /-! Reading back what the JSON mapping writes, and what the mapping does not pin down. -/
@@ -131,17 +132,11 @@ theorem byteDigitsFrom_map : ∀ (bytes : List UInt8) (out : Bytes),
     -- Both sides hold the same array: the bytes so far, this byte, then the rest.
     simp [ByteArray.ext_iff, ByteArray.data_push, ByteArray.data_append]
 
-/-- The UTF-8 bytes of a text decode back to it. -/
-private theorem fromUTF8?_toByteArray (text : String) :
-    String.fromUTF8? text.toByteArray = some text := by
-  have valid : ByteArray.IsValidUTF8 text.toByteArray := text.isValidUTF8
-  simp [String.fromUTF8?, valid, String.fromUTF8]
-
 /-- A text within the limit is written as itself, under the text spelling. -/
 theorem jsonOf_text {limit : Nat} {text : String} (fitted : text.utf8ByteSize ≤ limit) :
     jsonOf (.byteList limit) .text (.bytes text.toByteArray) = .ok (.str text) := by
   simp [jsonOf, fitted, byteListJson, Spelling.isDigits, Spelling.isText,
-    fromUTF8?_toByteArray]
+    EthLib.Base.fromUTF8?_toByteArray]
 
 /-- A text within the limit reads back as its UTF-8 bytes, under the text spelling. -/
 theorem valueOf_text {limit : Nat} {text : String} (fitted : text.utf8ByteSize ≤ limit) :

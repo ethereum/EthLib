@@ -23,7 +23,7 @@ class GossipsubParametersValue(TypedDict):
 
 
 class ClientChoicesValue(TypedDict):
-    """The values that gossipsub v1.1 leaves to the client."""
+    """The values that gossipsub v1.1 and the partial message extension leave to the client."""
 
     d_score: int
     d_out: int
@@ -36,6 +36,9 @@ class ClientChoicesValue(TypedDict):
     max_i_have_length: int
     gossip_retransmission: int
     max_i_dont_want_messages: int
+    partial_requests: list[str]
+    partial_supports: list[str]
+    partial_grace: list[str]
 
 
 class StandingValue(TypedDict):
@@ -161,6 +164,10 @@ class GossipCountsValue(TypedDict):
     idontwants: list[tuple[bytes, int]]
 
 
+# What a peer said of partial messages on a topic: neither, can send them, or asked for them.
+PartialMode: TypeAlias = Literal["neither", "sends", "requests"]
+
+
 class RouterStateValue(TypedDict):
     """The state of a router, with message IDs of 20 bytes and times in milliseconds."""
 
@@ -177,14 +184,16 @@ class RouterStateValue(TypedDict):
     counts: GossipCountsValue
     dont_send: list[tuple[bytes, SeenCacheValue]]
     peer_extensions: list[tuple[bytes, ControlExtensionsValue | None]]
+    peer_partial: list[tuple[tuple[bytes, str], PartialMode]]
 
 
-# A score event: a mesh change, a delivery, an early GRAFT, or extensions after the first RPC.
+# A score event: a mesh change, a delivery, an early GRAFT, or a protocol violation.
 ScoreEvent: TypeAlias = (
     tuple[Literal["graft", "prune", "graft_in_backoff"], str]
     | tuple[Literal["first"], str, bytes, ValidationResult]
     | tuple[Literal["duplicate"], str, bytes]
-    | Literal["extensions_after_first"]
+    | tuple[Literal["partial_delivery"], str, ValidationResult]
+    | Literal["extensions_after_first", "unrequested_partial"]
 )
 
 
@@ -196,6 +205,10 @@ class OutValue(TypedDict):
     control: list[tuple[bytes, ControlValue]]
     delivered: list[MessageValue]
     events: list[tuple[bytes, ScoreEvent]]
+    partials: list[tuple[bytes, PartialMessagesExtensionValue]]
+    delivered_partials: list[tuple[bytes, PartialMessagesExtensionValue]]
+    partial_gossip: list[tuple[bytes, str]]
+    partial_forward: list[tuple[bytes, str]]
 
 
 __all__ = [
@@ -212,6 +225,7 @@ __all__ = [
     "MessageValue",
     "OutValue",
     "PartialMessagesExtensionValue",
+    "PartialMode",
     "PeerInfoValue",
     "PruneValue",
     "RouterStateValue",
