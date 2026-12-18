@@ -576,7 +576,9 @@ private theorem checkSubtree_root
     (start : Hash32)
     {right : Option (List Nibble)}
     -- The plain trie of the entries has the root `root'`.
-    (hroot : root hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩ = .ok root')
+    (hroot : root hash
+        { secured := false
+          data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) } = .ok root')
     -- The paths of the keys are in strictly increasing order.
     (hsorted : strictlyIncreasing
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
@@ -585,7 +587,8 @@ private theorem checkSubtree_root
     -- Each end is the path of a 32-byte key whose proof in the trie has only honest nodes.
     (hproofs : ∀ path, (path = bytesToNibbleList ⟨start.toArray⟩ ∨ right = some path) →
       ∃ key : Hash32, path = bytesToNibbleList ⟨key.toArray⟩ ∧ ∃ single,
-        getProof hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩
+        getProof hash
+            { secured := false, data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) }
           ⟨key.toArray⟩ = .ok single ∧ ∀ x ∈ single, x ∈ honest) :
     -- The check from the root runs on the keys of the trie in the range.
     checkSubtree hash (proof.map fun encoded => (hash encoded, encoded))
@@ -666,7 +669,9 @@ theorem verifyRange_complete
     {root' : Hash32} (start : Hash32) (count : Nat) {last : Hash32 × ByteArray}
     {first second proof : List ByteArray}
     -- The plain trie of the entries, whose keys are 32-byte hashes, has the root `root'`.
-    (hroot : root hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩ = .ok root')
+    (hroot : root hash
+        { secured := false
+          data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) } = .ok root')
     -- The keys are strictly increasing, as any trie of distinct keys can be listed with one root.
     (hsorted : strictlyIncreasing
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
@@ -674,10 +679,12 @@ theorem verifyRange_complete
     (hlast : ((data.filter fun entry => bytesToNibbleList ⟨start.toArray⟩ ≤
       bytesToNibbleList ⟨entry.1.toArray⟩).take count).getLast? = some last)
     -- The proof of the start in the trie is `first`.
-    (hfirst : getProof hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩
+    (hfirst : getProof hash
+        { secured := false, data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) }
       ⟨start.toArray⟩ = .ok first)
     -- The proof of the last key in the trie is `second`.
-    (hsecond : getProof hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩
+    (hsecond : getProof hash
+        { secured := false, data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) }
       ⟨last.1.toArray⟩ = .ok second)
     -- The sent proof holds every node of the two proofs, in any order, and maybe other nodes.
     (hproof : ∀ x ∈ first ++ second, x ∈ proof) :
@@ -764,7 +771,9 @@ theorem verifyRange_complete_nil
     (hash : ByteArray → Hash32) {data : List (Hash32 × ByteArray)}
     {root' : Hash32} (start : Hash32) {first proof : List ByteArray}
     -- The plain trie of the entries has the root `root'`.
-    (hroot : root hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩ = .ok root')
+    (hroot : root hash
+        { secured := false
+          data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) } = .ok root')
     -- The paths of the keys are in strictly increasing order.
     (hsorted : strictlyIncreasing
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
@@ -772,7 +781,8 @@ theorem verifyRange_complete_nil
     (hnone : ∀ entry ∈ data,
       bytesToNibbleList ⟨entry.1.toArray⟩ < bytesToNibbleList ⟨start.toArray⟩)
     -- The proof of the start in the trie is `first`.
-    (hfirst : getProof hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩
+    (hfirst : getProof hash
+        { secured := false, data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) }
       ⟨start.toArray⟩ = .ok first)
     -- The sent proof holds every node of that proof, and maybe other nodes.
     (hproof : ∀ x ∈ first, x ∈ proof) :
@@ -811,7 +821,9 @@ theorem verifyRange_whole
     (hash : ByteArray → Hash32) {data : List (Hash32 × ByteArray)}
     {root' : Hash32} (start : Hash32)
     -- The plain trie of the entries has the root `root'`.
-    (hroot : root hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩ = .ok root')
+    (hroot : root hash
+        { secured := false
+          data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) } = .ok root')
     -- The paths of the keys are in strictly increasing order.
     (hsorted : strictlyIncreasing
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)

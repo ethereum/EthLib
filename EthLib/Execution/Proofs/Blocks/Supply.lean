@@ -111,7 +111,11 @@ theorem stateTransition_supply_le {chain : BlockChain} {block : Block fork Trans
       recentHashes chain.recent = .ok hashes ∧
       -- The body that the transition runs gives that output, from the state before the block.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
-        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+        { preState := chain.state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ } = .ok output ∧
       -- The supply after plus those fees is at most the supply before plus the created ether.
       post.supply + burnedWei (blockEnvironment chain.config hashes block.header)
           output.toBodyOutput ≤ chain.state.supply + createdWei block := by
@@ -132,7 +136,11 @@ theorem stateTransition_supply_of_glamsterdam {chain : BlockChain}
       recentHashes chain.recent = .ok hashes ∧
       -- The body that the transition runs gives that output, from the state before the block.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
-        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+        { preState := chain.state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ } = .ok output ∧
       -- The supply after plus the fees of that body equals the supply before plus created ether.
       post.supply + burnedWei (blockEnvironment chain.config hashes block.header)
           output.toBodyOutput = chain.state.supply + createdWei block := by

@@ -225,7 +225,9 @@ theorem verifyRange_eq
     verifyRange hash root start entries proof =
       -- With no proof, the check builds the trie of the entries.
       if proof.isEmpty then
-        match Trie.root hash ⟨false, entries.map fun (key, value) => (⟨key.toArray⟩, value)⟩ with
+        match Trie.root hash
+            { secured := false
+              data := entries.map fun (key, value) => (⟨key.toArray⟩, value) } with
         -- A built root equal to `root` passes with no key after the range, another one fails.
         | .ok built => if built = root then .ok false else .error .mismatch
         -- A failed RLP encoding is passed on.

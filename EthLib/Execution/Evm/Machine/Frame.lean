@@ -308,7 +308,14 @@ structure Substate where
   accessedStorageKeys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)
 
 /-- The substate with no account, no log, no refund and no access. -/
-def Substate.empty : Substate := ⟨∅, #[], #[], ∅, 0, ∅, ∅⟩
+def Substate.empty : Substate :=
+  { accountsToDelete := ∅
+    logs := #[]
+    simulatedLogs := #[]
+    touchedAccounts := ∅
+    refundCounter := 0
+    accessedAddresses := ∅
+    accessedStorageKeys := ∅ }
 
 /-- The state of one frame of execution at fork `fork`, with a gas meter of type `Meter`. -/
 structure Evm (fork : Fork) (Meter : Type) where

@@ -139,10 +139,10 @@ def bytesToG2 (raw : List UInt8) : Except AltBn128Error Point2 := do
   let x0 ← bytesToFp ((raw.drop 32).take 32)
   let y1 ← bytesToFp ((raw.drop 64).take 32)
   let y0 ← bytesToFp (raw.drop 96)
-  let x : Fp2 := ⟨x0, x1⟩
-  let y : Fp2 := ⟨y0, y1⟩
+  let x : Fp2 := { c0 := x0, c1 := x1 }
+  let y : Fp2 := { c0 := y0, c1 := y1 }
   -- The point at infinity is encoded as `(0, 0)`.
-  if x = ⟨0, 0⟩ ∧ y = ⟨0, 0⟩ then
+  if x = { c0 := 0, c1 := 0 } ∧ y = { c0 := 0, c1 := 0 } then
     return .infinity
   let point := Point2.affine x y
   -- Not an element of `G_2` if not on the curve `Y^2 = X^3 + 3/(i+9)`.

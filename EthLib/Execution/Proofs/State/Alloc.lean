@@ -27,14 +27,15 @@ private theorem getElem?_insert_ne {β : Type} (m : Std.ExtTreeMap Address β) (
 
 /-- The state of a list of accounts is the fold of its additions from the empty state. -/
 private theorem ofAllocEntries_eq (entries : List AllocEntry) :
-    ofAllocEntries entries = entries.foldlM addAllocEntry ⟨∅, ∅, ∅⟩ := rfl
+    ofAllocEntries entries =
+        entries.foldlM addAllocEntry { accounts := ∅, storage := ∅, code := ∅ } := rfl
 
 /-- An addition that succeeds takes a new address and inserts the account and its storage. -/
 private theorem addAllocEntry_eq_ok {state state' : State} {entry : AllocEntry}
     (h : addAllocEntry state entry = .ok state') :
     entry.address ∉ state.accounts ∧
       state'.accounts = state.accounts.insert entry.address
-        ⟨entry.nonce, entry.balance, keccak256 entry.code⟩ ∧
+        { nonce := entry.nonce, balance := entry.balance, codeHash := keccak256 entry.code } ∧
       state'.storage = state.storage.insert entry.address (.ofList entry.storage) := by
   unfold addAllocEntry at h
   by_cases hm : entry.address ∈ state.accounts
@@ -99,7 +100,8 @@ private theorem foldlM_addAllocEntry_ok (entries : List AllocEntry) (state final
     -- The next two facts hold for each entry `e`.
     (∀ e ∈ entries,
       -- The address of `e` holds an account with the nonce, balance and code hash of `e`.
-      final.accounts[e.address]? = some ⟨e.nonce, e.balance, keccak256 e.code⟩ ∧
+      final.accounts[e.address]? =
+          some { nonce := e.nonce, balance := e.balance, codeHash := keccak256 e.code } ∧
       -- The address of `e` holds the storage of `e`.
       final.storage[e.address]? = some (.ofList e.storage)) ∧
     -- Exactly the addresses of `state` and of the entries have an account in `final`.
@@ -211,7 +213,8 @@ theorem ofAllocEntries_isOk_iff (entries : List AllocEntry) :
 theorem ofAllocEntries_accounts {entries : List AllocEntry} {state : State}
     (h : ofAllocEntries entries = .ok state) (entry : AllocEntry) (hentry : entry ∈ entries) :
     state.accounts[entry.address]? =
-      some ⟨entry.nonce, entry.balance, keccak256 entry.code⟩ := by
+      some
+        { nonce := entry.nonce, balance := entry.balance, codeHash := keccak256 entry.code } := by
   rw [ofAllocEntries_eq] at h
   exact (foldlM_addAllocEntry_ok _ _ _ h).2.1 entry hentry |>.1
 

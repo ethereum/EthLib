@@ -72,7 +72,12 @@ def start (gas reservoir : Nat) : StateGasMeter :=
   -- EIP-8037: the state gas from the gas left is 0 at the start of each call frame.
   --
   -- The baseline is the reservoir at the entry of the frame.
-  ⟨gas, reservoir, reservoir, 0, 0, reservoir⟩
+  { gasLeft := gas
+    reservoir := reservoir
+    baseline := reservoir
+    spill := 0
+    committed := 0
+    grant := reservoir }
 
 /-- The meter after a charge of `amount` execution gas, or out of gas. -/
 def charge (meter : StateGasMeter) (amount : Nat) : Except EvmError StateGasMeter :=

@@ -34,10 +34,19 @@ Its execution gas is capped by the gas of `message`.
 
 It carries `message`, with the current target of the frame, which its caller reads. -/
 def lowerMeter (evm : Evm fork StateGasMeter) (message : Message fork) : Evm fork Nat :=
-  ⟨evm.pc, evm.stack, evm.memory, evm.code, evm.validJumpDestinations,
-    min evm.gas.gasLeft message.gas, evm.running,
-    { message with currentTarget := evm.message.currentTarget }, evm.output, evm.returnData,
-    evm.state, evm.substate, evm.error⟩
+  { pc := evm.pc
+    stack := evm.stack
+    memory := evm.memory
+    code := evm.code
+    validJumpDestinations := evm.validJumpDestinations
+    gas := min evm.gas.gasLeft message.gas
+    running := evm.running
+    message := { message with currentTarget := evm.message.currentTarget }
+    output := evm.output
+    returnData := evm.returnData
+    state := evm.state
+    substate := evm.substate
+    error := evm.error }
 
 /-- A frame follows itself seen under one counter, with the message that it carries there. -/
 theorem followsMeter_lowerMeter (evm : Evm fork StateGasMeter) (message : Message fork) :

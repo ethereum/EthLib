@@ -89,31 +89,45 @@ structure SystemContract where
 
 /-- The beacon roots contract of EIP-4788, from Dencun. -/
 def BEACON_ROOTS_CONTRACT : SystemContract :=
-  ⟨"BEACON_ROOTS_ADDRESS", BEACON_ROOTS_ADDRESS, .dencun, .start⟩
+  { name := "BEACON_ROOTS_ADDRESS"
+    address := BEACON_ROOTS_ADDRESS
+    since := .dencun
+    kind := .start }
 
 /-- The history storage contract of EIP-2935, from Pectra. -/
 def HISTORY_STORAGE_CONTRACT : SystemContract :=
-  ⟨"HISTORY_STORAGE_ADDRESS", HISTORY_STORAGE_ADDRESS, .pectra, .start⟩
+  { name := "HISTORY_STORAGE_ADDRESS"
+    address := HISTORY_STORAGE_ADDRESS
+    since := .pectra
+    kind := .start }
 
 /-- The withdrawal request contract of EIP-7002, from Pectra. -/
 def WITHDRAWAL_REQUEST_CONTRACT : SystemContract :=
-  ⟨"WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS", WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS, .pectra,
-    .requests WITHDRAWAL_REQUEST_TYPE⟩
+  { name := "WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS"
+    address := WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS
+    since := .pectra
+    kind := .requests WITHDRAWAL_REQUEST_TYPE }
 
 /-- The consolidation request contract of EIP-7251, from Pectra. -/
 def CONSOLIDATION_REQUEST_CONTRACT : SystemContract :=
-  ⟨"CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS", CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS, .pectra,
-    .requests CONSOLIDATION_REQUEST_TYPE⟩
+  { name := "CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS"
+    address := CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS
+    since := .pectra
+    kind := .requests CONSOLIDATION_REQUEST_TYPE }
 
 /-- The builder deposit contract of EIP-8282, from Glamsterdam. -/
 def BUILDER_DEPOSIT_CONTRACT : SystemContract :=
-  ⟨"BUILDER_DEPOSIT_CONTRACT_ADDRESS", BUILDER_DEPOSIT_CONTRACT_ADDRESS, .glamsterdam,
-    .requests BUILDER_DEPOSIT_REQUEST_TYPE⟩
+  { name := "BUILDER_DEPOSIT_CONTRACT_ADDRESS"
+    address := BUILDER_DEPOSIT_CONTRACT_ADDRESS
+    since := .glamsterdam
+    kind := .requests BUILDER_DEPOSIT_REQUEST_TYPE }
 
 /-- The builder exit contract of EIP-8282, from Glamsterdam. -/
 def BUILDER_EXIT_CONTRACT : SystemContract :=
-  ⟨"BUILDER_EXIT_CONTRACT_ADDRESS", BUILDER_EXIT_CONTRACT_ADDRESS, .glamsterdam,
-    .requests BUILDER_EXIT_REQUEST_TYPE⟩
+  { name := "BUILDER_EXIT_CONTRACT_ADDRESS"
+    address := BUILDER_EXIT_CONTRACT_ADDRESS
+    since := .glamsterdam
+    kind := .requests BUILDER_EXIT_REQUEST_TYPE }
 
 /-- Every system contract, in the order in which a block calls them.
 

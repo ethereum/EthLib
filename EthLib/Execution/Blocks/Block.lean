@@ -80,7 +80,7 @@ def ofItem (forkOf : Nat → Fork) (item : Item) : Except RlpError (Block fork T
   -- An ommer that fails reports the field of the ommers, at index 2.
   let ommers ← (ommerItems.mapM (Header.ofItemAtNumber forkOf)).mapError (.inField 2)
   let (withdrawals, _) ← Item.readSince (f := .shapella) (α := List Withdrawal) n items
-  return ⟨header, transactions, ommers, withdrawals⟩
+  return { header, transactions, ommers, withdrawals }
 
 /-- The RLP encoding of a block: the encoding of its item. -/
 def encode (b : Block fork Tx) : Except RlpError ByteArray := Serialization.Rlp.encode b.toItem

@@ -52,7 +52,7 @@ Each range is a start and a size, read in order.
 
 Source: the memory growth `M` of Appendix H.1 of the Yellow Paper. -/
 def extendMemory (currentSize : Nat) : List (U256 × U256) → ExtendMemory
-  | [] => ⟨0, 0⟩
+  | [] => { cost := 0, expandBy := 0 }
   | (startPosition, size) :: extensions =>
     -- `M(s, f, l) = s` for `l = 0`: a range of size 0 never grows memory.
     if size = 0 then
@@ -73,7 +73,7 @@ def extendMemory (currentSize : Nat) : List (U256 × U256) → ExtendMemory
         -- The growth pays the price of the new size minus the price of the old size.
         --
         -- Appendix H.1: `C_mem(mu'_i) - C_mem(mu_i)`, as a sum of one difference per growing range.
-        ⟨memoryGasCost afterSize - memoryGasCost beforeSize + rest.cost,
-          afterSize - beforeSize + rest.expandBy⟩
+        { cost := memoryGasCost afterSize - memoryGasCost beforeSize + rest.cost
+          expandBy := afterSize - beforeSize + rest.expandBy }
 
 end EthLib.Execution.Evm

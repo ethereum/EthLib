@@ -212,7 +212,11 @@ theorem processTransaction_stateGas_le_of_glamsterdam {env : BlockEnvironment fo
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
       -- The transaction gives `message`, with the execution gas.
-      transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
+      transactionMessage env
+          { origin := included.sender
+            gasPrice := included.gasPrice
+            blobVersionedHashes := fun _ => tx.blobHashes
+            precompiles := some }
           included.sender target gas.execution tx = .ok message ∧
       -- The message call, with the reservoir, gives `output`.
       processMessageCall (Meter := StateGasMeter) env.chainId.toNat

@@ -36,8 +36,19 @@ variable {fork : Fork}
 
 /-- A frame with the same fields and a state gas meter in place of its counter. -/
 def withStateGas (evm : Evm fork Nat) (meter : StateGasMeter) : Evm fork StateGasMeter :=
-  ⟨evm.pc, evm.stack, evm.memory, evm.code, evm.validJumpDestinations, meter, evm.running,
-    evm.message, evm.output, evm.returnData, evm.state, evm.substate, evm.error⟩
+  { pc := evm.pc
+    stack := evm.stack
+    memory := evm.memory
+    code := evm.code
+    validJumpDestinations := evm.validJumpDestinations
+    gas := meter
+    running := evm.running
+    message := evm.message
+    output := evm.output
+    returnData := evm.returnData
+    state := evm.state
+    substate := evm.substate
+    error := evm.error }
 
 section Fields
 

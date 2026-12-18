@@ -281,7 +281,7 @@ theorem root_of_prepareData {hash : ByteArray → Hash32} {trie : Trie} {obj : L
 /-- The root does not depend on the order of the entries, when the keys have distinct paths. -/
 theorem root_perm (hash : ByteArray → Hash32) {secured : Bool} {data data' : List (ByteArray × ByteArray)}
     (hperm : data.Perm data') (hpaths : (data.map fun entry => keyPath hash secured entry.1).Nodup) :
-    root hash ⟨secured, data⟩ = root hash ⟨secured, data'⟩ := by
+    root hash { secured, data } = root hash { secured, data := data' } := by
   by_cases hempty : ∃ entry ∈ data, entry.2.size = 0
   · -- Both orders hold the empty value, so neither has a root.
     obtain ⟨entry, hmem, hsize⟩ := hempty
@@ -306,7 +306,7 @@ theorem hashBytes_injective : Function.Injective fun digest : Hash32 => (⟨dige
 theorem root_plain_eq (hash : ByteArray → Hash32) {data data' : List (ByteArray × ByteArray)}
     (hkeys : (data.map Prod.fst).Nodup) (hkeys' : (data'.map Prod.fst).Nodup)
     (hentries : ∀ entry, entry ∈ data ↔ entry ∈ data') :
-    root hash ⟨false, data⟩ = root hash ⟨false, data'⟩ := by
+    root hash { secured := false, data } = root hash { secured := false, data := data' } := by
   apply root_perm hash ((List.perm_ext_iff_of_nodup (nodup_of_map _ hkeys) (nodup_of_map _ hkeys')).mpr hentries)
   -- Distinct keys have distinct nibbles.
   simpa [keyPath_eq, List.map_map, Function.comp_def] using
@@ -317,7 +317,7 @@ theorem root_secured_eq (hash : ByteArray → Hash32) {data data' : List (ByteAr
     -- Two keys with one hash would share one path.
     (hhashes : (data.map fun entry => hash entry.1).Nodup) (hhashes' : (data'.map fun entry => hash entry.1).Nodup)
     (hentries : ∀ entry, entry ∈ data ↔ entry ∈ data') :
-    root hash ⟨true, data⟩ = root hash ⟨true, data'⟩ := by
+    root hash { secured := true, data } = root hash { secured := true, data := data' } := by
   apply root_perm hash ((List.perm_ext_iff_of_nodup (nodup_of_map _ hhashes) (nodup_of_map _ hhashes')).mpr hentries)
   -- Distinct hashes have distinct bytes, and distinct bytes have distinct nibbles.
   have hbytes := nodup_map_of_injective hashBytes_injective hhashes
@@ -326,8 +326,9 @@ theorem root_secured_eq (hash : ByteArray → Hash32) {data data' : List (ByteAr
 
 /-- A secured trie has the root of the plain trie keyed by the hashes of its keys. -/
 theorem root_secured_eq_plain (hash : ByteArray → Hash32) (data : List (ByteArray × ByteArray)) :
-    root hash ⟨true, data⟩ =
-      root hash ⟨false, data.map fun entry => (⟨(hash entry.1).toArray⟩, entry.2)⟩ := by
+    root hash { secured := true, data } =
+      root hash { secured := false
+                  data := data.map fun entry => (⟨(hash entry.1).toArray⟩, entry.2) } := by
   by_cases hempty : ∃ entry ∈ data, entry.2.size = 0
   · -- Both tries hold the empty value, so neither has a root.
     obtain ⟨entry, hmem, hsize⟩ := hempty

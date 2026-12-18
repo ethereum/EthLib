@@ -177,7 +177,7 @@ private theorem throw_bind {α β : Type} (e : Bls12381Error) (f : α → Except
     (throw e >>= f) = throw e := rfl
 
 /-- The affine form of a point with `z = 1` is its `x` and `y`. -/
-theorem g1_toAffine_one (x y : Fp) : G1.toAffine ⟨x, y, Fp.one⟩ = (x, y) :=
+theorem g1_toAffine_one (x y : Fp) : G1.toAffine { x, y, z := Fp.one } = (x, y) :=
   G1.Law.toAffine_mk_one Fp.embedding x y
 
 /-- The point at infinity encodes as 96 zero bytes. -/
@@ -200,9 +200,9 @@ theorem bytesToG1_eq_ok_iff {raw : List UInt8} {subgroupCheck : Bool} {p : G1} :
           -- In the second case, `(x, y)` is on the curve.
           (onCurveG1 x y = true ∧
             -- With the subgroup check, the point `(x, y, 1)` is also in the subgroup.
-            (subgroupCheck = true → G1.inSubgroup ⟨x, y, Fp.one⟩ = true) ∧
+            (subgroupCheck = true → G1.inSubgroup { x, y, z := Fp.one } = true) ∧
             -- The point is then `(x, y, 1)`.
-            p = ⟨x, y, Fp.one⟩)) := by
+            p = { x, y, z := Fp.one })) := by
   -- Each step is rewritten, never reduced, so the kernel never evaluates field arithmetic.
   rw [bytesToG1]
   generalize bytesToFieldElement (raw.take 48) = dx
@@ -256,9 +256,9 @@ theorem bytesToG1_zeros (subgroupCheck : Bool) :
 
 With the subgroup check, the point must also be in the subgroup. -/
 theorem bytesToG1_affine {x y : Fp} (hon : onCurveG1 x y = true) {subgroupCheck : Bool}
-    (hsub : subgroupCheck = true → G1.inSubgroup ⟨x, y, Fp.one⟩ = true) :
+    (hsub : subgroupCheck = true → G1.inSubgroup { x, y, z := Fp.one } = true) :
     bytesToG1 ((ByteOrder.toBE 48 x.val).toList ++ (ByteOrder.toBE 48 y.val).toList) subgroupCheck
-      = .ok ⟨x, y, Fp.one⟩ := by
+      = .ok { x, y, z := Fp.one } := by
   have hlen := EthLib.Base.ByteOrder.length_toList_toBE 48 x.val
   exact bytesToG1_eq_ok_iff.mpr ⟨x, y, by rw [List.take_left' hlen, bytesToFieldElement_toBE],
     by rw [List.drop_left' hlen, bytesToFieldElement_toBE], .inr ⟨hon, hsub, rfl⟩⟩
@@ -303,8 +303,8 @@ theorem bytesToG2_eq_ok_iff {raw : List UInt8} {subgroupCheck : Bool} {p : G2} :
       ∃ x y, bytesToFq2 (raw.take 96) = .ok x ∧ bytesToFq2 (raw.drop 96) = .ok y ∧
         ((x.c0.val = 0 ∧ x.c1.val = 0 ∧ y.c0.val = 0 ∧ y.c1.val = 0 ∧ p = G2.zero) ∨
           (onCurveG2 x y = true ∧
-            (subgroupCheck = true → G2.inSubgroup ⟨x, y, Fp2.one⟩ = true) ∧
-            p = ⟨x, y, Fp2.one⟩)) := by
+            (subgroupCheck = true → G2.inSubgroup { x, y, z := Fp2.one } = true) ∧
+            p = { x, y, z := Fp2.one })) := by
   -- Each step is rewritten, never reduced, so the kernel never evaluates field arithmetic.
   rw [bytesToG2]
   generalize bytesToFq2 (raw.take 96) = dx
@@ -371,10 +371,10 @@ theorem bytesToG2_zeros (subgroupCheck : Bool) :
 
 With the subgroup check, the point must also be in the subgroup. -/
 theorem bytesToG2_affine {x y : Fp2} (hon : onCurveG2 x y = true) {subgroupCheck : Bool}
-    (hsub : subgroupCheck = true → G2.inSubgroup ⟨x, y, Fp2.one⟩ = true) :
+    (hsub : subgroupCheck = true → G2.inSubgroup { x, y, z := Fp2.one } = true) :
     bytesToG2 (((ByteOrder.toBE 48 x.c0.val).toList ++ (ByteOrder.toBE 48 x.c1.val).toList) ++
       ((ByteOrder.toBE 48 y.c0.val).toList ++ (ByteOrder.toBE 48 y.c1.val).toList)) subgroupCheck
-        = .ok ⟨x, y, Fp2.one⟩ := by
+        = .ok { x, y, z := Fp2.one } := by
   have hlen : ((ByteOrder.toBE 48 x.c0.val).toList ++ (ByteOrder.toBE 48 x.c1.val).toList).length
       = 96 := by
     simp

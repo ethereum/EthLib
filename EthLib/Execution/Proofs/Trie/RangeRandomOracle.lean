@@ -74,12 +74,13 @@ def extractRange (data : List (Hash32 × ByteArray)) (ends : List Hash32)
     (proof : List ByteArray) : OracleComp HashOracle RangeOutcome := do
   -- The range check reads the plain trie of the 32-byte keys.
   let proofs ← ends.mapM fun key =>
-    (getProofM queryHash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩
+    (getProofM queryHash
+        { secured := false, data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) }
       ⟨key.toArray⟩).run
   -- A proof that fails to build has no node.
   let honest := proofs.flatMap fun nodes => nodes.toOption.getD []
   let answers ← (honest ++ proof).mapM queryHash
-  return ⟨honest, proof, answers⟩
+  return { honest, proof, answers }
 
 /-- The range experiment: the adversary picks the trie, the ends and the sent proof.
 

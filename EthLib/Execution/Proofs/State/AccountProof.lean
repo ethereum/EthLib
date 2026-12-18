@@ -779,13 +779,13 @@ theorem verifyAccount_sound_state {state : State} {entries : List (ByteArray × 
     -- The entries of the state trie of `state` are `entries`.
     (hentries : stateEntries hash state = .ok entries)
     -- The secured trie of those entries has the root `stateRoot`.
-    (hroot : root hash ⟨true, entries⟩ = .ok stateRoot)
+    (hroot : root hash { secured := true, data := entries } = .ok stateRoot)
     -- That trie's own proof of the address is `honest`.
-    (hhonest : getProof hash ⟨true, entries⟩ ⟨p.address.toArray⟩ = .ok honest)
+    (hhonest : getProof hash { secured := true, data := entries } ⟨p.address.toArray⟩ = .ok honest)
     -- The account check of the answer passes against that root, with the outcome `present`.
     (h : p.verifyAccount hash stateRoot = .ok present) :
     -- Either the trie gives the address what the answer reports.
-    (match valueAt hash ⟨true, entries⟩ ⟨p.address.toArray⟩ with
+    (match valueAt hash { secured := true, data := entries } ⟨p.address.toArray⟩ with
       -- A value of the trie decodes to the account and the storage root of the answer.
       | some bytes => decodeAccount bytes = .ok (p.account, p.storageHash) ∧
         -- The check then reports the account present.
@@ -801,7 +801,8 @@ theorem verifyAccount_sound_state {state : State} {entries : List (ByteArray × 
           -- The two inputs of that pair differ and have one hash.
           IsCollision hash pair) ∨
       -- Or it finds two keys of the trie with one hash.
-      ∃ pair, findPathCollision hash ⟨true, entries⟩ = some pair ∧ IsCollision hash pair :=
+      ∃ pair, findPathCollision hash { secured := true, data := entries } = some pair ∧
+          IsCollision hash pair :=
   verifyAccount_sound hroot rfl hhonest (stateEntries_nodup hentries) h
 
 /-- Soundness of the slot check against the storage trie of a storage. -/
@@ -813,13 +814,13 @@ theorem verifySlot_sound_storage {storage : Std.ExtTreeMap Bytes32 U256}
     -- The entries of the storage trie of `storage` are `entries`.
     (hentries : storageEntries storage = .ok entries)
     -- The secured trie of those entries has the root `storageRoot`.
-    (hroot : root hash ⟨true, entries⟩ = .ok storageRoot)
+    (hroot : root hash { secured := true, data := entries } = .ok storageRoot)
     -- That trie's own proof of the slot is `honest`.
-    (hhonest : getProof hash ⟨true, entries⟩ ⟨s.key.slot.toArray⟩ = .ok honest)
+    (hhonest : getProof hash { secured := true, data := entries } ⟨s.key.slot.toArray⟩ = .ok honest)
     -- The slot check passes against that root, with the outcome `outcome`.
     (h : verifySlot hash storageRoot index s = .ok outcome) :
     -- Either the trie gives the slot what the answer reports.
-    (match valueAt hash ⟨true, entries⟩ ⟨s.key.slot.toArray⟩ with
+    (match valueAt hash { secured := true, data := entries } ⟨s.key.slot.toArray⟩ with
       -- A value of the trie decodes to the word of the answer.
       | some bytes => (Codec.decode bytes : Except RlpError U256) = .ok s.value ∧
         -- The check then reports the slot set.
@@ -833,7 +834,8 @@ theorem verifySlot_sound_storage {storage : Std.ExtTreeMap Bytes32 U256}
         -- The two inputs of that pair differ and have one hash.
         IsCollision hash pair) ∨
       -- Or it finds two keys of the trie with one hash.
-      ∃ pair, findPathCollision hash ⟨true, entries⟩ = some pair ∧ IsCollision hash pair :=
+      ∃ pair, findPathCollision hash { secured := true, data := entries } = some pair ∧
+          IsCollision hash pair :=
   verifySlot_sound hroot rfl hhonest (storageEntries_nodup hentries) h
 
 /-! ## Completeness -/

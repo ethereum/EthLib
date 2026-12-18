@@ -77,7 +77,7 @@ def extract (first second : Trie) (key : ByteArray) : OracleComp HashOracle Outc
   let firstRoot ← (rootM queryHash first).run
   let secondRoot ← (rootM queryHash second).run
   queryWitnesses first second key
-  return ⟨first, second, key, firstRoot, secondRoot⟩
+  return { first, second, key, firstRoot, secondRoot }
 
 /-- The experiment: the adversary picks two tries and a key, then the extraction runs. -/
 def experiment (adversary : OracleComp (unifSpec + HashOracle) (Trie × Trie × ByteArray)) :
@@ -406,11 +406,15 @@ theorem mem_witnesses_of_findSecuredCollision (hash : ByteArray → Hash32)
     -- The secured-trie search returns `pair`.
     (h : findSecuredCollision hash entries₁ entries₂ key = some pair) :
     -- The first input of the pair is a witness of the two tries at the key.
-    pair.1 ∈ witnesses ⟨true, entries₁⟩ ⟨true, entries₂⟩ key
-        (getProof hash ⟨true, entries₁⟩ key) (getProof hash ⟨true, entries₂⟩ key) ∧
+    pair.1 ∈
+        witnesses { secured := true, data := entries₁ } { secured := true, data := entries₂ } key
+          (getProof hash { secured := true, data := entries₁ } key)
+          (getProof hash { secured := true, data := entries₂ } key) ∧
       -- The second input of the pair is a witness too.
-      pair.2 ∈ witnesses ⟨true, entries₁⟩ ⟨true, entries₂⟩ key
-        (getProof hash ⟨true, entries₁⟩ key) (getProof hash ⟨true, entries₂⟩ key) := by
+      pair.2 ∈
+        witnesses { secured := true, data := entries₁ } { secured := true, data := entries₂ } key
+          (getProof hash { secured := true, data := entries₁ } key)
+          (getProof hash { secured := true, data := entries₂ } key) := by
   unfold findSecuredCollision at h
   rcases Option.or_eq_some_iff.mp h with hcol | ⟨-, hkeys⟩
   · -- Two nodes of the proofs of the key.
