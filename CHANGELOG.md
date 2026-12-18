@@ -5275,6 +5275,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `readPayloadHeader`, `decodePayload`, `readPayload` and `decodeResponseChunk` take one `LengthBounds` in place of the smallest and largest length of the type (`Networking/ReqResp/Encoding.lean`, `Networking/ReqResp/Stream.lean`) ([#6787](https://github.com/ethereum/EthLib/pull/6787)).
+  The Python exports keep their arguments, and no Python name changes.
+  - The lemmas about these readers state the same facts: a lemma over a variable pair now takes `typeBounds : LengthBounds`, and a lemma over `lo hi` passes the literal `{ minLength := lo, maxLength := hi }`.
+  - The gossip `decodePayload` (`Networking/Gossip/Payload.lean`) keeps its arguments.
 - In Lean, the delta functions of the epoch rewards return a `RewardsAndPenalties` (new, with fields `rewards` and `penalties`) instead of a pair of arrays ([#6788](https://github.com/ethereum/EthLib/pull/6788)).
   This covers `getAttestationComponentDeltas`, the source, target, head, inclusion and inactivity deltas, `getFlagIndexDeltas` and `getAttestationDeltas`; `addFlagDelta`, `applyAllDeltas`, `netDelta` and `encodeDeltas` take one (`Consensus/Transition/EpochRewards.lean`).
   The lemmas about them read the fields by name; the definitions compute the same values, the lemmas state the same facts, and no Python name changes.
