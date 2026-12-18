@@ -68,6 +68,11 @@ theorem instruction_tstore (h : .dencun ≤ fork) :
     environmentStep, accountStep, storageStep, transientStorageStep, h, HOrElse.hOrElse,
     OrElse.orElse, Option.orElse]
 
+/-- SELFDESTRUCT runs the step that moves the balance and stops the frame. -/
+theorem instruction_selfdestruct :
+    instruction (Meter := Meter) fork .selfdestruct = some (selfdestructStep fork) :=
+  rfl
+
 end Table
 
 variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory : ByteArray} {gas : Nat}

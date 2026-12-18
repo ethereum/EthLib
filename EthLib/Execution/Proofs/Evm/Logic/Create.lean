@@ -10,7 +10,7 @@ CREATE and CREATE2 send a message that runs init code from memory at a new addre
 
 The rules take one counter of gas; those of a sent message hold from Berlin to before Glamsterdam.
 
-Out of scope: a creation in a static frame, and the deposit.
+Out of scope: the deposit, and a creation in a static frame (see `Logic/Static.lean`).
 
 Sources: EIP-150, EIP-211, EIP-684, EIP-1014, EIP-2681, EIP-2929 and EIP-3860.
 
