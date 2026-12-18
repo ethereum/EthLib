@@ -91,21 +91,30 @@ theorem fresh_unslashed {g m n : ForkedBeaconState preset}
 /-- A key that R slashed and C did not has waited the slashings vector. -/
 theorem slashed_waits {g : ForkedBeaconState preset}
     {split pulled counted : BeaconState preset fork}
-    (toSplit : Run config checks g ⟨fork, split⟩) (genesis : Genesis config checks g)
+    -- A run reaches the split state from the state `g`.
+    (toSplit : Run config checks g ⟨fork, split⟩)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- A run reaches R from the split state.
     (toPulled : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
+    -- A run reaches C from the split state.
     (toCounted : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    -- The caps of the preset are in order.
     (caps : CapOrder preset)
+    -- The delay before a withdrawal is positive.
     (withdrawDelay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    {i : ℕ} {validator : Validator} (found : pulled.validators.data[i]? = some validator)
-    -- The key is slashed on R's branch after the split, or after it joined.
+    {i : ℕ} {validator : Validator}
+    -- R holds `validator` at position `i`.
+    (found : pulled.validators.data[i]? = some validator)
+    -- That validator is slashed in R.
     (slashed : validator.slashed = true)
-    -- Such a key was slashed after the split, since C does not hold the slashing.
+    -- C holds a validator at position `i`, and that validator is not slashed.
     (unslashedC : ((counted.validators.data[i]?).map (·.slashed)).getD true = false) :
-    -- A slashing sets the withdrawable epoch at least `EPOCHS_PER_SLASHINGS_VECTOR` after it.
-    --
-    -- So the withdrawable epoch is at least the split's epoch plus `EPOCHS_PER_SLASHINGS_VECTOR`.
+    -- The withdrawable epoch is at least the split's epoch plus `EPOCHS_PER_SLASHINGS_VECTOR`.
     (getCurrentEpoch split).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
       validator.withdrawableEpoch.toNat := by
+  -- A slashing sets the withdrawable epoch at least `EPOCHS_PER_SLASHINGS_VECTOR` after it.
+  --
   -- The key may be one of the split's registry, or one that joined the registry after the split.
   by_cases inside : i < split.validators.data.size
   · have oldFound := Array.getElem?_eq_getElem inside
@@ -159,29 +168,36 @@ def passPenaltyRate (config : Config) (z : ForkedBeaconState preset) (v : ℕ) :
       (config.INACTIVITY_SCORE_BIAS.toNat *
         (parameters preset z.fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
 
-/-- The penalties of one key in one segment of a branch fit its pass rate.
-
-This holds if the segment ends an epoch, and the penalties are zero otherwise. -/
+/-- The penalties of one key in one segment of a branch fit its pass rate. -/
 theorem segment_passDebit_le_guarded {m n : ForkedBeaconState preset}
-    (mid : Run config checks m n) (indexable : n.state.RegistryIndexable)
-    (altair : .altair ≤ m.fork) (high : ℕ) (endEpoch : (getCurrentEpoch n.state).toNat ≤ high + 1)
+    -- A run `mid` reaches `n` from `m`.
+    (mid : Run config checks m n)
+    -- Each position of the registry at `n` fits a 64-bit index.
+    (indexable : n.state.RegistryIndexable)
+    -- The fork of `m` is Altair or later.
+    (altair : .altair ≤ m.fork) (high : ℕ)
+    -- The epoch of `n` is at most `high + 1`.
+    (endEpoch : (getCurrentEpoch n.state).toNat ≤ high + 1)
     -- Every step of the segment starts at the epoch of its start `m`.
     (starts : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       mid.Contains step → getCurrentEpoch u.state = getCurrentEpoch m.state)
+    -- The key `v` is in the registry of `m`.
     {v : ℕ} (inside : v < m.state.validators.data.size) (pen : ℕ)
-    -- The rate is asked only at the last pass state.
-    --
-    -- It is asked only when that state reads a total active balance.
-    --
-    -- That state must also read a base reward per increment.
+    -- The pass rate is at most `pen` at the state `z` before a last step that is a slot step.
     (rate : ∀ {z : ForkedBeaconState preset} (pre : Run config checks m z)
       (ok : advanceSlotAcross config checks z = .ok n), mid = pre.snoc (Step.slot ok) →
+      -- It is asked only when that last step reaches a later epoch than `z`.
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat →
+      -- It is asked only when `z` reads a total active balance and a base reward per increment.
       (∃ total perIncrement, getTotalActiveBalance z.state = .ok total ∧
         getBaseRewardPerIncrement preset total = .ok perIncrement) →
       PinDrift.Internal.passPenaltyRate config z v ≤ pen)
-    {found : List (BalanceEvent preset)} (replayed : mid.balanceEvents high = .ok found) :
+    {found : List (BalanceEvent preset)}
+    -- The balance events of the segment, for steps starting by epoch `high + 1`, are `found`.
+    (replayed : mid.balanceEvents high = .ok found) :
+    -- The penalties of `v` in those events are at most the bound below.
     (found.map (penaltyDebit v)).sum ≤
+      -- The bound is `pen` when `n` is at a later epoch than `m`, and zero otherwise.
       if getCurrentEpoch m.state < getCurrentEpoch n.state then pen else 0 := by
   rcases DirectSafety.Apriori.Internal.segment_events_cases_any_fork mid altair high endEpoch
       starts replayed with same | ⟨u, inner, boundary, during, crossings, cached, rfl, uEpoch,
@@ -329,39 +345,49 @@ def syncDebit (v : ℕ) (event : BalanceEvent preset) : ℕ :=
 def syncCredit (v : ℕ) (event : BalanceEvent preset) : ℕ :=
   if event.source = .sync then actualBalanceAt event.after v - actualBalanceAt event.before v else 0
 
-/-- The final balance plus debits covers the capped starting balance of a key that stays unslashed.
-
-From Gloas, assume the registry at the end has at most `2^40` keys.
-
-Assume the key has an assigned activation, the run starts from Electra, or its fork is fixed. -/
+/-- The final balance plus debits covers the capped start balance of a key that stays unslashed. -/
 theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The delay before a withdrawal is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- From Gloas the registry at the end has at most `2^40` keys.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40) (high : ℕ)
+    -- The epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The state `x` holds `val` at position `v`.
     (v : ValidatorIndex) (val : Validator) (initial : x.state.validators.data[v.toNat]? = some val)
-    -- A key without an assigned activation is allowed from Electra or on a fixed fork.
+    -- The key has an assigned activation epoch, the run starts from Electra, or its fork is fixed.
     (route : (val.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
       y.fork ≤ x.fork)
+    -- The number `quotient` is positive.
     (quotient : ℕ) (positive : 0 < quotient)
-    -- The guards are those of the per-key floor of the a priori bound.
+    -- Each step of the branch to a state `n` that holds the key meets the per-key floor's guards.
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n y),
       (pre.snoc step).append post = tail → ∀ w, n.state.validators.data[v.toNat]? = some w →
+      -- The exit epoch at `n` is after `high + 1`, or else the withdrawable epoch at `m` is.
       (high + 1 < w.exitEpoch.toNat ∨
         ∀ u, m.state.validators.data[v.toNat]? = some u → high + 1 < u.withdrawableEpoch.toNat) ∧
+      -- The step starts before the epoch of `x` plus the slashings vector less its half.
       (getCurrentEpoch m.state).toNat < (getCurrentEpoch x.state).toNat +
         preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
           (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ∧
+      -- The minimum slashing penalty quotient of the fork of `m` is at least `quotient`.
       quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
+      -- The balance events of the step hold no event of a fork crossing.
       ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing)
+    -- The key is not slashed at `y`.
     (stays : ∀ w, y.state.validators.data[v.toNat]? = some w → w.slashed = false)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    {events : List (BalanceEvent preset)}
+    -- The balance events of the branch, for steps starting by epoch `high + 1`, are `events`.
+    (replayed : tail.balanceEvents high = .ok events) :
     -- The balance starts from the smaller of its value and the largest effective balance.
     min (actualBalanceAt x v.toNat) (maxEffectiveBalanceAtFork preset x.fork val).toNat ≤
-      -- The debits are the penalties, the sync penalties and the partial withdrawals of its events.
+      -- That is at most the final balance plus the penalty, sync and partial withdrawal debits.
       actualBalanceAt y v.toNat + (events.map (penaltyDebit v.toNat)).sum +
         (events.map (PinDrift.Internal.syncDebit v.toNat)).sum + (events.map (floorPartialDebit
           v)).sum := by
@@ -399,21 +425,23 @@ theorem Run.partialDebit_net {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     -- Each position of the registry at the end fits a 64-bit index.
     (indexable : y.state.RegistryIndexable)
+    -- The epoch of `y` is at most `cutoff`.
     (high cutoff : ℕ) (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
     -- The cutoff is less than the start epoch plus the minimum withdrawability delay.
-    --
-    -- This leaves out the extra wait before exit churn can start.
-    --
-    -- That wait is one epoch plus the seed lookahead.
     (short : cutoff < (getCurrentEpoch x.state).toNat +
+      -- This leaves out the wait of one epoch plus the seed lookahead before exit churn starts.
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (v : ValidatorIndex) {events : List (BalanceEvent preset)}
+    -- The balance events of the branch, for steps starting by epoch `high + 1`, are `events`.
     (replayed : tail.balanceEvents high = .ok events) :
+    -- The partial withdrawals that the events pay to `v` are added to the next sum.
     (events.map (floorPartialDebit v)).sum +
+        -- That sum is the amounts of the entries of `v` queued at `y` and due by `cutoff`.
         ((((y.state.pendingPartialWithdrawals
           (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))).data.toList.filter
             fun entry => decide (entry.validatorIndex = v)).filter
               (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum ≤
+      -- The total is at most the amounts of the entries of `v` queued at `x` and due by `cutoff`.
       ((((x.state.pendingPartialWithdrawals electra).data.toList.filter
         fun entry => decide (entry.validatorIndex = v)).filter
           (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum := by
@@ -432,26 +460,27 @@ theorem Run.partialDebit_net {x y : ForkedBeaconState preset}
   rw [none] at bound
   simpa using bound
 
-/-- The partial payments to one key over a branch from Electra fit its entries due by the cutoff.
-
-These are its entries of the queue at the start.
-
-The cutoff is within the withdrawal delay of the start.
-
-An entry appended along the branch is due no earlier than the delay after the start. -/
+/-- The partial payments to a key over a branch from Electra fit its entries due by the cutoff. -/
 theorem Run.partialDebit_le {x y : ForkedBeaconState preset}
+    -- The branch is from Electra.
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     -- Each position of the registry at the end fits a 64-bit index.
     (indexable : y.state.RegistryIndexable)
+    -- The epoch of `y` is at most `cutoff`.
     (high cutoff : ℕ) (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
+    -- The cutoff is less than the start epoch plus the minimum withdrawability delay.
     (short : cutoff < (getCurrentEpoch x.state).toNat +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (v : ValidatorIndex) {events : List (BalanceEvent preset)}
+    -- The balance events of the branch, for steps starting by epoch `high + 1`, are `events`.
     (replayed : tail.balanceEvents high = .ok events) :
+    -- The partial withdrawals that the events pay to `v` are at most the sum below.
     (events.map (floorPartialDebit v)).sum ≤
+      -- That sum is the amounts of the entries of `v` queued at `x` and due by `cutoff`.
       ((((x.state.pendingPartialWithdrawals electra).data.toList.filter
         fun entry => decide (entry.validatorIndex = v)).filter
           (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum :=
+  -- An entry appended along the branch is due no earlier than the delay after the start.
   Nat.le_of_add_right_le (PinDrift.Internal.Run.partialDebit_net tail electra indexable high cutoff
     endpoint short v
     replayed)
@@ -595,8 +624,10 @@ theorem ratio_of_pinGuard {x : ForkedBeaconState preset} {high : ℕ}
 theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
     -- A run reaches the guarded state `x` from the genesis state `g`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    -- The preset meets the direct safety conditions, and its caps are in order.
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    -- The preset meets the direct safety conditions.
+    (parameters : DirectSafety.Parameters preset)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
     -- Each largest effective balance is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has at least two slots.
@@ -649,8 +680,10 @@ theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
 theorem total_band_of_guard {g x y z : ForkedBeaconState preset} {high : ℕ}
     -- A run reaches the guarded state `x` from the genesis state `g`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    -- The preset meets the direct safety conditions, and its caps are in order.
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
+    -- The preset meets the direct safety conditions.
+    (parameters : DirectSafety.Parameters preset)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
     -- Each largest effective balance is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has at least two slots.
@@ -851,24 +884,27 @@ theorem PinPresetFacts.minimal : PinPresetFacts Preset.minimal :=
 
 namespace PinDrift.Internal
 
-/-- Under the pin's guard, the floor of the window at its start leaves room for the window.
-
-The first floor is at least two thirds of an increment.
-
-It holds at every fork from Altair, with the churns of Gloas from Gloas. -/
+/-- Under the pin's guard, the floor of the window at its start leaves room for the window. -/
 theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- A run reaches the guarded state `x` from the state `g`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The pin's guard holds at `x` for the horizon `high`.
     (guard : pinGuardAt config x high)
+    -- The preset has the preset facts that the pin needs.
     (facts : PinPresetFacts preset) :
-    -- The window is shorter than the slashings vector, and an increment is at least 900 vectors.
+    -- The first floor, with Gloas churns if `x` is Gloas, is at least 600 per epoch of the window.
     600 * (high + 2 - (getCurrentEpoch x.state).toNat) ≤
         stakeFloorAtWith config (decide (.glamsterdam ≤ x.fork)) x high 0 ∧
-      -- An increment is also at least 14 slashing quotients of the fork of `x`.
-      --
-      -- So the first floor is at least 9 quotients.
+      -- It is also at least 9 minimum slashing penalty quotients of the fork of `x`.
       9 * (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
         stakeFloorAtWith config (decide (.glamsterdam ≤ x.fork)) x high 0 := by
+  -- The first floor is at least two thirds of an increment, at every fork from Altair.
   obtain ⟨-, -, -, -, -, -, -, -, -, -, window, -⟩ := id guard.1
   -- The guard asks that twice the last ceiling be at most three times the last floor.
   have ratio := PinDrift.Internal.ratio_of_pinGuard guard
@@ -889,7 +925,9 @@ theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
   have anti := PinDrift.Internal.stakeFloorAtWith_anti (config := config)
     (gloas := decide (.glamsterdam ≤ x.fork)) (x := x) (high := high)
     (Nat.zero_le (high + 1 - (getCurrentEpoch x.state).toNat))
+  -- The window is shorter than the slashings vector, and an increment is at least 900 vectors.
   have rounding := facts.rounding
+  -- An increment is also at least 14 slashing quotients of the fork of `x`.
   have slash := facts.slash x.fork
   simp only [stakeCeilingAtWith, stakeFloorAtWith] at unit anti ratio ⊢
   unfold driftHorizon at window
