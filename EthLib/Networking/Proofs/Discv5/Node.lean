@@ -554,7 +554,7 @@ theorem receiveHandshake_replay {node : LocalNode} {rand rand' : Randoms} {now l
   apply receiveHandshake_unchallenged
   simp [NodeState.challenge?, next, getElem?_challenges_receiveHandshake stored known opens]
 
-/-- While a challenge is pending, a handshake packet changes nothing exactly when it fails to open.
+/-- With a pending challenge and the peer's key, a handshake changes nothing exactly when it fails.
 
 So a replay after a new challenge is ignored exactly when it fails to open under that challenge. -/
 theorem receiveHandshake_eq_self_iff {node : LocalNode} {rand : Randoms} {now : Nat}
