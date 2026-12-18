@@ -162,13 +162,13 @@ class Resolving(unittest.TestCase):
     def test_a_part_of_a_name_does_not_resolve(self) -> None:
         self.assertEqual(
             resolved("`Json.read_eq_some`\n"),
-            ["DOC.md:1: `Json.read_eq_some` names no declaration or namespace"],
+            ["DOC.md:1: `Json.read_eq_some` names no declaration, namespace or module"],
         )
 
     def test_a_missing_name_gives_its_line(self) -> None:
         self.assertEqual(
             resolved("One.\n\nIt uses `removedTheorem_eq`.\n"),
-            ["DOC.md:3: `removedTheorem_eq` names no declaration or namespace"],
+            ["DOC.md:3: `removedTheorem_eq` names no declaration, namespace or module"],
         )
 
     def test_the_right_file_passes(self) -> None:
@@ -275,7 +275,8 @@ class Running(unittest.TestCase):
     def test_a_problem_exits_with_1(self) -> None:
         code, out, _ = self.run_check("`missing_eqA`\n", RESOLVER)
         self.assertEqual(
-            (code, out), (1, "SOUNDNESS.md:1: `missing_eqA` names no declaration or namespace\n")
+            (code, out),
+            (1, "SOUNDNESS.md:1: `missing_eqA` names no declaration, namespace or module\n"),
         )
 
     def test_a_failed_resolver_exits_with_2_and_shows_its_error(self) -> None:

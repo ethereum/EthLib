@@ -1,6 +1,6 @@
 """Check that the Lean names in backticks of the Markdown documents name compiled code."""
 
-# Run it after `lake build`, since `lake exe doc-names` reads the compiled environment.
+# Run it after `lake build` and `lake build doc-names`, since `doc-names` reads the compiled code.
 # A name resolves when a declaration, namespace or module has a full name that ends with it.
 # The end is a whole number of parts: `Json.read` ends `Base.Json.read`, and `son.read` does not.
 # A file given with a name, as in "`name` (`Proofs/A.lean`)" or "`name` in `A.lean`", declares it.
@@ -268,7 +268,7 @@ def problems(
         found = denoted.get(item.name, set())
         where = f"{item.document}:{item.line}"
         if not found:
-            out.append(f"{where}: `{item.name}` names no declaration or namespace")
+            out.append(f"{where}: `{item.name}` names no declaration, namespace or module")
             continue
         modules = evidence(found, root)
         if item.files and modules and not any(declares(m, f) for m in modules for f in item.files):

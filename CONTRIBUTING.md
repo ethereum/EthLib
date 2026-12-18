@@ -560,7 +560,8 @@ The text gives the file of a name as in "`name` (`Proofs/A.lean`)", "(`name`, `P
 That file must declare the name, or for a namespace, a name in it.
 A name that only Lean or a library declares, such as `UInt64`, has no file to check.
 Lists of names and of files pair up in order, as in "`a` and `b` (`A.lean` and `B.lean`)".
-With fewer files than names, the files go with the last names, and the names before them have no file to check.
+After a list of names, with fewer files than names, the files go with the last names, and the names before them have no file to check.
+Inside parentheses, as in "(`a`, `b`, `A.lean`)", each name before a file is checked against it.
 With more files than names, each name must be declared in one of the files.
 A failure names the document and the line.
 `scripts/check_doc_names.py` lists the exceptions, each with its reason.

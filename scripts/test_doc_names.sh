@@ -80,6 +80,6 @@ expect "a namespace fails with a file that declares nothing in it" \
 SOUNDNESS.md:1: `Json` is not declared in `Other.lean`'
 
 expect "a missing name fails" 'It cites `missing_eq_zero`.' 1 \
-  'SOUNDNESS.md:1: `missing_eq_zero` names no declaration or namespace'
+  'SOUNDNESS.md:1: `missing_eq_zero` names no declaration, namespace or module'
 
 exit "$FAIL"
