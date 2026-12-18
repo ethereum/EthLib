@@ -544,6 +544,24 @@ The [README](tests/execution/history/README.md) next to that file says how to up
 
 When you change the tool, also run `scripts/test_rule_history.sh`.
 
+Then check the Lean names that the documents cite:
+
+```bash
+lake build doc-names
+uv run --no-project --python 3.12 python scripts/check_doc_names.py
+```
+
+It reads the names in backticks of `README.md`, `ARCHITECTURE.md`, `SOUNDNESS.md` and the READMEs under `EthLib/`.
+It reads each name whose file the text gives, and each name with a dot whose first part is capitalized.
+It also reads each name shaped like a theorem: parts joined by underscores, one of them in camel case.
+Each name must end the full name of a declaration, a namespace or a module of the compiled code, part by part.
+When the text gives the file of a name, as in "`name` (`Proofs/A.lean`)" or "(`name`, `Proofs/A.lean`)", that file must declare it.
+Lists of names and of files pair up in order, as in "`a` and `b` (`A.lean` and `B.lean`)".
+A failure names the document and the line.
+`scripts/check_doc_names.py` lists the exceptions, each with its reason.
+
+When you change the check, also run `uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_doc_names.py'`.
+
 Then check which theorems the specification keeps:
 
 ```bash

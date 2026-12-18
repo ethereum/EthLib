@@ -12,7 +12,7 @@ from git_files import git
 RESOLVER = """\
 import sys
 known = {
-    "EthLib.Base.Json.read_eq_some_iff": "EthLib.Base.Proofs.Json",
+    "EthLib.Base.Json.read_eq_someIff": "EthLib.Base.Proofs.Json",
     "EthLib.Cryptography.hashToG1_eq": "EthLib.Cryptography.Proofs.Bls.G1",
     "EthLib.Cryptography.hashToG2_eq": "EthLib.Cryptography.Proofs.Bls.G2",
     "EthLib.Base.Json": "",
@@ -38,6 +38,7 @@ def resolved(text: str) -> list[str]:
         modules = check.resolve(
             (item.name for item in found), [sys.executable, str(resolver)], Path(directory)
         )
+        assert modules is not None
         return check.problems(found, modules)
 
 
@@ -45,15 +46,15 @@ class Reading(unittest.TestCase):
     """What the check reads in a line of Markdown."""
 
     def test_names_and_their_lines(self) -> None:
-        found = cited("First line.\nIt cites `Json.read_eq_some_iff` and `hashToG1_eq`.\n")
+        found = cited("First line.\nIt cites `Json.read_eq_someIff` and `hashToG1_eq`.\n")
         self.assertEqual(
             [(item.line, item.name) for item in found],
-            [(2, "Json.read_eq_some_iff"), (2, "hashToG1_eq")],
+            [(2, "Json.read_eq_someIff"), (2, "hashToG1_eq")],
         )
 
     def test_fenced_code_is_skipped(self) -> None:
-        found = cited("```lean\n`hidden`\n```\n`shown`\n")
-        self.assertEqual([item.name for item in found], ["shown"])
+        found = cited("```lean\n`hidden_nameA`\n```\n`shown_nameA`\n")
+        self.assertEqual([item.name for item in found], ["shown_nameA"])
 
     def test_spans_that_are_not_names(self) -> None:
         found = cited("`2^64 - 1`, `Proofs/Json.lean`, `x >= n` and `eth_getLogs`.\n")
@@ -67,24 +68,47 @@ class Reading(unittest.TestCase):
         found = cited("`hashToG1_eq` and `hashToG2_eq` (`G1.lean` and `G2.lean`)\n")
         self.assertEqual([item.files for item in found], [("G1.lean",), ("G2.lean",)])
 
-    def test_one_file_for_a_list(self) -> None:
-        found = cited("`a_eq`, `b_eq` and `c_eq` (`Proofs/Bls/G1.lean`)\n")
-        self.assertEqual([item.files for item in found], [("Proofs/Bls/G1.lean",)] * 3)
+    def test_one_file_goes_with_the_name_before_it(self) -> None:
+        found = cited("`a_eqA`, `b_eqA` and `c_eqA` (`Proofs/Bls/G1.lean`)\n")
+        self.assertEqual([item.files for item in found], [(), (), ("Proofs/Bls/G1.lean",)])
 
-    def test_a_list_of_other_length_allows_each_file(self) -> None:
-        found = cited("`a_eq`, `b_eq` and `c_eq` (`G1.lean` and `G2.lean`)\n")
-        self.assertEqual([item.files for item in found], [("G1.lean", "G2.lean")] * 3)
+    def test_files_pair_with_the_last_names(self) -> None:
+        found = cited("`a_eqA`, `b_eqA` and `c_eqA` (`G1.lean` and `G2.lean`)\n")
+        self.assertEqual([item.files for item in found], [(), ("G1.lean",), ("G2.lean",)])
+
+    def test_more_files_than_names(self) -> None:
+        (item,) = cited("`a_eqA` (`G1.lean` and `G2.lean`)\n")
+        self.assertEqual(item.files, ("G1.lean", "G2.lean"))
 
     def test_only_the_list_just_before_the_files(self) -> None:
-        found = cited("`a_eq` holds, so `b_eq` (`G1.lean`)\n")
+        found = cited("`a_eqA` holds, so `b_eqA` (`G1.lean`)\n")
         self.assertEqual([item.files for item in found], [(), ("G1.lean",)])
+
+    def test_text_after_the_files_gives_no_file(self) -> None:
+        (item,) = cited("`a_eqA` (`G1.lean` in the same directory)\n")
+        self.assertEqual(item.files, ())
+
+    def test_files_in_the_parentheses_of_the_names(self) -> None:
+        found = cited("(`a_eqA`, `b_eqA`, `A.lean`, `c_eqA`, `C.lean`) and (`d_eqA`, same file)\n")
+        self.assertEqual(
+            [item.files for item in found], [("A.lean",), ("A.lean",), ("C.lean",), ()]
+        )
+
+    def test_what_the_check_reads(self) -> None:
+        text = (
+            "`Base.Json.read`, `read_eq_someIff`, `anchorEpoch`, `compute_cells`, `state.slot`,"
+            " `_of_run`, `x` and `total` (`Message.lean`).\n"
+        )
+        self.assertEqual(
+            [item.name for item in cited(text)], ["Base.Json.read", "read_eq_someIff", "total"]
+        )
 
 
 class Resolving(unittest.TestCase):
     """What the check reports."""
 
     def test_full_short_and_partial_names_resolve(self) -> None:
-        text = "`EthLib.Base.Json.read_eq_some_iff`, `read_eq_some_iff` and `Json.read_eq_some_iff`\n"
+        text = "`EthLib.Base.Json.read_eq_someIff`, `read_eq_someIff` and `Json.read_eq_someIff`\n"
         self.assertEqual(resolved(text), [])
 
     def test_a_namespace_resolves(self) -> None:
@@ -92,14 +116,14 @@ class Resolving(unittest.TestCase):
 
     def test_a_part_of_a_name_does_not_resolve(self) -> None:
         self.assertEqual(
-            resolved("`son.read_eq_some_iff`\n"),
-            ["DOC.md:1: `son.read_eq_some_iff` names no declaration or namespace"],
+            resolved("`Json.read_eq_some`\n"),
+            ["DOC.md:1: `Json.read_eq_some` names no declaration or namespace"],
         )
 
     def test_a_missing_name_gives_its_line(self) -> None:
         self.assertEqual(
-            resolved("One.\n\nIt uses `removed_theorem`.\n"),
-            ["DOC.md:3: `removed_theorem` names no declaration or namespace"],
+            resolved("One.\n\nIt uses `removedTheorem_eq`.\n"),
+            ["DOC.md:3: `removedTheorem_eq` names no declaration or namespace"],
         )
 
     def test_the_right_file_passes(self) -> None:
@@ -118,7 +142,9 @@ class Resolving(unittest.TestCase):
         )
 
     def test_parallel_lists_check_each_pair(self) -> None:
-        self.assertEqual(resolved("`hashToG1_eq` and `hashToG2_eq` (`G1.lean` and `G2.lean`)\n"), [])
+        self.assertEqual(
+            resolved("`hashToG1_eq` and `hashToG2_eq` (`G1.lean` and `G2.lean`)\n"), []
+        )
         self.assertEqual(
             resolved("`hashToG1_eq` and `hashToG2_eq` (`G2.lean` and `G1.lean`)\n"),
             [
