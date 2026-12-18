@@ -81,12 +81,12 @@ def rewriteParamsOf (args : String × PyValue) : Result PyValue := do
   else if (getPayloadVersion method).isSome then
     engine (getPayloadParamsJson <$> getPayloadParams params)
   else if let some version := getBlobsVersion method then
-    engine ((fun (hashes, bits) => getBlobsParamsJson hashes bits) <$>
+    engine ((fun decoded => getBlobsParamsJson decoded.versionedHashes decoded.indicesBitarray) <$>
       getBlobsParams version params)
   else match bodiesMethod method with
     | some (_, false) => engine (bodiesByHashParamsJson <$> bodiesByHashParams params)
     | some (_, true) =>
-      engine ((fun (start, count) => bodiesByRangeParamsJson start count) <$>
+      engine ((fun range => bodiesByRangeParamsJson range.start range.count) <$>
         bodiesByRangeParams params)
     | none => rejectArgument none s!"no method {method}"
 
