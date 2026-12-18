@@ -330,20 +330,21 @@ private theorem decodeE2hs_facts {bytes : ByteArray} {e2hs : E2hs}
       -- The index has one offset per block.
       index.offsets.length = (takeTriples (records.drop 1)).1.length ∧
       -- The first number is a multiple of 8192.
-      index.start % E2HS_BLOCKS = 0 ∧
+      index.startingNumber % E2HS_BLOCKS = 0 ∧
       -- The offset of each block is the start of its header record in the file.
       (∀ i < (takeTriples (records.drop 1)).1.length,
         index.offsets.getD i 0 = ((E2store.recordStarts 0 records).getD (1 + 3 * i) 0 : Nat)) ∧
       -- The blocks of the file read, as a chain, from those records.
-      readE2hsBlocks index.start 0 none (takeTriples (records.drop 1)).1 = .ok e2hs.blocks ∧
+      readE2hsBlocks index.startingNumber 0 none (takeTriples (records.drop 1)).1 =
+        .ok e2hs.blocks ∧
       -- The file has the offsets of the index.
       e2hs.offsets = index.offsets ∧
       -- The file has the first number of the index.
-      e2hs.startingNumber = index.start ∧
+      e2hs.startingNumber = index.startingNumber ∧
       -- No other record has a type of the e2hs document.
       (∀ r ∈ e2hs.others, r.type ∉ E2HS_TYPES) ∧
       -- The first number is below `2^64`.
-      index.start < 2 ^ 64 := by
+      index.startingNumber < 2 ^ 64 := by
   unfold decodeE2hs at h
   rcases hf : E2store.decodeFile bytes with e | records
   · simp [hf, Except.mapError, bind, Except.bind] at h
@@ -371,14 +372,14 @@ private theorem decodeE2hs_facts {bytes : ByteArray} {e2hs : E2hs}
   rotate_left
   · simp [hol, throw, throwThe, MonadExceptOf.throw] at h
   rw [ite_eq_left hol] at h
-  by_cases hsn : index.start % E2HS_BLOCKS = 0
+  by_cases hsn : index.startingNumber % E2HS_BLOCKS = 0
   rotate_left
   · simp [hsn, throw, throwThe, MonadExceptOf.throw] at h
   rw [ite_eq_left hsn] at h
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   rename_i hmis
-  rcases hrb : readE2hsBlocks index.start 0 none triples with e | blocks
+  rcases hrb : readE2hsBlocks index.startingNumber 0 none triples with e | blocks
   · simp [hrb] at h
   simp only [hrb, pure, Except.pure, Except.ok.injEq] at h
   subst h

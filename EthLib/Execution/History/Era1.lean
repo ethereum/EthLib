@@ -314,14 +314,14 @@ def decodeEra1 (bytes : ByteArray) : Except Era1Error Era1 := do
   -- The blocks, numbered from `starting-number`, each checked against the one before by EthLib.
   --
   -- They must form a chain from the first number of the index, with their total difficulties.
-  let blocks ← readBlocks index.start 0 none tuples
+  let blocks ← readBlocks index.startingNumber 0 none tuples
   -- The Accumulator record is the root of the header records of the blocks.
   --
   -- That is the SSZ root of the list of each block's hash and total difficulty.
   let accumulator ← bytes32Of acc
   let root ← accumulatorRoot blocks
   unless root = accumulator do throw (.accumulator root accumulator)
-  return ⟨index.start, index.offsets, blocks, others, accumulator⟩
+  return ⟨index.startingNumber, index.offsets, blocks, others, accumulator⟩
 
 /-! ### The writer -/
 

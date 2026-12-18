@@ -177,7 +177,7 @@ private theorem splitIndices_spec {records : List Located} {others : List Locate
 private theorem mem_indexedSlots {versionAt indexAt : Nat} {index : E2store.Index} {slot : Nat}
     {pos : Int} (h : (slot, pos) ∈ indexedSlots versionAt indexAt index) :
     ∃ (i : Nat) (hi : i < index.offsets.length), ¬IsEmptyOffset versionAt indexAt index.offsets[i] ∧
-      slot = index.start + i ∧ pos = indexAt + index.offsets[i] := by
+      slot = index.startingNumber + i ∧ pos = indexAt + index.offsets[i] := by
   obtain ⟨⟨offset, i⟩, hm, he⟩ := List.mem_filterMap.mp h
   rw [List.mk_mem_zipIdx_iff_getElem?, List.getElem?_eq_some_iff] at hm
   obtain ⟨hi, hoff⟩ := hm
@@ -191,7 +191,7 @@ private theorem mem_indexedSlots {versionAt indexAt : Nat} {index : E2store.Inde
 private theorem mem_indexedSlots_of_not_isEmptyOffset {versionAt indexAt : Nat}
     {index : E2store.Index} {i : Nat}
     (hi : i < index.offsets.length) (hne : ¬IsEmptyOffset versionAt indexAt index.offsets[i]) :
-    (index.start + i, (indexAt : Int) + index.offsets[i]) ∈
+    (index.startingNumber + i, (indexAt : Int) + index.offsets[i]) ∈
       indexedSlots versionAt indexAt index := by
   refine List.mem_filterMap.mpr ⟨(index.offsets[i], i), ?_, ?_⟩
   · rw [List.mk_mem_zipIdx_iff_getElem?, List.getElem?_eq_getElem hi]
@@ -230,17 +230,17 @@ private theorem checkEmptySlots_root {fork : Fork} {preset : Preset}
     (h : checkEmptySlots state versionAt indexAt index = .ok ()) {i : Nat}
     (hlt : i < index.offsets.length) (hz : IsEmptyOffset versionAt indexAt index.offsets[i])
     (h0 : i ≠ 0) :
-    ∃ root, getBlockRootAtSlot state (UInt64.ofNat (index.start + i - 1)) = .ok root ∧
-      getBlockRootAtSlot state (UInt64.ofNat (index.start + i)) = .ok root := by
+    ∃ root, getBlockRootAtSlot state (UInt64.ofNat (index.startingNumber + i - 1)) = .ok root ∧
+      getBlockRootAtSlot state (UInt64.ofNat (index.startingNumber + i)) = .ok root := by
   unfold checkEmptySlots at h
   have hstep := forM_ok_iff.mp h (index.offsets[i], i) (by
     rw [List.mk_mem_zipIdx_iff_getElem?, List.getElem?_eq_getElem hlt])
   dsimp only at hstep
   rw [ite_eq_left ⟨hz, h0⟩] at hstep
-  rcases hb : getBlockRootAtSlot state (UInt64.ofNat (index.start + i - 1)) with e | before
+  rcases hb : getBlockRootAtSlot state (UInt64.ofNat (index.startingNumber + i - 1)) with e | before
   · simp only [hb, Except.mapError, bind, Except.bind] at hstep
     cases hstep
-  rcases hr : getBlockRootAtSlot state (UInt64.ofNat (index.start + i)) with e | root
+  rcases hr : getBlockRootAtSlot state (UInt64.ofNat (index.startingNumber + i)) with e | root
   · simp only [hb, hr, Except.mapError, bind, Except.bind] at hstep
     cases hstep
   simp only [hb, hr, Except.mapError, bind, Except.bind] at hstep
@@ -337,7 +337,8 @@ private structure BlocksRead (preset : Preset) (config : Config) (g : List Locat
   type : blockIndexAt.2.type = SLOT_INDEX
   found : group.blockIndex = some (blockIndexAt.1, blockIndex)
   read : E2store.readIndex blockIndexAt.2.data = .ok blockIndex
-  range : blockIndex.start + preset.SLOTS_PER_HISTORICAL_ROOT.toNat = group.stateIndex.2.start
+  range : blockIndex.startingNumber + preset.SLOTS_PER_HISTORICAL_ROOT.toNat =
+    group.stateIndex.2.startingNumber
   length : blockIndex.offsets.length = preset.SLOTS_PER_HISTORICAL_ROOT.toNat
   matched : matchBlocks (indexedSlots group.versionAt blockIndexAt.1 blockIndex)
     (g.takeWhile (·.2.type == COMPRESSED_SIGNED_BEACON_BLOCK)) = .ok slots
@@ -371,13 +372,13 @@ private theorem readGroup_facts {preset : Preset} {config : Config} {versionAt :
       -- The bytes decode, at the fork of the group, to the state of the group.
       Ssz.SszType.deserialize (BeaconState preset group.fork) ssz = .ok group.state ∧
       -- The fork of the group is the fork of the first slot of the index of the state.
-      group.fork = forkAtSlot preset config group.stateIndex.2.start ∧
+      group.fork = forkAtSlot preset config group.stateIndex.2.startingNumber ∧
       -- The state is at that slot.
-      group.state.slot.toNat = group.stateIndex.2.start ∧
+      group.state.slot.toNat = group.stateIndex.2.startingNumber ∧
       -- That slot is a multiple of the length of the buffer of block roots.
-      group.stateIndex.2.start % preset.SLOTS_PER_HISTORICAL_ROOT.toNat = 0 ∧
+      group.stateIndex.2.startingNumber % preset.SLOTS_PER_HISTORICAL_ROOT.toNat = 0 ∧
       -- The era is that slot over that length.
-      group.era = group.stateIndex.2.start / preset.SLOTS_PER_HISTORICAL_ROOT.toNat) ∧
+      group.era = group.stateIndex.2.startingNumber / preset.SLOTS_PER_HISTORICAL_ROOT.toNat) ∧
     -- Either the era of the group is 0.
     (group.era = 0 ∧
       -- In that case the group has no block.
@@ -424,11 +425,11 @@ private theorem readGroup_facts {preset : Preset} {config : Config} {versionAt :
   · simp [hd] at h
   simp only [hd] at h
   rcases hs : Ssz.SszType.deserialize
-      (BeaconState preset (forkAtSlot preset config stateIndex.start)) ssz with e | state
+      (BeaconState preset (forkAtSlot preset config stateIndex.startingNumber)) ssz with e | state
   · simp [hs] at h
   simp only [hs] at h
-  by_cases hslot : state.slot.toNat = stateIndex.start ∧
-      stateIndex.start % preset.SLOTS_PER_HISTORICAL_ROOT.toNat = 0
+  by_cases hslot : state.slot.toNat = stateIndex.startingNumber ∧
+      stateIndex.startingNumber % preset.SLOTS_PER_HISTORICAL_ROOT.toNat = 0
   rotate_left
   · rw [ite_eq_right hslot] at h; cases h
   rw [ite_eq_left hslot] at h
@@ -436,7 +437,7 @@ private theorem readGroup_facts {preset : Preset} {config : Config} {versionAt :
   rotate_left
   · cases h
   by_cases hera : preset.SLOTS_PER_HISTORICAL_ROOT.toNat = 0 ∨
-      stateIndex.start < preset.SLOTS_PER_HISTORICAL_ROOT.toNat
+      stateIndex.startingNumber < preset.SLOTS_PER_HISTORICAL_ROOT.toNat
   · rw [ite_eq_left hera] at h
     split at h
     · simp only [pure, Except.pure, Except.ok.injEq] at h
@@ -541,6 +542,7 @@ theorem decodeEra_versionAt {preset : Preset} {config : Config} {bytes : ByteArr
 Its data reads as that index. -/
 theorem decodeEra_blockIndexAt {preset : Preset} {config : Config} {bytes : ByteArray}
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
+    -- The group is one of them.
     {group : EraGroup preset} (hg : group ∈ groups) {indexAt : Nat} {index : E2store.Index}
     (hi : group.blockIndex = some (indexAt, index)) :
     ∃ length, E2store.readHeader bytes indexAt = .ok ⟨SLOT_INDEX, length⟩ ∧
@@ -666,11 +668,11 @@ theorem decodeEra_state {preset : Preset} {config : Config} {bytes : ByteArray}
       -- The bytes `ssz` decode, at the fork of the group, to the state of the group.
       Ssz.SszType.deserialize (BeaconState preset group.fork) ssz = .ok group.state ∧
       -- The fork of the group is the fork at the first slot of the index.
-      group.fork = forkAtSlot preset config group.stateIndex.2.start ∧
+      group.fork = forkAtSlot preset config group.stateIndex.2.startingNumber ∧
       -- The state is at the first slot of the index.
-      group.state.slot.toNat = group.stateIndex.2.start ∧
+      group.state.slot.toNat = group.stateIndex.2.startingNumber ∧
       -- The era of the group ends at the first slot of the index.
-    group.era * preset.SLOTS_PER_HISTORICAL_ROOT.toNat = group.stateIndex.2.start := by
+    group.era * preset.SLOTS_PER_HISTORICAL_ROOT.toNat = group.stateIndex.2.startingNumber := by
   obtain ⟨records, _, g, hdec, hgm, hrg⟩ := decodeEra_group h hg
   obtain ⟨stateAt, stateIndexAt, ssz, hstate, htype, hsi, hsitype, hpos, hidx, hoff, hd, hs, hfork,
     hslot, hmod, hera⟩ := (readGroup_facts hrg).1
@@ -703,7 +705,7 @@ theorem decodeEra_block {preset : Preset} {config : Config} {bytes : ByteArray}
         -- The data after that header reads to `index`.
         E2store.readIndex (bytes.extract (indexAt + 8) (indexAt + 8 + length)) = .ok index) ∧
       -- The entry `i` is for the slot of the block, the first slot of the index plus `i`.
-      ∃ (i : Nat) (hi : i < index.offsets.length), index.start + i = block.slot.toNat ∧
+      ∃ (i : Nat) (hi : i < index.offsets.length), index.startingNumber + i = block.slot.toNat ∧
         -- That entry marks no empty slot.
         ¬IsEmptyOffset group.versionAt indexAt index.offsets[i] ∧
         -- The entry points from the index record at a position `pos`.
@@ -759,7 +761,8 @@ theorem decodeEra_blockIndex {preset : Preset} {config : Config} {bytes : ByteAr
       (group.era ≠ 0 → ∃ (indexAt : Nat) (index : E2store.Index),
         group.blockIndex = some (indexAt, index) ∧
         -- The first slot of the index is one era of slots before the slot of the state.
-        index.start + preset.SLOTS_PER_HISTORICAL_ROOT.toNat = group.stateIndex.2.start ∧
+        index.startingNumber + preset.SLOTS_PER_HISTORICAL_ROOT.toNat =
+          group.stateIndex.2.startingNumber ∧
         -- The index has one entry per slot of the era.
         index.offsets.length = preset.SLOTS_PER_HISTORICAL_ROOT.toNat) := by
   obtain ⟨-, _, g, -, -, hrg⟩ := decodeEra_group h hg
@@ -780,14 +783,14 @@ theorem decodeEra_entry {preset : Preset} {config : Config} {bytes : ByteArray}
     {group : EraGroup preset} (hg : group ∈ groups) {indexAt : Nat} {index : E2store.Index}
     (hi : group.blockIndex = some (indexAt, index)) (i : Nat) (hlt : i < index.offsets.length)
     (hne : ¬IsEmptyOffset group.versionAt indexAt index.offsets[i]) :
-    ∃ block ∈ group.blocks, block.slot.toNat = index.start + i := by
+    ∃ block ∈ group.blocks, block.slot.toNat = index.startingNumber + i := by
   obtain ⟨g, bi, slots, rfl, hread⟩ := decodeEra_blocksRead h hg hi
   have hslots := matchBlocks_map_fst hread.matched
   have hblocks : group.blocks.map (·.slot.toNat) = slots.map Prod.fst :=
     map_of_mapM_ok (fun _ _ hrb => by
       obtain ⟨-, -, -, -, -, hslot, -⟩ := readBlock_facts hrb
       exact hslot) hread.blocks
-  have hmem : index.start + i ∈ group.blocks.map (·.slot.toNat) := by
+  have hmem : index.startingNumber + i ∈ group.blocks.map (·.slot.toNat) := by
     rw [hblocks, hslots]
     exact List.mem_map_of_mem (f := Prod.fst) (mem_indexedSlots_of_not_isEmptyOffset hlt hne)
   obtain ⟨block, hb, hslot⟩ := List.mem_map.mp hmem
@@ -799,12 +802,24 @@ It holds for each such slot but the first slot of the era.
 
 The state holds the same block root for its slot as for the slot before. -/
 theorem decodeEra_emptySlot {preset : Preset} {config : Config} {bytes : ByteArray}
-    {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
+    {groups : List (EraGroup preset)}
+    -- The file decodes to `groups`.
+    (h : decodeEra preset config bytes = .ok groups)
     {group : EraGroup preset} (hg : group ∈ groups) {indexAt : Nat} {index : E2store.Index}
-    (hi : group.blockIndex = some (indexAt, index)) (i : Nat) (hlt : i < index.offsets.length)
-    (hz : IsEmptyOffset group.versionAt indexAt index.offsets[i]) (h0 : i ≠ 0) :
-    ∃ root, getBlockRootAtSlot group.state (UInt64.ofNat (index.start + i - 1)) = .ok root ∧
-      getBlockRootAtSlot group.state (UInt64.ofNat (index.start + i)) = .ok root := by
+    -- The group has an index of blocks, `index`, at offset `indexAt`.
+    (hi : group.blockIndex = some (indexAt, index))
+    -- Entry `i` of the index exists.
+    (i : Nat) (hlt : i < index.offsets.length)
+    -- Entry `i` marks its slot empty.
+    (hz : IsEmptyOffset group.versionAt indexAt index.offsets[i])
+    -- Entry `i` is not the first entry, the first slot of the era.
+    (h0 : i ≠ 0) :
+    -- Some block root `root` is that of both slots.
+    ∃ root,
+      -- The slot before has the block root `root`.
+      getBlockRootAtSlot group.state (UInt64.ofNat (index.startingNumber + i - 1)) = .ok root ∧
+      -- The empty slot has the same block root.
+      getBlockRootAtSlot group.state (UInt64.ofNat (index.startingNumber + i)) = .ok root := by
   obtain ⟨_, _, _, rfl, hread⟩ := decodeEra_blocksRead h hg hi
   exact checkEmptySlots_root hread.empty hlt hz h0
 
@@ -839,7 +854,7 @@ private theorem indexedSlots_eq_filterMap {versionAt indexAt : Nat} {index : E2s
     (apart : ∀ offset ∈ index.offsets, offset ≠ 0 → (indexAt : Int) + offset ≠ versionAt) :
     indexedSlots versionAt indexAt index = index.offsets.zipIdx.filterMap fun (offset, i) =>
       if IsEmptyOffsetText offset then none
-      else some (index.start + i, (indexAt : Int) + offset) := by
+      else some (index.startingNumber + i, (indexAt : Int) + offset) := by
   unfold indexedSlots
   refine filterMap_congr fun ⟨offset, i⟩ member => ?_
   rw [List.mk_mem_zipIdx_iff_getElem?] at member
@@ -851,7 +866,7 @@ The offset counts bytes from the beginning of the index record. -/
 theorem textIndexedSlots_eq (indexAt : Nat) (index : E2store.Index) :
     textIndexedSlots indexAt index = index.offsets.zipIdx.filterMap fun (offset, i) =>
       if IsEmptyOffsetText offset then none
-      else some (index.start + i, (indexAt : Int) + offset) :=
+      else some (index.startingNumber + i, (indexAt : Int) + offset) :=
   indexedSlots_eq_filterMap fun _ _ _ => by omega
 
 /-- EthLib gives the slots of an index the blocks that the text gives them.

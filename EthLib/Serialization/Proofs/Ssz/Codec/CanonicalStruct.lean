@@ -13,13 +13,13 @@ namespace EthLib.Serialization.Ssz
 private def slotFlags : List FixedPartSlot → List Bool
   | [] => []
   | .inline _ :: rest => true :: slotFlags rest
-  | .body _ :: rest => false :: slotFlags rest
+  | .offset _ :: rest => false :: slotFlags rest
 
 /-- The header bytes represented by already-read slots. -/
 private def slotEncoding : List FixedPartSlot → Bytes
   | [] => .empty
   | .inline bytes :: rest => bytes ++ slotEncoding rest
-  | .body start :: rest => uintBytes bytesPerOffset start ++ slotEncoding rest
+  | .offset start :: rest => uintBytes bytesPerOffset start ++ slotEncoding rest
 
 /-- Reading slots preserves their field kinds and every byte of their header interval. -/
 private theorem readSlots_preserves (data : Bytes) :
@@ -89,7 +89,7 @@ private theorem offsetSpans_cons (data : Bytes) (scope start : Nat) (rest spans 
       have within := (offsetSpans_partition data next rest scope _ tail bounded).1
       refine ⟨next - start, _, rfl, ?_, ?_, ?_, rfl⟩ <;> simp <;> omega
 
-/-- Filling body slots preserves the header and concatenates all bodies without gaps. -/
+/-- Filling slots behind offsets preserves the header and concatenates all bodies without gaps. -/
 private theorem takeSlots_reassembles (data : Bytes) (scope : Nat)
     -- The scope ends within the data.
     (bounded : scope ≤ data.size) :
@@ -125,7 +125,7 @@ private theorem takeSlots_reassembles (data : Bytes) (scope : Nat)
       simp only [bodyStarts, slotFlags, slotEncoding, List.zip_cons_cons, headOf_cons_inline,
           bodiesOf_cons_inline]
       exact ⟨within, congrArg (bytes ++ ·) header, bodies⟩
-    | body start =>
+    | offset start =>
       -- A body ends at the next offset, or at the end of the whole message.
       obtain ⟨width, widths, rfl, ordered, nextBound, finish, tailRead⟩ :=
         offsetSpans_cons data scope start (bodyStarts slots) spans bounded read
@@ -154,7 +154,7 @@ private theorem takeSlots_no_bodies (data : Bytes) :
     cases slot with
     | inline bytes =>
       simp [takeSlots, ih empty, FixedPartSlot.held, Bind.bind, Except.bind, pure, Except.pure]
-    | body start => simp [bodyStarts] at empty
+    | offset start => simp [bodyStarts] at empty
 
 /-- Header reconstruction and body coverage make the composite assembler total. -/
 private theorem assemble_readSlots (fields : List Desc) (data : Bytes) (slots : List FixedPartSlot)

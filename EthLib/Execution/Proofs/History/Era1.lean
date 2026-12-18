@@ -275,11 +275,11 @@ private theorem decodeEra1_facts {bytes : ByteArray} {era1 : Era1}
         ((bytes.size - 8 - idx.data.size : Nat) : Int) + index.offsets.getD i 0 =
           ((E2store.recordStarts 0 records).getD (1 + 4 * i) 0 : Nat)) ∧
       -- The blocks of the file read, as a chain, from those records.
-      readBlocks index.start 0 none (takeBlocks (records.drop 1)).1 = .ok era1.blocks ∧
+      readBlocks index.startingNumber 0 none (takeBlocks (records.drop 1)).1 = .ok era1.blocks ∧
       -- The file has the offsets of the index.
       era1.offsets = index.offsets ∧
       -- The file has the first number of the index.
-      era1.startingNumber = index.start ∧
+      era1.startingNumber = index.startingNumber ∧
       -- The accumulator of the file is the root of its blocks.
       accumulatorRoot era1.blocks = .ok era1.accumulator ∧
       -- No other record has a type of the era1 document.
@@ -316,7 +316,7 @@ private theorem decodeEra1_facts {bytes : ByteArray} {era1 : Era1}
   split at h
   · cases h
   rename_i hmis
-  rcases hrb : readBlocks index.start 0 none tuples with e | blocks
+  rcases hrb : readBlocks index.startingNumber 0 none tuples with e | blocks
   · rw [hrb] at h; cases h
   rw [hrb] at h
   dsimp only at h

@@ -79,7 +79,7 @@ instance {α β : Type} [SszType α] [SszFields β] : SszFields (α × β) where
       let rest ← SszFields.decodeSlots slots
       return fun bodies => return (a, ← rest bodies)
     -- A variable-size field decodes from the next body, in declaration order.
-    | .body _ :: slots => do
+    | .offset _ :: slots => do
       let rest ← SszFields.decodeSlots slots
       return fun
         | bytes :: bodies => return (← decode bytes, ← rest bodies)

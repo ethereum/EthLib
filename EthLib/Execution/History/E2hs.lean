@@ -207,7 +207,7 @@ def decodeE2hs (bytes : ByteArray) : Except E2hsError E2hs := do
   -- EthLib's check, where the document is silent: the first number is a multiple of 8192.
   --
   -- The published files start so, and the era of the name of a file is its first number / 8192.
-  unless index.start % E2HS_BLOCKS = 0 do throw (.startingNumber index.start)
+  unless index.startingNumber % E2HS_BLOCKS = 0 do throw (.startingNumber index.startingNumber)
   -- The index of block `i` is the position of its header record, the record `1 + 3 i`.
   --
   -- EthLib's choice: it counts from the start of the file, as the published files do.
@@ -218,8 +218,8 @@ def decodeE2hs (bytes : ByteArray) : Except E2hsError E2hs := do
   let misplaced := (List.range triples.length).find? fun i =>
     offsets.getD i 0 ≠ (starts.getD (1 + 3 * i) 0 : Int)
   if let some i := misplaced then throw (.blockOffset i)
-  let blocks ← readE2hsBlocks index.start 0 none triples
-  return ⟨index.start, index.offsets, blocks, others⟩
+  let blocks ← readE2hsBlocks index.startingNumber 0 none triples
+  return ⟨index.startingNumber, index.offsets, blocks, others⟩
 
 /-- The name of a file: the network, the era, and the short hash of its last block. -/
 def e2hsFileName (network : String) (e2hs : E2hs) : String :=

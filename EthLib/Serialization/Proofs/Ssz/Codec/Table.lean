@@ -76,7 +76,7 @@ def expectedSlots (bodyStart : Nat) : List Desc → List Bytes → List FixedPar
   | field :: fields, part :: parts =>
     -- Fixed fields retain their bytes, while variable fields record the next free body position.
     if field.isFixed then .inline part :: expectedSlots bodyStart fields parts
-    else .body bodyStart :: expectedSlots (bodyStart + part.size) fields parts
+    else .offset bodyStart :: expectedSlots (bodyStart + part.size) fields parts
 
 /-- One field and its part put one slot on the front of both. -/
 theorem slotsOf_cons (field : Desc) (fields : List Desc) (part : Bytes) (parts : List Bytes) :

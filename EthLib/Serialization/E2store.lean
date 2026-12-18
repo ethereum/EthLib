@@ -206,7 +206,7 @@ def splitLast (records : List Record) : Option (List Record × Record) :=
 An offset counts bytes from the start of the index record, so it may be negative. -/
 structure Index where
   /-- The number of the first entry, such as a block number or a slot. -/
-  start : Nat
+  startingNumber : Nat
   /-- The offset of each entry from the start of the index record, in order. -/
   offsets : List Int
   deriving Repr, DecidableEq
@@ -242,7 +242,7 @@ def readIndex (data : ByteArray) : Except E2storeError Index :=
       -- The record starts with its 8-byte header.
       --
       -- So entry `i`, counted from 0, is at `8 + 8 i` of the data.
-      .ok { start := Ssz.readUint data 0 8
+      .ok { startingNumber := Ssz.readUint data 0 8
             offsets := (List.range count).map fun i => readInt64 data (8 + 8 * i) }
 
 /-- The position of the first record of each group, for groups written one after the other.
@@ -264,7 +264,7 @@ def int64Bytes (x : Int) : List UInt8 :=
 /-- The data of an index record: its first number, its offsets and their count, 8 bytes each. -/
 def encodeIndex (index : Index) : ByteArray :=
   -- BlockIndex: `starting-number | index | index | index ... | count`, the layout of SlotIndex.
-  ⟨(uint64Bytes index.start ++ index.offsets.flatMap int64Bytes ++
+  ⟨(uint64Bytes index.startingNumber ++ index.offsets.flatMap int64Bytes ++
     uint64Bytes index.offsets.length).toArray⟩
 
 end EthLib.Serialization.E2store

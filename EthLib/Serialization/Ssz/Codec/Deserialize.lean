@@ -29,12 +29,12 @@ inductive FixedPartSlot where
   /-- The field itself, written in place. -/
   | inline (bytes : Bytes)
   /-- Where the field's body begins, the body following the fixed part. -/
-  | body (start : Nat)
+  | offset (start : Nat)
 
 /-- The bytes a slot holds in place, a body having none of its own here. -/
 def FixedPartSlot.held : FixedPartSlot → Bytes
   | .inline bytes => bytes
-  | .body _ => .empty
+  | .offset _ => .empty
 
 
 /--
@@ -117,14 +117,14 @@ def readSlots : List Desc → Bytes → Nat → Except Err (List FixedPartSlot �
       if position + bytesPerOffset > data.size then
         throw (.truncated (position + bytesPerOffset) data.size)
       let (rest, ending) ← readSlots fields data (position + bytesPerOffset)
-      return (.body (readUint data position bytesPerOffset) :: rest, ending)
+      return (.offset (readUint data position bytesPerOffset) :: rest, ending)
 
 /-- Where each body begins, in the order the table names them. -/
 def bodyStarts : List FixedPartSlot → List Nat
   | [] => []
   -- Inline fields have no body reference, so only variable-field offsets enter the span table.
   | .inline _ :: rest => bodyStarts rest
-  | .body start :: rest => start :: bodyStarts rest
+  | .offset start :: rest => start :: bodyStarts rest
 
 /--
 The bytes of each field of a struct, in order.
@@ -134,9 +134,9 @@ A slot written in place gives its own bytes, and a slot behind an offset takes t
 def fillSlots : List FixedPartSlot → List Bytes → List Bytes
   | [], _ => []
   | .inline bytes :: slots, bodies => bytes :: fillSlots slots bodies
-  | .body _ :: slots, body :: bodies => body :: fillSlots slots bodies
+  | .offset _ :: slots, body :: bodies => body :: fillSlots slots bodies
   -- The bodies are cut one per offset, so a slot behind an offset never runs out of them.
-  | .body _ :: slots, [] => fillSlots slots []
+  | .offset _ :: slots, [] => fillSlots slots []
 
 /--
 The budget a struct encoding has to give, settled before any of its fields is read.
@@ -390,7 +390,7 @@ def checkInline : List Desc → List FixedPartSlot → Except Err Unit
   | field :: fields, .inline bytes :: slots => do
     let _ ← deserialize field bytes
     checkInline fields slots
-  | _ :: fields, .body _ :: slots => checkInline fields slots
+  | _ :: fields, .offset _ :: slots => checkInline fields slots
 termination_by fields => (sizeOf fields, 0)
 
 /-- Each field of a struct decoded on its own, against the type it was declared as. -/
