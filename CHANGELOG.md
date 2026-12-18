@@ -5209,6 +5209,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the answers of `engine_newPayload` and the parent of a Gloas proposal are named structures instead of tuples ([#6766](https://github.com/ethereum/EthLib/pull/6766)).
+  The definitions compute the same values, the lemmas state the same facts with the structures, and no Python name changes.
+  - `checkNewPayload` rejects with `RejectedPayload`, and `newPayloadWithoutState`, `Node.executeOn`, `Node.newPayloadOnParent` and `Node.newPayloadStep` answer `NewPayloadAnswer` (`Engine/NewPayload.lean`, `Engine/Node.lean`).
+  - `newPayloadOnChain` answers `NewPayloadOnChainAnswer`, whose `imported` field is an `ImportedPayload`; `Node.recordExecution` takes that `Option ImportedPayload` (`Engine/NewPayload.lean`, `Engine/Node.lean`).
+  - `payloadParentGloas` returns `PayloadParent` (`Engine/PreparePayload.lean`).
 - In Lean and Python, the consensus vectors follow the release `v1.7.0` of consensus-specs, at `2c9db45`, in place of `v1.7.0-beta.6` ([#6764](https://github.com/ethereum/EthLib/pull/6764), part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).
   `Config.mainnet` schedules Gloas at epoch 505600, with one entry in its gas limit schedule: 200,000,000 gas from that epoch; `Config.minimal` keeps Gloas unscheduled.
   `ChainConfig.mainnet` stays at BPO2, since the mainnet row of EIP-7773 gives Glamsterdam no time yet: `ForkTimesAgree` (`Consensus/Proofs/Networks.lean`) now asks a time only of a fork that the execution configuration reaches.
