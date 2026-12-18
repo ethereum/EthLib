@@ -283,10 +283,11 @@ theorem urlHost_eq_of_defaultAuthData_eq {url url' : String} {data : ByteArray}
         List.append_cancel_right_eq] at htext
       rw [compressIpv6_injective false (String.toList_inj.1 htext)]
 
+/-! ## Error codes -/
+
 /-- Two errors with one code come from one constructor. -/
-theorem _root_.EthLib.Consensus.BuilderApi.AuthDataError.code_injective
-    (e₁ e₂ : EthLib.Consensus.BuilderApi.AuthDataError) (h : e₁.code = e₂.code) :
+theorem AuthDataError.code_injective (e₁ e₂ : AuthDataError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective EthLib.Consensus.BuilderApi.AuthDataError.code
+  code_injective AuthDataError.code
 
 end EthLib.Consensus.BuilderApi

@@ -1261,10 +1261,11 @@ theorem size_of_readP256_eq_ok {spki : ByteArray} {point : Cryptography.Secp256r
   rw [size_eq_length, hspki, List.length_append, length_of_decodeUncompressed hdec]
   rfl
 
+/-! ## Error codes -/
+
 /-- Two errors with one code come from one constructor. -/
-theorem _root_.EthLib.Networking.Libp2p.Tls.TlsCertError.code_injective
-    (e₁ e₂ : EthLib.Networking.Libp2p.Tls.TlsCertError) (h : e₁.code = e₂.code) :
-    e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective EthLib.Networking.Libp2p.Tls.TlsCertError.code
+theorem _root_.EthLib.Networking.Libp2p.Tls.TlsCertError.code_injective (e₁ e₂ : TlsCertError)
+    (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective TlsCertError.code
 
 end EthLib.Networking.Proofs.Libp2p.Tls

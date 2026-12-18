@@ -296,10 +296,11 @@ theorem parsePath_toString (path : Path) : parsePath path.toString = .ok path :=
   exact List.forall₂_map_left_iff.mpr
     (List.forall₂_same.mpr fun index _ => parseIndex_toString index)
 
+/-! ## Error codes -/
+
 /-- Two errors with one code come from one constructor. -/
-theorem _root_.EthLib.Cryptography.Bls.KeyPath.KeyPathError.code_injective
-    (e₁ e₂ : EthLib.Cryptography.Bls.KeyPath.KeyPathError) (h : e₁.code = e₂.code) :
+theorem KeyPathError.code_injective (e₁ e₂ : KeyPathError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective EthLib.Cryptography.Bls.KeyPath.KeyPathError.code
+  code_injective KeyPathError.code
 
 end EthLib.Cryptography.Bls.KeyPath

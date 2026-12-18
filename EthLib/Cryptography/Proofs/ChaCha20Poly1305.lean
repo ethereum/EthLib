@@ -407,10 +407,11 @@ theorem pad16_eq_iff (bytes : ByteArray) (n : Nat) :
     have : (16 - bytes.size % 16) % 16 = n := by omega
     simp [pad16, this]
 
+/-! ## Error codes -/
+
 /-- Two errors with one code come from one constructor. -/
-theorem _root_.EthLib.Cryptography.ChaCha20Poly1305.ChaCha20Poly1305Error.code_injective
-    (e₁ e₂ : EthLib.Cryptography.ChaCha20Poly1305.ChaCha20Poly1305Error) (h : e₁.code = e₂.code) :
-    e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective EthLib.Cryptography.ChaCha20Poly1305.ChaCha20Poly1305Error.code
+theorem ChaCha20Poly1305Error.code_injective (e₁ e₂ : ChaCha20Poly1305Error)
+    (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective ChaCha20Poly1305Error.code
 
 end EthLib.Cryptography.ChaCha20Poly1305

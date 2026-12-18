@@ -523,10 +523,11 @@ theorem seed_eq_of_nfkd_eq {mnemonic mnemonic' passphrase passphrase' : String}
   unfold seed password
   rw [salt_eq, salt_eq, sentences, passphrases]
 
+/-! ## Error codes -/
+
 /-- Two errors with one code come from one constructor. -/
-theorem _root_.EthLib.Cryptography.Bip39.MnemonicError.code_injective
-    (e₁ e₂ : EthLib.Cryptography.Bip39.MnemonicError) (h : e₁.code = e₂.code) :
+theorem MnemonicError.code_injective (e₁ e₂ : MnemonicError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective EthLib.Cryptography.Bip39.MnemonicError.code
+  code_injective MnemonicError.code
 
 end EthLib.Cryptography.Bip39

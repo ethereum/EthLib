@@ -427,9 +427,11 @@ theorem compact_signature_of_acceptsToken {secret : ByteArray} {token : String} 
   obtain ⟨time, ha, -⟩ := exists_authenticate_of_acceptsToken h
   exact compact_signature_of_authenticate hp ha
 
+/-! ## Error codes -/
+
 /-- Two errors with one code come from one constructor. -/
-theorem _root_.EthLib.Engine.Jwt.JwtError.code_injective
-    (e₁ e₂ : EthLib.Engine.Jwt.JwtError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective EthLib.Engine.Jwt.JwtError.code
+theorem JwtError.code_injective (e₁ e₂ : JwtError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective JwtError.code
 
 end EthLib.Engine.Jwt

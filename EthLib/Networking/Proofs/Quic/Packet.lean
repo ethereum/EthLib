@@ -568,10 +568,11 @@ theorem decodePacketNumber_encodePacketNumber_of_packetNumberWidth (number : Var
     decodePacketNumber_encodePacketNumberList_of_packetNumberWidth number largestAcked width
       selected expected afterAcknowledged atMost
 
+/-! ## Error codes -/
+
 /-- Two errors with one code come from one constructor. -/
-theorem _root_.EthLib.Networking.Quic.Packet.WidthError.code_injective
-    (e₁ e₂ : EthLib.Networking.Quic.Packet.WidthError) (h : e₁.code = e₂.code) :
+theorem WidthError.code_injective (e₁ e₂ : WidthError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective EthLib.Networking.Quic.Packet.WidthError.code
+  code_injective WidthError.code
 
 end EthLib.Networking.Quic.Packet

@@ -558,10 +558,11 @@ theorem checkPubkey_eq_true_iff {secret : ByteArray} {metadata : Metadata}
   rw [secretKey]
   cases metadata.pubkey <;> simp
 
+/-! ## Error codes -/
+
 /-- Two errors with one code come from one constructor. -/
-theorem _root_.EthLib.Cryptography.Keystore.KeystoreError.code_injective
-    (e₁ e₂ : EthLib.Cryptography.Keystore.KeystoreError) (h : e₁.code = e₂.code) :
+theorem KeystoreError.code_injective (e₁ e₂ : KeystoreError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective EthLib.Cryptography.Keystore.KeystoreError.code
+  code_injective KeystoreError.code
 
 end EthLib.Cryptography.Keystore

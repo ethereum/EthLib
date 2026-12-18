@@ -1434,12 +1434,13 @@ theorem getSnapshot_fromSnapshot {snapshot : DepositTreeSnapshot} {rebuilt : Dep
     simp [bind, Except.bind, pure, Except.pure, bound]
   · cases built
 
-/-- Two errors with one code come from one constructor. -/
-theorem _root_.EthLib.Consensus.DepositTreeError.code_injective
-    (e₁ e₂ : EthLib.Consensus.DepositTreeError) (h : e₁.code = e₂.code) :
-    e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective EthLib.Consensus.DepositTreeError.code
-
 end DepositTree
+
+/-! ## Error codes -/
+
+/-- Two errors with one code come from one constructor. -/
+theorem DepositTreeError.code_injective (e₁ e₂ : DepositTreeError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective DepositTreeError.code
 
 end EthLib.Consensus

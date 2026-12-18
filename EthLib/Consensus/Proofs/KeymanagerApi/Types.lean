@@ -298,10 +298,11 @@ theorem readSignedVoluntaryExit_of_signedVoluntaryExitJson {path : String}
     subst wrote
     simp [readSignedVoluntaryExit, BeaconApi.ofApiJson_toApiJson written, Except.mapError]
 
+/-! ## Error codes -/
+
 /-- Two errors with one code come from one constructor. -/
-theorem _root_.EthLib.Consensus.KeymanagerApi.KeymanagerError.code_injective
-    (e₁ e₂ : EthLib.Consensus.KeymanagerApi.KeymanagerError) (h : e₁.code = e₂.code) :
+theorem KeymanagerError.code_injective (e₁ e₂ : KeymanagerError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective EthLib.Consensus.KeymanagerApi.KeymanagerError.code
+  code_injective KeymanagerError.code
 
 end EthLib.Consensus.KeymanagerApi

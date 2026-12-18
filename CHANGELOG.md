@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, twelve more error types of the C exports give each constructor a distinct code ([#6651](https://github.com/ethereum/EthLib/pull/6651)).
-  `code_injective` (new) states it for `AuthDataError`, `ChaCha20Poly1305Error`, `DepositTreeError`, `E2storeError`, `JwtError`, `KeymanagerError`, `KeyPathError`, `KeystoreError`, `MnemonicError`, `ReqRespError`, `TlsCertError` and `WidthError`, each in the proof module of its type.
+- In Lean, ten more error types that the bindings raise give their constructors distinct codes ([#6651](https://github.com/ethereum/EthLib/pull/6651)).
+  `code_injective` (new) states that two errors with one code come from one constructor.
+  It covers `AuthDataError`, `ChaCha20Poly1305Error`, `DepositTreeError`, `JwtError`, `KeymanagerError`, `KeyPathError`, `KeystoreError`, `MnemonicError`, `TlsCertError` and `WidthError`, each in the proof module of its type.
   No existing statement changes.
 
 - In Lean, from Altair, the votes that the blocks of two epochs in a row include, from unslashed voters with two thirds of the active stake of each epoch, finalize the first epoch at its block root (first half of Part 3 of [#6516](https://github.com/ethereum/EthLib/issues/6516); the join with the inactivity leak stays open).
