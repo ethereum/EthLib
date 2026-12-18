@@ -591,6 +591,8 @@ It also holds the definition of a specification module, which `proof-coverage` s
 Its test cases are in one more library of `scripts/`, `RuleHistoryTest`, which `scripts/test_rule_history.sh` builds.
 `doc-names` finds what the names in backticks of the documents denote, for `scripts/check_doc_names.py`.
 Its test cases are in the library `DocNamesTest`, which `scripts/test_doc_names.sh` builds.
+`named-fields` lists the anonymous constructors that build a structure of the library in a file, for `scripts/check_named_fields.py`.
+Its test cases are in `scripts/NamedFieldsTest.lean`, which `scripts/test_named_fields.sh` checks.
 `proof-coverage` grades each consensus rule at each beacon fork by the theorems whose statements reach it.
 Its test cases are in the library `ProofCoverageTest`, which `scripts/test_proof_coverage.sh` builds.
 
