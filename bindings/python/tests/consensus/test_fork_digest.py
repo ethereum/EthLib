@@ -27,6 +27,13 @@ GENESIS_ARCHIVE = "eth-clients/mainnet@8cad4805/genesis.ssz"
 # Commit: 8cad4805e9cb5aa5e8e74d30e3f5029a7f133372
 MAINNET_EPOCHS = [0, 74240, 144896, 194048, 269568, 364032, 411392, 412672, 419072]
 
+# The first epoch of Gloas on mainnet, which eth-clients/mainnet at that commit does not schedule.
+#
+# File: configs/mainnet.yaml
+# Repository: ethereum/consensus-specs
+# Commit: 2c9db45badf116acf6b96fb256cdeb47c04a9b1a
+GLOAS_EPOCH = 505600
+
 # A bootnode record of mainnet whose eth2 entry holds the digest of Phase 0.
 # Its next fork is Altair, at epoch 74240.
 #
@@ -158,7 +165,7 @@ def _check_recovery(config: dict[str, Any] | None, root: bytes) -> None:
 
 
 def test_mainnet_epochs() -> None:
-    assert digest_epochs("mainnet") == [*MAINNET_EPOCHS, FAR_FUTURE_EPOCH]
+    assert digest_epochs("mainnet") == [*MAINNET_EPOCHS, GLOAS_EPOCH, FAR_FUTURE_EPOCH]
 
 
 @pytest.mark.archive(GENESIS_ARCHIVE)

@@ -1,6 +1,6 @@
 preset: minimal
-fork: gloas
+fork: altair
 runner: fork_choice_compliance
 handler: block_cover_test
 suite: pyspec_tests
-case: block_cover_test_1_838951256_1
+case: block_cover_test_4_10655401_2

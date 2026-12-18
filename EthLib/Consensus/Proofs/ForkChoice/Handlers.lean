@@ -850,16 +850,12 @@ theorem notifyPtcMessages_onlyPtcVotes {checks : SignatureChecks}
     (notified : store.notifyPtcMessages config checks gloas state attestations = .ok after) :
     OnlyPtcVotes store after := by
   unfold notifyPtcMessages at notified
-  split at notified
-  · simp only [pure, Except.pure, Except.ok.injEq] at notified
-    subst notified
-    exact .refl _
-  · refine foldlM_ok_invariant (OnlyPtcVotes store) (fun other attestation next held step => ?_)
-      (.refl _) notified
-    simp only [bind_ok_iff] at step
-    obtain ⟨_, _, step⟩ := step
-    exact foldlM_ok_invariant (OnlyPtcVotes store) (fun _ _ _ held step =>
-      held.trans (onPayloadAttestationMessage_onlyPtcVotes step)) held step
+  refine foldlM_ok_invariant (OnlyPtcVotes store) (fun other attestation next held step => ?_)
+    (.refl _) notified
+  simp only [bind_ok_iff] at step
+  obtain ⟨_, _, step⟩ := step
+  exact foldlM_ok_invariant (OnlyPtcVotes store) (fun _ _ _ held step =>
+    held.trans (onPayloadAttestationMessage_onlyPtcVotes step)) held step
 
 /-- The votes of the payload committee on a new block change only the vote maps. -/
 theorem recordBlockPtcVotes_onlyPtcVotes {checks : SignatureChecks}
@@ -2451,13 +2447,6 @@ theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
     (ptcPositions ptc message.validatorIndex) message.data.blobDataAvailable,
     same ▸ ptcOk, nonempty, by simp, by simp, fun position mem =>
     ⟨setPtcVotes_get_of_mem mem, setPtcVotes_get_of_mem mem⟩⟩
-
-/-- The votes of the payload committee in a block change nothing at slot 0. -/
-theorem notifyPtcMessages_of_zero {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork}
-    {state : BeaconState preset fork} {attestations : List (PayloadAttestation preset)}
-    (zero : state.slot = 0) :
-    store.notifyPtcMessages config checks gloas state attestations = .ok store := by
-  simp [notifyPtcMessages, zero, pure, Except.pure]
 
 /-- An accepted envelope names a block whose state the store holds, and the store keeps it. -/
 theorem onExecutionPayloadEnvelope_ok {checks : SignatureChecks}

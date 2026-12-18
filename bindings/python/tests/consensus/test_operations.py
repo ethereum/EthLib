@@ -68,8 +68,8 @@ HANDLERS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 # The release archives, and the forks whose archived cases this file runs.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
+    "minimal": "consensus-specs/v1.7.0/minimal",
+    "mainnet": "consensus-specs/v1.7.0/mainnet",
 }
 ARCHIVE_FORKS = ("electra", "fulu", "gloas", "heze")
 

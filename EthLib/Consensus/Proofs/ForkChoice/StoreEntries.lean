@@ -231,16 +231,12 @@ private theorem notifyPtcMessages_keeps {checks : SignatureChecks}
     (notified : a.notifyPtcMessages config checks gloas state attestations = .ok after) :
     Fixes a after := by
   unfold notifyPtcMessages at notified
-  split at notified
-  · simp only [pure, Except.pure, Except.ok.injEq] at notified
-    subst notified
-    exact .refl _
-  · refine foldlM_ok_invariant (Fixes a) (fun other attestation next held step => ?_)
-      (.refl _) notified
-    simp only [bind_ok_iff] at step
-    obtain ⟨_, _, step⟩ := step
-    exact foldlM_ok_invariant (Fixes a) (fun _ _ _ held step =>
-      held.trans (onPayloadAttestationMessage_keeps step)) held step
+  refine foldlM_ok_invariant (Fixes a) (fun other attestation next held step => ?_)
+    (.refl _) notified
+  simp only [bind_ok_iff] at step
+  obtain ⟨_, _, step⟩ := step
+  exact foldlM_ok_invariant (Fixes a) (fun _ _ _ held step =>
+    held.trans (onPayloadAttestationMessage_keeps step)) held step
 
 private theorem recordBlockPtcVotes_entries {checks : SignatureChecks}
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root}

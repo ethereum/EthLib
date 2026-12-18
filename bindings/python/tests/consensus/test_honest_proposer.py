@@ -134,7 +134,7 @@ def _chain(offsets: Sequence[int]) -> list[tuple[int, bytes]]:
 CHAIN = _chain([3 * FOLLOW_TIME, 2 * FOLLOW_TIME, FOLLOW_TIME + 7, FOLLOW_TIME, FOLLOW_TIME - 1])
 
 
-@pytest.mark.parametrize("fork", ["phase0", "altair", "pectra", "glamsterdam"])
+@pytest.mark.parametrize("fork", ["phase0", "altair", "pectra"])
 @pytest.mark.parametrize(
     "votes",
     [
@@ -152,6 +152,18 @@ def test_eth1_vote(fork: str, votes: list[bytes]):
     )
     vote = consensus.get_eth1_vote("mainnet", fork, state, CHAIN)
     assert vote == expected_vote(state_eth1, votes, CHAIN, PERIOD_START)
+
+
+@pytest.mark.parametrize("fork", ["fusaka", "glamsterdam"])
+def test_eth1_vote_from_fulu_is_the_state_data(fork: str):
+    # From Fulu a proposer polls no Eth1 chain: it votes the data of the state.
+    state_eth1 = eth1_data(5, 0xEE)
+    votes = [CHAIN[2][1], CHAIN[2][1]]
+    state = state_at(
+        fork, ONE_COMMITTEE, genesis_time=GENESIS_TIME, slot=SLOT, eth1_data=state_eth1, votes=votes
+    )
+    assert expected_vote(state_eth1, votes, CHAIN, PERIOD_START) != state_eth1
+    assert consensus.get_eth1_vote("mainnet", fork, state, CHAIN) == state_eth1
 
 
 def test_eth1_vote_never_moves_the_deposit_count_back():

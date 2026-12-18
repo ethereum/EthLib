@@ -56,19 +56,25 @@ Each fork by time starts with its first epoch.
 
 A fork at epoch 0 is active from genesis, so its time can be earlier.
 
-Each fork from Shapella on with a finite epoch in the consensus configuration has a time. -/
+Each fork from Shapella on with a finite epoch in the consensus configuration has a time.
+
+A fork later than every fork of the execution configuration needs none: its time is not set yet. -/
 def ForkTimesAgree (chain : ChainConfig) (preset : Preset) (config : Config)
     (genesisTime : UInt64) : Prop :=
   (∀ fork time, (fork, Activation.time time) ∈ chain.activations →
     ∃ epoch, config.scheduledEpoch fork = some epoch ∧
       ((epochStartTime preset config genesisTime epoch).map UInt64.toNat = .ok time ∨
         (epoch = 0 ∧ time ≤ genesisTime.toNat))) ∧
-  ∀ fork epoch, Fork.shapella ≤ fork → config.scheduledEpoch fork = some epoch →
+  ∀ fork epoch, Fork.shapella ≤ fork →
+    (∃ last activation, (last, activation) ∈ chain.activations ∧ fork ≤ last) →
+    config.scheduledEpoch fork = some epoch →
     epoch ≠ FAR_FUTURE_EPOCH → ∃ time, (fork, Activation.time time) ∈ chain.activations
 
 /-- On mainnet, each fork time starts the first epoch of its fork.
 
-Each fork from Shapella on at a finite epoch has a time.
+Each fork from Shapella on at a finite epoch has a time, up to BPO2.
+
+Gloas starts at epoch 505600, but the mainnet row of EIP-7773 gives Glamsterdam no time yet.
 
 The genesis time of mainnet is 1606824023, as its [description][mainnet] gives.
 
@@ -82,8 +88,12 @@ theorem forkTimesAgree_mainnet :
       List.mem_nil_iff, or_false, false_or, Activation.time.injEq] at mem
     rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
       exact ⟨_, rfl, Or.inl rfl⟩
-  · intro fork epoch later named scheduled
-    cases fork <;> (try exact absurd later (by decide)) <;>
+  · intro fork epoch later covered named scheduled
+    -- Every fork of the execution configuration is at most BPO2, so the fork is too.
+    obtain ⟨last, activation, mem, below⟩ := covered
+    have bounded : ∀ entry ∈ ChainConfig.mainnet.activations, entry.1 ≤ .bpo2 := by decide
+    have top : fork ≤ .bpo2 := Nat.le_trans below (bounded _ mem)
+    cases fork <;> (try exact absurd later (by decide)) <;> (try exact absurd top (by decide)) <;>
       simp (config := { decide := true }) [scheduledEpoch, activationEpoch, mainnet,
         List.eraseDups_cons] at named <;>
       subst named <;>
@@ -105,7 +115,7 @@ theorem forkTimesAgree_sepolia :
       List.mem_nil_iff, or_false, false_or, Activation.time.injEq] at mem
     rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
       ⟨rfl, rfl⟩ <;> exact ⟨_, rfl, Or.inl rfl⟩
-  · intro fork epoch later named scheduled
+  · intro fork epoch later covered named scheduled
     cases fork <;> (try exact absurd later (by decide)) <;>
       simp (config := { decide := true }) [scheduledEpoch, activationEpoch, sepolia, mainnet,
         List.eraseDups_cons] at named <;>
@@ -131,7 +141,7 @@ theorem forkTimesAgree_hoodi : ForkTimesAgree ChainConfig.hoodi .mainnet hoodi 1
       ⟨rfl, rfl⟩ <;> first
         | exact ⟨_, rfl, Or.inl rfl⟩
         | exact ⟨_, rfl, Or.inr ⟨rfl, by decide⟩⟩
-  · intro fork epoch later named scheduled
+  · intro fork epoch later covered named scheduled
     cases fork <;> (try exact absurd later (by decide)) <;>
       simp (config := { decide := true }) [scheduledEpoch, activationEpoch, hoodi, mainnet,
         List.eraseDups_cons] at named <;>

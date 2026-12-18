@@ -8,3 +8,4 @@ messages:
 - {current_time_ms: 6100, message: 
     payload_attestation_message_0xee1858014e0e6bf686345f4da5ea09d11059fd19f8c1dd72ef9de57c8ee2df67,
   expected: reject, reason: invalid payload attestation signature}
+bls_setting: 1
