@@ -96,16 +96,16 @@ private theorem Consistent.of_blocks {node' : Node} (hc : node.Consistent)
   exact hc hash b hb
 
 /-- Recording a block from Paris on, under its own hash, keeps a node consistent. -/
-private theorem Consistent.record {hash : Hash32} {b : KnownBlock} (hc : node.Consistent)
+private theorem Consistent.recordBlock {hash : Hash32} {b : KnownBlock} (hc : node.Consistent)
     (hHash : b.toRecentBlock.header.hash = .ok hash) (hFork : .paris ≤ b.toRecentBlock.fork) :
-    (node.record hash b).Consistent := by
+    (node.recordBlock hash b).Consistent := by
   intro other c hl
   by_cases hne : other = hash
   · subst hne
-    simp only [Node.record, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hl
+    simp only [Node.recordBlock, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hl
     subst hl
     exact ⟨hHash, .inl hFork⟩
-  · rw [record_lookup_of_ne _ _ hne] at hl
+  · rw [recordBlock_lookup_of_ne _ _ hne] at hl
     exact hc other c hl
 
 /-- Recording an execution of a block from Paris on, under its own hash, keeps consistency. -/
@@ -117,9 +117,9 @@ private theorem Consistent.recordExecution {hash : Hash32}
     (node.recordExecution hash block status next).Consistent := by
   unfold Node.recordExecution
   split
-  · exact Consistent.record hc hHash hFork
+  · exact Consistent.recordBlock hc hHash hFork
   · split
-    · exact Consistent.record hc hHash hFork
+    · exact Consistent.recordBlock hc hHash hFork
     · exact hc
 
 /-- A run of a block from Paris on, under its own hash, keeps a node consistent. -/
@@ -143,9 +143,9 @@ private theorem Consistent.newPayloadOnParent {hash : Hash32}
   split
   · split
     · exact Consistent.executeOn hc hHash hFork
-    · exact Consistent.record hc hHash hFork
-  · exact Consistent.record hc hHash hFork
-  · exact Consistent.record hc hHash hFork
+    · exact Consistent.recordBlock hc hHash hFork
+  · exact Consistent.recordBlock hc hHash hFork
+  · exact Consistent.recordBlock hc hHash hFork
   · exact hc
 
 /-- Validation of a chain keeps a node consistent. -/
@@ -166,7 +166,7 @@ private theorem Consistent.validateChain (hc : node.Consistent) (fuel : Nat) (ha
       have hc' := ih hc block.2.header.parentHash
       split
       · exact Consistent.executeOn hc' hHash hFork
-      · exact Consistent.record hc' hHash hFork
+      · exact Consistent.recordBlock hc' hHash hFork
       · exact hc'
     · exact hc
 

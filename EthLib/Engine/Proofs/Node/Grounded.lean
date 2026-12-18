@@ -120,7 +120,7 @@ private theorem Grounded.of_blocks {node' : Node} (hg : node.Grounded)
     exact hg.terminal hash b h hv hp
 
 /-- Recording a block from Paris on, with no totals of proof of work, keeps a node grounded. -/
-private theorem Grounded.record {hash : Hash32} {b : KnownBlock}
+private theorem Grounded.recordBlock {hash : Hash32} {b : KnownBlock}
     -- The node is grounded.
     (hg : node.Grounded)
     -- The hash is new or that of an accepted block.
@@ -138,7 +138,7 @@ private theorem Grounded.record {hash : Hash32} {b : KnownBlock}
       p.validity.isValid ∧ ∀ total parentTotal, p.powTotalDifficulty = some (total, parentTotal) →
         isTerminalPowBlock node.transition total parentTotal) :
     -- The node with the block recorded is grounded.
-    (node.record hash b).Grounded := by
+    (node.recordBlock hash b).Grounded := by
   -- A block that is not accepted is not the recorded one, so it keeps its entry.
   have hne : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →
       x ≠ hash := by
@@ -146,11 +146,11 @@ private theorem Grounded.record {hash : Hash32} {b : KnownBlock}
     rw [hFresh c hc] at ha
     cases ha
   have hk : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →
-      (node.record hash b).blocks[x]? = some c := fun x c hc ha => by
-    rw [record_lookup_of_ne _ _ (hne x c hc ha)]
+      (node.recordBlock hash b).blocks[x]? = some c := fun x c hc ha => by
+    rw [recordBlock_lookup_of_ne _ _ (hne x c hc ha)]
     exact hc
-  have hNew : (node.record hash b).blocks[hash]? = some b := by
-    simp [Node.record]
+  have hNew : (node.recordBlock hash b).blocks[hash]? = some b := by
+    simp [Node.recordBlock]
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro x c hc
     by_cases hx : x = hash
@@ -159,7 +159,7 @@ private theorem Grounded.record {hash : Hash32} {b : KnownBlock}
       cases hc
       simp only [hPow, Option.isSome_none, Bool.false_eq_true, false_iff]
       exact fun h => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le h hFork)
-    · rw [record_lookup_of_ne _ _ hx] at hc
+    · rw [recordBlock_lookup_of_ne _ _ hx] at hc
       exact hg.pow_iff x c hc
   · intro x c hc
     by_cases hx : x = hash
@@ -167,7 +167,7 @@ private theorem Grounded.record {hash : Hash32} {b : KnownBlock}
       rw [hNew] at hc
       cases hc
       simp [hPow]
-    · rw [record_lookup_of_ne _ _ hx] at hc
+    · rw [recordBlock_lookup_of_ne _ _ hx] at hc
       exact hg.valid_of_pow x c hc
   · intro x c hc hi
     by_cases hx : x = hash
@@ -193,7 +193,7 @@ private theorem Grounded.record {hash : Hash32} {b : KnownBlock}
         intro hm
         obtain ⟨d, hd', hda⟩ := InvalidDescent.not_accepted hd _ hm
         exact hne _ _ hd' hda rfl
-    · rw [record_lookup_of_ne _ _ hx] at hc
+    · rw [recordBlock_lookup_of_ne _ _ hx] at hc
       obtain ⟨rest, v, hd, hn⟩ := hg.descent x c hc hi
       exact ⟨rest, v, InvalidDescent.mono hk hd, hn⟩
   · intro x c hc hv hp
@@ -206,7 +206,7 @@ private theorem Grounded.record {hash : Hash32} {b : KnownBlock}
         revert hpv
         cases p.validity <;> simp [Validity.isValid, Validity.isAccepted]
       exact .inl ⟨p, hk _ _ hpl hpa, hpv, ht⟩
-    · rw [record_lookup_of_ne _ _ hx] at hc
+    · rw [recordBlock_lookup_of_ne _ _ hx] at hc
       rcases hg.terminal x c hc hv hp with ⟨p, hpl, hpv, ht⟩ | hNone
       · have hpa : p.validity.isAccepted = false := by
           revert hpv
@@ -218,7 +218,7 @@ private theorem Grounded.record {hash : Hash32} {b : KnownBlock}
           rw [hNew] at hd
           cases hd
           exact hPow
-        · rw [record_lookup_of_ne _ _ ho] at hd
+        · rw [recordBlock_lookup_of_ne _ _ ho] at hd
           exact hNone other d hd
 
 /-- A run of a block from Paris on, on a known valid parent, keeps a consistent node grounded.
@@ -239,7 +239,7 @@ private theorem Grounded.executeOn {hash : Hash32}
     simp only [Node.recordExecution]
     split
     · -- A valid payload is recorded, and its parent passed the terminal check with its own total.
-      refine hg.record hFresh rfl hFork (fun h => by cases h)
+      refine hg.recordBlock hFresh rfl hFork (fun h => by cases h)
         (fun _ => ⟨p, hp, by simp [hpv, Validity.isValid], ?_⟩)
       intro total parentTotal hPow
       obtain ⟨parent, hl, ht⟩ := passesTerminalCheck_of_newPayloadOnChain_some hRun
@@ -261,7 +261,7 @@ private theorem Grounded.executeOn {hash : Hash32}
         simp only [passesTerminalCheck, hnle, decide_false, Bool.false_or, Bool.and_eq_true] at ht
         exact ht.2
     · split
-      · exact hg.record hFresh rfl hFork (fun _ => ⟨p, hp, hpa⟩) (fun h => by cases h)
+      · exact hg.recordBlock hFresh rfl hFork (fun _ => ⟨p, hp, hpa⟩) (fun h => by cases h)
       · exact hg
 
 /-- Handling a block from Paris on by the validity of its parent keeps a consistent node grounded.
@@ -273,8 +273,8 @@ private theorem Grounded.newPayloadOnParent {hash : Hash32}
     (hFork : .paris ≤ block.1) :
     (node.newPayloadOnParent hash block version params).2.Grounded := by
   -- An accepted block needs no parent.
-  have hAccept : (node.record hash ⟨block, none, .accepted version params⟩).Grounded :=
-    hg.record hFresh rfl hFork (fun h => by cases h) (fun h => by cases h)
+  have hAccept : (node.recordBlock hash ⟨block, none, .accepted version params⟩).Grounded :=
+    hg.recordBlock hFresh rfl hFork (fun h => by cases h) (fun h => by cases h)
   simp only [Node.newPayloadOnParent]
   split
   · rename_i blk pow post hp
@@ -283,7 +283,7 @@ private theorem Grounded.newPayloadOnParent {hash : Hash32}
     · exact hAccept
   · exact hAccept
   · rename_i blk pow hp
-    exact hg.record hFresh rfl hFork (fun _ => ⟨_, hp, rfl⟩) (fun h => by cases h)
+    exact hg.recordBlock hFresh rfl hFork (fun _ => ⟨_, hp, rfl⟩) (fun h => by cases h)
   · exact hg
 
 /-- Validation from a block of a set closed under parents leaves the node as it was.
@@ -344,7 +344,7 @@ private theorem validateChain_lookup_or_cycle {y : Hash32} {c : KnownBlock}
           simp only [Node.validateChain, hx]
           split
           · rw [executeOn_lookup_of_ne _ _ _ _ _ hne, hl]
-          · rw [record_lookup_of_ne _ _ hne, hl]
+          · rw [recordBlock_lookup_of_ne _ _ hne, hl]
           · exact hl
         · refine .inr ⟨x :: S, List.mem_cons_self, List.mem_cons_of_mem _ hyS, fun z hz => ?_⟩
           rcases List.mem_cons.mp hz with rfl | hz
@@ -397,8 +397,8 @@ private theorem Grounded.validateChain (hg : node.Grounded) (hc : node.Consisten
       · rename_i post hp
         exact ⟨hg'.executeOn hc' hFresh hp rfl hFork, hc'.executeOn hHash hFork⟩
       · rename_i hp
-        exact ⟨hg'.record hFresh rfl hFork (fun _ => ⟨_, hp, rfl⟩) (fun h => by cases h),
-          hc'.record hHash hFork⟩
+        exact ⟨hg'.recordBlock hFresh rfl hFork (fun _ => ⟨_, hp, rfl⟩) (fun h => by cases h),
+          hc'.recordBlock hHash hFork⟩
       · exact ⟨hg', hc'⟩
     · exact ⟨hg, hc⟩
 
