@@ -1885,7 +1885,7 @@ private theorem floorPartialDebit_sweep {fork : Fork} {s : BeaconState preset fo
     by_cases electra : .pectra ≤ fork
     · simp only [electra, ↓reduceDIte] at partialOk ⊢
       rw [partialOk]
-    · simp only [electra, ↓reduceDIte, Except.ok.injEq, Prod.mk.injEq] at partialOk
+    · simp only [electra, ↓reduceDIte, Except.ok.injEq, WithdrawalsPart.mk.injEq] at partialOk
       simp [electra, ← partialOk.1, withdrawnFrom]
   rw [paid, actual, partialPaid]
   exact floor

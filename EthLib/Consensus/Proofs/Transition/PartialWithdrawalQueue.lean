@@ -509,7 +509,10 @@ theorem getExpectedWithdrawals_partials {fork : Fork} {state : BeaconState prese
     ∃ (prior partials : Array Withdrawal) (start next : WithdrawalIndex),
       -- From `start` after `prior`, the read takes as many partials as `expected` counts.
       getPendingPartialWithdrawals state electra start prior =
-        .ok (partials, next, expected.processedPartialWithdrawalsCount.toNat) ∧
+        .ok
+          { withdrawals := partials
+            withdrawalIndex := next
+            processedCount := expected.processedPartialWithdrawalsCount.toNat } ∧
       -- The fork is before Gloas.
       ((fork < .glamsterdam ∧
          -- There is no prior withdrawal.
@@ -520,7 +523,7 @@ theorem getExpectedWithdrawals_partials {fork : Fork} {state : BeaconState prese
         ∃ (gloas : .glamsterdam ≤ fork) (count : Nat),
           -- Read from the next withdrawal index, they end at the index `start`.
           getBuilderWithdrawals state gloas (state.nextWithdrawalIndex capella) #[] =
-            .ok (prior, start, count)) := by
+            .ok { withdrawals := prior, withdrawalIndex := start, processedCount := count }) := by
   unfold getExpectedWithdrawals at ok
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, liftCount_ok_iff] at ok
   obtain ⟨⟨builders, index1, count1⟩, buildersOk, ⟨partials, index2, count2⟩, partialsOk,
@@ -530,7 +533,7 @@ theorem getExpectedWithdrawals_partials {fork : Fork} {state : BeaconState prese
   by_cases gloas : .glamsterdam ≤ fork
   · simp only [gloas, ↓reduceDIte] at buildersOk
     exact ⟨builders, partials, index1, index2, partialsOk, .inr ⟨gloas, count1, buildersOk⟩⟩
-  · simp only [gloas, ↓reduceDIte, Except.ok.injEq, Prod.mk.injEq] at buildersOk
+  · simp only [gloas, ↓reduceDIte, Except.ok.injEq] at buildersOk
     obtain ⟨rfl, rfl, -⟩ := buildersOk
     exact ⟨#[], partials, _, index2, partialsOk, .inl ⟨Nat.lt_of_not_le gloas, rfl, rfl⟩⟩
 

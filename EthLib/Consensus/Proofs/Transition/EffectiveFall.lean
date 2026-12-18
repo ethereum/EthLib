@@ -456,15 +456,16 @@ private def queueRead {f : Fork} (s : BeaconState preset f) (electra : .pectra �
     Except TransitionError (Array Withdrawal × ℕ) :=
   if gloas : .glamsterdam ≤ f then
     if isParentBlockFull s gloas then do
-      let (builders, index, _) ← getBuilderWithdrawals s gloas
+      let builders ← getBuilderWithdrawals s gloas
         (s.nextWithdrawalIndex (Nat.le_trans (by decide) electra)) #[]
-      let (partials, _, count) ← getPendingPartialWithdrawals s electra index builders
-      pure (partials, count)
+      let partials ← getPendingPartialWithdrawals s electra builders.withdrawalIndex
+        builders.withdrawals
+      pure (partials.withdrawals, partials.processedCount)
     else pure (#[], 0)
   else do
-    let (partials, _, count) ← getPendingPartialWithdrawals s electra
+    let partials ← getPendingPartialWithdrawals s electra
       (s.nextWithdrawalIndex (Nat.le_trans (by decide) electra)) #[]
-    pure (partials, count)
+    pure (partials.withdrawals, partials.processedCount)
 
 /-- What the queued partial withdrawals of a payload pay a validator. -/
 private def queuePaidAt {f : Fork} (s : BeaconState preset f) (electra : .pectra ≤ f)
@@ -484,7 +485,8 @@ private theorem partials_floor {f : Fork} {s : BeaconState preset f}
     {start : WithdrawalIndex} {prior partials : Array Withdrawal} {next : WithdrawalIndex}
     {count : ℕ}
     -- From Electra, the pass over the queue after the withdrawals `prior` pays `partials`.
-    (computed : getPendingPartialWithdrawals s electra start prior = .ok (partials, next, count))
+    (computed : getPendingPartialWithdrawals s electra start prior =
+      .ok { withdrawals := partials, withdrawalIndex := next, processedCount := count })
     -- The withdrawals before them pay the validator `v` nothing.
     {v : ValidatorIndex} {val : Validator} (clear : withdrawnFrom prior v = 0)
     -- The registry holds `val` at the index of `v`.
@@ -543,9 +545,15 @@ Those are the queued builder withdrawals and the sweep of builders. -/
 private theorem builders_unflagged_zero {f : Fork} {s : BeaconState preset f}
     {gloas : .glamsterdam ≤ f} {start start' : WithdrawalIndex}
     {prior prior' builders swept : Array Withdrawal} {next next' : WithdrawalIndex} {c c' : ℕ}
-    (buildersOk : getBuilderWithdrawals s gloas start prior = .ok (builders, next, c))
-    (sweptOk : getBuildersSweepWithdrawals s gloas start' prior' = .ok (swept, next', c'))
+    -- The queued builder withdrawals are `builders`.
+    (buildersOk : getBuilderWithdrawals s gloas start prior =
+      .ok { withdrawals := builders, withdrawalIndex := next, processedCount := c })
+    -- The sweep of builders pays `swept`.
+    (sweptOk : getBuildersSweepWithdrawals s gloas start' prior' =
+      .ok { withdrawals := swept, withdrawalIndex := next', processedCount := c' })
+    -- The index `v` names no builder.
     {v : ValidatorIndex} (unflagged : isBuilderIndex v = false) :
+    -- Neither list pays `v` anything.
     withdrawnFrom builders v = 0 ∧ withdrawnFrom swept v = 0 := by
   refine ⟨withdrawnFrom_eq_zero fun w member same => ?_,
     withdrawnFrom_eq_zero fun w member same => ?_⟩
@@ -1290,12 +1298,12 @@ private theorem getPendingPartialWithdrawals_loop_ledger {fork : Fork}
     -- The rest of the queue, the withdrawals so far, the next index and the entries processed.
     ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     -- The loop over the queue from there gives `result`.
     getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next processed =
       .ok result →
     -- The loop reads `count` more entries and pays `pay`.
-    ∃ (count : ℕ) (pay : ℕ → ℕ), result.2.2 = processed + count ∧
+    ∃ (count : ℕ) (pay : ℕ → ℕ), result.processedCount = processed + count ∧
       -- It reads at most the length of the queue.
       count ≤ queue.length ∧
       -- It pays nothing from the entries at or after `count`.
@@ -1307,7 +1315,7 @@ private theorem getPendingPartialWithdrawals_loop_ledger {fork : Fork}
         -- It pays an entry something only when it is withdrawable by `epoch`.
         (0 < pay k → w.withdrawableEpoch ≤ epoch)) ∧
       -- Each validator gets the withdrawals so far, plus what the loop pays its entries.
-      ∀ v, withdrawnFrom result.1 v = withdrawnFrom withdrawals v +
+      ∀ v, withdrawnFrom result.withdrawals v = withdrawnFrom withdrawals v +
           ∑ k ∈ Finset.range count,
             if queue[k]?.map (·.validatorIndex) = some v then pay k else 0
   | [], _, _, _, _, computed => by
@@ -1376,7 +1384,7 @@ private theorem getPendingPartialWithdrawals_ledger {fork : Fork}
     {prior partials : Array Withdrawal} {next : WithdrawalIndex} {count : ℕ}
     -- From Electra, the pass over the queue after the withdrawals `prior` pays `partials`.
     (computed : getPendingPartialWithdrawals state electra start prior =
-      .ok (partials, next, count)) :
+      .ok { withdrawals := partials, withdrawalIndex := next, processedCount := count }) :
     -- The pass reads `count` entries, at most the length of the queue, and pays `pay`.
     ∃ pay : ℕ → ℕ, count ≤ (state.pendingPartialWithdrawals electra).data.toList.length ∧
       -- It pays nothing from the entries at or after `count`.
@@ -1723,18 +1731,18 @@ private theorem queueRead_ledger {fork : Fork} {state : BeaconState preset fork}
   unfold queueRead at computed
   split at computed
   · split at computed
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    · simp only [bind_ok_iff] at computed
       obtain ⟨⟨builders, index, _⟩, -, ⟨partials', next, count'⟩, read, same⟩ := computed
-      simp only [Prod.mk.injEq] at same
+      simp only at same
       obtain ⟨rfl, rfl⟩ := same
       exact getPendingPartialWithdrawals_ledger read
     · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
       obtain ⟨rfl, rfl⟩ := computed
       exact ⟨fun _ => 0, Nat.zero_le _, fun _ _ => rfl,
         fun _ small => absurd small (Nat.not_lt_zero _), fun v => by simp [withdrawnFrom]⟩
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  · simp only [bind_ok_iff] at computed
     obtain ⟨⟨partials', next, count'⟩, read, same⟩ := computed
-    simp only [Prod.mk.injEq] at same
+    simp only at same
     obtain ⟨rfl, rfl⟩ := same
     exact getPendingPartialWithdrawals_ledger read
 
@@ -1974,17 +1982,17 @@ private theorem queueRead_size {f : Fork} {s : BeaconState preset f} {electra : 
   unfold queueRead at computed
   split at computed
   · split at computed
-    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    · simp only [bind_ok_iff] at computed
       obtain ⟨⟨builders, index, _⟩, -, ⟨partials', next, count'⟩, read, same⟩ := computed
-      simp only [Prod.mk.injEq] at same
+      simp only at same
       obtain ⟨rfl, rfl⟩ := same
       exact getPendingPartialWithdrawals_size_le read
     · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
       obtain ⟨rfl, rfl⟩ := computed
       exact Nat.zero_le _
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  · simp only [bind_ok_iff] at computed
     obtain ⟨⟨partials', next, count'⟩, read, same⟩ := computed
-    simp only [Prod.mk.injEq] at same
+    simp only at same
     obtain ⟨rfl, rfl⟩ := same
     exact getPendingPartialWithdrawals_size_le read
 
