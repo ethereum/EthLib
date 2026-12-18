@@ -40,38 +40,68 @@ open EthLib.Execution.Transactions
 
 /-! ## Addresses and gas -/
 
-/-- The gas of a system call. -/
+/-- The gas that a system call starts with, `30_000_000`, beside its reservoir of state gas.
+
+EIP-4788, EIP-2935, EIP-7002, EIP-7251 and EIP-8282 each give it as the gas limit of their call.
+
+From Glamsterdam, EIP-8037 adds the reservoir to that limit. -/
 def SYSTEM_TRANSACTION_GAS : Nat := 30000000
 
-/-- The reservoir of state gas of a system call at `fork`.
+/-- The state gas reservoir of a system call at `fork`, which [EIP-8037][eip-8037] adds.
 
-From Glamsterdam, it is the state gas of 16 new storage slots, 1,566,720.
+From Glamsterdam, it is `STATE_BYTES_PER_STORAGE_SET * CPSB * SYSTEM_MAX_SSTORES_PER_CALL`.
 
-Before Glamsterdam, it is 0. -/
+That is `64 * 1530 * 16 = 1566720`, and it is 0 before Glamsterdam.
+
+[eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#system-contracts-and-system-transactions -/
 def systemReservoir (fork : Fork) : Nat :=
   (gasSchedule fork).SYSTEM_RESERVOIR
 
-/-- The beacon roots contract of EIP-4788. -/
+/-- The beacon roots contract: `BEACON_ROOTS_ADDRESS` of [EIP-4788][eip-4788].
+
+It stores the hash tree roots of the recent beacon blocks, so the EVM can read them.
+
+[eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#specification -/
 def BEACON_ROOTS_ADDRESS : Address :=
   Address.ofNat 0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02
 
-/-- The history storage contract of EIP-2935. -/
+/-- The history storage contract: `HISTORY_STORAGE_ADDRESS` of [EIP-2935][eip-2935].
+
+It stores the hashes of the recent blocks, so the EVM can read them from storage.
+
+[eip-2935]: https://eips.ethereum.org/EIPS/eip-2935#specification -/
 def HISTORY_STORAGE_ADDRESS : Address :=
   Address.ofNat 0x0000F90827F1C53a10cb7A02335B175320002935
 
-/-- The withdrawal request contract of EIP-7002. -/
+/-- The withdrawal request contract: `WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS` of [EIP-7002][eip-7002].
+
+It lets a validator trigger a withdrawal or an exit from its execution layer address.
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration -/
 def WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS : Address :=
   Address.ofNat 0x00000961Ef480Eb55e80D19ad83579A64c007002
 
-/-- The consolidation request contract of EIP-7251. -/
+/-- The consolidation contract: `CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS` of [EIP-7251][eip-7251].
+
+It lets a validator request a consolidation from its execution layer address.
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer -/
 def CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
   Address.ofNat 0x0000BBdDc7CE488642fb579F8B00f3a590007251
 
-/-- The builder deposit contract of EIP-8282. -/
+/-- The builder deposit contract: `BUILDER_DEPOSIT_CONTRACT_ADDRESS` of [EIP-8282][eip-8282].
+
+It queues the deposits of the builders of EIP-7732, for the consensus layer.
+
+[eip-8282]: https://eips.ethereum.org/EIPS/eip-8282#constants -/
 def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
   Address.ofNat 0x0000bFF46984e3725691FA540a8C7589300D8282
 
-/-- The builder exit contract of EIP-8282. -/
+/-- The builder exit contract: `BUILDER_EXIT_CONTRACT_ADDRESS` of [EIP-8282][eip-8282].
+
+It queues the exits of the builders of EIP-7732, for the consensus layer.
+
+[eip-8282]: https://eips.ethereum.org/EIPS/eip-8282#constants -/
 def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
   Address.ofNat 0x000064D678505ad48F8cCb093BC65613800E8282
 
