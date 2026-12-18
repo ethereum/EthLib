@@ -164,13 +164,15 @@ def blockRequest (request : Json) (forkName : String) : Result Json := do
   let checkSeal : Bool ← field request "checkSeal"
   let observer : BodyObserver (StateT Counts (Except EvmError))
       (StateT Counts (Except BlockError)) fork :=
-    { BodyObserver.ofRun observeStep
-        (fun run counts => (run.run counts).mapError .aborted)
-        (fun _ included tx output =>
-          modify (addRules · (transactionGasRules fork included tx output))) with
-      -- Run implicit system calls without a step observer.
-      systemCall := fun env block target data =>
-        liftExcept (Blocks.systemCall env block target data) }
+    { -- The implicit system calls count no gas rule.
+      observeSystemCall := fun _event => pure ()
+      -- Each step of a transaction counts its gas rules.
+      observeTransaction := observeStep
+      -- An error of a frame aborts the body, with the counts so far.
+      abort := fun frameRun counts => (frameRun.run counts).mapError .aborted
+      -- Each transaction counts its own gas rules once it has run.
+      onTransaction := fun _transactionIndex included tx output =>
+        modify (addRules · (transactionGasRules fork included tx output)) }
   -- A failed transition discards the counts in the state of the observer.
   let (result, counts) ← toResult none ((stateTransitionWith observer chain block checkSeal).run {})
   let receipts ← toResult "receipts" (result.output.receipts.mapM fun (type, receipt) =>

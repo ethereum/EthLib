@@ -5198,6 +5198,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a block body observer now runs the frames of this specification by construction ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+  `BodyObserver` (`Execution/Blocks/SystemCall/Observer.lean`) took any run of a system call and of a transaction, and nothing checked that they were the runs of EthLib.
+  It now holds two observers of the steps of the frames: `observeSystemCall` and `observeTransaction`.
+  The body passes them to the system calls and the transactions of EthLib.
+  `systemCall` and `runTransaction` are gone; `abort` and `onTransaction` stay, and `onTransaction` names its arguments.
+  `BodyObserver.ofRun` is gone: build the structure with its fields instead, as `BodyObserver.none` and `hashGuardedBody` do.
+  `BodyObserver.none_eq_ofRun` (`Execution/Proofs/Blocks/Unfold.lean`) is gone with it.
+  `applyTransactionWith` and `applyTransactionsWith` (`Execution/Blocks/Transition.lean`) take `[Monad M] [MonadExceptOf EvmError M]`, as the other body functions do.
+  The observer is in `Type 1`, as the observer of a transaction is.
+  No theorem statement changes.
 - In Lean, the signing loop of ECDSA returns the signature with the point of its nonce as a structure with named fields ([#6723](https://github.com/ethereum/EthLib/pull/6723)).
   `SignatureWithPoint` (new, `Cryptography/Ecdsa/Curve.lean`) holds `r`, `s`, `nonceX` and `nonceY`, which `Ecdsa.Curve.signWith` returns in place of a 4-tuple.
   A caller reads them by name instead of matching `(r, s, x, y)`.

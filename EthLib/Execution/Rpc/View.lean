@@ -78,8 +78,16 @@ def namedBlock (hash : Hash32) : Option Hash32 :=
 /-- The body observer that stops a transaction when BLOCKHASH reads a hash that its block lacks.
 
 The run then aborts with an unknown block hash. -/
-def hashGuardedBody {fork : Fork} : BodyObserver (Except Evm.EvmError) (Except BlockError) fork :=
-  .ofRun Evm.hashGuard (·.mapError .aborted) fun _ _ _ _ => pure ()
+def hashGuardedBody {fork : Fork} :
+    BodyObserver (Except Evm.EvmError) (Except BlockError) fork where
+  -- Each step of a system call passes the guard.
+  observeSystemCall := Evm.hashGuard
+  -- Each step of a transaction passes the guard.
+  observeTransaction := Evm.hashGuard
+  -- An error of a frame, an unknown block hash among them, aborts the body.
+  abort := fun frameRun => frameRun.mapError .aborted
+  -- It does nothing with a transaction.
+  onTransaction := fun _transactionIndex _included _tx _output => pure ()
 
 /-- The error of a block hash that BLOCKHASH reads and the node does not hold.
 
