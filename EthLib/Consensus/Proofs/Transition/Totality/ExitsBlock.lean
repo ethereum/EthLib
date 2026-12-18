@@ -409,7 +409,7 @@ The churn left over is at most the larger of the one before and the churn. -/
 private theorem placeInChurnQueue_bound {earliest first churn left₀ amount epoch left : UInt64}
     {r increment : Nat}
     -- The queue places the amount at `epoch` and leaves the churn `left`.
-    (computed : placeInChurnQueue earliest first churn left₀ amount =
+    (computed : placeInChurnQueue { epoch := earliest, churnLeft := left₀ } first churn amount =
         .ok { epoch := epoch, churnLeft := left })
     -- The increment is positive and at most the churn.
     (positive : 0 < increment) (least : increment ≤ churn.toNat)
