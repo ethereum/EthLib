@@ -545,7 +545,7 @@ theorem setDelegateOperation_agrees {state other : TransactionState}
   · rw [ite_eq_left hzero, ite_eq_left hzero]
     exact .reverted
   rw [ite_eq_right hzero, ite_eq_right hzero]
-  cases hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+  cases hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
       (U256.fromBeBytes env.signatureHash)
   · simp only [Bool.not_false, ↓reduceIte]
     exact .reverted

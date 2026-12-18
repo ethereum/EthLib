@@ -214,6 +214,7 @@ Execution.Evm.GasCosts.OPCODE_GASLIMIT	-	2
 Execution.Evm.GasCosts.OPCODE_GASPRICE	-	2
 Execution.Evm.GasCosts.OPCODE_GT	-	3
 Execution.Evm.GasCosts.OPCODE_HASCLAIM	-	3
+Execution.Evm.GasCosts.OPCODE_HASCLAIM_PER_WORD	-	3
 Execution.Evm.GasCosts.OPCODE_ISZERO	-	3
 Execution.Evm.GasCosts.OPCODE_JUMP	-	8
 Execution.Evm.GasCosts.OPCODE_JUMPDEST	-	1

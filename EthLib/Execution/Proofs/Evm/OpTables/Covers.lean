@@ -412,7 +412,10 @@ theorem frameStep_covers {op : Op}
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h4, -⟩ := Base.bind_ok_iff.mp h
-      exact pops_covers (((gas_popWord h3).trans (gas_popWord h2)).trans (gas_popWord h1)) h4
+      have := pops_coversMemory
+        (((gas_popWord h3).trans (gas_popWord h2)).trans (gas_popWord h1)) h4
+      simp only [hasClaimCost, wordPrice] at this
+      split at this <;> omega
     case framedataload | frameparam | txtrace =>
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h

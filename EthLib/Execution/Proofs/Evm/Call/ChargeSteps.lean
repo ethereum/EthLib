@@ -763,7 +763,7 @@ theorem hasclaimStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
   cases h
   exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
     (rules.trans (rules.popWord_keeps h3)
-      (rules.trans (rules.chargeGas_keeps h4) (rules.pushWord_keeps h5)))))
+      (rules.trans (rules.chargeGasAndMemory_keeps h4) (rules.pushWord_keeps h5)))))
 
 /-- A copy to memory of four words of operands keeps the relation. -/
 theorem fourWordCopy_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}

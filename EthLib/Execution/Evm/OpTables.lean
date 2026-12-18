@@ -71,7 +71,7 @@ def stackWords (op : Op) (immediate : UInt8) : Option (Nat × Nat) :=
   | .txparam => some (1, 1)
   -- FRAMEDATALOAD takes an offset and a frame index, FRAMEPARAM an index and a key.
   | .framedataload | .frameparam => some (2, 1)
-  -- HASCLAIM takes a verifier, a key and a message.
+  -- HASCLAIM takes a verifier, then the offset and the length of a claim in memory.
   | .hasclaim => some (3, 1)
   -- EIP-7906: TXTRACE takes a key and an index, EVENTDATACOPY an index and three copy words.
   | .txtrace => some (2, 1)
@@ -187,6 +187,7 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   | .txparam => OPCODE_TXPARAM
   | .framedataload => OPCODE_FRAMEDATALOAD
   | .frameparam => OPCODE_FRAMEPARAM
+  -- HASCLAIM pays for the words of a claim that it reads, and the growth of memory, on top.
   | .hasclaim => OPCODE_HASCLAIM
   -- A copy pays its words and the growth of memory on top.
   | .framedatacopy => OPCODE_FRAMEDATACOPY_BASE

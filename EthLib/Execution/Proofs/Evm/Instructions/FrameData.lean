@@ -133,7 +133,7 @@ theorem hasclaimStep_sameContext {evm after : Evm fork Meter}
   obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
   cases h
   exact (((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-    (popWord_sameContext h3)).trans (chargeGas_sameContext h4)).trans
+    (popWord_sameContext h3)).trans (chargeGasAndMemory_sameContext h4)).trans
     (pushWord_sameContext h5)).advance
 
 /-- Each instruction of a frame transaction but APPROVE keeps the message, state, substate and code.
@@ -627,9 +627,9 @@ theorem memory_twoWordRead {evm after : Evm fork Meter}
     simp only [advance]
     rw [memory_pushWord h4, memory_chargeGas h3, (popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]
 
-/-- HASCLAIM keeps memory. -/
-theorem memory_hasclaimStep {evm after : Evm fork Meter} (h : hasclaimStep evm = .ok after) :
-    after.memory = evm.memory := by
+/-- HASCLAIM keeps the size of memory a multiple of 32. -/
+theorem size_hasclaimStep_mod {evm after : Evm fork Meter} (hmod : evm.memory.size % 32 = 0)
+    (h : hasclaimStep evm = .ok after) : after.memory.size % 32 = 0 := by
   obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -638,8 +638,10 @@ theorem memory_hasclaimStep {evm after : Evm fork Meter} (h : hasclaimStep evm =
   obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
   cases h
   simp only [advance]
-  rw [memory_pushWord h5, memory_chargeGas h4, (popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1,
-    (popWord_eq_ok h1).2.1]
+  rw [memory_pushWord h5]
+  refine size_chargeGasAndMemory_mod ?_ h4
+  rw [(popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]
+  exact hmod
 
 /-- Each instruction of a frame transaction keeps the size of memory a multiple of 32. -/
 theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -663,7 +665,7 @@ theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError 
       exact hmod
     case framedataload => exact memory_twoWordRead (.inl h) ▸ hmod
     case frameparam => exact memory_twoWordRead (.inr (.inl h)) ▸ hmod
-    case hasclaim => exact memory_hasclaimStep h ▸ hmod
+    case hasclaim => exact size_hasclaimStep_mod hmod h
     case txtrace => exact memory_twoWordRead (.inr (.inr h)) ▸ hmod
     case approve =>
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h

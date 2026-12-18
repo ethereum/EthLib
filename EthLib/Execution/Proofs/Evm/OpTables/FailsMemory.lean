@@ -327,13 +327,13 @@ theorem hasclaimStep_fails {evm : Evm fork Meter} {e : EvmError}
   · exact .pop m2 h
   have m3 := m2.trans (popWord_moves h3)
   rcases Base.bind_eq_error h with h | ⟨e4, h4, h⟩
-  · rw [chargeGas_eq_error h]
+  · rw [chargeGasAndMemory_error h]
     exact .outOfGas
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
   · rw [available_error h]
     exact .unavailable
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-  · exact .push (m3.trans (chargeGas_moves h4)) h
+  · exact .push (m3.trans (chargeGasAndMemory_moves h4)) h
   · cases h
 
 /-- A copy of four words fails by its tables. -/
