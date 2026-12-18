@@ -575,9 +575,9 @@ private theorem withdrawals_floor {f : Fork} {s t : BeaconState preset f}
     min (actualBalanceAt ⟨f, s⟩ v.toNat) val.effectiveBalance.toNat ≤
       -- The bound is the balance of `v` in `t`, plus a payout.
       actualBalanceAt ⟨f, t⟩ v.toNat +
-        -- The payout is what the queued partial withdrawals of `s` pay `v`.
+        -- The payout is the lesser of what the queued partial withdrawals of `s` pay `v` and a cap.
         min (queuePaidOf s v)
-          -- That amount is capped at its effective balance above the activation balance.
+          -- The cap is the effective balance of `val` above the activation balance.
           (val.effectiveBalance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) := by
   -- From Gloas an empty parent pays no withdrawals.
   by_cases skipped : ∃ gloas : .glamsterdam ≤ f, isParentBlockFull s gloas = false
@@ -1767,7 +1767,7 @@ private def runQueuePaid {x : ForkedBeaconState preset} :
 
 /-- Inside one epoch from Electra, the queue at the end of a run is a ledger less a prefix. -/
 private theorem run_partialLedger {x y : ForkedBeaconState preset}
-    -- A run from `x` to `y`.
+    -- The run `tail` goes from `x` to `y`.
     (tail : Run config checks x y)
     -- The run stays in the epoch of `x`.
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
@@ -1789,7 +1789,7 @@ private theorem run_partialLedger {x y : ForkedBeaconState preset}
       (∀ j, consumed ≤ j → paid j = 0) ∧
       -- Each consumed position holds an entry, and the run pays at most its amount.
       (∀ j < consumed, ∃ w, ledger[j]? = some w ∧ paid j ≤ w.amount.toNat ∧
-        -- It pays only from entries withdrawable by the epoch.
+        -- The run pays an entry something only if it is withdrawable at or before the epoch of `x`.
         (0 < paid j → w.withdrawableEpoch ≤ getCurrentEpoch x.state)) ∧
       -- Each validator gets what the run pays its entries among those consumed.
       ∀ v, runQueuePaid tail v = ∑ j ∈ (Finset.range consumed).filter
@@ -1916,7 +1916,7 @@ private theorem run_partialLedger {x y : ForkedBeaconState preset}
 
 /-- Inside one epoch from Electra, a run pays a validator from the queue at most its entries. -/
 private theorem runQueuePaid_le {x y : ForkedBeaconState preset}
-    -- A run from `x` to `y`.
+    -- The run `tail` goes from `x` to `y`.
     (tail : Run config checks x y)
     -- The run stays in the epoch of `x`.
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
@@ -2063,7 +2063,7 @@ private theorem run_floor {x y : ForkedBeaconState preset} (tail : Run config ch
     (within : y.state.RegistryWithinLimit)
     -- The run stays in the epoch of `x`.
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
-    -- A validator index `v`, a reference `EB` and a sync amount `S`.
+    -- The validator index is `v`, the reference is `EB` and the sync amount is `S`.
     {v : ValidatorIndex} {EB S : ℕ}
     -- In `y`, the validator `v` is not slashed.
     (unslashed : ∀ w, y.state.validators.data[v.toNat]? = some w → w.slashed = false)
@@ -2080,8 +2080,9 @@ private theorem run_floor {x y : ForkedBeaconState preset} (tail : Run config ch
       (∀ w, t.validators.data[v.toNat]? = some w → w.slashed = false) →
       -- The lesser of its balance in `s` and `EB` is at most its balance in `t`, plus `S`.
       min (actualBalanceAt ⟨f, s⟩ v.toNat) EB ≤ actualBalanceAt ⟨f, t⟩ v.toNat + S +
-        -- It adds the queued payments of the block, capped at `EB` above the activation balance.
+        -- The bound also adds the queued payments of the block, up to a cap.
         min (blockQueuePaid (config := config) (checks := checks) s signed.message v)
+          -- The cap is `EB` above the activation balance.
           (EB - preset.MIN_ACTIVATION_BALANCE.toNat)) :
     -- The lesser of the balance of `v` in `x` and `EB` is at most its balance in `y` plus a sum.
     ∃ extra : ℕ, min (actualBalanceAt x v.toNat) EB ≤
@@ -2346,7 +2347,7 @@ private theorem fall_credit_arith {EB after gRewarded gTrue gSub gLow c credit q
 
 /-- The fall of the effective balance of a voter that is never slashed, over the end of an epoch. -/
 theorem effectiveFall_le
-    -- The states `g`, `R`, `T`, `P` and `y` of the runs below.
+    -- The runs below pass through the states `g`, `R`, `T`, `P` and `y`.
     {g R T P y : ForkedBeaconState preset}
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -2376,7 +2377,7 @@ theorem effectiveFall_le
     (next : (getCurrentEpoch y.state).toNat = (getCurrentEpoch R.state).toNat + 1)
     -- The boundary run has at most one block.
     (single : boundary.blockCount ≤ 1)
-    -- The blocks of the boundary run, plus `m`, are at most `n`.
+    -- The block count of the boundary run plus `m` is at most `n`.
     {m n : ℕ} (counted : boundary.blockCount + m ≤ n)
     -- The function `credit` gives each validator a credit.
     (credit : ValidatorIndex → ℕ) :
@@ -2392,47 +2393,50 @@ theorem effectiveFall_le
     let p := parameters preset P.fork
     -- A position of the registry may hold a validator.
     let validator (i : ℕ) := state.validators.data[i]?
-    -- The effective balance at a position, or zero outside the registry.
+    -- The effective balance at a position is that of its validator, or zero past the registry.
     let effective (i : ℕ) := balanceAt state i
-    -- The balance at a position, or zero outside the balances.
+    -- The balance at a position is its entry of the balances, or zero past them.
     let actual (i : ℕ) := ((state.balances.data[i]?).map (·.toNat)).getD 0
     -- A position is current when its validator is active in the epoch.
     let current (i : ℕ) := isActiveAt state epoch i
-    -- The total active balance, or zero if its read fails.
+    -- The total active balance is read at `P`, or is zero if its read fails.
     let totalGwei := (getTotalActiveBalance state).toOption.getD 0
-    -- The base reward at a position, or zero if its read fails.
+    -- The base reward at a position is read at `P`, or is zero if its read fails.
     let base (i : ℕ) := ((getBaseReward state totalGwei (UInt64.ofNat i)).toOption.getD 0).toNat
-    -- From Altair, the reward of a sync participant, or zero if its read fails; before, zero.
+    -- From Altair, the seat reward is the sync participant reward, or zero if its read fails.
     let seatReward := if .altair ≤ P.fork then ((syncParticipantReward state).toOption.getD 0).toNat
+      -- Before Altair, the seat reward is zero.
       else 0
-    -- From Altair, the seats of the key at a position in the current sync committee; before, zero.
+    -- From Altair, the seats at a position count its key in the current sync committee.
     let seats (i : ℕ) := if altair : .altair ≤ P.fork then
         ((state.currentSyncCommittee altair).value.pubkeys.toList.filter fun key =>
           (validator i).any (·.pubkey == key)).length
+      -- Before Altair, a position has no seats.
       else 0
     -- The sync amount at a position is its seats times the participant reward.
     let sync (i : ℕ) := seats i * seatReward
-    -- From Altair, the inactivity score at a position, or zero; before, zero.
+    -- From Altair, the score at a position is its inactivity score, or zero; before, it is zero.
     let score (i : ℕ) := if altair : .altair ≤ P.fork then
         (((state.inactivityScores altair).data[i]?).map (·.toNat)).getD 0 else 0
-    -- The finality delay, or zero if its read fails.
+    -- The finality delay is read at `P`, or is zero if its read fails.
     let delay := ((getFinalityDelay state).toOption.getD 0).toNat
-    -- The inactivity penalty at a position, from its score from Altair or from a leak before.
+    -- The inactivity penalty at a position follows its score from Altair, or a leak before.
     let inactivity (i : ℕ) := if .altair ≤ P.fork then
         effective i * (score i + config.INACTIVITY_SCORE_BIAS.toNat) /
           (config.INACTIVITY_SCORE_BIAS.toNat * p.INACTIVITY_PENALTY_QUOTIENT.toNat)
       else if preset.MIN_EPOCHS_TO_INACTIVITY_PENALTY.toNat < delay then
         4 * base i + effective i * delay / p.INACTIVITY_PENALTY_QUOTIENT.toNat
       else 0
-    -- The penalty at a position: base rewards, the inactivity penalty and a sync amount per slot.
+    -- A position's penalty adds base rewards, the inactivity penalty and a sync amount per slot.
     let penalty (i : ℕ) :=
       (if .altair ≤ P.fork then base i else 3 * base i) + inactivity i + slots * sync i
     -- The sync penalties at a position are `n` sync amounts.
     let syncP (i : ℕ) := n * sync i
-    -- From Electra, the amounts queued at `T` for a position and due by the epoch; before, zero.
+    -- From Electra, a position's partials sum its amounts queued at `T` due at or before the epoch.
     let partials (i : ℕ) := if electra : .pectra ≤ T.fork then
         (((T.state.pendingPartialWithdrawals electra).data.toList.filter fun w =>
           w.validatorIndex.toNat = i ∧ w.withdrawableEpoch ≤ epoch).map (·.amount.toNat)).sum
+      -- Before Electra, the partials are zero.
       else 0
     -- The update of an effective balance lowers it only when it crosses the downward band.
     let fall (i : ℕ) :=
@@ -2459,11 +2463,11 @@ theorem effectiveFall_le
       actualBalanceAt P v.toNat ≤ actualBalanceAt T v.toNat + m * sync v.toNat + credit v) →
     -- A queued amount is what the boundary block's queued payments took from a voter.
     ∃ (below : ValidatorIndex → ℕ) (owed : Finset ValidatorIndex),
-      -- It is capped at its effective balance above activation, and is zero outside `owed`.
+      -- Each queued amount is zero outside the set `owed`.
       (∀ v, v ∉ owed → below v = 0) ∧
       -- Those amounts add up to at most what one sweep can pay below the largest effective balance.
       ∑ v ∈ owed, below v ≤ maskCap ∧
-      -- Take a voter active in the epoch.
+      -- The rest holds for each voter `v` that is active in the epoch.
       ∀ v : ValidatorIndex, current v.toNat = true →
         -- It is not slashed at `y`, or has no record there.
         ((y.state.validators.data[v.toNat]?).map (·.slashed)).getD false = false →
@@ -2471,7 +2475,7 @@ theorem effectiveFall_le
         effective v.toNat - effectiveAt y v.toNat ≤ fall v.toNat +
           -- A voter whose balance on the branch of `P` rose by at most its sync rewards adds 0.
           (if credit v = 0 then 0
-           -- A voter credited more adds one increment, two downward bands and its sync amount.
+           -- A voter credited more adds one increment, two downward bands and its sync penalties.
            else inc + 2 * preset.downwardBand + syncP v.toNat +
              -- It also adds the smaller of its credit and its queued amount.
              min (credit v) (below v)) := by
@@ -2525,6 +2529,7 @@ theorem effectiveFall_le
     totalAt (boundary.append tailP) callEpoch
   -- The validators that the boundary block pays from the queue.
   obtain ⟨⟨owed, owedCard, covers⟩, -⟩ := owed_card boundary boundaryEpoch single
+  -- Each queued amount is capped at its effective balance above the activation balance.
   refine ⟨fun v => min (runQueuePaid boundary v)
     (effective v.toNat - preset.MIN_ACTIVATION_BALANCE.toNat), owed, ?_, ?_, ?_⟩
   · intro v absent

@@ -202,7 +202,7 @@ private theorem processPendingDeposits_pass_writes
     ∃ nextEpoch churn available finalizedSlot pass pending carried,
       -- The pass reads the next epoch and the churn available.
       liftArith (addChecked (getCurrentEpoch state) 1) = .ok nextEpoch ∧
-      -- The churn of deposits is `churn`, from Gloas the churn of activations alone.
+      -- The churn of deposits is `churn`, which from Gloas is the churn of activations alone.
       depositChurnLimitAtFork config state = .ok churn ∧
       -- The churn available is the churn left from the last epoch and the churn of deposits.
       liftArith (addChecked (state.depositBalanceToConsume electra) churn) = .ok available ∧
@@ -246,7 +246,7 @@ theorem processPendingDeposits_pass
     ∃ nextEpoch churn available finalizedSlot pass,
       -- The pass reads the next epoch.
       liftArith (addChecked (getCurrentEpoch state) 1) = .ok nextEpoch ∧
-      -- The churn of deposits is `churn`, from Gloas the churn of activations alone.
+      -- The churn of deposits is `churn`, which from Gloas is the churn of activations alone.
       depositChurnLimitAtFork config state = .ok churn ∧
       -- The churn available is the churn left from the last epoch and the churn of deposits.
       liftArith (addChecked (state.depositBalanceToConsume electra) churn) = .ok available ∧
@@ -339,7 +339,7 @@ theorem processPendingDeposits_carries_available_of_exiting_prefix_below_limit
       depositTargetStatus state (getCurrentEpoch state + 1) d.pubkey = .ok (true, false))
     -- The next deposit does not wait.
     (ready : depositWaits state finalizedSlot deposit = false)
-    -- No validator with the key of `deposit` exits or is withdrawn.
+    -- No validator has the key of `deposit`, or the first with it neither exits nor is withdrawn.
     (active : depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey =
       .ok (false, false))
     -- The churn of deposits is `churn`.

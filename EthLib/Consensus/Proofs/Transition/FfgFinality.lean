@@ -115,11 +115,11 @@ theorem processJustificationAndFinalization_slackBits
     (flagsVoted : TargetFlagsVoted attested state)
     -- Before Altair each recent pending attestation must be a vote of `attested` for its link.
     (pendingVoted : PendingVoted attested state)
-    -- As for a link up to churn, the current active stake must exceed one and a half increments.
+    -- For links with churn, the current active stake must be more than one and a half increments.
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- A map `block` from roots to blocks of the model.
+    -- The map `block` sends each root to a block of the model.
     (block : Root → β)
     -- As for a link up to churn, the votes of the model must hold those that `attested` casts.
     (contains : ffgVotes block attested ⊆ votes)
@@ -130,7 +130,7 @@ theorem processJustificationAndFinalization_slackBits
     -- The sets and weights of the model must match the state for both recent epochs.
     (sets : ∀ current : Bool, TargetSetsMatch V U W block state
       (if current then getCurrentEpoch state else getPreviousEpoch state))
-    -- Take a justified checkpoint, current if `current` and else previous, and an epoch.
+    -- For each epoch, the justified checkpoint that `current` selects satisfies the rule below.
     (chain : ∀ (current : Bool) (epoch : Epoch) (root : Root),
       -- The epoch is at or after the epoch of the checkpoint.
       (recentJustified state current).epoch ≤ epoch →
@@ -305,7 +305,7 @@ theorem advanceSlot_slackBits
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * stake (fun index => balanceAt state index.toNat)
           (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- A map `block` from roots to blocks of the model.
+    -- The map `block` sends each root to a block of the model.
     (block : Root → β)
     -- The votes of the model must hold those that `attested` casts.
     (contains : ffgVotes block attested ⊆ votes)

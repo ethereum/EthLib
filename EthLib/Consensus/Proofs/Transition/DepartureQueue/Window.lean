@@ -304,11 +304,11 @@ private theorem exit_calls_le_window_electra {x y : ForkedBeaconState preset}
           (x.state.pendingPartialWithdrawals electra).data.toList ++
             -- A call with no index queues its amount, withdrawable from its epoch plus the delay.
             calls.filterMap (·.entry)) ∧
-      -- The amounts read are at most those pending at `x` plus those of the calls with no index.
+      -- The amounts read, each pending at `x` or a call's own entry, are at most these two sums.
       (tail.partialsRemoved.map (·.amount.toNat)).sum ≤
-        -- Each entry read is pending at `x`, or is the entry of its own call with no index.
+        -- The first term sums the amounts of the queue of partial withdrawals at `x`.
         ((x.state.pendingPartialWithdrawals electra).data.toList.map (·.amount.toNat)).sum +
-          -- Such a call has the amount of its entry.
+          -- The second term sums the amounts of the calls with no index.
           ((calls.filter (·.index.isNone)).map (·.call.amount.toNat)).sum ∧
       -- The calls with an epoch at most `high + 1`, partial withdrawals too, spend at most a bound.
       ((calls.filter fun c => c.call.epoch.toNat ≤ high + 1).map
@@ -1089,9 +1089,9 @@ theorem departure_charges_le_window_from_cap {g x y : ForkedBeaconState preset}
         getConsolidationChurnLimit config u.state = .ok rate → rate.toNat ≤ consolidationCap)
     -- If the run crosses from before Electra into Gloas, the churn constants are assumed ordered.
     (order : x.fork < .pectra →
-      -- With equal Electra, Fulu and Gloas fork epochs, one slot goes from before Electra to Gloas.
+      -- The run ends at Gloas or later, which one slot reaches if Electra, Fulu and Gloas coincide.
       .glamsterdam ≤ y.fork →
-        -- The queues then carry Electra churn.
+        -- The churn constants of Gloas are in order, since the queues then carry Electra churn.
         GloasChurnOrder config) :
     -- The charges of the run with an exit epoch at most `high + 1` sum to at most a bound.
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
@@ -1226,7 +1226,7 @@ theorem departure_charges_le_window {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    -- Assume `MAX_EFFECTIVE_BALANCE` is at most `MIN_ACTIVATION_BALANCE`, at most the Electra cap.
+    -- Assume the caps do not fall from `MAX_EFFECTIVE_BALANCE` to `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (caps : CapOrder preset)
     -- The run ends at a fork before Gloas.
     (early : y.fork < .glamsterdam)
@@ -1234,7 +1234,7 @@ theorem departure_charges_le_window {g x y : ForkedBeaconState preset}
     (high registryBound consolidationCap : Nat)
     -- `registryBound` bounds the size of the registry at `y`.
     (registryBounded : y.state.validators.data.size ≤ registryBound)
-    -- Assume the consolidation churn at each step start from Electra is at most `consolidationCap`.
+    -- Assume each step from Electra starts with a consolidation churn at most `consolidationCap`.
     (rates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → .pectra ≤ u.fork → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate → rate.toNat ≤ consolidationCap) :
@@ -1244,10 +1244,10 @@ theorem departure_charges_le_window {g x y : ForkedBeaconState preset}
         (·.amount)).sum ≤
       -- First comes the carry at `x`: unspent queue capacity, not departures already assigned.
       (if electra : .pectra ≤ x.fork then
-        -- From Electra, the exit queue adds it when its earliest epoch is at most `high + 1`.
+        -- From Electra, the exit queue adds its churn left if its epoch is at most `high + 1`.
         (if (x.state.earliestExitEpoch electra).toNat ≤ high + 1 then
           (x.state.exitBalanceToConsume electra).toNat else 0) +
-        -- The consolidation queue adds it when its earliest epoch is at most `high + 1`.
+        -- The consolidation queue adds its churn left if its earliest epoch is at most `high + 1`.
         (if (x.state.earliestConsolidationEpoch electra).toNat ≤ high + 1 then
           (x.state.consolidationBalanceToConsume electra).toNat else 0)
        -- Before Electra at `x`, the carry is zero.
@@ -1587,7 +1587,7 @@ theorem stake_sdiff_getActiveValidatorIndices_le_of_run {x y : ForkedBeaconState
             fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
               -- Such a validator has the exit epoch `next` at the start of the run.
               old.exitEpoch.toNat = next.toNat) +
-      -- The second is the departure allowance at `next`, with the exit churn cap below.
+      -- The second is the departure allowance at `next`, with the exit churn constant.
       tail.departureAllowance electra config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat cap
         big next.toNat :=
   -- Before Gloas the exit churn is at most its cap, and every registry position fits 64 bits.
@@ -1621,7 +1621,7 @@ theorem churnTerm_le {x y : ForkedBeaconState preset} (tail : Run config checks 
             fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
               -- Such a validator has the current epoch of `y` as exit epoch at the start.
               old.exitEpoch.toNat = (getCurrentEpoch y.state).toNat) +
-      -- The second is the departure allowance at the current epoch, with the exit churn cap below.
+      -- The second is the departure allowance at the current epoch, with the exit churn constant.
       tail.departureAllowance electra config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat cap
         big (getCurrentEpoch y.state).toNat := by
   have previous := getPreviousEpoch_toNat y.state

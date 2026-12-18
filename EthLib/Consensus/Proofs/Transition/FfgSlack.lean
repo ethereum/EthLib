@@ -117,11 +117,11 @@ theorem processJustificationAndFinalization_slackJustifiedCheckpoints
     (flagsVoted : TargetFlagsVoted attested state)
     -- Before Altair each recent pending attestation must be a vote of `attested` for its link.
     (pendingVoted : PendingVoted attested state)
-    -- As for a link up to churn, the current active stake must exceed one and a half increments.
+    -- For links with churn, the current active stake must be more than one and a half increments.
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- A map `block` from roots to blocks of the model.
+    -- The map `block` sends each root to a block of the model.
     (block : Root → β)
     -- As for a link up to churn, the votes of the model must hold those that `attested` casts.
     (contains : ffgVotes block attested ⊆ votes)
@@ -133,7 +133,7 @@ theorem processJustificationAndFinalization_slackJustifiedCheckpoints
     (sets : after.currentJustifiedCheckpoint ≠ state.currentJustifiedCheckpoint →
       -- They must match the state for the epoch of the new checkpoint, the previous or current one.
       TargetSetsMatch V U W block state after.currentJustifiedCheckpoint.epoch)
-    -- The source of the link of each recent epoch must be in the chain of the block of that epoch.
+    -- Each recent link source lies in its epoch block's chain, with the zero-root block as genesis.
     (chain : ∀ (current : Bool) (root : Root),
       -- The state records `root` at the start of the current epoch if `current`, else the previous.
       getBlockRoot state (if current then getCurrentEpoch state else getPreviousEpoch state) =
@@ -147,7 +147,7 @@ theorem processJustificationAndFinalization_slackJustifiedCheckpoints
     (computed : processJustificationAndFinalization state = .ok after) :
     -- The two justified checkpoints after the step are slack-justified.
     SlackJustifiedCheckpoints V U W genesis votes block after := by
-  -- This is the step of an induction over epochs from genesis, whose zero-root block is below all.
+  -- This is the step of an induction over the epochs of a chain, from the genesis checkpoint.
   by_cases early : getCurrentEpoch state ≤ GENESIS_EPOCH + 1
   · exact processJustificationAndFinalization_early_eq early computed ▸ holds
   have one := toNat_genesisEpoch_add_one
@@ -259,7 +259,7 @@ theorem advanceSlot_slackJustifiedCheckpoints
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * stake (fun index => balanceAt state index.toNat)
           (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- A map `block` from roots to blocks of the model.
+    -- The map `block` sends each root to a block of the model.
     (block : Root → β)
     -- The votes of the model must hold those that `attested` casts.
     (contains : ffgVotes block attested ⊆ votes)

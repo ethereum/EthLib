@@ -795,8 +795,9 @@ theorem processRegistryUpdates_activationEpochs {config : Config}
         .ok updated ∧
       -- The validator churn limit, read from `updated` after the first pass, is `churn`.
       getValidatorChurnLimit config updated = .ok churn ∧
-      -- The limit of activations, read from `updated`, is `limit`, capped from Deneb by EIP-7514.
+      -- From Deneb, https://eips.ethereum.org/EIPS/eip-7514#specification caps the limit `limit`.
       (if .dencun ≤ fork then getValidatorActivationChurnLimit config updated
+        -- Before Deneb, the limit `limit` is the validator churn limit, read from `updated`.
         else getValidatorChurnLimit config updated) = .ok limit ∧
       -- The selection is the first `limit` of the queue, sorted by eligibility epoch, then index.
       let selected := (activationQueue updated).take limit.toNat
@@ -1529,7 +1530,7 @@ theorem processSlashings_balances_of_lt_electra
             saturatingSub balance (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT *
               -- The adjusted balance is `sum` times the multiplier of the fork, capped by `total`.
               min (sum * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER) total / total *
-              -- That product is divided by the active balance, then counted back in increments.
+              -- The quotient by `total` is counted back in increments.
               preset.EFFECTIVE_BALANCE_INCREMENT)
           else balance) ∧
       -- The balances past the registry stay.

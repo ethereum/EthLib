@@ -238,13 +238,13 @@ private theorem processRewardsAndPenalties_balance_le_of_altair
       getBaseReward state total j.toUInt64 = .ok reward → reward.toNat ≤ base) :
     -- The envelope reads only the effective balances, the balances and the inactivity scores.
     let inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-    -- The effective balance at each position is zero past the registry.
+    -- The effective balance at position `i` is that of its validator, or zero past the registry.
     let effective (i : Nat) := ((state.validators.data[i]?).map (·.effectiveBalance.toNat)).getD 0
     -- A successful read of the total active balance returns `total`, at least one increment.
     let total := max inc (∑ i ∈ (Finset.range state.validators.data.size).filter
       -- The total sums the effective balances of the validators active in the current epoch.
       (fun i => isActiveAt state (getCurrentEpoch state) i = true), effective i)
-    -- The numerator is the previous epoch's active effective balance, in increments and at least 1.
+    -- The numerator is the previous active effective balance, in increments and at least one.
     let num := max 1 ((∑ i ∈ (Finset.range state.validators.data.size).filter
       (fun i => isActiveAt state (getPreviousEpoch state) i = true), effective i) / inc)
     -- The denominator is the total active balance, in increments and at least one.
@@ -435,15 +435,15 @@ theorem processRewardsAndPenalties_balance_le_of_inactivityUpdates
     -- The number `base` bounds each successful read of the base reward of `j`, before the update.
     {base : ℕ} (based : ∀ total reward, getTotalActiveBalance state = .ok total →
       getBaseReward state total j.toUInt64 = .ok reward → reward.toNat ≤ base) :
-    -- The envelope reads only `state`, before the update of the scores.
+    -- The increment is `inc`; the envelope reads only `state`, before the update of the scores.
     let inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat
-    -- The effective balance at each position is zero past the registry.
+    -- The effective balance at position `i` is that of its validator, or zero past the registry.
     let effective (i : Nat) := ((state.validators.data[i]?).map (·.effectiveBalance.toNat)).getD 0
     -- A successful read of the total active balance returns `total`, at least one increment.
     let total := max inc (∑ i ∈ (Finset.range state.validators.data.size).filter
       -- The total sums the effective balances of the validators active in the current epoch.
       (fun i => isActiveAt state (getCurrentEpoch state) i = true), effective i)
-    -- The numerator is the previous epoch's active effective balance, in increments and at least 1.
+    -- The numerator is the previous active effective balance, in increments and at least one.
     let num := max 1 ((∑ i ∈ (Finset.range state.validators.data.size).filter
       (fun i => isActiveAt state (getPreviousEpoch state) i = true), effective i) / inc)
     -- The denominator is the total active balance, in increments and at least one.

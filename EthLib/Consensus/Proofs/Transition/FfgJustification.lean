@@ -222,12 +222,10 @@ theorem getTotalBalance_le_active_add_exiting
     rw [mem_participating_sdiff_active_iff within listed, Finset.mem_filter, List.mem_toFinset]
   rwa [exiting] at bound
 
-/-- A passing test of justification bounds the stake of a target set by the stake of a vote set.
-
-The test divides by the active stake of the current epoch, so the bound adds a term. -/
+/-- A passing test of justification bounds the stake of a target set by the stake of a vote set. -/
 private theorem stake_le_of_justificationTest {attesting : List ValidatorIndex}
     {total balance threshold weight : Gwei} {target voters : Finset ValidatorIndex}
-    -- The total active balance is `total`.
+    -- The total active balance of the current epoch, which the test divides by, is `total`.
     (totalOk : getTotalActiveBalance state = .ok total)
     -- The total balance of the attesters `attesting` is `balance`.
     (balanceOk : getTotalBalance state attesting = .ok balance)
@@ -246,7 +244,7 @@ private theorem stake_le_of_justificationTest {attesting : List ValidatorIndex}
     -- Twice the stake of `target` is at most three times the stake of `voters`, plus a term.
     2 * stake (fun index => balanceAt state index.toNat) target ≤
       3 * stake (fun index => balanceAt state index.toNat) voters +
-        -- The term: twice the stake of the target set outside the active set of the current epoch.
+        -- The term is twice the stake of the target outside the active set of the current epoch.
         2 * stake (fun index => balanceAt state index.toNat)
           (target \ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) := by
   have test := (justificationTest_iff_stake (getTotalActiveBalance_ok totalOk) balanceOk
@@ -298,7 +296,7 @@ theorem linkWithChurn_of_test
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- A map `block` from roots to blocks of the model, and a set `votes` of votes of the model.
+    -- The map `block` sends each root to a block of the model; `votes` is a set of model votes.
     (block : Root → β) {votes : Set (Vote ValidatorIndex β)}
     -- The votes of the model must hold those of the data the state signs, with blocks for roots.
     (contains : ffgVotes block attested ⊆ votes)
@@ -324,7 +322,7 @@ theorem linkWithChurn_of_test
           (if current then getCurrentEpoch state else getPreviousEpoch state) ∧
         -- Each attester must also have cast a vote of `attested` for the link of that epoch.
         ∃ vote, LinkVote state current index.toNat vote ∧ vote ∈ attested) :
-    -- The votes make a link, up to churn, at that epoch.
+    -- For the link of that epoch, `votes` meet the supermajority stake bound, up to churn.
     LinkWithChurn state votes
       (if current then getCurrentEpoch state else getPreviousEpoch state)
       -- The link goes from the justified checkpoint that the state holds for that epoch.
@@ -345,7 +343,7 @@ private theorem linkWithChurn_of_weigh
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- A map `block` from roots to blocks of the model, and a set `votes` of votes of the model.
+    -- The map `block` sends each root to a block of the model; `votes` is a set of model votes.
     (block : Root → β) {votes : Set (Vote ValidatorIndex β)}
     -- The votes of the model that `attested` casts are in `votes`.
     (contains : ffgVotes block attested ⊆ votes)
@@ -373,7 +371,7 @@ private theorem linkWithChurn_of_weigh
     -- The block root of the chosen epoch is `root`.
     (rootOk : getBlockRoot state
       (if recent then getCurrentEpoch state else getPreviousEpoch state) = .ok root) :
-    -- The votes make a link, up to churn, at the chosen epoch.
+    -- For the link of the chosen epoch, `votes` meet the supermajority stake bound, up to churn.
     LinkWithChurn state votes
       (if recent then getCurrentEpoch state else getPreviousEpoch state)
       -- The link goes from the justified checkpoint that the state holds for that epoch.
@@ -400,7 +398,7 @@ theorem processJustificationAndFinalization_weighed
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- A map `block` from roots to blocks of the model, and a set `votes` of votes of the model.
+    -- The map `block` sends each root to a block of the model; `votes` is a set of model votes.
     (block : Root → β) {votes : Set (Vote ValidatorIndex β)}
     -- The votes of the model must hold those of the data the state signs, with blocks for roots.
     (contains : ffgVotes block attested ⊆ votes)
@@ -408,7 +406,7 @@ theorem processJustificationAndFinalization_weighed
     (computed : processJustificationAndFinalization state = .ok after) :
     -- In the first two epochs the step leaves the state as it is.
     (getCurrentEpoch state ≤ GENESIS_EPOCH + 1 ∧ after = state) ∨
-      -- Otherwise the current epoch is past the first two, and there are three balances.
+      -- Otherwise the current epoch is past the first two, with a total and two target balances.
       GENESIS_EPOCH + 1 < getCurrentEpoch state ∧ ∃ total previousBalance currentBalance : Gwei,
         -- The total active balance is `total`.
         getTotalActiveBalance state = .ok total ∧
@@ -425,7 +423,7 @@ theorem processJustificationAndFinalization_weighed
             -- The block root that the state records for the first slot of that epoch is `root`.
             getBlockRoot state
                 (if recent then getCurrentEpoch state else getPreviousEpoch state) = .ok root →
-              -- The votes make a link, up to churn, at that epoch.
+              -- For the link of that epoch, `votes` meet the supermajority bound, up to churn.
               LinkWithChurn state votes
                 (if recent then getCurrentEpoch state else getPreviousEpoch state)
                 -- The source of the link is the justified checkpoint of the epoch.
@@ -468,13 +466,13 @@ theorem processJustificationAndFinalization_linkWithChurn
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- A map `block` from roots to blocks of the model, and a set `votes` of votes of the model.
+    -- The map `block` sends each root to a block of the model; `votes` is a set of model votes.
     (block : Root → β) {votes : Set (Vote ValidatorIndex β)}
     -- The votes of the model must hold those of the data the state signs, with blocks for roots.
     (contains :
       -- The meaningful `attested` holds the votes of applied blocks, whose signature checks passed.
       ffgVotes block attested ⊆
-        -- Reading those votes as signed assumes the BLS checks and unforgeable aggregates.
+        -- They lie in `votes`, read as signed, which assumes BLS checks and unforgeable aggregates.
         votes)
     -- Justification and finalization succeed on `state` with the state `after`.
     (computed : processJustificationAndFinalization state = .ok after) :
@@ -488,7 +486,7 @@ theorem processJustificationAndFinalization_linkWithChurn
           -- Its root is the block root that the state records for the first slot of that epoch.
           getBlockRoot state after.currentJustifiedCheckpoint.epoch =
             .ok after.currentJustifiedCheckpoint.root ∧
-          -- Twice the target stake is at most thrice the voters', plus twice its part inactive now.
+          -- Twice the target stake is at most three times its voters' stake, plus a churn term.
           LinkWithChurn state votes
             -- The target set is the active set of that epoch, weighed in the state before the step.
             (if current then getCurrentEpoch state else getPreviousEpoch state)
@@ -603,7 +601,7 @@ private theorem counted_quorumVoter {attested : Set (ValidatorIndex × Attestati
 /-- When justification moves the current justified checkpoint, a voter with `p` voted for it. -/
 theorem processJustificationAndFinalization_exists_voter
     {attested : Set (ValidatorIndex × AttestationData)} {state after : BeaconState preset fork}
-    -- The property `p` of validators must leave out too little stake to justify alone.
+    -- A decidable property `p` of validators is given.
     (p : ValidatorIndex → Prop) [DecidablePred p]
     -- From Altair each target flag must come from a vote of `attested` for the link of its epoch.
     (flagsVoted : TargetFlagsVoted attested state)
@@ -613,7 +611,7 @@ theorem processJustificationAndFinalization_exists_voter
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- Three times the stake of the quorum voters without the property is below twice the total.
+    -- Three times the stake of the quorum voters without `p` is below twice the total.
     (few : ∀ total, getTotalActiveBalance state = .ok total →
       3 * stake (fun index => balanceAt state index.toNat) {v ∈ quorumVoters state | ¬p v} <
         2 * total.toNat)
@@ -621,8 +619,10 @@ theorem processJustificationAndFinalization_exists_voter
     (computed : processJustificationAndFinalization state = .ok after)
     -- The step moves the current justified checkpoint.
     (changed : after.currentJustifiedCheckpoint ≠ state.currentJustifiedCheckpoint) :
-    -- As in Gasper §4.4, Definition 4.5, some vote of `attested` comes from a validator with `p`.
-    ∃ current : Bool, ∃ vote ∈ attested, p vote.1 ∧
+    -- For some recent epoch, per Gasper §4.4 (https://arxiv.org/abs/2003.03052v3), the rest holds.
+    ∃ current : Bool,
+      -- As in a supermajority link (Definition 4.5), some vote of `attested` has a voter with `p`.
+      ∃ vote ∈ attested, p vote.1 ∧
       -- It is a vote for the link of the current epoch if `current`, else of the previous one.
       LinkVote state current vote.1.toNat vote ∧
       -- The target of that vote is the new checkpoint.

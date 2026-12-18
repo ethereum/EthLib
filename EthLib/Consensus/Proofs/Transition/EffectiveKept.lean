@@ -2534,7 +2534,7 @@ theorem getBeaconProposerIndex_slashDebit
     (exitOk : initiateValidatorExit config u index = .ok exited)
     -- The validator at `index` in `exited` is `current`.
     (currentOk : getValidator exited index = .ok current)
-    -- The slashed mark and the withdrawable epoch of `current` take `exited` to `marked`.
+    -- Writing `current` as slashed with `withdrawableEpoch` at `index` takes `exited` to `marked`.
     (markedOk : exited.setValidator index { current with slashed := true, withdrawableEpoch } =
       .ok marked)
     -- The slashings write and the debit of `penalty` at `index` take `marked` to `lowered`.

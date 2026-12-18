@@ -80,7 +80,7 @@ theorem Run.slackFinalized [Preorder β] (run : Run config checks g last)
     SlackFinalized
       -- The validator set of a checkpoint is the active set of its epoch in the last state.
       (fun c => activeSetAt last.state c.epoch)
-      -- Its second set is the active set of the next epoch in the last state.
+      -- The later set of a checkpoint is the active set of its next epoch in the last state.
       (fun c => activeSetAt last.state (c.epoch + 1))
       -- Its weights are the effective balances on the run at the end of its epoch or the next.
       (run.checkpointWeights block)

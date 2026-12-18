@@ -69,7 +69,7 @@ theorem not_slashableIn_union {old new : Set (ValidatorIndex × AttestationData)
 /-- New votes with a fresh source add no slashable pair to old ones that hold none. -/
 theorem not_slashableIn_union_of_fresh {old new : Set (ValidatorIndex × AttestationData)}
     {validator : ValidatorIndex}
-    -- The bounds may be the highest justified epoch, and an epoch after every earlier target.
+    -- `source` may be the highest justified epoch, and `target` an epoch after every old target.
     {source target : Epoch}
     -- The old votes hold no slashable pair of the validator.
     (safe : ¬SlashableIn old validator)
@@ -77,7 +77,7 @@ theorem not_slashableIn_union_of_fresh {old new : Set (ValidatorIndex × Attesta
     (oldVotes : ∀ data, (validator, data) ∈ old →
       -- Each old vote has a source at most `source` and a target before `target`.
       data.source.epoch ≤ source ∧ data.target.epoch < target)
-    -- Each new vote has a source at least the first bound and a target at least the second.
+    -- Each new vote has a source at least `source` and a target at least `target`.
     (newVotes : ∀ data, (validator, data) ∈ new →
       source ≤ data.source.epoch ∧ target ≤ data.target.epoch)
     -- The new votes have at most one data for each target epoch.

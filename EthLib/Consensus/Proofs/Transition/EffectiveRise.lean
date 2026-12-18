@@ -249,7 +249,7 @@ private theorem rise_pendingDeposits {f : Fork} {s t : BeaconState preset f}
       -- Each position of `s` gains at most its credit.
       (∀ i < s.validators.data.size,
         actualBalanceAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, s⟩ i + credit i) ∧
-      -- Take a set `U` of positions, and the deposit churn limit `churn` of `s`.
+      -- For each set `U` of positions, with `churn` the deposit churn limit of `s`, the rest holds.
       ∀ (U : Finset ℕ) (churn : Gwei), depositChurnLimitAtFork config s = .ok churn →
         -- Each validator of `U` has a withdrawable epoch at or after the next epoch.
         (∀ i ∈ U, ∃ v, s.validators.data[i]? = some v ∧
@@ -583,9 +583,9 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f}
       (∀ (i : ℕ) (v : Validator), c.validators.data[i]? = some v → ∃ w,
         reset.validators.data[i]? = some w ∧
           w.withdrawalCredentials = v.withdrawalCredentials) ∧
-      -- If no validator of `c` may withdraw before it exits, the same holds in `reset`.
+      -- If each validator of `c` becomes withdrawable no earlier than it exits, so does `reset`.
       (ExitsOrdered c → ExitsOrdered reset) ∧
-      -- If the registry and the balances of `c` match one to one, so do those of `reset`.
+      -- If the balances of `c` have one entry for each validator, so do those of `reset`.
       (BalancesMatch c → BalancesMatch reset) ∧
       -- The invariant of the pending consolidations passes from `c` to `reset`.
       (PendingConsolidationInvariant config c → PendingConsolidationInvariant config reset) ∧
@@ -798,9 +798,9 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
       -- A validator slashed in `z` stays slashed.
       (∀ (i : ℕ) (v w : Validator), z.state.validators.data[i]? = some v →
         reset.validators.data[i]? = some w → v.slashed = true → w.slashed = true) ∧
-      -- If no validator of `z` may withdraw before it exits, the same holds in `reset`.
+      -- If each validator of `z` becomes withdrawable no earlier than it exits, so does `reset`.
       (ExitsOrdered z.state → ExitsOrdered reset) ∧
-      -- If the registry and the balances of `z` match one to one, so do those of `reset`.
+      -- If the balances of `z` have one entry for each validator, so do those of `reset`.
       (BalancesMatch z.state → BalancesMatch reset) ∧
       -- The invariant of the pending consolidations passes from `z` to `reset`.
       (PendingConsolidationInvariant config z.state →
@@ -1130,9 +1130,9 @@ theorem effectiveRise_le
     let dueStake := (due.map fun c => effective c.sourceIndex.toNat).sum
     -- The proposers of the epoch's blocks, and before Altair the includers of two epochs.
     let proposers := if .altair ≤ P.fork then slots else 3 * slots
-    -- From Electra, the deposit recipients are at most the pending deposits of an epoch.
+    -- From Electra, the deposit recipients number `MAX_PENDING_DEPOSITS_PER_EPOCH`.
     let depositRecipients := if .pectra ≤ P.fork then preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat
-      -- Before Electra, they are at most the deposits of the blocks of an epoch.
+      -- Before Electra, they number `MAX_DEPOSITS` per slot of an epoch.
       else slots * preset.MAX_DEPOSITS.toNat
     -- The recipients count the deposit recipients from Electra, due consolidations and proposers.
     let recipients := (if .pectra ≤ P.fork then depositRecipients else 0) + due.length + proposers
@@ -1157,7 +1157,7 @@ theorem effectiveRise_le
     let syncP (i : ℕ) := n * sync i
     -- The largest credit is taken over the validators active in the next epoch.
     let creditMax := positions.sup fun i => if upcoming i then credit i else 0
-    -- The crossing sums the rises of the validators active in the next epoch.
+    -- The crossing sums a bound on the rise of each validator active in the next epoch.
     let crossing := ∑ i ∈ positions with upcoming i,
       -- A validator below its cap rises only past the upward band, and by at most its balance.
       if effective i < cap i then
@@ -1166,7 +1166,7 @@ theorem effectiveRise_le
          if effective i + preset.upwardBand < top then top - effective i else 0)
       -- At its cap, a validator rises only after a credential change, and by at most its credits.
       else (if preset.upwardBand < credit i then credit i else 0)
-    -- The headroom sums the room below the largest cap of the validators active in the next epoch.
+    -- The headroom sums the room below the largest cap for each validator active in the next epoch.
     let headroom := ∑ i ∈ positions with upcoming i, (capMax - effective i)
     -- Assume the debited set holds at most `debited` validators, the payload limits of `n` blocks.
     debitedKeys.card ≤ debited →
