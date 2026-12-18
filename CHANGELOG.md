@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, with the mainnet preset, two beacon states of one root of a fork before Gloas win with probability at most `(q + 4 * 10516278374531)^2 / 2^256`, for an adversary of `q` hash queries ([#6768](https://github.com/ethereum/EthLib/pull/6768), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `prEvent_wins_beaconState_le_mainnet` (new, `Consensus/Proofs/StateRandomOracle.lean`) states it.
+  The root of such a state takes at most 10516278374531 hashes, the count at Fulu.
 - In Lean, with the mainnet preset, two execution headers of one body root win with probability at most `(q + 100)^2 / 2^256` before Deneb and `(q + 164)^2 / 2^256` from Deneb, for an adversary of `q` hash queries ([#6767](https://github.com/ethereum/EthLib/pull/6767), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `prEvent_executionWins_le_mainnet_of_lt_dencun` and `prEvent_executionWins_le_mainnet_of_dencun_le` (new, `Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) state the two bounds.
   A header root takes at most 23 hashes before Deneb and 39 from Deneb.

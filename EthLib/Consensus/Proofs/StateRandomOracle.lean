@@ -4,7 +4,7 @@ public import EthLib.Consensus.Containers.State
 public import EthLib.Serialization.Proofs.Ssz.RandomOracle
 
 /-!
-# Proofs: two Electra beacon states of one root at mainnet, in the random oracle model
+# Proofs: two beacon states of one root at mainnet, in the random oracle model
 
 An adversary wins with two different states of one root, and the bound counts every hash.
 
@@ -20,27 +20,41 @@ namespace EthLib.Consensus
 open Base Serialization.Ssz Serialization.Ssz.RandomOracle
 open OracleComp OracleSpec ENNReal
 
-/-- At mainnet, the root of an Electra beacon state takes at most 10516278374516 hashes.
+/-- Before Gloas, the root of a beacon state at mainnet takes at most 10516278374531 hashes.
 
-The registry, of at most `2^40` validators at 8 hashes each, makes most of them. -/
-private theorem hashBound_beaconState_mainnet_pectra :
-    (SszType.desc (BeaconState .mainnet .pectra)).hashBound = some 10516278374516 := by
-  decide +kernel
+That is the count at Fulu, 15 more than at Electra for the proposer lookahead.
 
-/-- At mainnet, two Electra states of one root have probability at most `(q + 4 n)^2 / 2^256`.
+The registry, of at most `2^40` validators, makes `9 * 2^40` of them with its tree.
 
-Here `n` is 10516278374516, the count of hashes of the root of such a state. -/
-theorem prEvent_wins_beaconState_le_mainnet_pectra
-    -- An adversary that outputs two values for the Electra beacon state at mainnet.
+From Gloas the state holds progressive lists with no limit, so it has no count. -/
+private theorem hashBound_beaconState_mainnet_le (beforeGloas : fork < .glamsterdam) :
+    ∃ calls, (SszType.desc (BeaconState .mainnet fork)).hashBound = some calls ∧
+      calls ≤ 10516278374531 := by
+  have bounded : (SszType.desc (BeaconState .mainnet fork)).hashBound.any
+      (· ≤ 10516278374531) = true := by
+    cases fork <;> first | exact absurd beforeGloas (by decide) | decide +kernel
+  rcases counted : (SszType.desc (BeaconState .mainnet fork)).hashBound with _ | calls
+  · simp [counted] at bounded
+  · exact ⟨calls, rfl, by simpa [counted] using bounded⟩
+
+/-- Before Gloas, two states of one root at mainnet have probability at most `(q + 4 n)^2 / 2^256`.
+
+Here `n` is 10516278374531, a bound on the count of hashes of the root of such a state.
+
+The node hash is the random oracle, and the adversary makes at most `q` calls to it. -/
+theorem prEvent_wins_beaconState_le_mainnet
+    -- The fork of the states is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
+    -- An adversary that outputs two values for the beacon state at mainnet.
     (adversary : OracleComp (unifSpec + HashOracle) (Value × Value)) {q : Nat}
     -- The adversary makes at most `q` oracle calls, its private sampling aside.
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
     -- The cache of the oracle starts empty, and each answer is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl
-        (experiment (SszType.desc (BeaconState .mainnet .pectra)) adversary)).run ∅}[
-      -- A win has probability at most `(q + 4 * 10516278374516)^2 / 2^256`.
-      Wins (SszType.desc (BeaconState .mainnet .pectra)) z.1] ≤
-      (q + 4 * 10516278374516 : Nat) * (((q + 4 * 10516278374516 : Nat) : ℝ≥0∞) / 2 ^ 256) :=
-  prEvent_wins_le_of_adversary hashBound_beaconState_mainnet_pectra adversary hq
-
-end EthLib.Consensus
+        (experiment (SszType.desc (BeaconState .mainnet fork)) adversary)).run ∅}[
+      -- A win has probability at most `(q + 4 * 10516278374531)^2 / 2^256`.
+      Wins (SszType.desc (BeaconState .mainnet fork)) z.1] ≤
+      (q + 4 * 10516278374531 : Nat) * (((q + 4 * 10516278374531 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+  obtain ⟨calls, counted, le⟩ := hashBound_beaconState_mainnet_le beforeGloas
+  refine (prEvent_wins_le_of_adversary counted adversary hq).trans ?_
+  gcongr

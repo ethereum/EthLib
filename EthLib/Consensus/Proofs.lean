@@ -161,7 +161,6 @@ public import EthLib.Consensus.Proofs.DataAvailability.SamplingRandomOracle
 public import EthLib.Consensus.Proofs.DepositContract.Deposit
 public import EthLib.Consensus.Proofs.DepositContract.Tree
 public import EthLib.Consensus.Proofs.DepositRandomOracle
-public import EthLib.Consensus.Proofs.StateRandomOracle
 public import EthLib.Consensus.Proofs.DepositRandomOracleAccepted
 public import EthLib.Consensus.Proofs.DepositTree
 public import EthLib.Consensus.Proofs.DepositTreeParts
@@ -301,6 +300,7 @@ public import EthLib.Consensus.Proofs.Signing
 public import EthLib.Consensus.Proofs.SigningRandomOracle
 public import EthLib.Consensus.Proofs.SlotCommitteeStake
 public import EthLib.Consensus.Proofs.StakeMovement
+public import EthLib.Consensus.Proofs.StateRandomOracle
 public import EthLib.Consensus.Proofs.Time
 public import EthLib.Consensus.Proofs.Transition.ActivationExitOrder
 public import EthLib.Consensus.Proofs.Transition.ActivationReserve
