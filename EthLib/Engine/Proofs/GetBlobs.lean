@@ -590,7 +590,8 @@ theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : 
     -- A bitarray of cell indices, or none.
     {bits : Option CellBitarray} :
     -- The value reads as `hashes` and `bits` exactly when the parts below hold.
-    getBlobsParams version params = .ok (hashes, bits) ↔
+    getBlobsParams version params =
+      .ok { versionedHashes := hashes, indicesBitarray := bits } ↔
       -- The version is less than 4, and no bitarray is returned.
       version < 4 ∧ bits = none ∧
           -- The value holds one item: the hashes in order, each `0x` and 64 lowercase hex digits.
@@ -642,7 +643,8 @@ theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : 
 A bitarray is given exactly from version 4. -/
 theorem getBlobsParams_json {version : Nat} (hashes : List VersionedHash)
     (bits : Option CellBitarray) (four : bits.isSome ↔ 4 ≤ version) :
-    getBlobsParams version (getBlobsParamsJson hashes bits) = .ok (hashes, bits) := by
+    getBlobsParams version (getBlobsParamsJson hashes bits) =
+      .ok { versionedHashes := hashes, indicesBitarray := bits } := by
   apply getBlobsParams_eq_ok_iff.mpr
   cases bits <;> simp at four <;>
     simp [four, getBlobsParamsJson, Serialization.JsonRpc.listJson,

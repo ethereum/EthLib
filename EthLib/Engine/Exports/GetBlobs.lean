@@ -81,8 +81,9 @@ def getBlobsOf (args : List PoolEntry × Bool × Nat × String × PyValue) : Res
   -- A parameter error has the code of its Engine API error, without the sign: 32602.
   --
   -- The parameters are decoded first, before any check of the fork or of the request size.
-  let (hashes, bits) ← toResult "engine error"
-    (getBlobsParams version (request.getObjValD "params"))
+  let decoded ← toResult "engine error" (getBlobsParams version (request.getObjValD "params"))
+  let hashes := decoded.versionedHashes
+  let bits := decoded.indicesBitarray
   -- A request error has code 38004 or 38005.
   let answer : Json ← match version, bits with
     | 1, _ =>

@@ -166,18 +166,27 @@ def getBlobsParamCount (version : Nat) : Nat :=
   -- Version 4 adds the bitarray as a second parameter.
   if version ≥ 4 then 2 else 1
 
-/-- The parameters of a version: the versioned hashes, and from version 4 the bitarray. -/
-def getBlobsParams (version : Nat) (params : Json) :
-    Decode (List VersionedHash × Option CellBitarray) := do
+/-- The parameters of a request for blobs: the versioned hashes, and from version 4 the bitarray. -/
+structure GetBlobsParams where
+  /-- The versioned hashes of the blobs. -/
+  versionedHashes : List VersionedHash
+  /-- From version 4, the bitarray of the cell indices; `none` before. -/
+  indicesBitarray : Option CellBitarray
+  deriving DecidableEq, Repr
+
+/-- Reads the parameters of a version from JSON; a wrong number of them is invalid params. -/
+def getBlobsParams (version : Nat) (params : Json) : Decode GetBlobsParams := do
   let params ← paramsArray params
   let count := getBlobsParamCount version
   match params, decide (count = 2) with
   -- Versions 1 to 3, request: one parameter, an `Array of DATA` of 32 bytes each.
-  | [hashes], false => return (← array "hashes" (versionedHash "versioned hash") hashes, none)
+  | [hashes], false =>
+    return { versionedHashes := ← array "hashes" (versionedHash "versioned hash") hashes
+             indicesBitarray := none }
   -- Version 4, request: that array, then the bitarray of cell indices, `DATA` of 16 bytes.
   | [hashes, bits], true =>
-    return (← array "hashes" (versionedHash "versioned hash") hashes,
-      some (← fixedBytes "indices_bitarray" CELL_BITARRAY_BYTES bits))
+    return { versionedHashes := ← array "hashes" (versionedHash "versioned hash") hashes
+             indicesBitarray := some (← fixedBytes "indices_bitarray" CELL_BITARRAY_BYTES bits) }
   -- The source names no error for other parameters, and EthLib gives `-32602`, invalid params.
   | _, _ => invalid s!"params: got {params.length}, expected {count}"
 

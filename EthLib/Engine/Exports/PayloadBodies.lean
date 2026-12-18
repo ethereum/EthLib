@@ -111,16 +111,18 @@ def payloadBodiesOf (args : List BodyEntry × Nat × Nat × PyValue) : Result Py
       let bodies ← toResult "engine error" (getPayloadBodiesByHashV1 store hashes)
       pure (payloadBodiesV1Json bodies)
     | 1, true =>
-      let (start, count) ← toResult "engine error" (bodiesByRangeParams params)
-      let bodies ← toResult "engine error" (getPayloadBodiesByRangeV1 store start count)
+      let range ← toResult "engine error" (bodiesByRangeParams params)
+      let bodies ←
+        toResult "engine error" (getPayloadBodiesByRangeV1 store range.start range.count)
       pure (payloadBodiesV1Json bodies)
     | _, false =>
       let hashes ← toResult "engine error" (bodiesByHashParams params)
       let bodies ← toResult "engine error" (getPayloadBodiesByHashV2 store hashes)
       pure (payloadBodiesV2Json bodies)
     | _, true =>
-      let (start, count) ← toResult "engine error" (bodiesByRangeParams params)
-      let bodies ← toResult "engine error" (getPayloadBodiesByRangeV2 store start count)
+      let range ← toResult "engine error" (bodiesByRangeParams params)
+      let bodies ←
+        toResult "engine error" (getPayloadBodiesByRangeV2 store range.start range.count)
       pure (payloadBodiesV2Json bodies)
   -- The result is the JSON answer, as a Python value.
   return .ofJson answer
