@@ -46,7 +46,7 @@ theorem systemCall_set_hash
     {env : BlockEnvironment fork}
     {block : BlockState}
     -- The account at the history storage address must hold the code of EIP-2935.
-    (hcode : codeAt block HISTORY_STORAGE_ADDRESS = .ok CODE)
+    (hcode : (TransactionState.ofBlock block).getAccountCode HISTORY_STORAGE_ADDRESS = .ok CODE)
     -- The hash that the call passes as its data.
     (hash : Hash32)
     -- The block number is at least 1.
@@ -60,7 +60,7 @@ theorem systemCall_set_hash
       -- The call returns no data.
       out.output = .empty ∧
       -- The contract keeps its code.
-      codeAt out.block HISTORY_STORAGE_ADDRESS = .ok CODE ∧
+      (TransactionState.ofBlock out.block).getAccountCode HISTORY_STORAGE_ADDRESS = .ok CODE ∧
       -- The slot of the parent number holds the word of the hash, and every other slot is kept.
       ∀ s, storageOf (.ofBlock out.block) HISTORY_STORAGE_ADDRESS s =
         if s = slot (env.number - 1) then U256.fromBeBytes hash
@@ -72,11 +72,10 @@ theorem systemCall_set_hash
         (TransactionState.ofBlock block).getAccount HISTORY_STORAGE_ADDRESS := by
       unfold TransactionState.getAccount
       rw [hwrites.2.2.1]
-    unfold codeAt SystemCallOutput.block
-    dsimp only
+    unfold TransactionState.getAccountCode SystemCallOutput.block
     rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-    change (out.state.incorporateTxIntoBlock.getCode
-      (out.state.getAccount HISTORY_STORAGE_ADDRESS).codeHash).mapError EvmError.state = _
+    change out.state.incorporateTxIntoBlock.getCode
+      (out.state.getAccount HISTORY_STORAGE_ADDRESS).codeHash = _
     rw [TransactionState.getCode_incorporateTxIntoBlock, ha, hwrites.2.2.2]
     exact hcode
   · unfold storageOf SystemCallOutput.block

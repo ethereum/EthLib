@@ -315,6 +315,7 @@ theorem prepareFirstFrame_call_eq_result {target : Address}
   -- The charge of the state gas, if it runs, gives the meter of the run.
   rw [ite_mapError_bind_of_ok meterOk]
   -- The code of the recipient names the delegate of the run.
+  simp only [TransactionState.getAccountCode]
   rw [codeOk, mapError_ok_bind, delegateOk]
   cases delegate with
   | none => rfl

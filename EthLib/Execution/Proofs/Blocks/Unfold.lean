@@ -50,7 +50,8 @@ theorem checkedSystemCall_unfold {fork : Fork}
     -- The checked system call equals these steps.
     checkedSystemCall env block target data = (do
       -- It reads the code at `target` in the block state.
-      let code ← (codeAt block target).mapError .aborted
+      let code ← (((TransactionState.ofBlock block).getAccountCode target).mapError
+        EvmError.state).mapError .aborted
       -- It fails when that code is empty.
       if code.size = 0 then throw (.systemContractEmpty target)
       -- It runs the system call.

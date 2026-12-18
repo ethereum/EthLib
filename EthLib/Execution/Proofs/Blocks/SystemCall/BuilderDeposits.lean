@@ -1506,7 +1506,8 @@ theorem systemCall_dequeue {fork : Fork} {env : BlockEnvironment fork}
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
     -- The account at the builder deposit address holds the code of EIP-8282.
-    (hcode : codeAt block BUILDER_DEPOSIT_CONTRACT_ADDRESS = .ok CODE)
+    (hcode : (TransactionState.ofBlock block).getAccountCode BUILDER_DEPOSIT_CONTRACT_ADDRESS =
+        .ok CODE)
     -- The counters of its storage meet the bounds under which the code computes as the EIP.
     (hbounded : Bounded (storageOf (.ofBlock block) BUILDER_DEPOSIT_CONTRACT_ADDRESS))
     -- The data has fewer than `2^256` bytes.

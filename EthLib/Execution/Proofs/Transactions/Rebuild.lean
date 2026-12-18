@@ -182,7 +182,7 @@ private theorem not_hasNonceOrCode_of_authorityAccepts {block : BlockState}
     (hn0 : (tx.getAccount authority).nonce = 0) : ¬HasNonceOrCode tx authority := by
   rintro (hn | hc)
   · omega
-  unfold authorityAccepts at haccept
+  unfold authorityAccepts TransactionState.getAccountCode at haccept
   cases hcode : tx.getCode (tx.getAccount authority).codeHash with
   | error e => simp [hcode, bind, Except.bind] at haccept
   | ok code =>

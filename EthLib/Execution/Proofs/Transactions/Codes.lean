@@ -260,7 +260,7 @@ private theorem noMissRead_applyAuthorization [LawfulGasMeter Meter] {chainId : 
       generalize hA : authorityAccepts (done.state.recordAccountRead authority) authority auth
         = A at h
       rcases A with e | b
-      · unfold authorityAccepts at hA
+      · unfold authorityAccepts TransactionState.getAccountCode at hA
         dsimp only at hA
         rw [hcode] at hA
         cases hA
@@ -341,7 +341,7 @@ private theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : N
              cases LawfulGasMeter.chargeState_error he)
       try dsimp only at h
       rcases Base.bind_eq_error h with h | ⟨code', -, h⟩
-      · rw [hcode] at h
+      · rw [TransactionState.getAccountCode, hcode] at h
         cases h
       generalize (if fork ≥ .pectra then delegatedAddress code' else none) = delegate at h
       rcases delegate with _ | delegate
@@ -358,7 +358,7 @@ private theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : N
                  cases LawfulGasMeter.charge_error he)
           try dsimp only at h
           rcases Base.bind_eq_error h with h | ⟨code''', -, h⟩
-          · rw [hcode''] at h
+          · rw [TransactionState.getAccountCode, hcode''] at h
             cases h
           · cases h
 
@@ -502,7 +502,7 @@ private theorem checkSender_ne_missingCode {fork : Fork} {state : TransactionSta
     checkSender fork state sender tx ≠ .error (.missingCode codeHash) := by
   obtain ⟨code, hcode⟩ := available sender
   unfold checkSender
-  simp only [hcode, Except.mapError, bind, Except.bind]
+  simp only [TransactionState.getAccountCode, hcode, Except.mapError, bind, Except.bind]
   repeat' split
   all_goals first
     | (rename_i h; cases failIf_eq_error h; nofun)

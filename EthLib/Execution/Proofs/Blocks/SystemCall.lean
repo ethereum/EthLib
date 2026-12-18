@@ -26,6 +26,7 @@ open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.State (BlockState)
 open EthLib.Execution.Transactions (processMessageCall)
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {env : BlockEnvironment fork} {block : BlockState} {target : Address}
   {data : ByteArray}
@@ -102,7 +103,8 @@ theorem systemCall_of_glamsterdam (h : .glamsterdam ≤ fork) :
 
 /-- A checked system call to a contract with no code makes the block invalid. -/
 theorem checkedSystemCall_of_size_eq_zero {code : ByteArray}
-    (hCode : codeAt block target = .ok code) (hEmpty : code.size = 0) :
+    (hCode : (TransactionState.ofBlock block).getAccountCode target = .ok code)
+    (hEmpty : code.size = 0) :
     checkedSystemCall env block target data = .error (.systemContractEmpty target) := by
   simp [checkedSystemCall_unfold, hCode, hEmpty, Except.mapError, bind, Except.bind, throw,
     throwThe, MonadExceptOf.throw]
@@ -110,7 +112,7 @@ theorem checkedSystemCall_of_size_eq_zero {code : ByteArray}
 /-- A checked system call that succeeds calls a contract with code, and stops with no error. -/
 theorem checkedSystemCall_ok {out : SystemCallOutput}
     (h : checkedSystemCall env block target data = .ok out) :
-    (∃ code, codeAt block target = .ok code ∧ code.size ≠ 0) ∧
+    (∃ code, (TransactionState.ofBlock block).getAccountCode target = .ok code ∧ code.size ≠ 0) ∧
       systemCall env block target data = .ok out ∧ out.error = none := by
   rw [checkedSystemCall_unfold] at h
   obtain ⟨code, hCode, h⟩ := bind_ok_iff.mp h
@@ -123,14 +125,15 @@ theorem checkedSystemCall_ok {out : SystemCallOutput}
     | none =>
       simp only [hError] at h
       cases h
-      exact ⟨⟨code, mapError_ok_iff.mp hCode, hEmpty⟩, mapError_ok_iff.mp hCall, hError⟩
+      exact ⟨⟨code, mapError_ok_iff.mp (mapError_ok_iff.mp hCode), hEmpty⟩,
+        mapError_ok_iff.mp hCall, hError⟩
 
 /-- A checked system call succeeds exactly when its contract has code and the call stops cleanly.
 
 It then returns the output of the call. -/
 theorem checkedSystemCall_eq_ok_iff {out : SystemCallOutput} :
     checkedSystemCall env block target data = .ok out ↔
-      (∃ code, codeAt block target = .ok code ∧ code.size ≠ 0) ∧
+      (∃ code, (TransactionState.ofBlock block).getAccountCode target = .ok code ∧ code.size ≠ 0) ∧
         systemCall env block target data = .ok out ∧ out.error = none := by
   refine ⟨checkedSystemCall_ok, fun ⟨⟨code, hCode, hSize⟩, hCall, hError⟩ => ?_⟩
   simp [checkedSystemCall_unfold, hCode, hSize, hCall, hError, Except.mapError, bind, Except.bind,
@@ -139,9 +142,11 @@ theorem checkedSystemCall_eq_ok_iff {out : SystemCallOutput} :
 /-- A checked system call fails as an empty contract exactly when its contract has no code. -/
 theorem checkedSystemCall_eq_systemContractEmpty_iff {address : Address} :
     checkedSystemCall env block target data = .error (.systemContractEmpty address) ↔
-      address = target ∧ ∃ code, codeAt block target = .ok code ∧ code.size = 0 := by
+      address = target ∧
+        ∃ code, (TransactionState.ofBlock block).getAccountCode target = .ok code ∧
+          code.size = 0 := by
   rw [checkedSystemCall_unfold]
-  cases hCode : codeAt block target with
+  cases hCode : (TransactionState.ofBlock block).getAccountCode target with
   | error e => simp [Except.mapError, bind, Except.bind]
   | ok code =>
     by_cases hSize : code.size = 0
@@ -161,10 +166,12 @@ theorem checkedSystemCall_eq_systemContractEmpty_iff {address : Address} :
 Its contract has code, and the call stops with that error. -/
 theorem checkedSystemCall_eq_systemCallFailed_iff {address : Address} {error : EvmError} :
     checkedSystemCall env block target data = .error (.systemCallFailed address error) ↔
-      address = target ∧ (∃ code, codeAt block target = .ok code ∧ code.size ≠ 0) ∧
+      address = target ∧
+        (∃ code, (TransactionState.ofBlock block).getAccountCode target = .ok code ∧
+          code.size ≠ 0) ∧
         ∃ out, systemCall env block target data = .ok out ∧ out.error = some error := by
   rw [checkedSystemCall_unfold]
-  cases hCode : codeAt block target with
+  cases hCode : (TransactionState.ofBlock block).getAccountCode target with
   | error e => simp [Except.mapError, bind, Except.bind]
   | ok code =>
     by_cases hSize : code.size = 0
@@ -264,7 +271,7 @@ theorem startSystemCalls_eq_ok {parentHash : Hash32} {body body' : BodyState}
 
 /-- Reading a request contract with empty code rejects the block before joining any state. -/
 theorem readRequest_of_empty {state : BodyState × List ByteArray} {contract : UInt8 × Address}
-    (hcode : codeAt state.1.blockState contract.2 = .ok .empty) :
+    (hcode : (TransactionState.ofBlock state.1.blockState).getAccountCode contract.2 = .ok .empty) :
     readRequest env state contract = .error (.systemContractEmpty contract.2) := by
   simp [readRequest_unfold, checkedSystemCall_of_size_eq_zero hcode rfl, bind, Except.bind]
 
@@ -376,7 +383,7 @@ theorem readRequests_of_empty_after {body : BodyState} {pre post : List (UInt8 �
     -- The calls to `pre` from the body with no request give `mid`, as an earlier failure would win.
     (hpre : pre.foldlM (readRequest env) (body, []) = .ok mid)
     -- The contract has no code in the block after those calls.
-    (hcode : codeAt mid.1.blockState contract.2 = .ok .empty) :
+    (hcode : (TransactionState.ofBlock mid.1.blockState).getAccountCode contract.2 = .ok .empty) :
     -- Reading the requests of the block fails with the error of empty code at that contract.
     readRequests env body = .error (.systemContractEmpty contract.2) := by
   rw [readRequests_unfold, hsplit, List.foldlM_append, hpre]

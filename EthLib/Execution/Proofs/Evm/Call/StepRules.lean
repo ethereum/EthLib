@@ -596,7 +596,7 @@ theorem accessDelegation_code {evm after : Evm fork Meter} {address : Address} {
   unfold accessDelegation at h
   obtain ⟨read, hread, h⟩ := Base.bind_ok_iff.mp h
   have hsame : read = code := by
-    unfold accountCode at hread
+    unfold TransactionState.getAccountCode at hread
     rw [hc] at hread
     exact (Except.ok.inj hread).symm
   subst hsame

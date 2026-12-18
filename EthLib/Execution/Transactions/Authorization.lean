@@ -81,7 +81,7 @@ Its code is empty or a delegation indicator, and its nonce is the nonce of the a
 def authorityAccepts (state : TransactionState) (authority : Address) (auth : Authorization) :
     Except StateError Bool := do
   let account := state.getAccount authority
-  let code ← state.getCode account.codeHash
+  let code ← state.getAccountCode authority
   -- Step 5: the code of the authority is empty or already delegated.
   --
   -- Step 6: the nonce of the authority equals the nonce of the authorization.

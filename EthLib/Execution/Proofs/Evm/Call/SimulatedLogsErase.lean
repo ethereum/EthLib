@@ -185,8 +185,9 @@ private theorem prepend_simulatedLogs (evm : Evm fork Meter) :
 
 omit [GasMeter Meter] in
 /-- The code of an account reads the same. -/
-private theorem accountCode_prepend (evm : Evm fork Meter) (address : Address) :
-    accountCode (evm.prependSimulatedLogs logs) address = accountCode evm address := rfl
+private theorem getAccountCode_prepend (evm : Evm fork Meter) (address : Address) :
+    ((evm.prependSimulatedLogs logs).state.getAccountCode address).mapError EvmError.state =
+        (evm.state.getAccountCode address).mapError EvmError.state := rfl
 
 /-- The check of the gas left reads the same. -/
 private theorem checkGas_prepend (evm : Evm fork Meter) (amount : Nat) :
@@ -257,7 +258,7 @@ macro_rules
                  chargeStateGas_prepend, chargeGasAndMemory_prepend, popTopics_prepend,
                  accessAddress_prepend, accessStorageKey_prepend, recordAccountRead_prepend,
                  recordStorageRead_prepend, refillStateGas_prepend, advance_prepend,
-                 exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend, prepend_proj,
+                 exceptionalHalt_prepend, getAccountCode_prepend, checkGas_prepend, prepend_proj,
                  prepend_simulatedLogs, prepend_mk, incorporateChild_prepend,
                  pushSimulatedTransferLog_append, bind_map_left, map_bind, map_pure, bind_assoc,
                  pure_bind, Functor.map_map, $extra,*]
@@ -269,7 +270,7 @@ macro_rules
                    chargeStateGas_prepend, chargeGasAndMemory_prepend, popTopics_prepend,
                    accessAddress_prepend, accessStorageKey_prepend, recordAccountRead_prepend,
                    recordStorageRead_prepend, refillStateGas_prepend, advance_prepend,
-                   exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend, prepend_proj,
+                   exceptionalHalt_prepend, getAccountCode_prepend, checkGas_prepend, prepend_proj,
                    prepend_simulatedLogs, prepend_mk, incorporateChild_prepend,
                    pushSimulatedTransferLog_append, bind_map_left, map_bind, map_pure, bind_assoc,
                    pure_bind, Functor.map_map, $extra,*]

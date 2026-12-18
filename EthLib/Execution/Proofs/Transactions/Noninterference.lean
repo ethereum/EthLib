@@ -135,7 +135,8 @@ private theorem authorityAccepts_eq {block : BlockState}
     authorityAccepts other authority auth = authorityAccepts tx authority auth := by
   have hcode := getCode_getAccount_eq covers hagree horigin ha
   rw [hagree.getAccount_eq (.inr ha)] at hcode
-  simp only [authorityAccepts, hagree.getAccount_eq (.inr ha), hcode]
+  simp only [authorityAccepts, TransactionState.getAccountCode, hagree.getAccount_eq (.inr ha),
+    hcode]
 
 /-- At an authority in the sets, the payment of an authorization ignores the rest of the state. -/
 private theorem payAuthorization_withState {block : BlockState}
@@ -394,7 +395,7 @@ private def callRest (message : Message fork) (target : Address) (substate : Sub
     (meter : Meter) : Except (EvmError × TransactionState) (FirstFrame fork Meter) := do
   let substate := { substate with accessedAddresses := accessed }
   let state := state.recordAccountRead target
-  let code ← (state.getCode (state.getAccount target).codeHash).mapError (.state ·, state)
+  let code ← (state.getAccountCode target).mapError (.state ·, state)
   match if fork ≥ .pectra then delegatedAddress code else none with
   | some delegate =>
     let meter ← if fork ≥ .glamsterdam then
@@ -402,7 +403,7 @@ private def callRest (message : Message fork) (target : Address) (substate : Sub
           (·, state)
       else pure meter
     let state := state.recordAccountRead delegate
-    let code ← (state.getCode (state.getAccount delegate).codeHash).mapError (.state ·, state)
+    let code ← (state.getAccountCode delegate).mapError (.state ·, state)
     let message := { message with code, codeAddress := some delegate, disablePrecompiles := true }
     let substate := { substate with accessedAddresses := accessed.insert delegate }
     return .ofMeter message state substate refund meter
@@ -438,7 +439,7 @@ private theorem readsLe_callRest {message : Message fork} {target : Address}
     (state : TransactionState) (meter : Meter) :
     (state.recordAccountRead target).ReadsLe (outState FirstFrame.state
       (callRest message target substate accessed refund state meter)) := by
-  unfold callRest
+  unfold callRest TransactionState.getAccountCode
   simp only [bind, Except.bind, Except.mapError, pure, Except.pure]
   cases (state.recordAccountRead target).getCode
     ((state.recordAccountRead target).getAccount target).codeHash with
@@ -491,7 +492,7 @@ private theorem callRest_framesAgree {block : BlockState}
   have horigin' : CodeOrigin block (state.recordAccountRead target) := horigin
   have ht : account target := (ReadsIn.of_readsLe (readsLe_callRest state meter) hreads).account
     _ (mem_recordAccountRead _ _)
-  unfold callRest at hreads ⊢
+  unfold callRest TransactionState.getAccountCode at hreads ⊢
   simp only [bind, Except.bind, Except.mapError, pure, Except.pure] at hreads ⊢
   rw [getCode_getAccount_eq covers hrecord horigin' ht]
   cases hc : (state.recordAccountRead target).getCode

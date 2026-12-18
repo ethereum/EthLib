@@ -315,7 +315,7 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     --
     -- The resolution of a delegation reads the code of the recipient.
     let state := state.recordAccountRead target
-    let code ← (state.getCode (state.getAccount target).codeHash).mapError (.state ·, state)
+    let code ← (state.getAccountCode target).mapError (.state ·, state)
     -- From Pectra, a code that is a delegation indicator names a delegate.
     match if fork ≥ .pectra then delegatedAddress code else none with
     | some delegate =>
@@ -328,7 +328,7 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
         else pure meter
       -- The message runs the code of the delegate.
       let state := state.recordAccountRead delegate
-      let code ← (state.getCode (state.getAccount delegate).codeHash).mapError (.state ·, state)
+      let code ← (state.getAccountCode delegate).mapError (.state ·, state)
       -- Its code address is the delegate, and it runs no precompile.
       let message := { message with code, codeAddress := some delegate, disablePrecompiles := true }
       -- The delegate joins the accessed addresses.

@@ -183,19 +183,20 @@ private theorem hasCodes_static {a b : Evm fork Meter} (h : StaticStep a b)
 
 omit [GasMeter Meter] in
 /-- A read of code from a state that holds every code has no missing code. -/
-private theorem noMiss_accountCode {evm : Evm fork Meter} (available : HasCodes evm.state)
-    (address : Base.Address) : NoMiss (accountCode evm address) := by
+private theorem noMiss_getAccountCode {evm : Evm fork Meter} (available : HasCodes evm.state)
+    (address : Base.Address) :
+    NoMiss ((evm.state.getAccountCode address).mapError EvmError.state) := by
   -- A run aborts with a missing code when it reads the code of a hash that the state lacks.
   obtain ⟨code, hc⟩ := available address
   intro c h
-  simp [accountCode, hc, Except.mapError] at h
+  simp [TransactionState.getAccountCode, hc, Except.mapError] at h
 
 /-- EXTCODESIZE from a state that holds every code has no missing code. -/
 private theorem noMiss_extcodesizeStep [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (available : HasCodes evm.state) : NoMiss (extcodesizeStep evm) := by
   refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨w, e1⟩ h1 => ?_
   refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_chargeGas _ _)) fun e2 h2 => ?_
-  refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static ?_ available) _) fun _ _ => ?_
+  refine ErrorsMeet.bind (noMiss_getAccountCode (hasCodes_static ?_ available) _) fun _ _ => ?_
   · exact (((StaticStep.of_sameContext (popWord_sameContext h1)).trans
       (staticStep_accessAddress e1 _)).trans (.of_sameContext (chargeGas_sameContext h2))).trans
       (staticStep_recordAccountRead _ _)
@@ -210,7 +211,7 @@ private theorem noMiss_extcodecopyStep [LawfulGasMeter Meter] {evm : Evm fork Me
   refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e4⟩ h4 => ?_
   refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _))
     fun e5 h5 => ?_
-  refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static ?_ available) _) fun _ _ => ?_
+  refine ErrorsMeet.bind (noMiss_getAccountCode (hasCodes_static ?_ available) _) fun _ _ => ?_
   · exact (((((((StaticStep.of_sameContext (popWord_sameContext h1)).trans
       (.of_sameContext (popWord_sameContext h2))).trans
       (.of_sameContext (popWord_sameContext h3))).trans
@@ -236,11 +237,11 @@ private theorem noMiss_accountStep [LawfulGasMeter Meter] {op : Op}
 /-- The access to a delegate from a state that holds every code has no missing code. -/
 private theorem noMiss_accessDelegation {evm : Evm fork Meter} (available : HasCodes evm.state)
     (address : Base.Address) (known : Nat) : NoMiss (accessDelegation evm address known) := by
-  refine ErrorsMeet.bind (noMiss_accountCode available _) fun code _ => ?_
+  refine ErrorsMeet.bind (noMiss_getAccountCode available _) fun code _ => ?_
   dsimp only
   split
   · refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_checkGas _ _)) fun _ _ => ?_
-    refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static
+    refine ErrorsMeet.bind (noMiss_getAccountCode (hasCodes_static
       ((staticStep_accessAddress _ _).trans (staticStep_recordAccountRead _ _)) available) _)
       fun _ _ => ErrorsMeet.pure _
   · exact ErrorsMeet.pure _

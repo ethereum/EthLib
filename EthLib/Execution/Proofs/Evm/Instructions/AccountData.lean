@@ -25,6 +25,7 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork U256 byteAtOrZero toAddressMasked)
 open EthLib.Execution.State (EMPTY_ACCOUNT)
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type}
 
@@ -139,9 +140,10 @@ theorem extcodehashStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U25
   rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
 
 /-- A failed read of an account's code aborts the whole execution. -/
-theorem aborts_of_accountCode {evm : Evm fork Meter} {address : Address} {e : EvmError}
-    (h : accountCode evm address = .error e) : e.aborts = true := by
-  unfold accountCode at h
+theorem aborts_of_getAccountCode {evm : Evm fork Meter} {address : Address} {e : EvmError}
+    (h : (evm.state.getAccountCode address).mapError EvmError.state = .error e) :
+    e.aborts = true := by
+  unfold TransactionState.getAccountCode at h
   cases hc : evm.state.getCode (evm.state.getAccount address).codeHash with
   | error e' =>
     rw [hc] at h
@@ -152,13 +154,13 @@ theorem aborts_of_accountCode {evm : Evm fork Meter} {address : Address} {e : Ev
     cases h
 
 /-- EXTCODESIZE on an address word whose code is found: access, pay, push the size of the code. -/
-theorem extcodesizeStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter} {word : U256}
+theorem extcodesizeStep_of_getAccountCode [GasMeter Meter] {evm : Evm fork Meter} {word : U256}
     -- Let `rest` be the rest of the stack and `code` the code of the account.
     {rest : List U256} {code : ByteArray}
     -- The stack holds the address word on top of `rest`.
     (h : evm.stack.val = word :: rest)
     -- The lookup of the code can fail with a state error, which this theorem excludes.
-    (found : accountCode evm (toAddressMasked word) = .ok code) :
+    (found : (evm.state.getAccountCode (toAddressMasked word)).mapError EvmError.state = .ok code) :
     -- The step of EXTCODESIZE is the result below.
     extcodesizeStep evm =
       -- The step pops the word and accesses its address.
@@ -195,16 +197,16 @@ theorem extcodesizeStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter} {
         ((evm.state.recordAccountRead (toAddressMasked word)).getAccount
           (toAddressMasked word)).codeHash) = Except.ok code := found
   rcases hc : GasMeter.charge _ _ with _ | _ <;>
-    simp [Except.map, Stack.push, room, accountCode, recorded]
+    simp [Except.map, Stack.push, room, TransactionState.getAccountCode, recorded]
 
 /-- EXTCODECOPY on an address word, a start, an offset and a size, whose code is found. -/
-theorem extcodecopyStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter}
+theorem extcodecopyStep_of_getAccountCode [GasMeter Meter] {evm : Evm fork Meter}
     -- Let the four operands be on top of the words `rest`, and `code` be the code of the account.
     {word start offset size : U256} {rest : List U256} {code : ByteArray}
     -- The stack holds the address, the memory start, the code offset and the size.
     (h : evm.stack.val = word :: start :: offset :: size :: rest)
     -- The lookup of the code can fail with a state error, which this theorem excludes.
-    (found : accountCode evm (toAddressMasked word) = .ok code) :
+    (found : (evm.state.getAccountCode (toAddressMasked word)).mapError EvmError.state = .ok code) :
     -- The step of EXTCODECOPY is the result below.
     extcodecopyStep evm =
       -- The step pops the four operands and accesses the address.
@@ -240,7 +242,7 @@ theorem extcodecopyStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter}
         ((evm.state.recordAccountRead (toAddressMasked word)).getAccount
           (toAddressMasked word)).codeHash) = Except.ok code := found
   rcases hc : GasMeter.charge _ _ with _ | _ <;>
-    simp [Except.map, accountCode, recorded]
+    simp [Except.map, TransactionState.getAccountCode, recorded]
 
 /-- EXTCODEHASH reads 0 for an address with no account. -/
 theorem codeHashWord_of_none {state : State.TransactionState} {a : Address}
@@ -278,7 +280,8 @@ theorem byteAtOrZero_extcodecopyStep [GasMeter Meter] {evm after : Evm fork Mete
     -- The step completes with the frame `after`.
     (h : extcodecopyStep evm = .ok after) :
     -- The code is the one that the step reads for the account, in the frame before the step.
-    ∃ code, accountCode evm (toAddressMasked word) = .ok code ∧ ∀ i,
+    ∃ code, (evm.state.getAccountCode (toAddressMasked word)).mapError EvmError.state =
+        .ok code ∧ ∀ i,
       -- The byte at `i` of memory after the step is given below.
       byteAtOrZero after.memory i =
         -- The byte `i` is in the range from the start with the size.
@@ -317,9 +320,10 @@ theorem byteAtOrZero_extcodecopyStep [GasMeter Meter] {evm after : Evm fork Mete
   obtain ⟨code, h6, h⟩ := Base.bind_ok_iff.mp h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   subst h
-  have hcode : accountCode evm (toAddressMasked word) = .ok code := by
+  have hcode : (evm.state.getAccountCode (toAddressMasked word)).mapError EvmError.state =
+      .ok code := by
     rw [← h6]
-    simp only [accountCode, recordAccountRead, c5.state, c4.state]
+    simp only [TransactionState.getAccountCode, recordAccountRead, c5.state, c4.state]
     rfl
   refine ⟨code, hcode, fun i => ?_⟩
   have hm4 : e4.memory = evm.memory := by rw [m4, m3, m2, m1]

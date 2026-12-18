@@ -685,7 +685,8 @@ theorem systemCall_dequeue
     -- The fork is Glamsterdam or later, and the call runs with the gas meter of that fork.
     (hfork : .glamsterdam ≤ fork)
     -- The account at the builder exit address must hold the code of EIP-8282.
-    (hcode : codeAt block BUILDER_EXIT_CONTRACT_ADDRESS = .ok CODE)
+    (hcode : (TransactionState.ofBlock block).getAccountCode BUILDER_EXIT_CONTRACT_ADDRESS =
+        .ok CODE)
     -- The counters of its storage meet the bounds under which the code computes as the EIP.
     (hbounded : Bounded (storageOf (.ofBlock block) BUILDER_EXIT_CONTRACT_ADDRESS))
     -- The data has fewer than `2^256` bytes.

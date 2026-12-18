@@ -90,7 +90,7 @@ structure Callee where
     (next : Callee → Evm fork Meter → Bool → Except EvmError α)
     (evm : Evm fork Meter) (address : Address) (known : Nat) : Except EvmError α := do
   -- The code of the account at the address.
-  let code ← accountCode evm address
+  let code ← (evm.state.getAccountCode address).mapError .state
   -- From Pectra, a code that is a delegation indicator names a delegate; else none, at no cost.
   let delegate := if fork ≥ .pectra then delegatedAddress code else none
   match delegate with
@@ -110,7 +110,7 @@ structure Callee where
     checkGas evm (known + cost)
     let evm := recordAccountRead evm delegate
     -- The code of the delegate, one delegation deep only, even when that code is an indicator too.
-    let code ← accountCode evm delegate
+    let code ← (evm.state.getAccountCode delegate).mapError .state
     next ⟨delegate, code, true, cost⟩ evm cold
   -- With no delegation, and before Pectra, the call runs the code of the account at the address.
   | none => next ⟨address, code, false, 0⟩ evm false

@@ -311,8 +311,9 @@ theorem recordAccountRead (t : Tracks start meter low high) (address : Base.Addr
   exact ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩
 
 /-- A read of the code of an account gives the same code. -/
-theorem accountCode (t : Tracks start meter low high) (address : Base.Address) :
-    Sim (· = ·) (Evm.accountCode low address) (Evm.accountCode high address) := by
+theorem getAccountCode (t : Tracks start meter low high) (address : Base.Address) :
+    Sim (· = ·) ((low.state.getAccountCode address).mapError EvmError.state)
+      ((high.state.getAccountCode address).mapError EvmError.state) := by
   obtain ⟨⟨m, below, rfl⟩, -⟩ := t
   exact Sim.ofState
 
@@ -322,7 +323,7 @@ theorem accessDelegation (t : Tracks start meter low high) (address : Base.Addre
     Sim (fun p q => p.1 = q.1 ∧ Tracks start meter p.2 q.2)
       (Evm.accessDelegation low address known) (Evm.accessDelegation high address known) := by
   unfold Evm.accessDelegation
-  refine (t.accountCode address).bind ?_
+  refine (t.getAccountCode address).bind ?_
   rintro code _ rfl
   obtain ⟨⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩ := t
   dsimp only
@@ -332,7 +333,7 @@ theorem accessDelegation (t : Tracks start meter low high) (address : Base.Addre
     obtain ⟨cold, t'⟩ := t'
     rw [cold]
     refine (t'.checkGas _).bind fun _ _ _ => ?_
-    refine ((t'.recordAccountRead delegate).accountCode delegate).bind ?_
+    refine ((t'.recordAccountRead delegate).getAccountCode delegate).bind ?_
     rintro code' _ rfl
     exact Sim.pure ⟨rfl, t'.recordAccountRead delegate⟩
   · exact Sim.pure ⟨rfl, ⟨m, below, rfl⟩, keeps, hc, hf, hp, he⟩

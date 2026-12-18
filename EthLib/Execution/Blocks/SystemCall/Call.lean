@@ -76,9 +76,4 @@ def systemCall {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (target : Address) (data : ByteArray) : Except EvmError SystemCallOutput :=
   systemCallWith (fun _ => pure ()) env block target data
 
-/-- The code of the account at `target`, in the block state `block`. -/
-def codeAt (block : BlockState) (target : Address) : Except EvmError ByteArray :=
-  let state := TransactionState.ofBlock block
-  (state.getCode (state.getAccount target).codeHash).mapError .state
-
 end EthLib.Execution.Blocks

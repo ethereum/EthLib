@@ -212,7 +212,7 @@ def checkSender (fork : Fork) (state : TransactionState) (sender : Address) (tx 
     -- The code of the sender.
     --
     -- A state without that code gives an error of its own.
-    let code ← (state.getCode account.codeHash).mapError fun _ => .missingCode account.codeHash
+    let code ← (state.getAccountCode sender).mapError fun _ => .missingCode account.codeHash
     -- `sigma[S(T)]_c = KEC(())`, by EIP-3607, which EIP-7702 relaxes from Pectra.
     --
     -- From Pectra, a code that is a delegation indicator passes too.

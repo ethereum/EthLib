@@ -394,11 +394,12 @@ private theorem keepReads_rel {g1 g2 : Evm fork Meter}
 
 omit [GasMeter Meter] in
 /-- The code of an agreed account is the same in agreeing frames. -/
-private theorem accountCode_eq {g1 g2 : Evm fork Meter}
+private theorem getAccountCode_eq {g1 g2 : Evm fork Meter}
     (hrel : FrameAgrees account slot code g1 g2) {address : Address}
     (ha : account address) (hcodes : CodesIn account code g1.state) :
-    accountCode g2 address = accountCode g1 address := by
-  unfold accountCode
+    (g2.state.getAccountCode address).mapError EvmError.state =
+        (g1.state.getAccountCode address).mapError EvmError.state := by
+  unfold TransactionState.getAccountCode
   rw [hrel.state.getAccount_eq (.inr ha), hrel.state.getCode_eq (hcodes _ ha)]
 
 /-- The access to a delegate fails alike, or agrees when the sets hold the delegate. -/
@@ -424,11 +425,11 @@ private theorem accessDelegation_rel {g1 g2 : Evm fork Meter}
         ∃ g2', accessDelegation g2 address known = .ok (callee, g2') ∧
           -- The frames `g1'` and `g2'` agree.
           FrameAgrees account slot code g1' g2' := by
-  have hcode := accountCode_eq hrel ha hcodes
+  have hcode := getAccountCode_eq hrel ha hcodes
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
   unfold accessDelegation bindDelegation
   rw [hcode]
-  cases accountCode g1 address with
+  cases (g1.state.getAccountCode address).mapError EvmError.state with
   | error e =>
     refine ⟨fun _ h _ => ?_, fun _ _ h => ?_⟩
     · exact h
@@ -469,17 +470,21 @@ private theorem accessDelegation_rel {g1 g2 : Evm fork Meter}
             (recordAccountRead { (accessAddress g1 d).2 with state := s } d) := ⟨rfl, hagree⟩
         refine ⟨fun err h nab => ?_, fun callee g1' h hreads => ?_⟩
         · revert h
-          cases hc : accountCode (recordAccountRead (accessAddress g1 d).2 d) d with
+          cases hc :
+              ((recordAccountRead (accessAddress g1 d).2 d).state.getAccountCode d).mapError
+                EvmError.state with
           | error e =>
             intro h
             cases h
-            rw [aborts_of_accountCode hc] at nab
+            rw [aborts_of_getAccountCode hc] at nab
             cases nab
           | ok bytes' =>
             intro h
             cases h
         · revert h
-          cases hc : accountCode (recordAccountRead (accessAddress g1 d).2 d) d with
+          cases hc :
+              ((recordAccountRead (accessAddress g1 d).2 d).state.getAccountCode d).mapError
+                EvmError.state with
           | error e =>
             intro h
             cases h
@@ -493,7 +498,7 @@ private theorem accessDelegation_rel {g1 g2 : Evm fork Meter}
                 CodesIn account code (recordAccountRead (accessAddress g1 d).2 d).state := by
               simp only [recordAccountRead, hst]
               exact hcodes
-            rw [accountCode_eq hframe hd hcodes', hc]
+            rw [getAccountCode_eq hframe hd hcodes', hc]
             exact ⟨_, rfl, hframe⟩
 
 omit [GasMeter Meter] in

@@ -27,6 +27,7 @@ namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (Fork U256 Address toAddressMasked)
 open GasCosts
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
 
@@ -219,7 +220,7 @@ theorem callStep_fails_of_missing
         cases kind <;>
         simp [hab', callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord,
           Stack.pop, bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG,
-          accessDelegation, bindDelegation, accountCode, recordAccountRead,
+          accessDelegation, bindDelegation, TransactionState.getAccountCode, recordAccountRead,
           hcode, hdel',
           Except.mapError, keepReads, callValueCost, hk1, hk2, GasMeter.gasLeft, exceptionalHalt,
           throw, throwThe, MonadExceptOf.throw]
@@ -227,14 +228,14 @@ theorem callStep_fails_of_missing
         cases kind <;>
         simp [hab, callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord,
           Stack.pop, bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG,
-          accessDelegation, bindDelegation, accountCode, recordAccountRead,
+          accessDelegation, bindDelegation, TransactionState.getAccountCode, recordAccountRead,
           hcode, hdel', hmissing,
           Except.mapError, keepReads, callValueCost, hk1, hk2, GasMeter.gasLeft]
   · refine .inl ⟨.state e, ?_⟩
     cases kind <;>
     simp [hab, callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
       bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hG, accessDelegation,
-      bindDelegation, accountCode, recordAccountRead, hcode, hdel', hmissing,
+      bindDelegation, TransactionState.getAccountCode, recordAccountRead, hcode, hdel', hmissing,
       Except.mapError, keepReads]
 
 end EthLib.Execution.Evm.Logic

@@ -105,11 +105,11 @@ private theorem Cls.of_noAbort {α : Type} {r : Except EvmError α}
 
 omit [GasMeter Meter] in
 /-- A read of code fails only for a missing code. -/
-private theorem cls_accountCode (evm : Evm fork Meter) (address : Address) :
-    Cls t o v (accountCode evm address) := by
+private theorem cls_getAccountCode (evm : Evm fork Meter) (address : Address) :
+    Cls t o v ((evm.state.getAccountCode address).mapError EvmError.state) := by
   -- A lookup of code fails when the state lacks the code of a code hash.
   refine Cls.mapError_state fun s h => .inl ?_
-  unfold State.TransactionState.getCode at h
+  unfold State.TransactionState.getAccountCode State.TransactionState.getCode at h
   split at h
   · cases h
   · split at h
@@ -196,7 +196,7 @@ local macro "cls" : tactic =>
     | exact Cls.of_noAbort (errorsMeet_chargeStateGas _ _)
     | exact Cls.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _)
     | exact Cls.of_noAbort (errorsMeet_checkGas _ _)
-    | exact cls_accountCode _ _
+    | exact cls_getAccountCode _ _
     | exact cls_incrementNonce _ _
     | exact Cls.mapError_encoding _
     | exact Cls.throw nofun

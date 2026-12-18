@@ -42,12 +42,12 @@ theorem checkSender_unsigned {fork : Fork} {state : TransactionState} {sender : 
     checkSender fork state sender tx false = checkSender fork state sender tx := by
   obtain ⟨code, hc, hr⟩ := hCode
   have hRule : (do
-      let code ← (state.getCode (state.getAccount sender).codeHash).mapError fun _ =>
+      let code ← (state.getAccountCode sender).mapError fun _ =>
         InclusionError.missingCode (state.getAccount sender).codeHash
       failIf (decide ((state.getAccount sender).codeHash ≠ State.EMPTY_CODE_HASH ∧
         !(fork ≥ .pectra ∧ isValidDelegation code))) (.senderNotEoa sender)) =
       (pure () : Except InclusionError Unit) := by
-    rw [hc]
+    rw [TransactionState.getAccountCode, hc]
     rcases hr with hr | ⟨hp, hd⟩
     · simp [Except.mapError, failIf, hr]; rfl
     · simp [Except.mapError, failIf, hp, hd, bind, Except.bind]; rfl

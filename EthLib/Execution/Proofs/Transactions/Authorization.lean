@@ -416,7 +416,7 @@ theorem authorityAccepts_of_nonce_ne {state : TransactionState} {code : ByteArra
     (hcode : state.getCode (state.getAccount authority).codeHash = .ok code)
     (hnonce : (state.getAccount authority).nonce ≠ auth.nonce.toNat) :
     authorityAccepts state authority auth = .ok false := by
-  simp [authorityAccepts, hcode, hnonce, bind, Except.bind, pure, Except.pure]
+  simp [authorityAccepts, getAccountCode, hcode, hnonce, bind, Except.bind, pure, Except.pure]
 
 /-- An authorization with a wrong nonce only marks its authority as accessed and read. -/
 theorem applyAuthorization_of_nonce_ne {code : ByteArray}
@@ -442,7 +442,8 @@ theorem authorityAccepts_of_code {state : TransactionState} {code : ByteArray}
     (hcode : state.getCode (state.getAccount authority).codeHash = .ok code)
     (hsize : code.size ≠ 0) (hindicator : isValidDelegation code = false) :
     authorityAccepts state authority auth = .ok false := by
-  simp [authorityAccepts, hcode, hsize, hindicator, bind, Except.bind, pure, Except.pure]
+  simp [authorityAccepts, getAccountCode, hcode, hsize, hindicator, bind, Except.bind, pure,
+    Except.pure]
 
 /-- An authorization whose authority has real code only marks the authority as accessed and read. -/
 theorem applyAuthorization_of_code {code : ByteArray}
@@ -827,7 +828,9 @@ theorem applyAuthorization_isOk_of_pay (Q : Meter → Prop) (hQ : Q done.meter)
   | some authority =>
     obtain ⟨code, hcode⟩ := hcodes authority
     cases haccept : authorityAccepts done.state authority auth with
-    | error e => simp [authorityAccepts, hcode, bind, Except.bind, pure, Except.pure] at haccept
+    | error e =>
+      simp [authorityAccepts, getAccountCode, hcode, bind, Except.bind, pure, Except.pure]
+        at haccept
     | ok accepts =>
       cases accepts
       · exact ⟨_, applyAuthorization_of_refused hscope hrecover haccept, hcodes, hQ⟩
@@ -1133,7 +1136,7 @@ private theorem readsDelegable_delegate {state state' : TransactionState} {refun
 theorem nonce_of_authorityAccepts {state : TransactionState}
     (h : authorityAccepts state authority auth = .ok true) :
     (state.getAccount authority).nonce = auth.nonce.toNat := by
-  unfold authorityAccepts at h
+  unfold authorityAccepts getAccountCode at h
   cases hcode : state.getCode (state.getAccount authority).codeHash with
   | error e => simp [hcode, bind, Except.bind] at h
   | ok code =>
@@ -1250,7 +1253,8 @@ private theorem account_applyAuthorization
   refine ⟨fun ⟨hscope, hrecover, hnonce⟩ => ?_, fun hnot => ?_⟩
   · obtain ⟨code, hget, hok⟩ := hcode
     have haccept : authorityAccepts done.state authority auth = .ok true := by
-      simp only [authorityAccepts, hget, bind, Except.bind, pure, Except.pure, hok, hnonce,
+      simp only [authorityAccepts, getAccountCode, hget, bind, Except.bind, pure, Except.pure, hok,
+          hnonce,
         decide_true, Bool.and_self]
     refine ⟨authority_applyAuthorization h hscope hrecover haccept, ?_⟩
     obtain ⟨paid, state, refund, hpay, hdelegate, rfl⟩ :=

@@ -137,7 +137,8 @@ private theorem fine_accountStep [LawfulGasMeter Meter] {op : Op}
     (try subst hstep)
   all_goals first
     | cases hstep
-    | (simp only [balanceStep, extcodehashStep, extcodesizeStep, extcodecopyStep, accountCode,
+    | (simp only [balanceStep, extcodehashStep, extcodesizeStep, extcodecopyStep,
+        TransactionState.getAccountCode,
         readFrame]; fine)
 
 /-- Each instruction of storage is fine. -/
@@ -189,7 +190,8 @@ private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
 private theorem fine_callStep [LawfulGasMeter Meter] {kind : CallKind} (evm : Evm fork Meter) :
     Fine (callStep kind evm) := by
   simp only [callStep_eq, popCallOperands, popCallValue, accessDelegation,
-    bindDelegation, accountCode, payCall_eq, finishCall, finishCallUsing, genericCall, skipCall]
+    bindDelegation, TransactionState.getAccountCode, payCall_eq, finishCall, finishCallUsing,
+    genericCall, skipCall]
   fine
 
 /-- The launch of a creation from a frame whose nonces fit is fine.

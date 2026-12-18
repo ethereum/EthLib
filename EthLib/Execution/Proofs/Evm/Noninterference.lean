@@ -34,6 +34,7 @@ namespace EthLib.Execution.Evm
 open EthLib.Base (Address Bytes32 Hash32 U256 toAddressMasked)
 open EthLib.Execution.State (EMPTY_CODE_HASH)
 open EthLib.Execution.State.TransactionState (AgreesOn)
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Base.Fork} {Meter : Type} [GasMeter Meter]
 
@@ -680,7 +681,8 @@ private theorem extcodesizeStep_keeps :
     omega
   by_cases berlin : fork ≥ .berlin <;>
     simp only [extcodesizeStep, popWord, hstack, Stack.pop, accessAddress, berlin, ↓reduceIte,
-      chargeGas, recordAccountRead, accountCode, pushWord, advance, bind, Except.bind, pure,
+      chargeGas, recordAccountRead, TransactionState.getAccountCode, pushWord, advance, bind,
+      Except.bind, pure,
       Except.pure, Stack.push, State.TransactionState.getCode_recordAccountRead,
       State.TransactionState.getAccount_recordAccountRead]
   all_goals first
@@ -743,7 +745,8 @@ private theorem extcodecopyStep_keeps :
       simp [extcodecopyStep, popWord, hstack, Stack.pop, bind, Except.bind, pure, Except.pure]
   by_cases berlin : fork ≥ .berlin <;>
     simp only [extcodecopyStep, popWord, hstack, Stack.pop, accessAddress, berlin, ↓reduceIte,
-      chargeGasAndMemory, chargeGas, recordAccountRead, accountCode, advance, bind, Except.bind,
+      chargeGasAndMemory, chargeGas, recordAccountRead, TransactionState.getAccountCode, advance,
+      bind, Except.bind,
       pure, Except.pure, State.TransactionState.getCode_recordAccountRead,
       State.TransactionState.getAccount_recordAccountRead]
   all_goals first
