@@ -46,7 +46,7 @@ def pooledOf (entry : PoolEntry) : Result (VersionedHash × PooledBlob) := do
     | some cells => toResult none (exactArray CELLS_PER_EXT_BLOB cells.toArray fun count =>
       UnreadArgument.mk s!"pool: {count} cells, not {CELLS_PER_EXT_BLOB}")
   -- The 32 bytes of the hash are the versioned hash under which the pool holds the blob.
-  return (⟨hash⟩, ⟨blob, proof, cells⟩)
+  return (⟨hash⟩, { blob, blobProof := proof, cells })
 
 /-- The version of a method name `engine_getBlobsV1` to `engine_getBlobsV4`. -/
 def getBlobsVersion (method : String) : Option Nat := methodVersion "getBlobs" method

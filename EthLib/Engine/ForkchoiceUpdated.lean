@@ -212,7 +212,7 @@ def forkchoiceUpdated (transition : TransitionConfiguration) (tree : PayloadTree
   -- Steps 1 and 9: an unknown head is `SYNCING`, with a `null` latest valid hash.
   --
   -- Step 1 lets the client start a sync, which EthLib leaves out.
-  | none => pure (⟨.syncing, none⟩, none)
+  | none => pure ({ status := .syncing, latestValidHash := none }, none)
   | some head =>
     -- Step 3: a PoW head satisfies the terminal block conditions of EIP-3675.
     --
@@ -226,20 +226,22 @@ def forkchoiceUpdated (transition : TransitionConfiguration) (tree : PayloadTree
     --
     -- The check runs first, since a chain that fails it is not `VALID`, as step 2 below needs.
     if !chainPassesTerminalCheck transition tree state.headBlockHash then
-      pure (⟨.invalid, some ZERO_HASH⟩, none)
+      pure ({ status := .invalid, latestValidHash := some ZERO_HASH }, none)
     -- Step 4: the head must be `VALID`, or the state is not updated.
     --
     -- Step 9: an `INVALID` head has the `validHash` of payload validation, step 3.
     --
     -- The tree holds the result of payload validation, which EthLib does not run.
-    else if !head.valid then pure (⟨.invalid, latestValidHash tree state.headBlockHash⟩, none)
+    else if !head.valid then
+      pure
+        ({ status := .invalid, latestValidHash := latestValidHash tree state.headBlockHash }, none)
     -- Step 2: a `VALID` ancestor of the known finalized block is `VALID`, with its own hash.
     --
     -- The client may skip the update, and EthLib skips it, so the checks of the state do not run.
     --
     -- No payload build begins, since no head is applied.
     else if belowFinalized tree finalized state.headBlockHash then
-      pure (⟨.valid, some state.headBlockHash⟩, none)
+      pure ({ status := .valid, latestValidHash := some state.headBlockHash }, none)
     -- `ForkchoiceStateV1`, note: the safe and the finalized hash may be `0x00..00`.
     --
     -- They may be so unless the transition block is finalized.
@@ -265,7 +267,8 @@ def forkchoiceUpdated (transition : TransitionConfiguration) (tree : PayloadTree
       -- Step 6 is left out, since the source lets each client set the deepest reorg it takes.
       --
       -- Past that depth, step 6 returns `-38006`.
-      pure (⟨.valid, some state.headBlockHash⟩, some state.headBlockHash)
+      pure ({ status := .valid, latestValidHash := some state.headBlockHash },
+          some state.headBlockHash)
     -- Step 5: otherwise `-38002`, invalid forkchoice state.
     else throw (.invalidForkchoiceState state.safeBlockHash state.finalizedBlockHash)
 

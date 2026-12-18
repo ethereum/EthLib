@@ -59,7 +59,12 @@ theorem requestsHash_of_newPayloadOnChain {transition : TransitionConfiguration}
     (hHashes : recentHashes chain.recent = .ok bodyHashes)
     -- The body of the block runs on the state of the chain with the output `output`.
     (hBody : applyBody chain.config (blockEnvironment chain.config bodyHashes checked.block.header)
-      checked.block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output)
+      checked.block
+          { preState := chain.state
+            accountWrites := ∅
+            storageWrites := ∅
+            codeWrites := ∅
+            storageClears := ∅ } = .ok output)
     -- The fork of the payload is Pectra or later.
     (hf : .pectra ≤ checked.fork) :
     -- The produced requests have the same hash as the decoded ones.
@@ -96,7 +101,12 @@ theorem requests_eq_or_collision_of_newPayloadOnChain {transition : TransitionCo
     (hHashes : recentHashes chain.recent = .ok bodyHashes)
     -- The body of the block runs on the state of the chain with the output `output`.
     (hBody : applyBody chain.config (blockEnvironment chain.config bodyHashes checked.block.header)
-      checked.block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output)
+      checked.block
+          { preState := chain.state
+            accountWrites := ∅
+            storageWrites := ∅
+            codeWrites := ∅
+            storageClears := ∅ } = .ok output)
     -- The fork of the payload is Pectra or later.
     (hf : .pectra ≤ checked.fork) :
     -- The produced requests are the decoded ones.

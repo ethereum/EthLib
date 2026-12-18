@@ -301,8 +301,8 @@ def dataJson (e : PayloadAttributesEvent fork) : Json :=
 /-- The event of the stream, with the consensus version of the fork beside its data. -/
 def toApiEvent (e : PayloadAttributesEvent fork) : ApiEvent :=
   -- The version is the beacon fork at the proposal slot, beside the data.
-  ⟨.payloadAttributes,
-    { version := fork.consensusVersion?, data := e.dataJson : ApiEnvelope }.toJson⟩
+  { topic := .payloadAttributes
+    data := { version := fork.consensusVersion?, data := e.dataJson : ApiEnvelope }.toJson }
 
 end PayloadAttributesEvent
 

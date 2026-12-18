@@ -57,7 +57,11 @@ def knownOfJson (j : Json) : Result (Hash32 × KnownPayload) := do
     | none, none => pure none
     | _, _ => rejectArgument none "tree: one total difficulty without the other"
   return (← hash "blockHash",
-    ⟨← hash "parentHash", valid, ← number "number", ← number "timestamp", pow⟩)
+    { parentHash := ← hash "parentHash"
+      valid
+      number := ← number "number"
+      timestamp := ← number "timestamp"
+      powTotalDifficulty := pow })
 
 /-- The version of a method name `engine_forkchoiceUpdatedV1` to `engine_forkchoiceUpdatedV4`. -/
 def forkchoiceUpdatedVersion (method : String) : Option Nat :=

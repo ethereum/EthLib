@@ -160,7 +160,7 @@ def prepareExecutionPayload (config : Config) (state : BeaconState preset fork)
     -- The finalized block is the payload of the finalized beacon block.
     --
     -- The fee recipient is the one that the proposer suggests.
-    return some (⟨headBlockHash, safeBlockHash, finalizedBlockHash⟩, {
+    return some ({ headBlockHash, safeBlockHash, finalizedBlockHash }, {
       timestamp, prevRandao, suggestedFeeRecipient, withdrawals, parentBeaconBlockRoot
       -- The fields from Gloas have no value before Gloas.
       slotNumber := fun gloas => absurd gloas (Nat.not_le_of_lt bellatrix.2)
@@ -242,7 +242,7 @@ def prepareExecutionPayloadGloas (config : Config) (checks : SignatureChecks)
   -- The update may also name the columns that the node custodies, one bit per column.
   --
   -- The guide of the proposer names none, while the fork choice says that a node should name them.
-  return (⟨headBlockHash, safeBlockHash, finalizedBlockHash⟩, {
+  return ({ headBlockHash, safeBlockHash, finalizedBlockHash }, {
     -- The fee recipient is the one that the proposer suggests.
     timestamp, prevRandao, suggestedFeeRecipient
     withdrawals := fun _ => withdrawals.toList.map executionWithdrawal
