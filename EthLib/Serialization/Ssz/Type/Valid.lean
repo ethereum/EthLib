@@ -56,7 +56,7 @@ def placedFields (active : List Bool) (names : List String) : List (Nat × Strin
 
 /-- A field of a progressive container, with its place in the layout and among the fields. -/
 structure PlacedField where
-  /-- The index of the field in the active fields of the layout, which picks its leaf. -/
+  /-- The index of the field's bit in the active fields of the layout, gaps included. -/
   position : Nat
   /-- The name of the field. -/
   name : String
