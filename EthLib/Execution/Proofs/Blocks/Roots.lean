@@ -55,11 +55,15 @@ theorem length_of_indexedEntries {values : List ByteArray}
     entries.length = values.length := by
   rw [mapM_ok_length h, List.length_zip, List.length_range, Nat.min_self]
 
-/-- The entry at an index holds the encoding of the index, and the item at the index. -/
+/-- Entry `i` of a list is the pair of the RLP encoding of `i` and item `i`. -/
 theorem getElem_of_indexedEntries {values : List ByteArray}
+    -- The entries that the list gives, one per item.
     {entries : List (ByteArray × ByteArray)} (h : indexedEntries values = .ok entries)
+    -- An index of the entries.
     (i : Fin entries.length) :
+    -- Left: the key of entry `i` is the RLP encoding of `i`.
     Codec.encode i.val = .ok entries[i].1 ∧
+      -- Right: its value is item `i`, which exists since both lists have one length.
       entries[i].2 = values[i.val]'(length_of_indexedEntries h ▸ i.isLt) := by
   have hi : i.val < ((List.range values.length).zip values).length := by
     rw [List.length_zip, List.length_range, Nat.min_self, ← length_of_indexedEntries h]
@@ -73,12 +77,11 @@ theorem getElem_of_indexedEntries {values : List ByteArray}
     simp only [hkey, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hentry
     simp [← hentry]
 
-/-- The keys of a list's entries are distinct.
-
-Two indices with one encoding are one index, because the decoder reads each index back. -/
+/-- The keys of a list's entries are distinct, since RLP decodes each index back from its key. -/
 theorem indexedEntries_nodup {values : List ByteArray}
+    -- The entries that the list gives, one per item.
     {entries : List (ByteArray × ByteArray)} (h : indexedEntries values = .ok entries) :
-    -- The key of each item is the RLP encoding of its index.
+    -- No key appears twice.
     (entries.map Prod.fst).Nodup := by
   refine List.pairwise_iff_getElem.mpr fun i j hi hj hij heq => Nat.ne_of_lt hij ?_
   simp only [List.length_map] at hi hj
@@ -147,12 +150,13 @@ private theorem indexedRoot_binding_key (hash : ByteArray → Hash32)
 
 /-! ## Two lists with one root -/
 
-/-- The value of an index's key in a list's trie is the item at that index.
-
-Past the end of the list, the key has no value. -/
+/-- In the trie of a list, the key `RLP(i)` holds item `i`, and nothing past the end. -/
 theorem valueAt_of_indexedEntries (hash : ByteArray → Hash32) {values : List ByteArray}
+    -- The entries that the list gives, one per item.
     {entries : List (ByteArray × ByteArray)} (h : indexedEntries values = .ok entries)
+    -- Any index `i`, possibly past the end, and its key `RLP(i)`.
     {i : Nat} {key : ByteArray} (hkey : Codec.encode i = .ok key) :
+    -- The value of the key in the trie, with unhashed keys, is item `i`, or none past the end.
     valueAt hash ⟨false, entries⟩ key = values[i]? := by
   rw [valueAt_plain hash entries key]
   -- Each entry with the key is the entry at the index, since its own index has the same key.
