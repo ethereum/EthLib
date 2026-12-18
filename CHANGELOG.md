@@ -5198,6 +5198,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the signing loop of ECDSA returns the signature with the point of its nonce as a structure with named fields ([#6723](https://github.com/ethereum/EthLib/pull/6723)).
+  `SignatureWithPoint` (new, `Cryptography/Ecdsa/Curve.lean`) holds `r`, `s`, `nonceX` and `nonceY`, which `Ecdsa.Curve.signWith` returns in place of a 4-tuple.
+  A caller reads them by name instead of matching `(r, s, x, y)`.
+  `signWith_spec` (`Cryptography/Proofs/Ecdsa/Curve.lean`) states the result as that structure; its meaning does not change.
 - In Lean, the fields and constructors of the readers of DER, e2store and SSZ get names that say which position or number they hold ([#6722](https://github.com/ethereum/EthLib/pull/6722)).
   The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `Der.Header.offset`, `start` and `stop` → `encodingStart`, `contentStart` and `contentEnd` (`Serialization/Der.lean`): where the encoding of the value starts, where its contents start, and where they end.
