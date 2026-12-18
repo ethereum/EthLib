@@ -304,9 +304,8 @@ theorem processFrameTransaction_eq_error {blockEnv : BlockEnvironment fork} {cha
       (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hcheck).1) hbase
   rcases (frameSteps_noncesFit block).processFrameTransaction_error h vin with
     aborts | ⟨_, _, _, e', -, -, he⟩
-  · rcases aborts with aborts | ⟨_, _, _, _, vs, -, ⟨read, prepared, hab⟩ |
+  · rcases aborts with ⟨_, _, _, _, vs, -, ⟨read, prepared, hab⟩ |
       ⟨first, prepared, ran⟩⟩ | ⟨_, _, _, vs, hclaim⟩
-    · exact ⟨_, aborts.1⟩
     · exact calm_prepareFirstFrame prepared hab
     -- The call starts on a state whose nonces fit, in the environment of the frame.
     · have fit := noncesFit_prepareFirstFrame prepared vs.1

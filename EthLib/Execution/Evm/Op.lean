@@ -134,10 +134,6 @@ inductive Op where
   | frameparam
   /-- HASCLAIM, which tests whether a proof frame proves a claim, by EIP-8141. -/
   | hasclaim
-  /-- TXTRACE, which pushes a value of the net change of the transaction, by EIP-7906. -/
-  | txtrace
-  /-- EVENTDATACOPY, which copies the data of an event of the transaction to memory, by EIP-7906. -/
-  | eventdatacopy
   deriving DecidableEq, Repr
 
 namespace Op
@@ -247,9 +243,6 @@ def toByte : Op → UInt8
   | .framedatacopy => 0xb2
   | .frameparam => 0xb3
   | .hasclaim => 0xb4
-  -- EIP-7906 gives the bytes of TXTRACE and EVENTDATACOPY.
-  | .txtrace => 0xb6
-  | .eventdatacopy => 0xb7
 
 /-- The fork that adds an opcode. -/
 def since : Op → Fork
@@ -278,8 +271,6 @@ def since : Op → Fork
   -- EIP-8141 adds APPROVE and the introspection of frame transactions at Hegotá.
   | .approve | .txparam | .framedataload | .framedatacopy | .frameparam
   | .hasclaim => .hegota
-  -- EIP-7906 adds TXTRACE and EVENTDATACOPY at the provisional fork.
-  | .txtrace | .eventdatacopy => .provisional
   -- EIP-7851 adds SETSELFDELEGATE at Hegotá, the fork of hegota-devnet-0.
   | .setselfdelegate => .hegota
   -- Every other opcode dates from Frontier, PREVRANDAO under the name DIFFICULTY until Paris.
@@ -389,9 +380,6 @@ def decode (byte : UInt8) : Option Op :=
     | 0xb2 => some .framedatacopy
     | 0xb3 => some .frameparam
     | 0xb4 => some .hasclaim
-    -- EIP-7906.
-    | 0xb6 => some .txtrace
-    | 0xb7 => some .eventdatacopy
     -- Any other byte, INVALID at `0xfe` among them, has `delta_w = ∅`, so `Z` of §9.4.2 holds.
     | _ => none
 

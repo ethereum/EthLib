@@ -269,7 +269,7 @@ private theorem noncesFit_prepareCreation_depositCode {state prepared : Transact
 
 /-- An approval keeps every nonce within the bound.
 
-It raises the nonce of the sender only below the greatest sequence, by EIP-8250. -/
+It raises the nonce of the sender only below the greatest nonce. -/
 theorem noncesFit_attemptApproval {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st')
@@ -278,28 +278,9 @@ theorem noncesFit_attemptApproval {state state' : TransactionState} {view : Fram
   · rw [hs]
     exact hfit
   refine NoncesFit.of_nonceLe (nonceLe_setAccountBalance_rev hb) ?_
-  unfold FrameTransactions.consumeNonceSet at hc
-  split at hc
-  · refine noncesFit_incrementNonce hfit ?_ hc
-    have := hseq (List.isEmpty_iff.mp ‹_›)
-    unfold MAX_NONCE
-    unfold FrameTransactions.MAX_NONCE_SEQ at this
-    omega
-  · -- Each key of the nonce domain writes one slot, which keeps every nonce.
-    clear hb h hseq
-    dsimp only at hc
-    generalize view.env.tx.nonceKeys = keys at hc
-    induction keys generalizing state with
-    | nil =>
-      simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at hc
-      subst hc
-      exact hfit
-    | cons key keys ih =>
-      rw [List.foldlM_cons] at hc
-      obtain ⟨_, hs, hc⟩ := Base.bind_ok_iff.mp hc
-      have hfit' := NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ =>
-        (TransactionState.getAccountOptional_setStorage hs).symm) hfit
-      exact ih hfit' hc
+  refine noncesFit_incrementNonce hfit ?_ hc
+  unfold MAX_NONCE at hseq ⊢
+  omega
 
 /-- A successful APPROVE keeps every nonce within the bound. -/
 theorem noncesFit_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after)

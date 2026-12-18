@@ -11,12 +11,9 @@ The RLP form of a frame transaction, the payload after the type byte `0x06`.
 
 [EIP-8141][eip-8141] gives the layout, with a list of nonce keys that it reserves.
 
-[EIP-8250][eip-8250] gives the keys their meaning.
-
 A mode or a flag set outside its table does not decode, so no later rule checks it.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#payload-encoding
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#transaction-payload
 -/
 
 @[expose] public section
@@ -97,7 +94,7 @@ def Frame.ofItem (item : Item) : Except FrameDecodeError Frame := do
 The nonce keys come second, an empty list included. -/
 def FrameTransaction.itemWith (frameItem : Frame → Item) (tx : FrameTransaction) : Item :=
   -- EIP-8141, Payload Encoding: chain, nonce keys, nonce, sender, frames, fees, blob hashes.
-  .list [Codec.toItem tx.chainId, Codec.toItem tx.nonceKeys, Codec.toItem tx.nonceSeq,
+  .list [Codec.toItem tx.chainId, Codec.toItem tx.nonceKeys, Codec.toItem tx.nonce,
     Codec.toItem tx.sender, .list (tx.frames.map frameItem), Codec.toItem tx.fees,
     Codec.toItem (tx.blobVersionedHashes.map (·.bytes))]
 
@@ -107,18 +104,16 @@ def FrameTransaction.toItem (tx : FrameTransaction) : Item :=
 
 /-- The frame transaction of an item, read in the order of its seven fields.
 
-Every fork has this form, and the static rules decide which nonce keys a fork accepts. -/
+Every fork has this form, and the static rules reject any nonce key. -/
 def FrameTransaction.ofItem (item : Item) : Except FrameDecodeError FrameTransaction := do
   match ← item.toItems.mapError FrameDecodeError.rlp with
-  | [chainId, nonceKeys, nonceSeq, sender, frames, fees, blobVersionedHashes] =>
+  | [chainId, nonceKeys, nonce, sender, frames, fees, blobVersionedHashes] =>
     return {
       chainId := ← (Item.field 0 chainId).mapError FrameDecodeError.rlp
-      -- EIP-8250: each key is a canonical scalar below `2^256`.
+      -- Each key decodes as a canonical scalar below `2^256`, which the static rules reject.
       nonceKeys := ← (Item.field 1 nonceKeys).mapError FrameDecodeError.rlp
-      -- The nonce is a canonical scalar below `2^64`.
-      --
-      -- With no nonce keys, the static rules bound it below `2^64 - 1`.
-      nonceSeq := ← (Item.field 2 nonceSeq).mapError FrameDecodeError.rlp
+      -- The nonce is a canonical scalar below `2^64`; the static rules keep it below `2^64 - 1`.
+      nonce := ← (Item.field 2 nonce).mapError FrameDecodeError.rlp
       sender := ← (Item.field 3 sender).mapError FrameDecodeError.rlp
       frames := ← (← frames.toItems.mapError FrameDecodeError.rlp).mapM Frame.ofItem
       fees := ← (Item.field 5 fees).mapError FrameDecodeError.rlp

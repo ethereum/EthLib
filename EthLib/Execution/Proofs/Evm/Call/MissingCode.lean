@@ -75,13 +75,6 @@ private theorem noMiss_available {α : Type} (x : Option α) : NoMiss (available
   subst he
   cases available_error h
 
-omit [GasMeter Meter] in
-/-- The view of an assertion frame has no missing code. -/
-private theorem noMiss_assertView (evm : Evm fork Meter) : NoMiss (assertView evm) := by
-  intro e h c he
-  subst he
-  cases assertView_error h
-
 /-- A charge of gas and of memory has no missing code. -/
 private theorem noMiss_chargeGasAndMemory [LawfulGasMeter Meter] (evm : Evm fork Meter)
     (cost : Nat) (ranges : List (Base.U256 × Base.U256)) :
@@ -216,7 +209,6 @@ local macro "no_miss" : tactic =>
     | exact noMiss_chargeStateGas _ _
     | exact noMiss_chargeSlotStateGas _ _ _ _
     | exact noMiss_available _
-    | exact noMiss_assertView _
     | exact noMiss_chargeGasAndMemory _ _ _
     | exact noMiss_checkGas _ _
     | exact noMiss_popTopics _ _
@@ -428,15 +420,15 @@ private theorem noMiss_setselfdelegateOpStep [LawfulGasMeter Meter] {op : Op}
 
 /-- Each instruction of a frame transaction has no missing code.
 
-APPROVE aborts only for no account at the nonce manager. -/
+APPROVE never aborts. -/
 private theorem noMiss_frameStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : frameStep fork op = some run) (evm : Evm fork Meter) : NoMiss (run evm) := by
   unfold frameStep at hstep
   split at hstep
   · cases op <;>
-      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
-      (try replace hstep := hstep.2) <;> subst hstep
+      simp only [Option.some.injEq, reduceCtorEq] at hstep <;>
+      subst hstep
     case approve =>
       intro e h c he
       subst he
@@ -459,8 +451,6 @@ private theorem noMiss_frameStep [LawfulGasMeter Meter] {op : Op}
       · cases h
       split at h
       · cases h
-      split at h
-      · cases h
       · cases h
       · rename_i heq
         cases h
@@ -472,8 +462,6 @@ private theorem noMiss_frameStep [LawfulGasMeter Meter] {op : Op}
     case framedataload => simp only [framedataloadStep]; no_miss
     case frameparam => simp only [frameparamStep]; no_miss
     case hasclaim => simp only [hasclaimStep]; no_miss
-    case txtrace => simp only [txtraceStep]; no_miss
-    case eventdatacopy => simp only [eventdatacopyStep]; no_miss
     all_goals simp only [frameCopy]; no_miss
   · cases hstep
 

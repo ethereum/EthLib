@@ -171,9 +171,7 @@ private theorem runFrames_leading_proof {fork : Fork} {blockEnv : BlockEnvironme
             fun hc => FrameStatus.noConfusion hc.2
           have hnoVerify : ¬(frame.mode = .verify ∧ FrameStatus.success = .failure) :=
             fun hc => FrameStatus.noConfusion hc.2
-          have hnoAssert : ¬(frame.mode = .assert ∧ FrameStatus.success = .failure) :=
-            fun hc => FrameStatus.noConfusion hc.2
-          simp only [↓reduceIte, hnoClaimFail, hnoVerify, hnoAssert, hbatch] at htail
+          simp only [↓reduceIte, hnoClaimFail, hnoVerify, hbatch] at htail
           have hk1 : k1 < rest.length := Nat.lt_of_succ_lt_succ hk
           -- The claim only reads, so the next frame starts from the same writes and block.
           obtain ⟨hsame, hsameParent, hsameCreated⟩ := proveClaim_sameWrites hclaim
@@ -184,12 +182,9 @@ private theorem runFrames_leading_proof {fork : Fork} {blockEnv : BlockEnvironme
               hsame.codeWrites.trans hwrites.codeWrites,
               hsame.storageClears.trans hwrites.storageClears, hwrites.transientStorage⟩
           obtain ⟨run0, state2, hrec⟩ :=
-            runFrames_leading_proof rest (index + 1) _ run htail (by split <;> rfl)
-              (by split <;> rfl) (by split <;> exact hnext)
-              (by split <;> exact hsameParent.trans hparent)
-              (by split <;> exact hsameCreated.trans hcreated)
-              (by split <;> exact hsamePending.trans hpending)
-              (by split <;> simp only [hst]) k1 hk1 fun j hj => by
+            runFrames_leading_proof rest (index + 1) _ run htail rfl rfl hnext
+              (hsameParent.trans hparent) (hsameCreated.trans hcreated)
+              (hsamePending.trans hpending) (by simp only [hst]) k1 hk1 fun j hj => by
                 have hstep := hpre (j + 1) (Nat.succ_le_succ hj)
                 simpa only [List.getElem_cons_succ] using hstep
           have hidx : index + 1 + k1 = index + (k1 + 1) := by omega

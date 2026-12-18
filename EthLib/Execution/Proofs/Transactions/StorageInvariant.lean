@@ -330,15 +330,12 @@ The transaction must not have created the account yet, and then it does not crea
 
 No code hash may be pending at `address` yet.
 
-From Hegotá, no indicator of EIP-7851 may collide with `code`.
-
-In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
+From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
 theorem goodAt_processMessageCall (hyp : CodeHyp code)
     (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork Meter Inv) {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
-    (safe : ApproveSafe address Inv message)
     -- A call runs at its recipient, as the message of a transaction and a system call do.
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
     -- A creation runs the code of no account.
@@ -374,11 +371,6 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code)
     -- The run starts with no pending code hash at `address`, and SETSELFDELEGATE records none.
     have none1 : NoPendingAt address code first.state :=
       ⟨good1.1, by rw [pendingCode_prepareFirstFrame hfirst]; exact pending⟩
-    -- The first frame runs in the transaction of the message.
-    have safe1 : ApproveSafe address Inv first.message := by
-      unfold ApproveSafe
-      rw [txEnv_prepareFirstFrame hfirst]
-      exact safe
     split at h
     · -- A creation goes to an address without code.
       rename_i hnone
@@ -388,7 +380,7 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code)
         absurd ((substate_prepareFirstFrame hfirst).2.2.1.trans hnone) (runs1 hat).2
       have fr := createsFresh_processCreateMessage hrun
       rw [hnone] at far
-      have good2 := goodAt_processCreateMessage hyp indicators frames safe1 hrun far
+      have good2 := goodAt_processCreateMessage hyp indicators frames hrun far
         ((hcodeAddress hnone).trans (creates hnone)) good1 hne
       refine ⟨?_, fun mem => ?_⟩
       · rw [state_ofFrame]
@@ -407,7 +399,7 @@ theorem goodAt_processMessageCall (hyp : CodeHyp code)
       have fr := createsFresh_processMessage hrun fun hs =>
         .inl (codeHash_prepareFirstFrame (by rw [hsome, ← recipient t hsome]) hfirst hs)
       rw [hsome] at far
-      have good2 := goodAt_processMessage hyp indicators frames safe1 hrun far good1 runs1
+      have good2 := goodAt_processMessage hyp indicators frames hrun far good1 runs1
       refine ⟨?_, fun mem => ?_⟩
       · rw [state_ofFrame]
         split
@@ -473,9 +465,7 @@ theorem goodAt_runTransaction (hyp : CodeHyp code)
             Message fork).codeAddress = none :=
     fun hnone => codeAddress_transactionMessage (message := message) hmessage hnone
   obtain ⟨good2, fresh2⟩ :=
-    goodAt_processMessageCall hyp indicators frames
-      (.of_none (by show message.txEnv.frame = none; rw [txEnv_transactionMessage hmessage]))
-      recipient creates houtput far good1 fresh
+    goodAt_processMessageCall hyp indicators frames recipient creates houtput far good1 fresh
       (by rw [pendingCode_buyGas hbought]; rfl)
   have good3 : GoodAt address code Inv settled := good2.of_keepsAt (keepsAt_settleGas hyp hsettle)
   -- From Cancun, the deletions change only accounts that the transaction created.

@@ -93,15 +93,13 @@ private theorem Capped.rollback {run : FrameRun} {point : FrameCheckpoint} {all 
     List.forall₂_drop _ h
   exact hp.append tail.unrolled
 
-/-- The receipts of the loop state and of each point it can roll back to are capped.
+/-- The receipts of the loop state and of the point it can roll back to are capped.
 
 The loop runs the frame at `index` of `all` next. -/
 private def LoopCapped (bound : Frame → Nat) (all : List Frame) (index : Nat) (loop : FrameLoop) :
     Prop :=
   Capped bound loop.run.receipts (all.take index) ∧
     (∀ point, loop.batch = some point → point.first ≤ index ∧
-      Capped bound point.run.receipts (all.take point.first)) ∧
-    (∀ point, loop.prefixEnd = some point → point.first ≤ index ∧
       Capped bound point.run.receipts (all.take point.first))
 
 /-- A skipped frame keeps the receipts of the loop capped. -/
@@ -111,10 +109,8 @@ private theorem LoopCapped.skip {all : List Frame} {index : Nat} {loop : FrameLo
     LoopCapped bound all (index + 1) (if batched = true then { loop with run } else
       { loop with run, batch := none, skip := false }) := by
   split
-  · exact ⟨hrun, fun p hp => ⟨Nat.le_succ_of_le (valid.2.1 p hp).1, (valid.2.1 p hp).2⟩,
-      fun p hp => ⟨Nat.le_succ_of_le (valid.2.2 p hp).1, (valid.2.2 p hp).2⟩⟩
-  · exact ⟨hrun, (fun _ hp => nomatch hp),
-      fun p hp => ⟨Nat.le_succ_of_le (valid.2.2 p hp).1, (valid.2.2 p hp).2⟩⟩
+  · exact ⟨hrun, fun p hp => ⟨Nat.le_succ_of_le (valid.2 p hp).1, (valid.2 p hp).2⟩⟩
+  · exact ⟨hrun, fun _ hp => nomatch hp⟩
 
 /-- The loop after a frame, whose receipts are capped, keeps the receipts of the loop capped. -/
 private theorem LoopCapped.after {all : List Frame} {index : Nat} {loop : FrameLoop}
@@ -129,35 +125,25 @@ private theorem LoopCapped.after {all : List Frame} {index : Nat} {loop : FrameL
           else { l1 with run := run.rollback point, skip := true }
         else if ends then { l1 with batch := none } else l1
       | none => l1
-    LoopCapped bound all (index + 1) (if l2.prefixEnd.isNone ∧ l2.run.st.payer.isSome then
-      { l2 with prefixEnd := some ⟨index + 1, l2.run⟩ } else l2) := by
+    LoopCapped bound all (index + 1) l2 := by
   intro l1 l2
-  have pre : ∀ p, l1.prefixEnd = some p → p.first ≤ index + 1 ∧
-      Capped bound p.run.receipts (all.take p.first) :=
-    fun p hp => ⟨Nat.le_succ_of_le (valid.2.2 p hp).1, (valid.2.2 p hp).2⟩
-  have w2 : LoopCapped bound all (index + 1) l2 := by
-    dsimp only [l2, l1]
-    split
-    · rename_i point hpoint
-      have hb := valid.2.1 point hpoint
-      have back := Capped.rollback (run := run) hrun hb.2 (Nat.le_succ_of_le hb.1)
-      have bat : ∀ p, loop.batch = some p → p.first ≤ index + 1 ∧
-          Capped bound p.run.receipts (all.take p.first) :=
-        fun p hp => ⟨Nat.le_succ_of_le (valid.2.1 p hp).1, (valid.2.1 p hp).2⟩
-      split
-      · split
-        · exact ⟨back, (fun _ hp => nomatch hp), pre⟩
-        · exact ⟨back, bat, pre⟩
-      · split
-        · exact ⟨hrun, (fun _ hp => nomatch hp), pre⟩
-        · exact ⟨hrun, bat, pre⟩
-    · rename_i hnone
-      exact ⟨hrun, fun _ hp => by simp [hnone] at hp, pre⟩
+  dsimp only [l2, l1]
   split
-  · refine ⟨w2.1, w2.2.1, fun p hp => ?_⟩
-    cases hp
-    exact ⟨Nat.le_refl _, w2.1⟩
-  · exact w2
+  · rename_i point hpoint
+    have hb := valid.2 point hpoint
+    have back := Capped.rollback (run := run) hrun hb.2 (Nat.le_succ_of_le hb.1)
+    have bat : ∀ p, loop.batch = some p → p.first ≤ index + 1 ∧
+        Capped bound p.run.receipts (all.take p.first) :=
+      fun p hp => ⟨Nat.le_succ_of_le (valid.2 p hp).1, (valid.2 p hp).2⟩
+    split
+    · split
+      · exact ⟨back, fun _ hp => nomatch hp⟩
+      · exact ⟨back, bat⟩
+    · split
+      · exact ⟨hrun, fun _ hp => nomatch hp⟩
+      · exact ⟨hrun, bat⟩
+  · rename_i hnone
+    exact ⟨hrun, fun _ hp => by simp [hnone] at hp⟩
 
 /-- One frame keeps the receipts so far, and its receipt is within both gas limits. -/
 private theorem executeFrame_receipt {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
@@ -246,7 +232,7 @@ private theorem runFrames_capped {blockEnv : BlockEnvironment fork} {env : Frame
         (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
           { loop with batch := some ⟨index, loop.run⟩ } else loop) := by
       split
-      · refine ⟨valid.1, fun point hp => ?_, valid.2.2⟩
+      · refine ⟨valid.1, fun point hp => ?_⟩
         cases hp
         exact ⟨Nat.le_refl _, valid.1⟩
       · exact valid
@@ -267,7 +253,7 @@ private theorem runFrames_capped {blockEnv : BlockEnvironment fork} {env : Frame
     have hframeOk := mapError_ok_iff.mp hout
     have ⟨hkeep, hexecution, _⟩ := executeFrame_receipt hframeOk
     have hcap := hframe _ _ _ _ hframeOk
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
+    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 jp2 at h
     -- The refills lower the receipts so far, and the receipt of the frame is within its limits.
     have hr2 : Capped bound r2.receipts (all.take (index + 1)) := by
       rw [htake]
@@ -279,19 +265,7 @@ private theorem runFrames_capped {blockEnv : BlockEnvironment fork} {env : Frame
     change (if _ then _ else _) = _ at h
     split at h
     · cases h
-    change (if _ then _ else _) = _ at h
-    split at h
-    -- A failed `ASSERT` frame rolls back to the end of the validation prefix.
-    · cases h
-      rw [← List.take_append_drop (index + 1) all, hrest]
-      refine Capped.append ?_ (skipped_capped rest)
-      · dsimp only [rr]
-        split
-        · rename_i point hpoint
-          have hp := v1.2.2 point hpoint
-          exact Capped.rollback hr2 hp.2 (Nat.le_succ_of_le hp.1)
-        · exact hr2
-    exact runFrames_capped hframe all rest (index + 1) l3 run h hrest (v1.after hr2 _ _)
+    exact runFrames_capped hframe all rest (index + 1) _ run h hrest (v1.after hr2 _ _)
 
 /-- The state gas of capped receipts is at most the state gas limits of the frames. -/
 private theorem Capped.sum_le {receipts : List FrameReceipt} {frames : List Frame}
@@ -331,7 +305,7 @@ theorem processFrameTransaction_stateGas_le_sum
   unfold processFrameTransaction at h
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   have hcap := runFrames_capped hframe env.tx.frames _ 0 _ run hrun rfl
-    ⟨.nil, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
+    ⟨.nil, fun _ hp => nomatch hp⟩
   split at h
   · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
@@ -413,7 +387,7 @@ theorem checkFrameTransaction_standardGasLimit {chainId : UInt64} {tx : FrameTra
     (h : checkFrameTransaction fork chainId tx = .ok validation) :
     validation.standardGasLimit =
       validation.intrinsic.execution + executionLimits tx + stateLimits tx :=
-  (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.2.2.2.2.2.2.1
+  (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.2.2.2.2.2.2.2.1
 
 /-- The unused gas and the gas of the receipts add up to the gas limits of the frames. -/
 private theorem Capped.unused_eq {receipts : List FrameReceipt} {frames : List Frame}
@@ -445,7 +419,7 @@ theorem processFrameTransaction_receipts_le_limits
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   have hcap := runFrames_capped (bound := (·.limits.state.toNat))
     (fun _ _ _ _ h => (executeFrame_receipt h).2.2) env.tx.frames _ 0 _ run hrun rfl
-    ⟨.nil, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
+    ⟨.nil, fun _ hp => nomatch hp⟩
   -- The transaction returns the receipts of its frame loop.
   cases hp : run.st.payer with
   | none => rw [hp] at h; cases h
@@ -474,7 +448,7 @@ theorem processFrameTransaction_executionGas
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   have hcap := runFrames_capped (bound := (·.limits.state.toNat))
     (fun _ _ _ _ h => (executeFrame_receipt h).2.2) env.tx.frames _ 0 _ run hrun rfl
-    ⟨.nil, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
+    ⟨.nil, fun _ hp => nomatch hp⟩
   -- The unused gas and the gas of the receipts add up to the gas limits of the frames.
   have hUnused := hcap.unused_eq
   cases hp : run.st.payer with
@@ -519,13 +493,13 @@ theorem checkFrameTransaction_maxGas {chainId : UInt64} {tx : FrameTransaction}
     (h : checkFrameTransaction fork chainId tx = .ok validation) :
     validation.maxGas =
       max validation.standardGasLimit (validation.intrinsic.calldataFloor + stateLimits tx) := by
-  exact (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.2.2.2.2.2.2.2
+  exact (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.2.2.2.2.2.2.2.2
 
 /-- A frame transaction that passes its checks has a maximum fee below `2^256`. -/
 theorem checkFrameTransaction_maxFee_lt {chainId : UInt64}
     {tx : FrameTransactions.FrameTransaction} {validation : FrameValidation}
     (h : checkFrameTransaction fork chainId tx = .ok validation) :
     tx.fees.maxFee < 2 ^ 256 :=
-  (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.1
+  (validateFrameTransaction_ok (validateFrameTransaction_of_check h)).2.2.2.2.1
 
 end EthLib.Execution.Transactions

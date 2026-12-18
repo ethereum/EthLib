@@ -96,7 +96,7 @@ local macro "errkept_tac" : tactic => `(tactic| (
     accessAddress, accessStorageKey, accountCode, sloadStep, tloadStep, tstoreStep,
     logStep, selfdestructStep, finishSelfdestruct, checkGas, txparamStep, framedataloadStep,
     frameCopy, frameparamStep, hasclaimStep,
-    assertView, txtraceStep, eventdatacopyStep, approveStep, available, setselfdelegateStep,
+    approveStep, available, setselfdelegateStep,
     bind_assoc, pure_bind] at h
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
@@ -230,9 +230,7 @@ private theorem errKept_frame {op : Op}
     {evm after : Evm fork Meter} (h : f evm = .ok after) : ErrKept evm after := by
   unfold frameStep at hf
   split at hf
-  · cases op <;>
-      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hf <;>
-      (try replace hf := hf.2) <;> (try subst hf)
+  · cases op <;> simp only [Option.some.injEq, reduceCtorEq] at hf <;> (try subst hf)
     all_goals errkept_tac
   · cases hf
 

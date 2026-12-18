@@ -2,7 +2,6 @@ module
 
 public import EthLib.Execution.Evm.FrameApproval
 public import EthLib.Execution.Evm.Instructions.MemoryData
-public import EthLib.Execution.Evm.TransactionDiff
 
 /-!
 # `Evm.Instructions.FrameData`
@@ -11,18 +10,11 @@ The instructions of a frame transaction: APPROVE, and the reads of the transacti
 
 [EIP-8141][eip-8141] defines them from Hegotá.
 
-At the provisional fork, [EIP-7906][eip-7906] adds TXTRACE and EVENTDATACOPY.
-
-They read the net change of the transaction.
-
 Each one halts exceptionally in any other transaction, and in the pure context of a proof frame.
 
 Each one halts too on a value that the transaction lacks, such as the data of a proof frame.
 
-The last two halt so too outside an assertion frame.
-
 [eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#introspection
-[eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#transaction-trace-opcode
 -/
 
 @[expose] public section
@@ -47,7 +39,7 @@ def txparamStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   -- EIP-8141, `TXPARAM`: an exceptional halt outside a frame transaction, or on an undefined key.
   let view ← available evm.message.txEnv.frame
   -- The state gas left is the pool of the frame, which the meter holds.
-  let value ← available (FrameTxEnv.txParam fork view (GasMeter.reservoir evm.gas) param)
+  let value ← available (FrameTxEnv.txParam view (GasMeter.reservoir evm.gas) param)
   let evm ← pushWord evm value
   return advance evm
 
@@ -121,48 +113,13 @@ def hasclaimStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let evm ← pushWord evm (if found then 1 else 0)
   return advance evm
 
-/-- The frame that runs, when it is an assertion frame, or the halt of an instruction elsewhere. -/
-def assertView (evm : Evm fork Meter) : Except EvmError FrameView := do
-  let view ← available evm.message.txEnv.frame
-  let frame ← available view.frame?
-  -- EIP-7906: TXTRACE and EVENTDATACOPY run only in an assertion frame.
-  if frame.mode = .assert then return view else throw .unavailable
-
-/-- TXTRACE: push a value of the net change of the transaction, chosen by a key and an index. -/
-def txtraceStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
-  let (param, evm) ← popWord evm
-  let (index, evm) ← popWord evm
-  let evm ← chargeGas evm OPCODE_TXTRACE
-  let view ← assertView evm
-  -- EIP-7906, Transaction Trace Opcode: the change from the start of the transaction to now.
-  let diff := transactionDiff evm.state view.receipts
-  let value ← available (diff.trace view.env.maxCost evm.substate.frame.payer param index)
-  let evm ← pushWord evm value
-  return advance evm
-
-/-- EVENTDATACOPY: copy a range of the data of an event of the transaction to memory.
-
-A range past the end of the data halts, unlike CALLDATACOPY. -/
-def eventdatacopyStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
-  let (index, evm) ← popWord evm
-  let (start, evm) ← popWord evm
-  let (offset, evm) ← popWord evm
-  let (size, evm) ← popWord evm
-  -- EIP-7906, Event Data Copy Opcode: the price of CALLDATACOPY.
-  let cost := OPCODE_EVENTDATACOPY_BASE + OPCODE_COPY_PER_WORD * wordCount size.toNat
-  let evm ← chargeGasAndMemory evm cost [(start, size)]
-  let view ← assertView evm
-  let diff := transactionDiff evm.state view.receipts
-  let value ← available (diff.eventData index offset size)
-  return advance { evm with memory := memoryWrite evm.memory start.toNat value }
-
 /-- APPROVE: approve execution, payment or both, then stop as RETURN does.
 
 A refused approval reverts the call instead.
 
 The approval may write the state in a static call.
 
-An assertion frame forbids it, and so does the pure context of a proof frame. -/
+The pure context of a proof frame forbids it. -/
 def approveStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let (start, evm) ← popWord evm
   let (size, evm) ← popWord evm
@@ -175,10 +132,8 @@ def approveStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let frame ← available view.frame?
   -- A revert keeps the gas left and gives no output.
   let reverted := { evm with running := false, error := some .revert }
-  -- EIP-7906: an assertion frame writes nothing, so it halts exceptionally.
-  if frame.mode = .assert then throw .writeInStaticContext
   -- Only the resolved target of the frame approves.
-  else if evm.message.currentTarget ≠ view.env.tx.resolveTarget frame then return reverted
+  if evm.message.currentTarget ≠ view.env.tx.resolveTarget frame then return reverted
   -- A scope with a bit past the two of the approval scope is never allowed.
   else if 4 ≤ scope.toNat then return reverted
   else
@@ -199,11 +154,7 @@ def approveStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
 
 /-- The instruction of an opcode of a frame transaction, at fork `fork`.
 
-Other opcodes give none, and so does each of these before Hegotá.
-
-TXTRACE and EVENTDATACOPY give none before the provisional fork too.
-
-TXTRACE and EVENTDATACOPY are those of EIP-7906, which needs EIP-8141. -/
+Other opcodes give none, and so does each of these before Hegotá. -/
 def frameStep (fork : Fork) (op : Op) :
     Option (Evm fork Meter → Except EvmError (Evm fork Meter)) :=
   -- EIP-8141 adds these instructions at Hegotá.
@@ -215,9 +166,6 @@ def frameStep (fork : Fork) (op : Op) :
     | .framedatacopy => some (frameCopy OPCODE_FRAMEDATACOPY_BASE FrameTxEnv.frameData)
     | .frameparam => some frameparamStep
     | .hasclaim => some hasclaimStep
-    -- EIP-7906 adds these two at the provisional fork.
-    | .txtrace => if .provisional ≤ fork then some txtraceStep else none
-    | .eventdatacopy => if .provisional ≤ fork then some eventdatacopyStep else none
     | _ => none
   else none
 

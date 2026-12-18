@@ -34,12 +34,12 @@ variable {fork : Fork}
 open Classical in
 /-- The fresh slots at the sender of a frame transaction that no write can reach again.
 
-From Hegotá, with no nonce keys, they are those of a sender with a nonce and no code.
+From Hegotá, they are those of a sender with a nonce and no code.
 
 A frame at the sender itself leaves none of them out. -/
 noncomputable def stuckFreshSlots (fork : Fork) (txEnv : TransactionEnvironment fork)
     (here : Address) (state : TransactionState) : Finset (Address × Bytes32) :=
-  -- An approval with payment raises the nonce of the sender, by EIP-8250, with no state gas.
+  -- An approval with payment raises the nonce of the sender, by EIP-8141.
   --
   -- A sender with nonce 0 and no code then starts to count its fresh slots, and that is reachable.
   --
@@ -60,7 +60,7 @@ noncomputable def stuckFreshSlots (fork : Fork) (txEnv : TransactionEnvironment 
   -- A frame at the sender, as its own init code, still writes them, so they count there.
   match txEnv.frame with
   | some view =>
-    if .hegota ≤ fork ∧ view.env.tx.nonceKeys = [] ∧ here ≠ view.env.tx.sender ∧
+    if .hegota ≤ fork ∧ here ≠ view.env.tx.sender ∧
         1 ≤ (state.getAccount view.env.tx.sender).nonce ∧
         (state.getAccount view.env.tx.sender).codeHash = EMPTY_CODE_HASH then
       (nonceOrCodeFreshSlots state).filter (·.1 = view.env.tx.sender)
@@ -98,15 +98,7 @@ theorem stuckFreshSlots_self {txEnv : TransactionEnvironment fork} {view : Frame
     stuckFreshSlots fork txEnv view.env.tx.sender state = ∅ := by
   unfold stuckFreshSlots
   rw [hv]
-  exact ite_eq_right_of_eq_false _ _ (eq_false fun h => h.2.2.1 rfl)
-
-/-- Before Hegotá, or with nonce keys, no slot is stuck. -/
-theorem stuckFreshSlots_of_not {txEnv : TransactionEnvironment fork} {view : FrameView}
-    (hv : txEnv.frame = some view) (h : ¬(.hegota ≤ fork ∧ view.env.tx.nonceKeys = []))
-    (here : Address) (state : TransactionState) : stuckFreshSlots fork txEnv here state = ∅ := by
-  unfold stuckFreshSlots
-  rw [hv]
-  exact ite_eq_right_of_eq_false _ _ (eq_false fun h' => h ⟨h'.1, h'.2.1⟩)
+  exact ite_eq_right_of_eq_false _ _ (eq_false fun h => h.2.1 rfl)
 
 /-- The second state keeps `address` with a nonce and no code, and keeps its words.
 
@@ -151,21 +143,20 @@ theorem KeepsStuck.of_eq {address : Address} {tx tx' : TransactionState}
 The later frame must not be at the sender, when the earlier one is not. -/
 theorem stuckFreshSlots_subset_of {txEnv : TransactionEnvironment fork} {here here' : Address}
     {tx tx' : TransactionState}
-    (h : ∀ view, txEnv.frame = some view → .hegota ≤ fork → view.env.tx.nonceKeys = [] →
-      here ≠ view.env.tx.sender →
+    (h : ∀ view, txEnv.frame = some view → .hegota ≤ fork → here ≠ view.env.tx.sender →
         here' ≠ view.env.tx.sender ∧ KeepsStuck view.env.tx.sender tx tx') :
     stuckFreshSlots fork txEnv here tx ⊆ stuckFreshSlots fork txEnv here' tx' := by
   unfold stuckFreshSlots
   split
   · rename_i view hv
-    by_cases hc : .hegota ≤ fork ∧ view.env.tx.nonceKeys = [] ∧ here ≠ view.env.tx.sender ∧
+    by_cases hc : .hegota ≤ fork ∧ here ≠ view.env.tx.sender ∧
         1 ≤ (tx.getAccount view.env.tx.sender).nonce ∧
         (tx.getAccount view.env.tx.sender).codeHash = EMPTY_CODE_HASH
-    · obtain ⟨hf, hk, hne, hn, hcode⟩ := hc
-      obtain ⟨hne', hkeep⟩ := h view hv hf hk hne
+    · obtain ⟨hf, hne, hn, hcode⟩ := hc
+      obtain ⟨hne', hkeep⟩ := h view hv hf hne
       obtain ⟨hn', hcode', hs, ho⟩ := hkeep hn hcode
-      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hf, hk, hne, hn, hcode⟩),
-        ite_eq_left_of_eq_true _ _ (eq_true ⟨hf, hk, hne', hn', hcode'⟩)]
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hf, hne, hn, hcode⟩),
+        ite_eq_left_of_eq_true _ _ (eq_true ⟨hf, hne', hn', hcode'⟩)]
       intro ⟨address, key⟩ hmem
       rw [Finset.mem_filter] at hmem ⊢
       obtain ⟨hmem, heq⟩ := hmem
@@ -186,9 +177,9 @@ theorem stuckFreshSlots_congr {txEnv : TransactionEnvironment fork} {here : Addr
     (ho : ∀ address key, tx'.getStorageOriginal address key = tx.getStorageOriginal address key) :
     stuckFreshSlots fork txEnv here tx' = stuckFreshSlots fork txEnv here tx :=
   Finset.Subset.antisymm
-    (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, .of_eq (by rw [hacc]) (by rw [hacc])
+    (stuckFreshSlots_subset_of fun _ _ _ hne => ⟨hne, .of_eq (by rw [hacc]) (by rw [hacc])
       (fun key => (hs _ key).symm) fun key => (ho _ key).symm⟩)
-    (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, .of_eq (by rw [hacc]) (by rw [hacc])
+    (stuckFreshSlots_subset_of fun _ _ _ hne => ⟨hne, .of_eq (by rw [hacc]) (by rw [hacc])
       (hs _) (ho _)⟩)
 
 /-- A state with more reads counts the same stuck slots. -/

@@ -1,6 +1,5 @@
 module
 
-public import EthLib.Execution.FrameTransactions.KeyedNonces
 public import EthLib.Execution.Transactions.FrameFees
 public import EthLib.Execution.Transactions.FrameValidity
 public import EthLib.Execution.Transactions.Inclusion
@@ -12,14 +11,13 @@ The rules that a frame transaction must pass to enter a block, against the block
 
 [EIP-8141][eip-8141] checks the static rules, then the gas that the block has left.
 
-Then come the fee budget at the base fees of the block, then the nonces of [EIP-8250][eip-8250].
+Then come the fee budget at the base fees of the block, then the nonce of the sender.
 
 The sender needs no recovery, since the transaction names it, and no balance or code check.
 
 The payer pays once a frame approves payment, while the frames run.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#block-level-gas-accounting
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#stateful-validity
 -/
 
 @[expose] public section
@@ -44,6 +42,14 @@ def frameReservations (validation : FrameValidation) (tx : FrameTransaction) : N
   (max (validation.intrinsic.execution + executionLimits tx) validation.intrinsic.calldataFloor,
     stateLimits tx)
 
+/-- Check that the sender holds the nonce of a frame transaction. -/
+def checkFrameNonce (state : TransactionState) (tx : FrameTransaction) : Except NonceError Unit :=
+  -- EIP-8141, Behavior: the nonce of the transaction equals the nonce of the sender.
+  let current := (state.getAccount tx.sender).nonce
+  if tx.nonce.toNat < current then .error (.tooLow current tx.nonce.toNat)
+  else if current < tx.nonce.toNat then .error (.tooHigh current tx.nonce.toNat)
+  else .ok ()
+
 /-- What a frame transaction that may enter its block at `fork` brings to its run. -/
 structure FrameIncluded (fork : Fork) where
   /-- The fork has frame transactions. -/
@@ -52,8 +58,6 @@ structure FrameIncluded (fork : Fork) where
   validation : FrameValidation
   /-- The escrow and the price per unit of gas. -/
   fees : FrameFees
-  /-- The account nonce of the sender before any frame runs. -/
-  legacyNonce : Nat
   /-- The state with the reads of the checks, from which the frames run. -/
   state : TransactionState
 
@@ -61,7 +65,7 @@ structure FrameIncluded (fork : Fork) where
 
 The block has used the gas `used` before it, and `state` is the state.
 
-The checks run in order: the fork, the static rules, the gas left, the fee budget, the nonces. -/
+The checks run in order: the fork, the static rules, the gas left, the fee budget, the nonce. -/
 def checkFrameInclusion {fork : Fork} (chainId : UInt64) (env : BlockEnvironment fork)
     (used : BlockGas) (state : TransactionState) (tx : FrameTransaction) :
     Except InclusionError (FrameIncluded fork) := do
@@ -72,22 +76,20 @@ def checkFrameInclusion {fork : Fork} (chainId : UInt64) (env : BlockEnvironment
     -- The gas that the block has left, in each dimension.
     let (execution, stateGas) := frameReservations validation tx
     checkGasCapacity env used execution stateGas (calculateTotalBlobGas (.frame tx))
-    -- The read of the sender, whose nonce the frames can read.
+    -- The read of the sender, whose nonce the check reads.
     let state := state.recordAccountRead tx.sender
-    let legacyNonce := (state.getAccount tx.sender).nonce
     -- The fee budget at the base fee and the blob base fee of the block.
     let fees ← (frameFees tx validation.maxGas (baseFeeOf env) (blobGasPriceOf env)).mapError
       (.transaction ∘ .frameFee)
-    -- The nonce domain, which must hold the sequence of the transaction.
-    let state ← (checkNonceSet state tx).mapError (.transaction ∘ .frameNonce)
-    return { since, validation, fees, legacyNonce, state }
+    -- The sender must hold the nonce of the transaction.
+    (checkFrameNonce state tx).mapError (.transaction ∘ .frameNonce)
+    return { since, validation, fees, state }
   else throw (.transaction (.unsupportedType FRAME_TX_TYPE))
 
 /-- What the frames of a transaction that may enter its block see at every call depth. -/
 def FrameIncluded.env {fork : Fork} (included : FrameIncluded fork) (tx : FrameTransaction) :
     Evm.FrameTxEnv :=
   { tx, signatureHash40 := included.validation.signatureHash40
-    legacyNonce := included.legacyNonce
     standardGasLimit := included.validation.standardGasLimit
     maxCost := included.fees.maxCost }
 

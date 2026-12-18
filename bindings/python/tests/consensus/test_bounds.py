@@ -103,15 +103,6 @@ def test_request_unknown_fork() -> None:
     assert info.value.code == 0
 
 
-def test_no_inclusion_list_request() -> None:
-    # No fork has the request protocol of inclusion lists, which EIP-7805 would add.
-    with raises(
-        ConsensusError, f"{_id('inclusion_lists_by_indices', 1)} names no protocol"
-    ) as info:
-        consensus.reqresp_request_bounds("hegota", _id("inclusion_lists_by_indices", 1))
-    assert info.value.code == 0
-
-
 def test_request_unknown_preset() -> None:
     with raises(ConsensusError, "no preset is named nowhere"):
         consensus.reqresp_request_bounds("phase0", _id("status", 1), name="nowhere")
@@ -199,13 +190,6 @@ def test_topic_not_at_fork() -> None:
     with raises(ConsensusError, "sync_committee_0 is not a topic of phase0") as info:
         consensus.gossip_topic_bound("phase0", "sync_committee_0")
     assert info.value.code == 303
-
-
-def test_no_inclusion_list_topic() -> None:
-    # No fork has the topic of inclusion lists, which EIP-7805 would add.
-    with raises(ConsensusError, "inclusion_list names no topic") as info:
-        consensus.gossip_topic_bound("hegota", "inclusion_list")
-    assert info.value.code == 0
 
 
 def test_voluntary_exit_topic_at_heze() -> None:

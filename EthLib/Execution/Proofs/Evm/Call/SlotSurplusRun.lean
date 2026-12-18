@@ -82,25 +82,25 @@ private theorem keepsCode_of_getAccount {tx tx' : TransactionState}
     (h : ∀ address, tx'.getAccount address = tx.getAccount address) : KeepsCode tx tx' :=
   fun address hc => by rwa [h address] at hc
 
-/-- The second state keeps the sender of a frame transaction with no nonce keys, from Hegotá.
+/-- The second state keeps the sender of a frame transaction, from Hegotá.
 
 That is asked only when `away` holds of the sender. -/
 private def SenderKept (txEnv : TransactionEnvironment fork) (away : Address → Prop)
     (tx tx' : TransactionState) : Prop :=
-  ∀ view, txEnv.frame = some view → .hegota ≤ fork → view.env.tx.nonceKeys = [] →
+  ∀ view, txEnv.frame = some view → .hegota ≤ fork →
     away view.env.tx.sender → KeepsStuck view.env.tx.sender tx tx'
 
 /-- A change that keeps every account keeps the sender. -/
 private theorem SenderKept.of_all {txEnv : TransactionEnvironment fork} {away : Address → Prop}
     {tx tx' : TransactionState} (h : ∀ address, KeepsStuck address tx tx') :
     SenderKept txEnv away tx tx' :=
-  fun view _ _ _ _ => h view.env.tx.sender
+  fun view _ _ _ => h view.env.tx.sender
 
 /-- Two changes that each keep the sender keep it together. -/
 private theorem SenderKept.trans {txEnv : TransactionEnvironment fork} {away : Address → Prop}
     {a b c : TransactionState} (hab : SenderKept txEnv away a b) (hbc : SenderKept txEnv away b c) :
     SenderKept txEnv away a c :=
-  fun view hv hf hk ha => (hab view hv hf hk ha).trans (hbc view hv hf hk ha)
+  fun view hv hf ha => (hab view hv hf ha).trans (hbc view hv hf ha)
 
 /-- A state with more reads keeps every account. -/
 private theorem keepsStuck_of_readsMore {tx tx' : TransactionState} (h : tx.ReadsMore tx')
@@ -272,7 +272,7 @@ private theorem held_of {a b : Evm fork StateGasMeter} (hm : b.message = a.messa
     (hc : NoNewCodeBut a.message.currentTarget a.state b.state)
     (hw : ∀ address, a.message.currentTarget ≠ address → KeptOrWipedEmpty address a.state b.state) :
     Held a b := by
-  refine ⟨hm, fun address hcode => ?_, fun view _ _ _ hne => ?_⟩
+  refine ⟨hm, fun address hcode => ?_, fun view _ _ hne => ?_⟩
   · by_cases ha : address = a.message.currentTarget
     · subst ha
       exact hc.2.2 hcode
@@ -322,11 +322,11 @@ private theorem held_finishSelfdestruct {beneficiary : Address} {refund : Nat}
 
 /-- APPROVE keeps the relation.
 
-With no nonce keys, it raises the nonce of the sender and sets a balance, by EIP-8250. -/
+It raises the nonce of the sender and sets a balance, by EIP-8141. -/
 private theorem held_approveStep {evm after : Evm fork StateGasMeter}
     (h : approveStep evm = .ok after) : Held evm after := by
   refine ⟨(approveStep_eq_ok h).2.1, fun x hx => (createsFresh_approveStep h).kept x id hx,
-    fun view hv _ hkeys _ => ?_⟩
+    fun view hv _ _ => ?_⟩
   rcases approveStep_state h with hs | ⟨view', pool, scope, pool', st, hv', happ⟩
   · rw [hs]
     exact .refl _ _
@@ -335,8 +335,6 @@ private theorem held_approveStep {evm after : Evm fork StateGasMeter}
     exact .refl _ _
   rw [hv] at hv'
   cases hv'
-  unfold FrameTransactions.consumeNonceSet at hc
-  simp only [hkeys, List.isEmpty_nil, ↓reduceIte] at hc
   exact (keepsStuck_incrementNonce hc _).trans (keepsStuck_setAccountBalance hb _)
 
 /-- Each step of a frame keeps the relation, but the frame that resumes after a message. -/
@@ -473,7 +471,7 @@ private theorem child_pays {evm caller child : Evm fork StateGasMeter} {message 
       refine ⟨⟨hk, hc, hp⟩, fun address ha => hcode address (ha.resolve_right (by simp)),
         fun _ => step_eq_child_deployable h ht, ?_⟩
       rw [← henv]
-      exact fun view hv hf hk _ => hs view hv hf hk trivial
+      exact fun view hv hf _ => hs view hv hf trivial
     · -- A call runs at the current account, or runs code only at an account with code.
       simp only [ht] at hchild ⊢
       have hcode : message.code.size ≠ 0 → HasNonceOrCode caller.state message.currentTarget := by
@@ -485,17 +483,17 @@ private theorem child_pays {evm caller child : Evm fork StateGasMeter} {message 
       obtain ⟨hk, hc, -, -, hp, hcodeK, hs⟩ := hchild hcode
       refine ⟨⟨hk, hc, hp⟩, fun address _ => hcodeK address, nofun, ?_⟩
       rw [← henv]
-      exact fun view hv hf hk ha => hs view hv hf hk (ha.imp_right fun h => h.resolve_left nofun)
+      exact fun view hv hf ha => hs view hv hf (ha.imp_right fun h => h.resolve_left nofun)
   obtain ⟨⟨hk, hc, hp⟩, hcodeK, hdep, hs⟩ := parts
   -- The sender is kept unless both frames run at it.
   have hkept : SenderKept evm.message.txEnv
       (fun sender => evm.message.currentTarget ≠ sender ∨ message.currentTarget ≠ sender)
       caller.state child.state := by
-    intro view hv hf hkeys ha hn hcs
+    intro view hv hf ha hn hcs
     by_cases hc' : message.currentTarget = view.env.tx.sender
     · -- A call to the sender from another frame runs no code: the sender has none.
       have hne := ha.resolve_right (not_not.mpr hc')
-      refine hs view hv hf hkeys (.inr ?_) hn hcs
+      refine hs view hv hf (.inr ?_) hn hcs
       by_cases ht : message.target = none
       · exact .inl ht
       · right
@@ -504,7 +502,7 @@ private theorem child_pays {evm caller child : Evm fork StateGasMeter} {message 
         · refine Classical.byContradiction fun hsz => hstatic hsz ?_
           rw [hc']
           exact hheld.2.1 _ hcs
-    · exact hs view hv hf hkeys (.inl hc') hn hcs
+    · exact hs view hv hf (.inl hc') hn hcs
   refine ⟨hk, hc, ⟨hp, ?_⟩, fun address hcode => ?_, hkept⟩
   · -- The stuck slots counted by the message and by its caller grow alike.
     unfold ChildStuckLe
@@ -512,7 +510,7 @@ private theorem child_pays {evm caller child : Evm fork StateGasMeter} {message 
     cases hv : evm.message.txEnv.frame with
     | none => simp only [stuckFreshSlots_of_none hv, Finset.card_empty, le_refl]
     | some view =>
-      by_cases hg : .hegota ≤ fork ∧ view.env.tx.nonceKeys = []
+      by_cases hg : .hegota ≤ fork
       · by_cases hpc : evm.message.currentTarget = view.env.tx.sender ↔
             message.currentTarget = view.env.tx.sender
         · rw [stuckFreshSlots_congr_here (here := message.currentTarget)
@@ -528,12 +526,12 @@ private theorem child_pays {evm caller child : Evm fork StateGasMeter} {message 
             rw [hp', stuckFreshSlots_self hv, stuckFreshSlots_self hv]
             have hsub : stuckFreshSlots fork evm.message.txEnv message.currentTarget child.state ⊆
                 stuckFreshSlots fork evm.message.txEnv message.currentTarget caller.state := by
-              refine stuckFreshSlots_subset_of fun view' hv' _ _ hne => ⟨hne, ?_⟩
+              refine stuckFreshSlots_subset_of fun view' hv' _ hne => ⟨hne, ?_⟩
               rw [hv] at hv'
               cases hv'
               by_cases hst : 1 ≤ (caller.state.getAccount view.env.tx.sender).nonce ∧
                   (caller.state.getAccount view.env.tx.sender).codeHash = EMPTY_CODE_HASH
-              · exact (hkept view hv hg.1 hg.2 (.inr hc')).symm_of hst.1 hst.2
+              · exact (hkept view hv hg (.inr hc')).symm_of hst.1 hst.2
               · -- The sender runs code, so it has code, and the message keeps it.
                 intro _ hcc
                 have hcs := hcaller.2 _ hcur
@@ -553,12 +551,12 @@ private theorem child_pays {evm caller child : Evm fork StateGasMeter} {message 
             have hsub : stuckFreshSlots fork evm.message.txEnv evm.message.currentTarget
                 caller.state ⊆
                 stuckFreshSlots fork evm.message.txEnv evm.message.currentTarget child.state :=
-              stuckFreshSlots_subset_of fun view' hv' hf hk hne =>
-                ⟨hne, hkept view' hv' hf hk (.inl hne)⟩
+              stuckFreshSlots_subset_of fun view' hv' hf hne =>
+                ⟨hne, hkept view' hv' hf (.inl hne)⟩
             have := Finset.card_le_card hsub
             simp only [Finset.card_empty, Int.natCast_zero, Int.sub_self]
             omega
-      · simp only [stuckFreshSlots_of_not hv hg, Finset.card_empty, le_refl]
+      · simp only [stuckFreshSlots_of_lt_hegota (Nat.lt_of_not_le hg), Finset.card_empty, le_refl]
   · -- An address created by the message had no code where the step sends it.
     by_cases ha : address ≠ message.currentTarget ∨ message.target ≠ none
     · exact hheld.2.1 _ (hcodeK address ha hcode)
@@ -583,16 +581,16 @@ private theorem frameRel_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork St
   have hh := held_step h
   cases result with
   | next after =>
-    refine ⟨hs, hm, hp, hh.2.1, fun view hv hf hk haway => ?_⟩
+    refine ⟨hs, hm, hp, hh.2.1, fun view hv hf haway => ?_⟩
     by_cases hc : evm.code.size = 0
     · -- Past the end of the code, the frame stops and keeps its state.
       rw [state_of_step_code_empty hc h]
       exact .refl _ _
-    · exact hh.2.2 view hv hf hk (haway.resolve_right hc)
+    · exact hh.2.2 view hv hf (haway.resolve_right hc)
   | child caller message resume =>
     have hcode := code_size_ne_zero_of_step_child h
     refine ⟨⟨hs.1, hm.1, hp.1, hh.1.2.1,
-      fun view hv hf hk haway => hh.1.2.2 view hv hf hk (haway.resolve_right hcode)⟩,
+      fun view hv hf haway => hh.1.2.2 view hv hf (haway.resolve_right hcode)⟩,
       fun child after resumed hchild => ?_⟩
     obtain ⟨hk', hc, hpay, hcodeK, hkept⟩ := child_pays hinv h hs.1.1.1.1 hh.1 hchild
     -- The frame that resumes has the state of the child.
@@ -601,10 +599,10 @@ private theorem frameRel_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork St
     refine ⟨⟨(keepsNonceOrCodeFrame_step h).2 child after resumed hk',
         createsPlain_resume h resumed hs.1 hc⟩,
       hm.2 child after resumed trivial, hp.2 child after resumed hpay, hst ▸ hcodeK,
-      fun view hv hf hk haway => ?_⟩
+      fun view hv hf haway => ?_⟩
     have hne := haway.resolve_right hcode
     rw [hst]
-    exact (hh.1.2.2 view hv hf hk hne).trans (hkept view hv hf hk (.inl hne))
+    exact (hh.1.2.2 view hv hf hne).trans (hkept view hv hf (.inl hne))
 
 /-- A precompile pays for its slots from a frame with no error. -/
 private theorem paysSlots_runPrecompile {address : Nat} {evm after : Evm fork StateGasMeter}
@@ -708,7 +706,7 @@ private theorem callPays_rollbackOnError {message : Message fork}
       have hcard := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
         (here' := message.currentTarget)
         (nonceOrCodeFreshSlots_restoreTxState hpar' cplain.1 cplain.2)
-        (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, hres _⟩)
+        (stuckFreshSlots_subset_of fun _ _ _ hne => ⟨hne, hres _⟩)
       rw [hroll, hused]
       simp only [Int.mul_sub] at hcard ⊢
       have := Int.min_le_right meter.stateGasUsed meter.restore.stateGasUsed
@@ -722,7 +720,7 @@ private theorem callPays_rollbackOnError {message : Message fork}
       -- The entry keeps the counted slots and the stuck ones.
       have hcard := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
         (here' := message.currentTarget) (nonceOrCodeFreshSlots_entered hentry)
-        (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, hstuckE _⟩)
+        (stuckFreshSlots_subset_of fun _ _ _ hne => ⟨hne, hstuckE _⟩)
       unfold slotSurplus at hle
       rw [hmsg] at hle
       dsimp only [startFrame] at hle
@@ -835,12 +833,12 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
   have hother := (createsFresh_prepareCreation hp).2
   have hprep := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
     (here' := message.currentTarget) (nonceOrCodeFreshSlots_prepareCreation hnc hp)
-    (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, hstuckP _⟩)
+    (stuckFreshSlots_subset_of fun _ _ _ hne => ⟨hne, hstuckP _⟩)
   -- The init code keeps the sender, which is not the address of the creation.
   have hsenderE : SenderKept message.txEnv (fun _ => True) state evm.state := by
-    intro view hv hf hkeys _ hn hcs
+    intro view hv hf _ hn hcs
     have hne : message.currentTarget ≠ view.env.tx.sender := fun heq => hnc (heq ▸ .inl hn)
-    exact (hstuckP _).trans (hsenderM view hv hf hkeys (.inl hne)) hn hcs
+    exact (hstuckP _).trans (hsenderM view hv hf (.inl hne)) hn hcs
   -- The init code takes code from no account, and the start of the creation from no other one.
   have hcodeE : ∀ address, address ≠ message.currentTarget →
       (evm.state.getAccount address).codeHash = EMPTY_CODE_HASH →
@@ -853,7 +851,7 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
     have hres := keepsStuck_restoreTxState pevm cevm.1 cevm.2
     have hcard := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
       (here' := message.currentTarget) (nonceOrCodeFreshSlots_restoreTxState pevm cevm.1 cevm.2)
-      (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, hres _⟩)
+      (stuckFreshSlots_subset_of fun _ _ _ hne => ⟨hne, hres _⟩)
     have hused : after.gas.stateGasUsed = meter.restore.stateGasUsed := by
       rcases hg with ⟨he, hg⟩ | hg
       · rw [hg]
@@ -885,7 +883,7 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
       fun address hne => keepsStuck_setCode hs (by rw [htarget]; exact hne)
     have hcard := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
       (here' := message.currentTarget) (nonceOrCodeFreshSlots_setCode hnonce_evm hs)
-      (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, hset _ (Ne.symm hne)⟩)
+      (stuckFreshSlots_subset_of fun _ _ _ hne => ⟨hne, hset _ (Ne.symm hne)⟩)
     refine ⟨⟨kcreate, cevm.of_created (TransactionState.createdAccounts_setCode hs)⟩,
       ⟨hmeter.1.trans hgrant, hmeter.2.1.trans hcomm, ?_⟩, fun address hne hcd => ?_, ?_⟩
     · simp only [Int.mul_sub] at hcard ⊢
@@ -896,9 +894,9 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
         unfold TransactionState.getAccount
         rw [(TransactionState.getAccount_setCode hs).2 address (by rw [htarget]; exact hne)]
       rwa [hacc] at hcd
-    · intro view hv hf hkeys _ hn hcs
+    · intro view hv hf _ hn hcs
       have hne : view.env.tx.sender ≠ message.currentTarget := fun heq => hnc (heq ▸ .inl hn)
-      exact (hsenderE view hv hf hkeys trivial).trans (hset _ hne) hn hcs
+      exact (hsenderE view hv hf trivial).trans (hset _ hne) hn hcs
   · -- An indicator goes to the address the same way, and its deposit charges state gas too.
     have htarget : evm.message.currentTarget = message.currentTarget := by rw [hmsg]
     have hset : ∀ address, address ≠ message.currentTarget →
@@ -913,7 +911,7 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
       exact TransactionState.createdAccounts_adoptCode _ _ _
     have hcard := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
       (here' := message.currentTarget) hfresh
-      (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, hset _ (Ne.symm hne)⟩)
+      (stuckFreshSlots_subset_of fun _ _ _ hne => ⟨hne, hset _ (Ne.symm hne)⟩)
     refine ⟨⟨kcreate, cevm.of_created hcreated⟩,
       ⟨hmeter.1.trans hgrant, hmeter.2.1.trans hcomm, ?_⟩, fun address hne hcd => ?_, ?_⟩
     · simp only [Int.mul_sub] at hcard ⊢
@@ -926,9 +924,9 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
         rw [TransactionState.getAccountOptional_clearPendingCode,
           TransactionState.getAccountOptional_adoptCode_of_ne _ _ (by rw [htarget]; exact hne)]
       rwa [hacc] at hcd
-    · intro view hv hf hkeys _ hn hcs
+    · intro view hv hf _ hn hcs
       have hne : view.env.tx.sender ≠ message.currentTarget := fun heq => hnc (heq ▸ .inl hn)
-      exact (hsenderE view hv hf hkeys trivial).trans (hset _ hne) hn hcs
+      exact (hsenderE view hv hf trivial).trans (hset _ hne) hn hcs
 
 /-- From Glamsterdam, by induction on gas, every call and creation ends as it should. -/
 private theorem pays_induction (hfork : .glamsterdam ≤ fork) (n : Nat) :

@@ -71,3 +71,10 @@ def decodeAccount (input : ByteArray) : Except RlpError (Account × Hash32) := d
   Account.ofItem (← decode input)
 
 end EthLib.Execution.State
+
+namespace EthLib.Execution.Evm
+
+/-- The greatest nonce of an account, `2^64 - 1`, by EIP-2681. -/
+def MAX_NONCE : Nat := 2 ^ 64 - 1
+
+end EthLib.Execution.Evm

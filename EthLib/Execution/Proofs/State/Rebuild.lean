@@ -23,11 +23,11 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-- Returned code matches its hash, and an account with nonce 0 and no code has only zero storage.
 
-[EIP-8253][eip8253], a draft, would restore this invariant, which 28 accounts of mainnet break.
+Mainnet breaks this invariant at 28 accounts, as [EIP-7610][eip7610] counts.
 
 A creation at such an account wipes its storage, which a block access list does not record.
 
-[eip8253]: https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-8253.md#motivation -/
+[eip7610]: https://github.com/ethereum/EIPs/blob/7707fe333322ed68d1b5efa50bdb4f35909255a7/EIPS/eip-7610.md#motivation -/
 structure RebuildInvariant (tx : TransactionState) : Prop where
   /-- Each returned code has the hash under which it is read. -/
   code : ∀ hash code, tx.getCode hash = .ok code → keccak256 code = hash

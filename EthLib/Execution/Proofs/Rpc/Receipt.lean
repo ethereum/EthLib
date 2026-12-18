@@ -753,7 +753,7 @@ theorem Valid.baseFee_le_maxFeePerGas {v : ChainView} {checkSeal : Bool}
   have h1 := checkInclusion_baseFee_le txRun.includedOk
   have h2 := checkInclusion_gasPrice_le txRun.includedOk
   have hbf := BlockRecord.baseFee_eq_baseFeeOf v.canonical[i + 1] v.config hashes
-    (v.chainAt i (by omega)).parentFork none v.verifiers
+    none v.verifiers
   rw [hbf]
   exact Nat.le_trans h1 h2
 
@@ -825,15 +825,15 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
         ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
       startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header
-          (v.chainAt i (by omega)).parentFork none v.verifiers)
+          none v.verifiers)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧
       -- The run of the block reached its transaction after those before it.
       applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header
-          (v.chainAt i (by omega)).parentFork none v.verifiers) body
+          none v.verifiers) body
         (v.canonical[i + 1].block.transactions.take k) = .ok before ∧
       -- On the state that the transaction starts from, the sender can buy its gas.
       buyGas (blockEnvironment v.config hashes v.canonical[i + 1].block.header
-          (v.chainAt i (by omega)).parentFork none v.verifiers)
+          none v.verifiers)
         (.ofBlock before.block) info.sender tx = .ok bought ∧
       -- Buying lowers the balance by exactly the gas limit times the object's effective gas price.
       --
@@ -865,13 +865,13 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
   rw [hsender]
   refine ⟨hashes, state, body, before, bought, hrec, hdao, hstart, hbefore, hbought, ?_⟩
   have hbase := BlockRecord.baseFee_eq_baseFeeOf v.canonical[i + 1] v.config hashes
-    (v.chainAt i (by omega)).parentFork none v.verifiers
+    none v.verifiers
   have hfee : tx.gas.toNat * info.effectiveGasPrice +
       (info.blob.map fun (used, price) => used * price).getD 0 =
       tx.gas.toNat * effectiveGasPrice (baseFeeOf (blockEnvironment v.config hashes
-        v.canonical[i + 1].block.header (v.chainAt i (by omega)).parentFork none v.verifiers)) tx +
+        v.canonical[i + 1].block.header none v.verifiers)) tx +
       Fees.BlobBaseFee.calculateTotalBlobGas tx * blobGasPriceOf (blockEnvironment v.config hashes
-        v.canonical[i + 1].block.header (v.chainAt i (by omega)).parentFork none v.verifiers) := by
+        v.canonical[i + 1].block.header none v.verifiers) := by
     obtain ⟨run, -⟩ := checkInclusion_steps txRun.includedOk
     have hnf := validateTransaction_not_frame run.intrinsicGasOk
     rw [hprice, hbase, hblob]

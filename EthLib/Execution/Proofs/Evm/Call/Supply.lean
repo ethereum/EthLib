@@ -329,26 +329,6 @@ theorem ordinaryStepRules_supply :
     rfl
   incorporate h := by rw [state_incorporateChild]; exact h
 
-/-- A consumption of the nonce domain keeps every balance. -/
-theorem balanceOf_consumeNonceSet {state mid : TransactionState}
-    {tx : FrameTransactions.FrameTransaction}
-    (h : FrameTransactions.consumeNonceSet fork state tx = .ok mid) (address : Address) :
-    mid.balanceOf address = state.balanceOf address :=
-  rel_consumeNonceSet (P := fun a b => ∀ x, b.balanceOf x = a.balanceOf x) (fun _ _ => rfl)
-    (fun hab hbc x => (hbc x).trans (hab x))
-    (fun {_ _ a} hn x => by
-      obtain ⟨hself, hother⟩ := TransactionState.getAccount_incrementNonce hn
-      unfold TransactionState.balanceOf
-      by_cases hx : x = a
-      · subst hx
-        rw [hself]
-      · unfold TransactionState.getAccount
-        rw [hother x hx])
-    (fun hs x => by
-      unfold TransactionState.balanceOf TransactionState.getAccount
-      rw [TransactionState.getAccountOptional_setStorage hs])
-    h address
-
 /-- A successful APPROVE keeps or lowers the supply: the escrow leaves the payer, by EIP-8141. -/
 theorem supply_approveStep_le {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     after.state.supply ≤ evm.state.supply := by
@@ -356,11 +336,10 @@ theorem supply_approveStep_le {evm after : Evm fork Meter} (h : approveStep evm 
   · exact Nat.le_of_eq (congrArg TransactionState.supply hs)
   rcases attemptApproval_approved ha with hs | ⟨mid, target, value, hc, hb, hv, -⟩
   · exact Nat.le_of_eq (congrArg TransactionState.supply hs)
-  -- The consumption keeps every balance, and the escrow lowers the balance of the payer.
+  -- The nonce increment keeps every balance, and the escrow lowers the balance of the payer.
   have hsum := TransactionState.supply_setAccountBalance hb
-  have hmid : mid.supply = evm.state.supply :=
-    TransactionState.supply_eq_of_balanceOf (balanceOf_consumeNonceSet hc)
-  have hbal := balanceOf_consumeNonceSet hc target
+  have hmid : mid.supply = evm.state.supply := TransactionState.supply_incrementNonce hc
+  have hbal := TransactionState.balanceOf_incrementNonce hc target
   unfold TransactionState.balanceOf at hsum hbal
   omega
 

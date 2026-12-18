@@ -53,7 +53,7 @@ theorem requestsHash_of_newPayloadOnChain {transition : TransitionConfiguration}
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
     (hHashes : recentHashes chain.recent = .ok bodyHashes)
     (hBody : applyBody chain.config
-      (blockEnvironment chain.config bodyHashes checked.block.header chain.parentFork none
+      (blockEnvironment chain.config bodyHashes checked.block.header none
         chain.verifiers)
       checked.block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output)
     (hf : .pectra ≤ checked.fork) :
@@ -84,7 +84,7 @@ theorem requests_eq_or_collision_of_newPayloadOnChain {transition : TransitionCo
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
     (hHashes : recentHashes chain.recent = .ok bodyHashes)
     (hBody : applyBody chain.config
-      (blockEnvironment chain.config bodyHashes checked.block.header chain.parentFork none
+      (blockEnvironment chain.config bodyHashes checked.block.header none
         chain.verifiers)
       checked.block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output)
     (hf : .pectra ≤ checked.fork) :

@@ -100,12 +100,6 @@ structure BlockEnvironment (fork : Fork) where
 
   By default the excess blob gas gives it. -/
   blobGasPrice : Option Nat := none
-  /-- The accounts whose nonce the block sets to 1 before its system calls.
-
-  At the first block of the provisional fork, EIP-8253 takes the accounts that the chain lists.
-
-  At any other block there are none. -/
-  zeroNonceAccounts : List Address := []
   /-- The checks of the protocol verifiers that proof frames run, from Hegotá. -/
   verifiers : ProofVerifiers := .rejectAll
 

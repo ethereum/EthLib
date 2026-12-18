@@ -73,9 +73,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     startSystemCalls_ne_error (fun _ => True)
       (fun block target data _ => systemCall_ne_insufficientBalance env block target data a)
       (fun b _ _ out _ _ => b.join_ne_error (getCode_ne_insufficientBalance out.state · a))
-      (fun _ _ _ _ _ _ _ _ => trivial)
-      (fun tx _ _ => BodyState.join_ne_error _ (getCode_ne_insufficientBalance tx · a))
-      (fun _ _ _ _ _ => trivial) trivial
+      (fun _ _ _ _ _ _ _ _ => trivial) trivial
   inclusion _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   -- Each transaction runs only once it passes its checks on the state it runs on.
   frameRejected _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
@@ -107,9 +105,8 @@ private theorem processFrameTransaction_ne_insufficientBalance {env : BlockEnvir
   rintro rfl
   rcases Transactions.FrameSteps.always.processFrameTransaction_error h trivial with
     aborts | ⟨_, _, _, _, -, credited, he⟩
-  · rcases aborts with aborts | ⟨index, frame, run, s, -, pays, ⟨read, prepared, -⟩ |
+  · rcases aborts with ⟨index, frame, run, s, -, pays, ⟨read, prepared, -⟩ |
       ⟨first, prepared, ran⟩⟩ | ⟨index, frame, run, -, claimed⟩
-    · cases aborts.1
     · exact Transactions.prepareFirstFrame_ne_state (fun _ h => by cases h) read prepared
     -- The caller of the frame holds its value, so its first message is funded.
     · have funded : Funded (Transactions.frameCall fork env txEnv fees.gasPrice precompiles index

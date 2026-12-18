@@ -565,9 +565,6 @@ Not yet released.
   `BlockRecord.getElem_rewards_eq_first_reaching` (new, same file) states it for each reward of a block with a transaction and its receipt, where the gas starts at zero.
   No existing statement changes.
 
-- In Lean, both decoders of the parameters of `engine_newPayloadV6` use `newPayloadParamsWithInclusionList` (new, `Engine/NewPayload.lean`) to decode the inclusion list once ([#6204](https://github.com/ethereum/EthLib/pull/6204)).
-  `newPayloadParams_six_eq_map` (new, `Engine/Proofs/NewPayload.lean`): on every JSON input, the decoder of the payload checks gives what the other decoder gives without the list, so both give the same decoding errors.
-
 - In Lean, a field and the fields after it read back from their untyped values when each of them does ([#6164](https://github.com/ethereum/EthLib/pull/6164)).
   `SszFields.ofValues_toValues_prod` (new, `Serialization/Proofs/Ssz/Typed/Container.lean`) states it, and the lawful fields of a pair use it.
   No existing statement changes.
@@ -1939,7 +1936,7 @@ Not yet released.
 - In Lean on the PQ branch, a list of frames passes exactly when its gas limits fit and each frame passes its check ([#6182](https://github.com/ethereum/EthLib/pull/6182)).
   `Execution/Proofs/Transactions/FrameValidity.lean`: `validateFrames_ok_iff_prefix` (new) states it, with each frame checked at its index and with the flags of the frames before it.
   The gas limits of a nonempty list fit when they sum, with the starting total, below `2^64`.
-  `validateFrame_flags_of_ok` (new) gives the two flags that a frame check returns: whether an assertion frame or an expiry verifier came before or is this frame.
+  `validateFrame_flags_of_ok` (new) gives the flag that a frame check returns: whether an expiry verifier came before or is this frame.
 
 - In Lean on the PQ branch, the checks of the builder of a bid, in the order they run ([#6173](https://github.com/ethereum/EthLib/pull/6173)).
   `Consensus/Proofs/Transition/Payload.lean`: `checkBidBuilder_selfBuild_of_lt_pq` and `checkBidBuilder_selfBuild_of_pq` (new) state the checks of a self-built bid.
@@ -1956,22 +1953,10 @@ Not yet released.
   `addBuilderToRegistry_ok_iff` (new) shows that registering a builder succeeds exactly when that index is below `2^64`.
   `addBuilderToRegistry_registry` (new) gives the registry after it: the builder replaces the entry at that index, or is appended when the index is the size of the registry.
 
-- In Lean on the PQ branch, nonce key validation passes exactly when a list of nonce keys has at most 16 keys and they increase strictly ([#6168](https://github.com/ethereum/EthLib/pull/6168)).
-  `Execution/Proofs/Transactions/FrameValidity.lean`: `validateNonceKeys_eq_ok_iff` (new) states it.
-  `validateNonceKeys_error_of_count` (new) shows that more than 16 keys give the count error, whatever their order.
-  `validateNonceKeys_error_of_not_pairwise` (new) shows that at most 16 keys out of order give the order error at the first key that is not above the key before it, counted from zero.
-
 - In Lean on the PQ branch, a frame transaction and a transaction of another kind with one hash give a collision of Keccak-256 ([#6136](https://github.com/ethereum/EthLib/pull/6136)).
   `Execution/Proofs/Transactions/FrameHashBinding.lean`: `transactionHash_frame_collision` (new) names the two inputs.
   One is the outer input of the frame hash, which starts with the type 6.
   The other is the bytes of the other transaction, which start with its type or with a byte of at least `0xc0`.
-
-- In Lean on the PQ branch, a failed `ASSERT` frame after the validation prefix rolls the frame loop back to the end of the prefix ([#6107](https://github.com/ethereum/EthLib/pull/6107)).
-
-- In Lean on the PQ branch, a failed `ASSERT` frame rolls the frame loop back to the end of the validation prefix ([#6107](https://github.com/ethereum/EthLib/pull/6107)).
-  `Execution/Proofs/Transactions/FrameBatch.lean`: `runFrames_rollback_after_assert_failure` (new) gives the result of the loop.
-  The state is that of the checkpoint, with the reads and created accounts of the frames since.
-  The receipts of those frames are unrolled, and each remaining frame gets a skipped receipt.
 
 - In Lean on the PQ branch, from Electra, the registry updates give each validator one of five outcomes (`Consensus/Proofs/Transition/RegistryOutcomes.lean`).
 
@@ -2554,9 +2539,6 @@ Not yet released.
   `XMSSPubkey.toBytes_fields_toLeanVM` and `XMSSSignature.toBytes_fields_toLeanVM` show that leanVM's encoder writes the fields back as the same bytes.
   `XMSSPubkey.fields_toLeanVM_bijective` and `XMSSSignature.fields_toLeanVM_bijective` show that each value of the fields is read from exactly one key or signature.
   The proof library now requires leanVM's `formal/lean_xmss` package at the pin of its statement package, and imports only its module of the codecs.
-
-- In Lean, the condition that keyed nonces find the nonce manager settled can be taken on the start state of a message (`Transactions/NoAccount.lean`, [#5612](https://github.com/ethereum/EthLib/issues/5612)).
-  `settledLe_prepareFirstFrame` shows that the first frame keeps every settled account, and `processMessageCall_ne_noAccount_of_hosted` takes `hosted : ApproveHosted fork message.txEnv state`.
 
 - In Lean, SSTORE has a rule in any transaction with and without the gas monotonicity, and in the form that finds the new state (`Evm/Logic/Rules.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
   `sstoreG_frame`, `sstore_frame` and `sstore_of_account_frame` join `sstoreStep_eq_frame` and `sstore_of_accountG_frame`: they drop the hypothesis that the fork is before Glamsterdam or the transaction is no frame transaction, and leave open the record of the frame transaction in the substate, but for its payer and the approval of the sender, which they keep.
@@ -3287,13 +3269,12 @@ Not yet released.
 
 - In Lean, from Glamsterdam the block access list rebuilds the state after a mainnet block in which no creation lands on an account with nonce 0, no code and storage ([#4989](https://github.com/ethereum/EthLib/issues/4989)).
   `Blocks.stateTransition_rebuild_of_wipeAllowed` and `Blocks.stateTransition_rebuild_nonce_of_wipeAllowed` (`Execution/Proofs/Blocks/BodyFollow.lean`) assume of the state before the block only that its codes match their hashes and that no account with nonce 0 has a delegation's code hash.
-  They assume that the body wipes no storage of an account that had nonce 0, no code and storage before the block (`Evm.WipeAllowed`, `Execution/Proofs/Evm/Call/Rebuild.lean`), which on mainnet excludes only a creation at one of the 28 accounts of EIP-8253.
+  They assume that the body wipes no storage of an account that had nonce 0, no code and storage before the block (`Evm.WipeAllowed`, `Execution/Proofs/Evm/Call/Rebuild.lean`), which on mainnet excludes only a creation at one of the 28 accounts that EIP-7610 counts.
   The theorems from a rebuildable block keep their statements and follow from these.
 
 - In Lean, the refund counter of a run of a transaction is at least zero when the block state has three properties ([#5021](https://github.com/ethereum/EthLib/issues/5021)).
   Each code matches its hash, every delegation indicator comes with a nonce, and no empty account holds storage (`Transactions.EmptyAccountsHoldNoStorage`, `Execution/Proofs/Transactions/Refund.lean`).
   An empty account has nonce 0, no code and balance 0 (`State.TransactionState.EmptyAt`).
-  The 28 accounts of EIP-8253 hold ether, so mainnet meets the third property.
   `Transactions.TransactionRun.wipes` proves that each storage that the first frame of a run wipes held only zeros in the block state, or is at an empty account there.
   `Transactions.TransactionRun.wipesHideZeros` and `Transactions.TransactionRun.refundCounter_nonneg` (`Execution/Proofs/Transactions/Refund.lean`) follow.
   So does `Transactions.TransactionRun.runStack_refundCounter_nonneg` (`Execution/Proofs/Transactions/RefundStack.lean`).
@@ -3303,7 +3284,6 @@ Not yet released.
   `Transactions.prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros`, `Transactions.processMessageCall_refundCounter_nonneg_of_wipesHideZeros` (`Execution/Proofs/Transactions/Refund.lean`) and `Transactions.runStack_refundCounter_nonneg_of_wipesHideZeros` (`Execution/Proofs/Transactions/RefundStack.lean`) are new forms that do not assume that no account with nonce 0 and no code holds storage.
   They assume that each wipe in the state of the first frame hid only zero words of the block state (`Transactions.WipesHideZeros`).
   For a transaction, the first frame wipes only an authority with nonce 0, no code and no balance that an authorization to the zero address names.
-  The 28 accounts of EIP-8253 hold ether, so they are never wiped there.
   The theorems from a rebuildable block keep their statements and follow from these through `Evm.RebuildEnd.wipesHideZeros`.
 
 - In Lean, the refund counter that a transaction settles is at least zero ([#4951](https://github.com/ethereum/EthLib/issues/4951)).
@@ -4026,7 +4006,6 @@ Not yet released.
   `Config.HeadWeightsFit` bundles the slot length and the reorg threshold that the head reads need, and `Config.headWeightsFit_mainnet` and `Config.headWeightsFit_minimal` prove it.
 
 - The Gloas head adds these facts.
-  `Store.Reachable.payloadInclusionListSatisfaction_isSome` gives, from Heze, the inclusion-list answer of each verified payload of a reachable store.
   `getBeaconCommittees_nodup` shows that the committees of one slot together repeat no member.
   `advanceSlot_validators_size_le` bounds the validators that one slot adds, and `foldlM_validators_size_le` the validators that a fold adds.
 
@@ -5421,6 +5400,51 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the rules of the EIPs that ACDE 251 of 2026-12-17 declined for Hegotá are removed for good: EIP-7805, EIP-7906, EIP-8250, EIP-8253 and EIP-8272, with the mentions of EIP-8198 and EIP-8321 ([#6762](https://github.com/ethereum/EthLib/pull/6762)).
+  A frame transaction of EIP-8141 keeps its seven fields: its nonce keys must be empty, and its nonce, renamed from `nonceSeq` to `nonce`, must equal the nonce of the sender and stay below `2^64 - 1`.
+  `checkFrameNonce` (new, `Execution/Transactions/FrameInclusion.lean`) checks that nonce, and APPROVE raises the nonce of the sender by one and charges the state gas of a new account.
+  The `ASSERT` frame mode, the TXTRACE and EVENTDATACOPY instructions, TXPARAM indices `0x0C` to `0x0F`, the transaction diff, the nonce manager, keyed nonces and their gas, the fork form of a frame transaction and the nonce 1 of the 28 accounts are removed.
+  `decodePayload`, `BlobCarrier.ofItem`, `mayBroadcastFrame`, `txParam` and `blockEnvironment` lose their fork arguments, and the frame errors `afterAssert`, `batchedAssert`, `batchBeforeAssert`, `formAfterFork`, `nonceKeyCount`, `nonceKeysNotIncreasing` and `keyUsed` are removed.
+  The theorems about the removed rules are removed, and the theorems that held with them are restated without them.
+  `validateFrameTransaction_ok` gains the nonce bound after the empty nonce keys, `checkFrameInclusion_checkFrameNonce` keeps only the nonce check, and `checkFrameInclusion_state` (new) gives the state from which the frames run.
+  `checkFrameNonce_eq_ok_iff` and `checkFrameNonce_incrementNonce` (new) show that the nonce check passes exactly at the nonce of the sender, and fails after the increment of APPROVE.
+  `Evm.MAX_NONCE` moves to `Execution/State/Account.lean`, where the frame checks reach it.
+  In Python, the EIP-8250 hash vectors, the EIP-8253 asset and the tests of the removed rules are removed, and each EIP-8141 hash vector with one nonce key is now rejected.
+  The fork-choice enforced inclusion lists of EIP-7805 leave Hegotá, so Heze has the bid, the gossip topics and the req/resp protocols of Gloas.
+  - In Python, `consensus.inclusion_list_satisfaction` and `engine.get_inclusion_list` are removed.
+    `consensus.get_execution_payload_bid` and `consensus.get_self_built_execution_payload_bid` lose the argument `inclusion_list_bits`, and `consensus.reqresp_is_valid_response` loses the argument `committee`.
+  - The containers `InclusionList`, `SignedInclusionList`, `InclusionListBits` and `InclusionListCommittee` are removed, with the inclusion list committee, its domain `DOMAIN_INCLUSION_LIST_COMMITTEE` and the store of inclusion lists.
+    The presets `INCLUSION_LIST_COMMITTEE_SIZE` and `MAX_SIGNED_INCLUSION_LIST_SIZE` are removed.
+    The configurations `INCLUSION_LIST_DUE_BPS`, `MAX_REQUEST_INCLUSION_LIST`, `MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS` and `MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST` are removed.
+  - `ExecutionPayloadBid` loses the field `inclusionListBits`, so it has the same twelve fields at Gloas and Heze.
+    `ExecutionPayloadBid.names` and `ExecutionPayloadBid.activeFields` no longer take a fork, and `upgradeBidToHeze_spec` no longer states that the upgrade clears the bits.
+    The gossip check of a bid no longer reads the inclusion lists, so `validateExecutionPayloadBid_eq`, `_eq_accept` and `_ignored` lose the hypothesis `lists`.
+  - The `inclusion_list` gossip topic and the `inclusion_lists_by_indices` protocol are removed.
+    `gossipTopics_gloas` loses the hypothesis `beforeHeze`, and the two theorems `sizeLimit_ne_none_iff` of the gossip and req/resp bounds and `responseDesc_eq_messageDesc` lose their inclusion list case.
+  - The fork choice store loses `inclusionLists` and `payloadInclusionListSatisfaction`.
+    `onInclusionList`, `checkInclusionList`, `recordPayloadInclusionListSatisfaction`, `isPayloadInclusionListSatisfied`, `recordValidatedInclusionListSatisfaction`, `OptimisticStore.onValidatedPayload` and `BlockSources.inclusionListSatisfied` are removed, with the `inclusionList` steps of the reachable store and of the network model, and the theorems on them.
+  - `onExecutionPayloadEnvelope` no longer returns early at Heze for a payload that the store holds, so it acts as at Gloas.
+    Its theorems `Store.onExecutionPayloadEnvelope_ok`, `_of_ok`, `_of_unknown`, `_of_data_error`, `_of_invalid`, `_of_missing`, `_sampled`, `_custody` and `Store.onExecutionPayloadEnvelope_ne_ok_of_invalidated` lose the hypothesis `fresh`.
+    `_changes` now says that only the map of payload envelopes changes.
+    The theorems of `shouldExtendPayload` and `isAncestor_full_getHead_of_timely` lose the hypothesis `satisfied`.
+  - `Execution.blocks_of_partiallySynchronous_of_anchorSlot` is renamed to `Execution.blocks_of_partiallySynchronous`.
+    It, `Execution.payloadVerified_of_partiallySynchronous`, `VoteAt.recorded_at_slot`, `VoteAt.recorded_at_next_slot` and `VoteAt.validatePayloadVote_or_collision` lose the hypothesis `anchorSlot`, which only the inclusion lists needed.
+    `Store.Reachable.payloadInclusionListSatisfaction_isSome` is removed.
+  - `ForkChoiceError` loses its nine inclusion list errors and `payloadNotOptimistic`, which only the inclusion lists raised.
+    Their codes 43 to 52 are retired and not reused, and code 53 keeps its meaning.
+  - `getSignedInclusionList`, `getPayloadInclusionListTransactions`, `getBidInclusionListBits` and `isBidInclusionListInclusive` are removed.
+    `getExecutionPayloadBid` and `getSelfBuiltExecutionPayloadBid` lose the argument of the inclusion list bits, and so do their theorems.
+    The payload attributes of a Heze proposer carry no inclusion list, and `prepareExecutionPayloadGloas_eq_ok` loses that conjunct.
+  - The theorems that took an instance `NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat`, such as `bootstrapFor_valid` and `SigningRequest.ofJson_toJson`, no longer take it.
+  - In the Engine API, `engine_newPayloadV6`, `engine_forkchoiceUpdatedV5`, `PayloadAttributesV5`, `PayloadStatusV2` and `engine_getInclusionListV1` are removed: the Bogotá document of execution-apis defines them for inclusion lists only.
+    EthLib defines versions 1 to 5 of `engine_newPayload` and versions 1 to 4 of `engine_forkchoiceUpdated`.
+    `exists_acceptsNewPayloadFork_iff`, `acceptsNewPayloadFork_eq_true_iff`, `attributesTakeFork_eq_true_iff` and `exists_attributesTakeFork_iff` now end before Hegotá: some version takes a fork exactly when the fork is from Paris to Glamsterdam.
+    No version takes a payload or attributes of Hegotá yet, so Heze calls no version of `engine_newPayload` (`newPayloadVersion .hegota = 0`).
+    So `exists_acceptsNewPayloadFork_newPayloadVersion` now needs a fork before Hegotá, and `executionEngine_accepts_iff_of_gloas` and `fork_of_payloadBlock_of_gloas` lose the hypothesis `before`.
+    `PayloadAttributes` loses `inclusionListTransactions`, `attributesForkAt` maps Hegotá to the structure of Glamsterdam, and the input of a payload ID loses its inclusion list part.
+    `newPayloadParams_json` loses the hypothesis `below`, and the theorems of the consensus route lose the argument `inclusionList`.
+  - Migration: drop the inclusion list arguments and calls, and any handling of the codes 43 to 52 of `ForkChoiceError`.
+
 - On the PQ branch, the validator and builder preregistrations of EIP-8205 are removed, since ACDC 190 declined EIP-8205 for Hegotá on 2026-10-29 and ACDE 251 made that final on 2026-12-17 ([#6760](https://github.com/ethereum/EthLib/pull/6760)).
   The PQ state no longer holds `validator_preregistrations` and `builder_preregistrations`, and the PQ execution requests no longer hold the request types `0x07` and `0x08`; the voluntary exit requests keep type `0x09`.
   The epoch transition loses its expiry step, so the window of aggregation committees moves last.
@@ -5714,45 +5738,6 @@ Not yet released.
   In `Consensus/Proofs/Accessors.lean`, `length_getActiveValidatorIndices_le_of_attesterShuffle` concludes `preset.SHUFFLE_ROUND_COUNT = 0 ∨ …`, `exists_mem_getBeaconCommittee` takes that disjunction as `small`, and `length_getActiveValidatorIndices_lt_of_attesterShuffle` (new) bounds the active validators of a successful shuffle by `2^64`.
   `AggregateChecksPass.length_mul_lt`, `onChainAggregate_checks_of_gossip`, `onChainAggregate_checks_of_gossip_of_runKept` and `processAttestation_onChainAggregate_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`), and `Store.Reachable.onChainAggregate_checks_of_gossip_of_ancestor` and `Store.ForwardReachableWith.onChainAggregate_checks_of_gossip_of_target` (`Consensus/Proofs/OnChainAggregateStore.lean`), take `shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0`.
   Migration: pass `.inr small` where a theorem takes the disjunction, `by decide` for `shuffles` at a named preset, and read the bound of a nonempty committee, or of the shuffle of its epoch, where a proof read it from any committee.
-- In Lean and Python, the fork Hegotá no longer has the fork-choice enforced inclusion lists of EIP-7805.
-  On 2026-12-11, [EIP-8081](https://github.com/ethereum/EIPs/blob/b65a019600003b4dd7e8a4b39bc7961f7edecd95/EIPS/eip-8081.md), the meta EIP of Hegotá, moved EIP-7805 from Scheduled to Declined.
-  Heze now has the bid, the gossip topics and the req/resp protocols of Gloas.
-  - In Python, `consensus.inclusion_list_satisfaction`, `engine.get_inclusion_list` and the type `consensus.ResponseInclusionList` are removed.
-    `consensus.get_execution_payload_bid` and `consensus.get_self_built_execution_payload_bid` lose the argument `inclusion_list_bits`, and `consensus.reqresp_is_valid_response` loses the argument `committee`.
-  - The containers `InclusionList`, `SignedInclusionList` and `InclusionListBits` are removed, with the inclusion list committee, its domain `DOMAIN_INCLUSION_LIST_COMMITTEE` and the store of inclusion lists.
-    The presets `INCLUSION_LIST_COMMITTEE_SIZE` and `MAX_SIGNED_INCLUSION_LIST_SIZE` are removed.
-    The configurations `INCLUSION_LIST_DUE_BPS`, `MAX_REQUEST_INCLUSION_LIST`, `MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS` and `MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST` are removed.
-  - `ExecutionPayloadBid` loses the field `inclusionListBits`, so it has the same twelve fields at Gloas and Heze.
-    `ExecutionPayloadBid.names` and `ExecutionPayloadBid.activeFields` no longer take a fork, and `upgradeBidToHeze_spec` no longer states that the upgrade clears the bits.
-    The gossip check of a bid no longer reads the inclusion lists, so `validateExecutionPayloadBid_eq`, `_eq_accept` and `_ignored` lose the hypothesis `lists`.
-  - The `inclusion_list` gossip topic and the `inclusion_lists_by_indices` protocol are removed.
-    `gossipTopics_gloas` loses the hypothesis `beforeHeze`, and the two theorems `sizeLimit_ne_none_iff` of the gossip and req/resp bounds and `responseDesc_eq_messageDesc` lose their inclusion list case.
-  - The fork choice store loses `inclusionLists` and `payloadInclusionListSatisfaction`.
-    `onInclusionList`, `checkInclusionList`, `recordPayloadInclusionListSatisfaction`, `isPayloadInclusionListSatisfied`, `recordValidatedInclusionListSatisfaction`, `OptimisticStore.onValidatedPayload` and `BlockSources.inclusionListSatisfied` are removed, with the `inclusionList` steps of the reachable store and of the network model, and the theorems on them.
-  - `onExecutionPayloadEnvelope` no longer returns early at Heze for a payload that the store holds, so it acts as at Gloas.
-    Its theorems `Store.onExecutionPayloadEnvelope_ok`, `_of_ok`, `_of_unknown`, `_of_data_error`, `_of_invalid`, `_of_missing`, `_sampled`, `_custody` and `Store.onExecutionPayloadEnvelope_ne_ok_of_invalidated` lose the hypothesis `fresh`.
-    `_changes` now says that only the map of payload envelopes changes.
-    The theorems of `shouldExtendPayload` and `isAncestor_full_getHead_of_timely` lose the hypothesis `satisfied`.
-  - `Execution.blocks_of_partiallySynchronous_of_anchorSlot` is renamed to `Execution.blocks_of_partiallySynchronous`.
-    It, `Execution.payloadVerified_of_partiallySynchronous`, `VoteAt.recorded_at_slot`, `VoteAt.recorded_at_next_slot` and `VoteAt.validatePayloadVote_or_collision` lose the hypothesis `anchorSlot`, which only the inclusion lists needed.
-    `Store.Reachable.payloadInclusionListSatisfaction_isSome` is removed.
-  - `ForkChoiceError` loses its nine inclusion list errors and `payloadNotOptimistic`, which only the inclusion lists raised.
-    Their codes 43 to 52 are retired and not reused, and code 53 keeps its meaning.
-    `ValidatorDutyError` loses `tooManyTransactions`, and its code 15 is retired.
-  - `getSignedInclusionList`, `getPayloadInclusionListTransactions`, `getBidInclusionListBits` and `isBidInclusionListInclusive` are removed.
-    `getExecutionPayloadBid` and `getSelfBuiltExecutionPayloadBid` lose the argument of the inclusion list bits, and so do their theorems.
-    The payload attributes of a Heze proposer carry no inclusion list, and `prepareExecutionPayloadGloas_eq_ok` loses that conjunct.
-  - The theorems that took an instance `NeZero preset.INCLUSION_LIST_COMMITTEE_SIZE.toNat`, such as `bootstrapFor_valid` and `SigningRequest.ofJson_toJson`, no longer take it.
-  - In the Engine API, `engine_newPayloadV6`, `engine_forkchoiceUpdatedV5`, `PayloadAttributesV5`, `PayloadStatusV2` and `engine_getInclusionListV1` are removed: the Bogotá document of execution-apis defines them for EIP-7805 only.
-    EthLib defines versions 1 to 5 of `engine_newPayload` and versions 1 to 4 of `engine_forkchoiceUpdated`.
-    `exists_acceptsNewPayloadFork_iff`, `acceptsNewPayloadFork_eq_true_iff`, `attributesTakeFork_eq_true_iff` and `exists_attributesTakeFork_iff` now end before Hegotá: some version takes a fork exactly when the fork is from Paris to Glamsterdam.
-    No version takes a payload or attributes of Hegotá yet, so Heze calls no version of `engine_newPayload` (`newPayloadVersion .hegota = 0`).
-    So `exists_acceptsNewPayloadFork_newPayloadVersion` now needs a fork before Hegotá, and `executionEngine_accepts_iff_of_gloas` and `fork_of_payloadBlock_of_gloas` lose the hypothesis `before`.
-    `PayloadAttributes` loses `inclusionListTransactions`, `attributesForkAt` maps Hegotá to the structure of Glamsterdam, and the input of a payload ID loses its inclusion list part.
-    `newPayloadParams_json` loses the hypothesis `below`, and the theorems of the consensus route lose the argument `inclusionList`.
-  - The Heze vectors of consensus-specs v1.7.0-beta.5 encode the bid of EIP-7805.
-    So the vendored Heze cases that hold a state, a block, a body or a bid are removed, with the `ssz_static` Heze cases of those containers and of `InclusionList` and `SignedInclusionList`.
-  - Migration: drop the inclusion list arguments and calls, and any handling of the codes 43 to 52 of `ForkChoiceError` and 15 of `ValidatorDutyError`.
 
 - In Lean, gossip now rejects a vote from a future slot with a wrong committee index or subnet ([#6364](https://github.com/ethereum/EthLib/pull/6364)).
   Before, it ignored such a vote.
@@ -6557,10 +6542,9 @@ Not yet released.
   - `Config.forkAtEpoch` and `Config.nextFork` (`Consensus/ForkSchedule.lean`) become `Config.consensusForkAtEpoch` and `Config.nextConsensusFork`, since they skip the forks of only the execution layer or the blob schedule.
   - `exitChurnLimit` and `depositChurnLimit` (`Consensus/Churn.lean`) become `exitChurnLimitAtFork` and `depositChurnLimitAtFork`, since they choose the churn by fork, while `getExitChurnLimit` holds only from Gloas.
   - `churnQueue` (`Consensus/Churn.lean`) becomes `placeInChurnQueue`, and `exitQueue` (`Consensus/Mutators.lean`) becomes `exitEpochAndUpdateChurnAtFork`.
-  - `Store.recordEnvelope`, `Store.catchUp` and `Store.slotsBefore` (`Consensus/ForkChoice/Handlers.lean`) become `Store.recordEnvelopeInclusionListSatisfaction`, `Store.tickToSlot` and `Store.slotsUntil`.
-  - `InclusionListStore.process` (`Consensus/InclusionList.lean`) becomes `InclusionListStore.processInclusionList`.
+  - `Store.catchUp` and `Store.slotsBefore` (`Consensus/ForkChoice/Handlers.lean`) become `Store.tickToSlot` and `Store.slotsUntil`.
   - `totalEffectiveBalance` (`Consensus/HonestProposer.lean`) becomes `sumEffectiveBalances`: unlike `getTotalBalance`, it counts a repeated index again and has no floor.
-  - `proposerDraw` (`Consensus/Accessors.lean`) becomes `proposerDrawAccepts`, and `inclusionListView` (`Consensus/HonestValidator.lean`) becomes `inclusionListKey`.
+  - `proposerDraw` (`Consensus/Accessors.lean`) becomes `proposerDrawAccepts`.
   - `epochIfLast` (`Consensus/Transition/StateTransition.lean`) becomes `processEpochIfLastSlot`, and `canRequest` (`Consensus/Transition/Requests.lean`) becomes `canRequestWithdrawal`.
   - `executionCredentials` (`Consensus/Transition/Withdrawals.lean`) becomes `eth1WithdrawalCredentials`, since it builds only `0x01` credentials.
   - `upgradeFields` and `upgradeBid` (`Consensus/Transition/Upgrade.lean`) become `upgradeGloasFields` and `upgradeBidToGloas`, like their Heze siblings.
@@ -6782,7 +6766,6 @@ Not yet released.
 
 - In Lean on the PQ branch, the call data floor of a frame transaction prices every encoded frame byte at 64 gas, as [EIP-8141 at 4ac9c0fd](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting) requires (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   The floor is `FRAME_TX_INTRINSIC_COST` plus 64 gas per byte of the RLP of each frame (`frameContentBytes`, new); it no longer counts only the frame data, and the per-frame and value costs stay on the intrinsic side only (`frameIntrinsicGas`, `floorBaseGas` new, `Execution/Transactions/FrameGas.lean`).
-  At the provisional fork the floor still adds 64 gas per nonce byte of EIP-8250 and the access price of each nonce key.
   `frameIntrinsicGas_floor_bounds` is removed: the intrinsic gas can now exceed the floor.
   `frameIntrinsicGas_calldataFloor_ge` bounds the floor from `floorBaseGas` and one byte more than the data of each frame; `frameIntrinsicGas_append_frames` takes the encoded bytes of the new frames; `frameBaseGas_le_frameIntrinsicGas` bounds the floor from below by `floorBaseGas`, where it used `frameBaseGas`.
   `frameIntrinsicGas_ok`, `frameContentBytes_append`, `frameContentBytes_ge`, `frameContentBytes_congr`, `encode_frame_size_withData` and `FRAME_TX_INTRINSIC_COST_le_floorBaseGas` are new, with `size_le_encode_bytes_size`, `encode_bytes_size_congr`, `joinEncodings_size_congr` and `encode_list_size_congr` (`Serialization/Proofs/Rlp/Bound.lean`).
@@ -6927,12 +6910,12 @@ Not yet released.
   `nextRecord`, `recordsOf`, `viewOf` and `serveOf` (`Execution/Exports/Rpc.lean`) take the checks first, and the export `rpc_serve` moved to `Execution/Exports/LeanSphincs.lean`, where it passes `ProofVerifiers.leanVM`; `serveExport_eq` (`Execution/Proofs/Evm/ProtocolVerifiers.lean`) states it.
   `stateTransitionOf` (`Execution/Exports/Transition.lean`) puts its checks in the chain and runs `stateTransition`.
   A `BlockChain` built with `⟨config, state, recent⟩` must now name its fields.
-- On the PQ branch, the network layer reads the type 6 as a frame transaction only from Hegotá, and only in a form that the fork has (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
-  Before, `wireHash` and `mayBroadcastWire` decoded a frame payload at every fork, with no form check, so before the provisional fork an `ASSERT` frame was hashed and sent whole although the envelope rejects it.
-  `wireHash`, `mayBroadcastFrame`, `mayBroadcastWire`, `checkPooled` and `checkPooledResponse` (`Execution/Network/Transactions.lean`, `Message.lean`) take the fork, and decode with `Transactions.decodeFramePayload`.
-  `Message.transactionHashes`, `sendEth`, `receiveEth`, `EthSession.run`, `EthEvent.sentHashes` and `EthEvent.receivedHashes` (`Execution/Network/Session.lean`) take the fork of the head, and so do their theorems; `wireHash_frame` takes `.hegota ≤ fork` and a payload that `decodeFramePayload` accepts, and `mayBroadcastWire_of_encodeTransaction` takes `t.fork ≤ fork`.
+- On the PQ branch, the network layer reads the type 6 as a frame transaction only from Hegotá (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Before, `wireHash` and `mayBroadcastWire` decoded a frame payload at every fork.
+  `wireHash`, `mayBroadcastWire`, `checkPooled` and `checkPooledResponse` (`Execution/Network/Transactions.lean`, `Message.lean`) take the fork.
+  `Message.transactionHashes`, `sendEth`, `receiveEth`, `EthSession.run`, `EthEvent.sentHashes` and `EthEvent.receivedHashes` (`Execution/Network/Session.lean`) take the fork of the head, and so do their theorems; `wireHash_frame` takes `.hegota ≤ fork` and a payload that the frame decoder accepts, and `mayBroadcastWire_of_encodeTransaction` takes `t.fork ≤ fork`.
   `Execution/Proofs/Network/Transactions.lean` (new theorems): the wire hash of bytes that the envelope decodes to a frame transaction is its transaction hash, in the form of a block (`wireHash_of_decodeTransaction_frame`) and in the network form (`wireHash_of_decodeNetwork_frame`); bytes of type 6 that the envelope rejects stay back (`mayBroadcastWire_of_decodeTransaction_error`).
-  `wireHash_frame_of_error` and `mayBroadcastWire_frame_of_error` cover a payload that the frame decoder rejects at the fork, and `wireHash_of_lt_hegota` and `mayBroadcastWire_of_lt_hegota` the forks before Hegotá.
+  `wireHash_frame_of_error` and `mayBroadcastWire_frame_of_error` cover a payload that the frame decoder rejects, and `wireHash_of_lt_hegota` and `mayBroadcastWire_of_lt_hegota` the forks before Hegotá.
   In Python, `wire_hash` and `check_pooled` take the fork name; `session` reads the fork of the head from the schedule, and raises `EthWireError` with code 0 when the head reaches no fork or is at PQ.
 - In Lean on the PQ branch, the threshold of the votes of the payload committee reads the denominators `PAYLOAD_TIMELY_THRESHOLD_DENOMINATOR` and `DATA_AVAILABILITY_THRESHOLD_DENOMINATOR` (both 2, new in `Consensus/ForkChoice/PayloadVotes.lean`), as consensus-specs `pq` at [901d0903](https://github.com/ethereum/consensus-specs/blob/901d0903e7f59fba1243f9ad3bd8e2d490560360/specs/gloas/fork-choice.md#constants) names them, in place of a written 2 (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `ptcMajority` takes the denominator first; `ptcMajority_iff` reads it, and `ptcMajority_not_both` takes `within : denominator.toNat = 1 ∨ denominator.toNat = 2`.
@@ -7002,21 +6985,17 @@ Not yet released.
   Each vote vector of the fork-choice store has 32 positions.
   The upgrade to PQ keeps the first 32 members of each committee of the window.
 
-- In Lean and Python on the PQ branch, Hegotá runs SETSELFDELEGATE of [EIP-7851 at 2531ce09](https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md) at the opcode `0xA7`, in place of SETCODEFROM of EIP-8298, as hegota-devnet-0 does (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
-  `setselfdelegateStep` (`Execution/Evm/Instructions/SetSelfDelegate.lean`, new; `SetCodeFrom.lean` is removed) halts in a static frame, charges 9500 gas (`OPCODE_SETSELFDELEGATE`), halts with `selfDelegateWithoutDelegation` unless the raw code of the current account is a delegation, pushes 0 for the zero address, and otherwise stores `0xef0101 ‖ delegate` under its hash, records that hash as pending, and pushes 1.
+- In Lean and Python on the PQ branch, Hegotá runs SETSELFDELEGATE of [EIP-7851 at 2531ce09](https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md) at the opcode `0xA7`, as hegota-devnet-0 does (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `setselfdelegateStep` (`Execution/Evm/Instructions/SetSelfDelegate.lean`, new) halts in a static frame, charges 9500 gas (`OPCODE_SETSELFDELEGATE`), halts with `selfDelegateWithoutDelegation` unless the raw code of the current account is a delegation, pushes 0 for the zero address, and otherwise stores `0xef0101 ‖ delegate` under its hash, records that hash as pending, and pushes 1.
   From Hegotá, `isDelegation fork` counts `0xef0101 ‖ address` as a delegation; `delegatedAddress` takes the fork first; `isValidDelegation` stays exact `0xef0100`, so an EIP-7702 authorization, EIP-3607 and EIP-8151 reject an EIP-7851 indicator.
   `ECDSA_DISABLED_MARKER`, `ecdsaDisabledIndicator`, `isEcdsaDisabledDelegation` and `isDelegation` are new (`Execution/Evm/Delegation.lean`), and `NULL_ADDRESS` moves from `Transactions` to `Evm`.
   A transaction that an account with an EIP-7851 indicator signs fails its inclusion check, its authorizations are skipped, and ECRECOVER returns nothing for it (`Execution/Proofs/Transactions/EcdsaDisabled.lean`, new).
   SETSELFDELEGATE and the write of the pending code hashes keep such an account at such an indicator, and an authorization it signs is skipped (`Execution/Proofs/Transactions/EcdsaDisabledKept.lean`, new: `EcdsaDisabled`, `IndicatorsStored`, `ecdsaDisabled_setselfdelegateStep`, `ecdsaDisabled_writePendingCode`, `authorityAccepts_of_ecdsaDisabled`).
-  Removed with EIP-8298: `setcodefromStep`, `setcodefromOpStep`, `validSource`, `runsOwnCode`, the errors `codeChangeInSystemContract`, `codeChangeInDelegatedContext` and `codeAdoptionWithReturnData`, the field `adoptedCode` of the transaction state, `writePendingCodeOf`, `TransactionEnvironment.createdEarlier`, the Hegotá pending branch of `depositCode`, `CodeChange.codeHash` and `AccountRecord.adoptedCodeChanges` of the block access list, and the `created` argument of `systemMessage`, `systemCall`, `checkedSystemCall` and `BodyObserver.systemCall` with the field `BodyState.created`.
-  The proofs about them go too: the `setcodefrom…`, `validSource…`, `runsOwnCode…` and `…writePendingCodeOf` lemmas, `Proofs/Blocks/SystemCall/Created.lean`, the `CodesApart` family and `codeHashOf`/`codeHashes` of the access-list proofs, `AdoptedFrom`, `PendingAdoptedFrom`, `KeepsCodeOrigin.adoptCode`, `KeepsCodeOrigin.setPendingCode`, `depositCode_of_pending` and `depositCode_of_pending_output`.
-  Renamed: `setcodefrom…` to `setselfdelegate…`, the opcode `.setcodefrom` to `.setselfdelegate`, the field `setPendingCode` of `StepRules` to `selfDelegate`, and `ofByte_ne_setcodefrom_of_lt` is gone with the exclusion it served: `step_padCode` and `instruction_swapsCode` no longer exclude the opcode.
-  The code rules are restated: a message writes code that meets the rules of its fork or, from Hegotá, an EIP-7851 indicator (`MessageCodeRules`); `TxCodeRules` admits `isDelegation fork` from Pectra; `stateTransition_codeRules` concludes `TxCodeRules fork code` again; `HashFrom` and `SourceFrom` drop the case of a hash read from another account, and `KeepsCodeOrigin` drops `adopted` and `pendingAdopted`.
+  The code rules are restated: a message writes code that meets the rules of its fork or, from Hegotá, an EIP-7851 indicator (`MessageCodeRules`); `TxCodeRules` admits `isDelegation fork` from Pectra; `stateTransition_codeRules` concludes `TxCodeRules fork code` again.
   `PendingCodesValid` says each pending hash is the hash of an EIP-7851 indicator (it said not empty); `PendingApart` says the code under it is no EIP-7702 indicator (it said not `0xEF`), and `RebuildState.adoptCode` takes that premise.
   New Keccak-256 assumptions: `IndicatorsNotEmpty` (no EIP-7851 indicator hashes to the empty code), taken from Hegotá by the nonce-or-code, empty-account and rebuild theorems up to `stateTransition_eq_error_invalid`, `applyBody_ne_noAccount`, `stateTransition_ne_noAccount` and the `stateTransition_rebuild…` theorems.
   `stepRules_keepsAt` takes that fact, `stepRules_keepsCodeRules` takes the predicate on indicators, and `depositCode_of_prefix` drops its pending premise; the proof-frame theorems take `isDelegation fork` for the verifier check.
-  In Python, the parity plans the EIP-8298 cases of the Bogota devnet out.
-  Migration: rename `setcodefrom` to `setselfdelegate`; pass the fork to `delegatedAddress`; pass `fun _ => apart` for `IndicatorsNotEmpty` where a theorem now asks it; read `NoCollision` through `FrameApart`.
+  Migration: pass the fork to `delegatedAddress`; pass `fun _ => apart` for `IndicatorsNotEmpty` where a theorem now asks it; read `NoCollision` through `FrameApart`.
 
 - In Lean on the PQ branch, from Cancun, a transaction and a block keep each account that holds an EIP-7851 indicator, so a key that EIP-7851 disabled stays disabled across a whole block (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `HoldsIndicator` (`Execution/Proofs/Evm/Call/IndicatorsKept.lean`, new) says that the code hash of an account is the hash of an indicator and that the state holds a code under it; `keepsIndicators_processMessage`, `keepsIndicators_processCreateMessage` (for a target with no indicator) and `keepsIndicators_writePendingCode` keep it, whether or not the message ends with an error.
@@ -7031,26 +7010,19 @@ Not yet released.
   The premise `IndicatorsNotEmpty` is named `nonempty` everywhere; it was `apart` in the nonce-or-code, empty-account, storage and never-abort theorems.
   Migration: pass `IndicatorsApartFrom code` beside `NoCollision` (or `absurd` before Hegotá); give `selfDelegate` one more argument; destructure the zero-address premise out of `MessageCodeRules` and `TxCodeRules`; rename the argument `apart` to `nonempty` where it is passed by name.
 
-- In Lean and Python on the PQ branch, the network form of a frame transaction with blobs runs the fork check of a block, so it rejects an `ASSERT` frame before the provisional fork, as `decodeTransaction` does (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
-  `BlobCarrier.ofItem` (`Execution/Transactions/Network.lean`) takes the fork and runs `checkFrameForm` on a frame transaction; before the provisional fork (Hegotá and PQ), `decodeNetwork` now fails on an `ASSERT` frame with `frameDecoding (unknownMode 4)`, code 17.
-  `decodeNetwork_eq_ok_iff` and `decodeNetwork_encodeNetwork` (`Execution/Proofs/Transactions/Network.lean`) take `w.tx.toTransaction.fork ≤ fork` in place of `hasNetworkForm fork w.tx.type = true`, and the iff states it after the encoding, as `decodeTransaction_eq_ok_iff` does; `NetworkBlobTransaction.ofItem_toItem` takes that premise too, `BlobCarrier.ofItem_toItem` takes `c.toTransaction.fork ≤ fork`, and `BlobCarrier.toItem_of_ofItem` takes the fork.
-  `hasNetworkForm_of_decodeNetwork`, `fork_le_of_decodeNetwork`, `BlobCarrier.hasNetworkForm_of_fork_le`, `checkFrameForm_of_fork_le` and the two `checkFrameForm_of_ofItem` are new.
+- In Lean on the PQ branch, the theorems of the network form of a transaction with blobs state its fork as those of `decodeTransaction` do (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `decodeNetwork_eq_ok_iff` and `decodeNetwork_encodeNetwork` (`Execution/Proofs/Transactions/Network.lean`) take `w.tx.toTransaction.typeAddedAt ≤ fork` in place of `hasNetworkForm fork w.tx.type = true`, and the iff states it after the encoding, as `decodeTransaction_eq_ok_iff` does.
+  `hasNetworkForm_of_decodeNetwork`, `fork_le_of_decodeNetwork` and `BlobCarrier.hasNetworkForm_of_fork_le` are new.
   Migration: where `decodeNetwork_eq_ok_iff` gave `hasNetworkForm`, use `hasNetworkForm_of_decodeNetwork`.
 - In Lean on the PQ branch, the constants of the PQ registration contracts that EIP-8483 names take the names of [EIP-8483 at 430e1563](https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#execution-layer), and the contracts move to the addresses that hegota-devnet-0 deploys (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `PQ_VALIDATOR_…` and `PQ_BUILDER_…` become `VALIDATOR_PQ_…` and `BUILDER_PQ_…`, and `MAX_PQ_VALIDATOR_…`/`MAX_PQ_BUILDER_…` become `MAX_VALIDATOR_PQ_…`/`MAX_BUILDER_PQ_…` (`Execution/SystemContracts.lean`); the system contracts carry the new names.
   `VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0x0000cb477fCdAFcE22307A89f990BFF8f87795Aa` and `BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0x000018973c6adDcd2AbdDE521F97BC7Bc5F4B9a3`; both change again with the code of the contracts.
   `VALIDATOR_PQ_DATA_SIZE` (new, 64) holds the PQ data of a validator; the input, request and record sizes read it and the leanXMSS key size `XMSS_PUBKEY_SIZE` (`Cryptography/Xmss/Types.lean`) beside the leanXMSS signature size, with unchanged values.
   Migration: rename the constants.
-- In Lean and Python on the PQ branch, a frame transaction has the seven payload fields of EIP-8141 at every fork, the nonce keys second, as [EIPs 8f987970](https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#reserved-nonce-keys) asks (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
-  `FrameTransaction.nonceKeys` is now a field of type `List U256`, in place of `nonceKeys? : Option (List U256)`; the codec reads and writes seven fields only, and a six-field payload fails with `wrongFieldCount 7 6`.
-  Before the provisional fork, the static rules reject a non-empty list with `FrameError.reservedNonceKeys` (new); `FrameError.missingNonceKeys` is gone, and `FrameError.formAfterFork` now names only an `ASSERT` frame.
-  `FrameTransaction.fork` reads only the `ASSERT` frames, so nonce keys decode at Hegotá, and `checkFrameForm` checks only the modes.
-  `nonceCalldata` takes the fork and prices the nonce fields only from the provisional fork, and `FrameTxEnv.txParam` takes the fork and defines the parameters 0x0C to 0x0F only from it (`txParam_nonce_eq_none`, `txParam_nonce_isSome`, new, `Execution/Proofs/Evm/FrameContext.lean`).
-  `nonceKeys_eq_nil_of_fork_le` is removed: use `checkFrameTransaction_nonceKeys` or `validateFrameTransaction_nonceKeys_eq_nil` (new).
-  `frameIntrinsicGas_execution_eq` and `frameIntrinsicGas_calldataFloor_mono` take two forks on the same side of the provisional fork; `nonceCalldata_congr` and `nonceCalldata_of_lt` are new.
-  The JSON-RPC object of a frame transaction shows `nonceKeys` only when the list is not empty.
-  The signature hash and the transaction hash of each EIP-8141 and EIP-8250 hash vector, read at EIPs d44d2fd4, match at Hegotá and at the provisional fork (`bindings/python/tests/eth/test_frame_hashes.py`); the pin of `ethereum/EIPs` moves from edba685d to d44d2fd4, which changes none of the files read before.
-  Migration: build a frame transaction with `nonceKeys := []` where it had `nonceKeys? := none`, and pass the fork to `nonceCalldata` and `FrameTxEnv.txParam`.
+- In Lean and Python on the PQ branch, a frame transaction has the seven payload fields of EIP-8141, the nonce keys second, as [EIPs 8f987970](https://github.com/ethereum/EIPs/blob/8f98797088b5383c6ed99727c44322bf453a813d/EIPS/eip-8141.md#reserved-nonce-keys) asks (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `FrameTransaction.nonceKeys` is a field of type `List U256`; the codec reads and writes seven fields only, and a six-field payload fails with `wrongFieldCount 7 6`.
+  The static rules reject a non-empty list with `FrameError.reservedNonceKeys` (new), and `validateFrameTransaction_nonceKeys_eq_nil` (new) states it.
+  The signature hash and the transaction hash of each EIP-8141 hash vector with no nonce key, read at EIPs d44d2fd4, match at Hegotá (`bindings/python/tests/eth/test_frame_hashes.py`); the pin of `ethereum/EIPs` moves from edba685d to d44d2fd4, which changes none of the files read before.
 - In Lean on the PQ branch, a frame transaction of EIP-8141 deletes the accounts that SELFDESTRUCT marked, once, after its last frame ([#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Before, `processFrameTransaction` (`Execution/Transactions/FrameProcess.lean`) dropped the marks, so at Hegotá and PQ a contract that a frame transaction created and destroyed kept its nonce, code and storage.
   `FrameJournal` gains `marked`, the accounts that the frames that succeeded marked; a rollback restores the marks of its point.
@@ -7062,7 +7034,7 @@ Not yet released.
   From PQ it owes no pending payment, but it may still owe queued withdrawals and the reserve of the late path, which the upgrade to PQ leaves to a builder that did not register.
   `pendingPaymentsOwed` is what the pending payments of a builder owe.
   `ForkedPaymentFacts.processUpgrades` takes a positive payment quorum; it and `ForkedPaymentFacts.advanceSlotAcross` no longer take that the upgrades do not cross into PQ, and `ForkedPaymentFacts.chainStep`, `Run.paymentFacts` and `reachable_builderWithdrawalsInside` no longer take that the state is before PQ.
-- In Lean and Python, from Gloas a progressive list of a block, a payload, an attestation, a column or an inclusion list keeps a limit, and decoding refuses a list past it (#5829).
+- In Lean and Python, from Gloas a progressive list of a block, a payload, an attestation or a column keeps a limit, and decoding refuses a list past it (#5829).
   `ForkList`, `ForkBitlist` and `RootedForkList` (`Serialization/Ssz/Typed/`) take the limit of the progressive side as a new parameter `progressive : Option Nat`, and their `bound` reads `forkLimit`.
   `ForkList.size_le`, `ForkList.size_le_limit` and `withinBound_forkLimit_none` (new) give and build the bounds; a list of the state takes `none`.
   The deposits of a Gloas block have the limit 0, a transaction and the deposit requests have none, and every other list keeps its limit from before Gloas.
@@ -7071,7 +7043,6 @@ Not yet released.
   `MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE`, `MAX_ATTESTER_SLASHING_SIZE`, `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE` and `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE` leave the preset and the beacon API configuration; the gossip bound of those topics now comes from their types.
   `updatePayloadExpectedWithdrawals` fails on more than `MAX_WITHDRAWALS_PER_PAYLOAD` withdrawals, and the column builder on more cells than the limit.
   `Deposits.size_of_gloas`, `AttesterSlashings.size_le` and `Attestations.size_le` (new, `Consensus/Proofs/Transition/Block.lean`) read the counts from the types.
-  `InclusionList`, `SignedInclusionList`, `InclusionListEntry`, `InclusionListStore` and `SignedInclusionLists` take the preset, since the transactions of an inclusion list keep the limit of those of a payload; `getSignedInclusionList` fails past it with `ValidatorDutyError.tooManyTransactions` (new, code 15).
   The theorems that took a Gloas bound on the attesters or the attestations drop that premise, and the honest aggregate theorems take the bound at every fork.
 
 - In Lean, `ProofTrie.obj` (`Execution/Trie/Proof.lean`) is removed.
@@ -7495,24 +7466,13 @@ Not yet released.
   The addresses are those where the EIP-7997 factory deploys the current code; EIP-8483 leaves them to be decided.
   The sizes of the queues, which follow the leanXMSS signature, are named constants there.
   `requestContracts_of_pectra` gains the Hegotá branch, and `requestContracts_types_of_glamsterdam` now asks for `fork < .hegota`; `requestContracts_types_of_hegota` gives the types 1 to 6.
-- In Lean, the theorems of `Blocks/BodyFollow.lean` and `Blocks/StorageInvariant.lean` ask for the nonce manager only from the provisional fork, as `Blocks/NoAccount.lean` does.
-  `checkFrameTransaction_nonceKeys` shows that a checked frame transaction has no nonce key before the provisional fork.
 - In Lean, a new fork `provisional` follows PQ on the timeline (`Base/Fork.lean`, [#5690](https://github.com/ethereum/EthLib/issues/5690), [#5691](https://github.com/ethereum/EthLib/issues/5691), [#5692](https://github.com/ethereum/EthLib/issues/5692)).
-  It holds the execution EIPs that hegota-devnet-0 leaves out of Hegotá: EIP-4758, EIP-7906, EIP-8250, EIP-8253 and EIP-8272.
-  Their scope is pending ACDE, so the name and the place of the fork are provisional; the consensus layer reads it as PQ.
-  Hegotá keeps EIP-8141 with its proof frames, EIP-8151 and EIP-8298 on the execution layer, and so does PQ.
-  Each rule of a moved EIP keeps its behaviour from the provisional fork:
+  It holds EIP-4758, which hegota-devnet-0 leaves out of Hegotá.
+  Its scope is pending ACDE, so the name and the place of the fork are provisional; the consensus layer reads it as PQ.
+  Hegotá keeps EIP-8141 with its proof frames and EIP-8151 on the execution layer, and so does PQ.
+  EIP-4758 applies from the provisional fork:
   - SELFDESTRUCT deletes a contract created in the same transaction up to PQ; `finishSelfdestruct_keeps_of_hegota` becomes `finishSelfdestruct_keeps_of_provisional`, and the theorems of `Evm/Call/ToDelete.lean` and both `KeepsNonceOrCode.lean` take `.provisional ≤ fork`.
-  - The nonce bump of EIP-8253 runs at the first block of the provisional fork.
-  - TXTRACE and EVENTDATACOPY decode and run from the provisional fork, and `wp` asks for that fork.
-  - A frame transaction holds `nonceKeys? : Option (List U256)`: none is the six-field payload of EIP-8141, some the seven fields of EIP-8250. `FrameTransaction.nonceKeys` reads none as no key.
-    Before the provisional fork, nonce keys and `ASSERT` frames do not decode (`decodeFramePayload` and `checkFrameForm`, which `decodePayload` now runs with the fork), and the static rules reject them (`FrameError.formAfterFork`); from it, the static rules reject the six-field form (`FrameError.missingNonceKeys`).
-    `checkFrameTransaction_fork_le` shows that a checked frame transaction has a form that its fork has, and `applyTransactions_checkInclusion` now gives it for each frame transaction of a body.
-    The nonce of EIP-8141 is not priced as call data, and `TXPARAM` `0x0C` to `0x0F` halt without nonce keys.
-    `Transaction.fork` of a frame transaction is `FrameTransaction.fork`, so the decoding theorems keep their statements.
-  - The theorems of `Blocks/NoAccount.lean` and `stateTransition_eq_error_invalid` ask for a nonce manager with an account only from the provisional fork.
   The execution exports accept `provisional` through `executionForkOfName`, and still reject PQ; `decodeAt` takes the fork reader.
-  The Bogota fixtures of `tests-bogota-devnet@v2.0.0` run at the provisional fork.
 
 - In Lean, a frame transaction crosses the wire under its transaction hash, by EIP-8141 at 7188434f ([#5693](https://github.com/ethereum/EthLib/issues/5693)).
   `wireHash` decodes its payload, or the body of its network form, and hashes its signature hash with its proofs; a payload that holds no frame transaction keeps the hash of its bytes.
@@ -7944,9 +7904,8 @@ Not yet released.
   `PqSettledFrom.uncrossed_of_vote` (`DirectSafety/Settled.lean`) gives that a step casting a vote from the settled epoch is on the PQ side of the end of the run; `SlashableFrom.slashable` and `AccountableFrom.accountable` drop the epoch bounds.
   `accountable_safety`, `accountable_safety_at_calls_reference` and `conflicting_fields_quorums` keep their statements.
 
-- In Lean, `processMessageCall_ne_noAccount` (`Execution/Proofs/Transactions/NoAccount.lean`) covers frame transactions ([#5588](https://github.com/ethereum/EthLib/issues/5588)): its hypothesis `plain` becomes `hosted`, that each first frame finds the nonce manager settled when the transaction has nonce keys (`ApproveHosted` of the first state).
-  An APPROVE with payment writes the slots of the nonce manager, by EIP-8250, and that write fails with no account there.
-  Migration: a message of no frame transaction passes `fun _ _ => .of_none plain`.
+- In Lean, `processMessageCall_ne_noAccount` (`Execution/Proofs/Transactions/NoAccount.lean`) covers frame transactions ([#5588](https://github.com/ethereum/EthLib/issues/5588)): it no longer takes the hypothesis `plain`.
+  Migration: drop the argument `plain`.
 
 - In Lean, the theorems on static messages, the supply and the burns of a run cover the frame transactions of EIP-8141 that approve no payment ([#5588](https://github.com/ethereum/EthLib/issues/5588)).
   `staticStep_instruction_of_isStatic` (`Evm/Instructions/Static.lean`), `staticTouchResult_step` (`Evm/Call/StaticMessage.lean`) and `supply_of_step_eq_next` (`Evm/Call/Burn.lean`) take `fork < .hegota ∨ NoPayment evm.message.txEnv` in place of `evm.message.txEnv.frame = none`, and `RunBurns.supply` (`Evm/Call/BurnRun.lean`) the same on `start.message.txEnv`.
@@ -7960,9 +7919,9 @@ Not yet released.
   `Evm/Instructions/Static.lean` adds `staticStep_approveStep_of_noPayment`, so such an APPROVE is a static step, and `staticStep_approveStep_of_hegota`, its form from Hegotá under `fork < .hegota ∨ NoPayment`, where only the second case can hold; `eq_of_glamsterdam_of_lt_hegota` (`Evm/Call/BurnRun.lean`) gives the equality of two totals that are 0 from Glamsterdam and equal before Hegotá.
 
 - In Lean, the refund bounds of a message no longer leave out frame transactions (`Evm/Call/Refund.lean`, `Transactions/Refund.lean`, `Transactions/RefundStack.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
-  An approval with payment and no nonce keys raises the nonce of the sender, by EIP-8250, so cleared slots of a sender with nonce 0 and no code may start to count with no refund gained.
+  An approval with payment raises the nonce of the sender, by EIP-8141, so cleared slots of a sender with nonce 0 and no code may start to count with no refund gained.
   The sender is then plain, and no frame runs code at a plain account, so no write fills those slots again: the bounds leave them out.
-  The new `stuckSlots` are those slots, from Hegotá, in a transaction with no nonce keys, while the sender is plain; `fillableRefund` is the refund of the other cleared slots, with `fillableRefund_nonneg`, `fillableRefund_of_lt_hegota`, `fillableRefund_eq_zero`, `stuckSlots_of_none`, `stuckSlots_of_lt_hegota`, `stuckSlots_subset`, `stuckSlots_subset_of`, `stuckSlots_subset_of_createsFresh`, `stuckSlots_restoreTxState`, `fillableRefund_le`, `fillableRefund_approveStep`, `fillableRefund_entered_le` and `fillableRefund_prepareCreation_le`.
+  The new `stuckSlots` are those slots, from Hegotá, while the sender is plain; `fillableRefund` is the refund of the other cleared slots, with `fillableRefund_nonneg`, `fillableRefund_of_lt_hegota`, `fillableRefund_eq_zero`, `stuckSlots_of_none`, `stuckSlots_of_lt_hegota`, `stuckSlots_subset`, `stuckSlots_subset_of`, `stuckSlots_subset_of_createsFresh`, `stuckSlots_restoreTxState`, `fillableRefund_le`, `fillableRefund_approveStep`, `fillableRefund_entered_le` and `fillableRefund_prepareCreation_le`.
   `processMessage_clearedRefund_le` takes `home : .hegota ≤ fork → message.code.size ≠ 0 → CodeOrCreated state message.currentTarget` after `hcode` in place of `plain : txEnv.frame = none`; `processCreateMessage_clearedRefund_le` drops `plain`; both bound the change of `fillableRefund`, which `fillableRefund_of_lt_hegota` turns back into `clearedRefund` before Hegotá.
   `RunBurns.refund` and `RunStack.surplus_le` take `home : .hegota ≤ fork → start.RunsAtCodeOrCreated` (new, with `runsAtCodeOrCreated_child`) in place of `plain`; `RunStack.surplus_le` bounds the counter of the start less its `fillableRefund`.
   `refundFrame_step` takes `home : .hegota ≤ fork → CodeAtCodeOrCreated evm` in place of `plain`.
@@ -7972,12 +7931,12 @@ Not yet released.
   `RefundFrame` adds the same for frames, and from Hegotá asks the surplus only of a frame that runs code only at an account that holds code or was created.
   `callRefund_rollbackOnError` takes the frame relation under both start invariants; `refundKept_incorporateChild` gives way to `refundSurplus_incorporateChild`.
   `prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros`, `processMessageCall_refundCounter_nonneg_of_wipesHideZeros` and `runStack_refundCounter_nonneg_of_wipesHideZeros` drop `plain`, and so do `prepareFirstFrame_refundCounter_nonneg`, `processMessageCall_refundCounter_nonneg` and `runStack_refundCounter_nonneg`.
-  The other new public declarations are `nonceOrCodeClearedSlots_setStorage_subset`, `nonceOrCodeClearedSlots_approveStep_subset` (from Hegotá, APPROVE adds no cleared slot but a stuck one), `mem_nonceOrCodeClearedSlots_of_incrementNonce`, `refundSurplus_le`, `CodeAtCodeOrCreated.of_refundFrame`, `PlainAccount.keeps`, `PlainAccount.ne_of_codeOrCreated` and `RebuildState.getStorageOriginal_eq_ofBlock`.
+  The other new public declarations are `nonceOrCodeClearedSlots_approveStep_subset` (from Hegotá, APPROVE adds no cleared slot but a stuck one), `mem_nonceOrCodeClearedSlots_of_incrementNonce`, `refundSurplus_le`, `CodeAtCodeOrCreated.of_refundFrame`, `PlainAccount.keeps`, `PlainAccount.ne_of_codeOrCreated` and `RebuildState.getStorageOriginal_eq_ofBlock`.
   `keepsPlain_approveStep` is now public and holds for any gas meter (`Evm/Call/CreatesPlain.lean`), in place of a private copy for the state gas meter.
 
 - In Lean, the slot surplus proofs drop the condition on the sender of a frame transaction (`Evm/Call/SlotSurplus.lean`, `Evm/Call/SlotSurplusSteps.lean`, `Evm/Call/SlotSurplusCalls.lean`, `Evm/Call/SlotSurplusRun.lean`, `Transactions/StateGasUsed.lean`, [#5613](https://github.com/ethereum/EthLib/issues/5613)).
-  An approval with payment and no nonce keys may make a sender with nonce 0 and no code count fresh slots with no state gas, a case that a reverted creation at its address reaches, but no frame runs code at that sender again, so no write reaches those slots.
-  The new `stuckFreshSlots` are those slots, from Hegotá, in a transaction with no nonce keys, for a frame at another address than the sender, while the sender has a nonce and no code; with `stuckFreshSlots_subset`, `stuckFreshSlots_of_none`, `stuckFreshSlots_of_lt_hegota`, `stuckFreshSlots_of_not`, `stuckFreshSlots_self`, `stuckFreshSlots_subset_of`, `stuckFreshSlots_congr`, `stuckFreshSlots_of_readsMore`, `stuckFreshSlots_congr_here`, `counted_le_of`, `KeepsStuck` with `.refl`, `.trans`, `.symm_of` and `.of_eq`, `slotSurplus_le_of` and `messagePays_iff_of_lt_hegota`.
+  An approval with payment may make a sender with nonce 0 and no code count fresh slots with no state gas, a case that a reverted creation at its address reaches, but no frame runs code at that sender again, so no write reaches those slots.
+  The new `stuckFreshSlots` are those slots, from Hegotá, for a frame at another address than the sender, while the sender has a nonce and no code; with `stuckFreshSlots_subset`, `stuckFreshSlots_of_none`, `stuckFreshSlots_of_lt_hegota`, `stuckFreshSlots_of_not`, `stuckFreshSlots_self`, `stuckFreshSlots_subset_of`, `stuckFreshSlots_congr`, `stuckFreshSlots_of_readsMore`, `stuckFreshSlots_congr_here`, `counted_le_of`, `KeepsStuck` with `.refl`, `.trans`, `.symm_of` and `.of_eq`, `slotSurplus_le_of` and `messagePays_iff_of_lt_hegota`.
   `slotSurplus` and `MessagePays` leave out the stuck slots of the frame or the message; `messagePays_iff_of_lt_hegota`, `slotSurplus_eq_of_lt_hegota` and `childPays_iff_of_lt_hegota` give back the former meanings before Hegotá, and `childStuckLe_of_none` discharges `ChildStuckLe` outside a frame transaction.
   `slotSurplus` is now noncomputable.
   `paysSlots_instruction`, `paysSlots_step`, `processMessage_messagePays`, `processCreateMessage_messagePays` and `processMessageCall_stateGasUsed_nonneg` drop `hready` or `ready`.
@@ -7989,15 +7948,9 @@ Not yet released.
   `sstoreStep_eq_frame` adds both equations after the step, and `sstore_of_accountG_frame` adds them before the frame after the write, which callers now skip with `Triple.pure_pre`.
 
 - In Lean, a run that reaches no frame at an address keeps or wipes its storage in a frame transaction too (`Evm/Call/StorageAway.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
-  `RunBurns.keptOrWipedEmpty`, `keptOrWipedEmpty_processMessage_of_away`, `keptOrWipedEmpty_processCreateMessage_of_away` and `Transactions.keptOrWipedEmpty_processMessageCall_of_away` take `keys : KeyedNoncesElsewhere address message.txEnv` in place of `plain : message.txEnv.frame = none`.
-  The new `KeyedNoncesElsewhere` says that a frame transaction with nonce keys does not have `address` as its nonce manager: an approval with payment writes the slots of the nonce manager by EIP-8250, though no frame runs there.
+  `RunBurns.keptOrWipedEmpty`, `keptOrWipedEmpty_processMessage_of_away`, `keptOrWipedEmpty_processCreateMessage_of_away` and `Transactions.keptOrWipedEmpty_processMessageCall_of_away` no longer take `plain : message.txEnv.frame = none`.
   The payer of an approval is the account of the frame that runs, which is not `address`, and the nonce of the sender only grows.
-  `KeyedNoncesElsewhere.of_none plain` gives the old hypothesis; the new `keptOrWipedEmpty_consumeNonceSet`, `keptOrWipedEmpty_attemptApproval` and `keptOrWipedEmpty_approveStep` carry the approval.
-
-- In Lean, a run that starts with a payer keeps or wipes the storage of an account it does not reach, even when that account is the nonce manager of a frame transaction with nonce keys (`Evm/Call/StorageAway.lean`, `Transactions/StorageAt.lean`, [#5612](https://github.com/ethereum/EthLib/issues/5612)).
-  `RunBurns.keptOrWipedEmpty`, `keptOrWipedEmpty_processMessage_of_away`, `keptOrWipedEmpty_processCreateMessage_of_away` and `Transactions.keptOrWipedEmpty_processMessageCall_of_away` take `keys : KeyedNoncesElsewhere address txEnv ∨ substate.frame.payer.isSome` in place of `KeyedNoncesElsewhere address txEnv`, with the transaction and the substate of the start.
-  An approval writes the state only with payment, and it needs that no payer is set, so a run that starts with a payer writes no nonce slot.
-  The new `keptOrWipedEmpty_approveStep_of_payer`, `stepRules_payerKept`, `BurnStart.frame_child` and `RunBurns.payer_isSome` keep the payer through a run, with `approveStep_of_keeps` and `approveStep_of_payer` (`Evm/Instructions/FrameData.lean`) and `frame_prepareFirstFrame` (`Transactions/Deletion.lean`).
+  The new `keptOrWipedEmpty_attemptApproval` and `keptOrWipedEmpty_approveStep` carry the approval, with `approveStep_of_keeps` and `approveStep_of_payer` (`Evm/Instructions/FrameData.lean`) and `frame_prepareFirstFrame` (`Transactions/Deletion.lean`).
 
 - In Lean, the accountable-safety theorems of fork choice no longer take that the fork of the store is before PQ (`ForkChoice/CheckpointAncestry.lean`, [#5580](https://github.com/ethereum/EthLib/issues/5580)).
   `Store.ForwardReachableWith.pubkeysDistinct_of_blockState` and `Store.ForwardReachableWith.countedRun_enoughStake` take `keys : ¬ LegacyKeyCollision pre.legacyKeys` in place of `beforePq : fork < .pq`.
@@ -8031,10 +7984,10 @@ Not yet released.
   `vote_key_of_uncrossed` (`DirectSafety/Identity.lean`) and `EpochCall.pubkeysDistinct_of_keys` (`DirectSafety/Fields.lean`) are new.
 
 - In Lean, `stateTransition_gas_lt_of_fusaka` drops its hypothesis `framed`, which asked from Hegotá for a gas limit of the block below `2^63` when the block holds a frame transaction.
-  `messagesStatePaid` (`Execution/Proofs/Transactions/FrameStateGas.lean`) proves that each message of a frame draws from its pool at most 8160 state gas per unit of execution gas it spends, plus one approval allowance, for a transaction of at most 16 nonce keys.
+  `messagesStatePaid` (`Execution/Proofs/Transactions/FrameStateGas.lean`) proves that each message of a frame draws from its pool at most 8160 state gas per unit of execution gas it spends, plus one approval allowance.
   So each frame records at most its bound in state gas (`frameStatePaid`), and the gas of every Fusaka block, frame transactions included, fits in 64 bits with no hypothesis (`stateTransition_gas_lt_of_fusaka`).
   New: `frameStatePaid`, `substatePayer`, `NoncesPaid`, `StepResult.Reaches`, `rel_runFrame_of_reaches` and `attemptApproval_pool`; `applyFrameTransaction_gasUsed_le` and `applyTransactions_cumulativeGasUsed_le_weights` take no hypothesis on the frames.
-  `processMessage_messageStatePaid` and `processCreateMessage_messageStatePaid` (`Execution/Proofs/Evm/Call/StatePaid.lean`) give that bound for every call and every creation under the meter of a frame transaction, at every fork, when each nonce consumption of the transaction takes at most the allowance.
+  `processMessage_messageStatePaid` and `processCreateMessage_messageStatePaid` (`Execution/Proofs/Evm/Call/StatePaid.lean`) give that bound for every call and every creation under the meter of a frame transaction, at every fork, when each nonce increment of the transaction takes at most the allowance.
 
 - In Lean, `gasSpent_chargeRules` (`Execution/Proofs/Evm/Call/StatePaidParts.lean`) is a third instance of `ChargeRules`, and `ChargeRules.frameStep_keeps_of_ne_approve` (`Execution/Proofs/Evm/Call/ChargeSteps.lean`) gives the relation for each instruction of a frame transaction but APPROVE; the theorems that remain in `StatePaidParts.lean` keep their statements.
   Gone: the `gasSpent_` theorems of one instruction, `gasSpent_twoWordRead` and `gasSpent_fourWordCopy` (`StatePaidSteps.lean`), and the `MeterRules` theorems of the frame family other than `MeterRules.frameStep_keeps`.
@@ -8150,7 +8103,8 @@ Not yet released.
 
 - In Lean, the noninterference theorems of a message cover the frame transactions of EIP-8141.
   `processMessage_agrees`, `processCreateMessage_agrees` (`Evm/Call/NoninterferenceRun.lean`), `processMessageCall_agrees` (`Transactions/Noninterference.lean`), `step_agrees` and `instruction_agrees` no longer ask for a message of no frame transaction.
-  They take `FrameReadsIn` instead (new `Evm/FrameAgreement.lean`: the sets hold the sender, its nonce slots and, with nonce keys, the nonce manager), and, in an assertion frame, `WritesRead` (new `Evm/Call/WritesRead.lean`: from Paris, every write is read) or `WritesIn` for one step; a message of no frame transaction meets both.
+  They take `FrameReadsIn` instead (new `Evm/FrameAgreement.lean`: the sets hold the sender of the frame transaction), which a message of no frame transaction meets.
+  `WritesRead` (new `Evm/Call/WritesRead.lean`) shows that from Paris every write of a run is also a read.
   The rule `FrameStepRules.sstore` (`Evm/Call/StepRules.lean`) takes the read of the key as a new premise.
   `rel_applyAuthorization`, `rel_foldlM_applyAuthorization` and `rel_prepareFirstFrame` move from `Transactions/StorageAt.lean` to the new `Transactions/FirstFrameRel.lean`.
 
@@ -8159,7 +8113,6 @@ Not yet released.
   Before Hegotá, or for a transaction other than a frame transaction, its clause is the old conclusion.
   For a frame transaction, `checkFrameInclusion` on an agreeing block state accepts it with a state that agrees, from which `processFrameTransaction` gives the same output up to an agreeing state.
   The new `Transactions/FrameNoninterference.lean` proves it: `checkFrameInclusion_agrees` for any sets that hold the reads of the checks; `executeFrame_agrees`, `runFrames_agrees`, `processFrameTransaction_agrees` and `frameTransaction_agrees` for sets that also cover the block and hold the reads of the run.
-  These four take the nonce manager in the sets when the transaction has nonce keys; a block access list names it, since it names one of its slots.
 
 - In Lean, the nonce theorems of a block, its body and a run of blocks now cover the frame transactions of EIP-8141.
   `applyTransactions_keepsNonces`, `applyTransactions_nonce_gt`, `applyTransactions_sender_nonceAbove`, `applyTransactions_nonce_lt`, `applyBody_keepsNonces`, `applyBody_nonce_gt`, `applyBody_sender_nonceAbove`, `applyBody_nonce_lt`, `ChainRun.nonce_lt` and `ChainRun.eq_of_nonce_eq` (`Blocks/Replay.lean`) no longer ask for blocks with no frame transaction.
@@ -8168,7 +8121,7 @@ Not yet released.
   `applyBody_exists_recoverSender` and `ChainRun.eq_of_transactionAt` keep the condition (`RunRegular` for a run): a frame transaction has no signature that names a sender.
 
 - In Lean, `stateTransition_eq_error_invalid` (`Blocks/NeverAborts.lean`) now covers the frame transactions of EIP-8141.
-  It no longer asks for a block with no frame transaction; from Hegotá, a block with a frame transaction with nonce keys needs the nonce manager of EIP-8250 in the state before it (`nonceManager`, as for `stateTransition_ne_noAccount`).
+  It no longer asks for a block with no frame transaction.
 
 - In Lean, the overflow theorems of a block and its body now cover the frame transactions of EIP-8141, and take no new hypothesis.
   `applyBody_ne_balanceOverflow` and `stateTransition_ne_balanceOverflow` (`Blocks/Overflow.lean`) no longer ask for blocks with no frame transaction.
@@ -8178,11 +8131,8 @@ Not yet released.
 
 - In Lean, the no-account theorems of a block and its body now cover the frame transactions of EIP-8141.
   `applyBody_ne_noAccount` and `stateTransition_ne_noAccount` (`Blocks/NoAccount.lean`) no longer ask for blocks with no frame transaction.
-  From Hegotá, a block with a frame transaction with nonce keys needs a nonce or code at the nonce manager of EIP-8250 in the state before it (`nonceManager`, as for the rebuild); `applyBody_ne_noAccount` now takes the start state before that hypothesis.
-  Without it the theorem is false: an approval with nonce keys writes the slots of the nonce manager, and aborts for no account when it has none.
-  `Evm.processMessage_ne_noAccount` and `Evm.processCreateMessage_ne_noAccount` take `Evm.ApproveHosted` in place of a message of no frame transaction: keyed nonces find the nonce manager settled.
-  `Transactions.FrameSteps.FrameAborts` records that an approval aborts only for nonce keys, on a state of the property where the nonce manager has no account.
-  New: `Evm.ApproveHosted` (with `of_none` and `mono`), `Evm.ApproveAbsent`, `Evm.step_eq_error_state_of_ready`, `Evm.attemptApproval_aborted_absent`, `Evm.foldlM_setStorage_absent`, `Transactions.FrameSteps.defaultVerifyCode_aborted_absent`, `Transactions.FrameHasNonceOrCode`, `Transactions.processFrameTransaction_ne_noAccount` and the theorems that a transaction, a frame transaction and each step of a body before the withdrawals keep each nonce or code (`Transactions/KeepsNonceOrCode.lean`, `Transactions/FrameNoAccount.lean`, `Blocks/KeepsNonceOrCode.lean`); `Transactions.hosts_prepareFirstFrame` and `Transactions.hasNonceOrCode_prepareFirstFrame` are now public.
+  `Evm.processMessage_ne_noAccount` and `Evm.processCreateMessage_ne_noAccount` no longer ask for a message of no frame transaction.
+  New: `Transactions.FrameHasNonceOrCode`, `Transactions.processFrameTransaction_ne_noAccount` and the theorems that a transaction, a frame transaction and each step of a body before the withdrawals keep each nonce or code (`Transactions/KeepsNonceOrCode.lean`, `Transactions/FrameNoAccount.lean`, `Blocks/KeepsNonceOrCode.lean`); `Transactions.hosts_prepareFirstFrame` and `Transactions.hasNonceOrCode_prepareFirstFrame` are now public.
 
 - In Lean, six error theorems of a block and its body now cover the frame transactions of EIP-8141, and take no new hypothesis.
   `stateTransition_systemCallFailed` and `stateTransition_ne_systemCallFailed_state` (`Blocks/Halts.lean`), `applyBody_ne_insufficientBalance` and `stateTransition_ne_insufficientBalance` (`Blocks/Funded.lean`), and `applyBody_aborted` and `stateTransition_aborted` (`Blocks/StateAborts.lean`) no longer ask for blocks with no frame transaction.
@@ -8234,7 +8184,7 @@ Not yet released.
 
 - In Lean, the nonce theorems of a block now cover the frame transactions of EIP-8141.
   `applyTransactions_noncesFit`, `applyBody_noncesFit`, `stateTransition_noncesFit`, `stateTransition_rebuild_nonce` and `applyBody_nonceChanges_le` no longer ask for blocks with no frame transaction, and take no new hypothesis.
-  `stateTransition_rebuild_nonce_of_wipeAllowed` and `stateTransition_rebuild_nonce_of_rebuildableBlock` take, in place of that condition, the hypothesis on the nonce manager that `stateTransition_rebuild_of_wipeAllowed` takes.
+  `stateTransition_rebuild_nonce_of_wipeAllowed` and `stateTransition_rebuild_nonce_of_rebuildableBlock` no longer ask for that condition either.
   The new module `Transactions/FrameNoncesFit.lean` proves `processFrameTransaction_noncesFit` and `checkFrameInclusion_noncesFit`, through `FrameNoncesFit`, `FrameNoncesFit.of_sameWrites` and `frameSteps_noncesFit`.
   `applyFrameTransaction_noncesFit` and `applyBodyTransaction_noncesFit` are new, and so is `noncesFit_attemptApproval`, which `noncesFit_approveStep` now uses.
 
@@ -8257,10 +8207,9 @@ Not yet released.
 
 - In Lean, the storage invariant of a contract (`Blocks/StorageInvariant.lean`) now covers the frame transactions of EIP-8141.
   `goodAt_applyBody`, `goodAt_stateTransition` and `BlockChain.Reaches.goodAt` no longer ask for blocks with no frame transaction.
-  From Hegotá they take `FramesKeepCode` with `FrameGasMeter`, the gas meter of frames, when a block holds a frame transaction, and `NonceSafe` when it holds one with nonce keys.
+  From Hegotá they take `FramesKeepCode` with `FrameGasMeter`, the gas meter of frames, when a block holds a frame transaction.
   `BodyApart` reads the transactions of the body through `applyBodyTransaction`, and gains a clause for frame transactions (`FrameTransactionApart`); before Hegotá that clause says nothing.
   The new module `Transactions/FrameStorageInvariant.lean` proves `executeFrame_goodAt`, `runFrames_goodAt` and `processFrameTransaction_goodAt`.
-  `Evm.ApproveSafe` asks `NonceSafe` only in a frame transaction with nonce keys, and `ApproveSafe.of_none` gives it for a message in no frame transaction.
   `GoodAt.of_attemptApproval` is new.
   `executeFrame` builds the call of a frame with the new `frameCall`, `frameOrigin` and `frameWarm`, and `processFrameTransaction` starts the loop at `FrameLoop.start`; the behaviour is the same.
 
@@ -8295,8 +8244,6 @@ Not yet released.
   The frames of EIP-8141 run their messages with `FrameGasMeter` and not through `processMessageCall`, so the theorem still says nothing about the state gas of a frame.
   `Evm.Keyless` and `Evm.SenderStorageReady.of_kept` are now public.
 
-- In Lean, the statements on frame transactions of EIP-8141 say "no nonce keys" one way, `nonceKeys = []`: `Evm.SenderStorageReady` and `Evm.attemptApproval_approved` read it so instead of `nonceKeys.isEmpty = true`.
-
 - In Lean, the bridge from one counter of gas to the state gas meter of EIP-8037 accepts TXPARAM of EIP-8141 right after a PUSH of its parameter, for every parameter but `0x0C`.
   Parameter `0x0C` pushes the state gas pool, which is zero under one counter and the reservoir under the state gas meter, so a later JUMPI can branch apart.
   `Evm.Logic.SupportedCode` checks that TXPARAM at an opcode position follows only such a PUSH (`Evm.Logic.FixesParam`) and that the code does not start with it.
@@ -8308,7 +8255,7 @@ Not yet released.
 - In Python, `transactions.check` and `transactions.intrinsic_gas` take a frame transaction of EIP-8141 from Hegotá: the check passes the chain and the static rules, and returns the sender that the transaction names with its intrinsic gas.
   `transactions.run` runs a frame transaction as a block runs it, and `Run` gains the field `receipt`, the typed encoding of the receipt.
   `Run.succeeded` is `None` for a frame transaction, whose frames each have a status.
-- In Lean, the rollback of an atomic batch and of the body after a failed `ASSERT` frame keeps the reads and the created accounts of the frames that unroll (`FrameRun.rollback`), so the block access list holds their accesses.
+- In Lean, the rollback of an atomic batch keeps the reads and the created accounts of the frames that unroll (`FrameRun.rollback`), so the block access list holds their accesses.
 - In Lean, `RlpError` gains `scalarOutOfRange value bound`, with code 16, and a frame status of 3 or more fails with it in place of `scalarTooLarge`.
 - In Lean, `WireReceipt` is an inductive with a case for one call and a case for a frame receipt, which from Hegotá crosses eth/69 in the form of EIP-8141.
   `toConsensus_ofConsensus` states that, from Hegotá, a receipt comes back through eth/69 only when it is a frame receipt exactly when its type is 6.
@@ -8494,41 +8441,6 @@ Not yet released.
     `deserialize_serialize_of` reads back the bytes of a value that reads back from its untyped value.
     `LawfulSszType.decode_cases` is now `LawfulSszProjection.decode_cases`, and `LawfulSszFields.roots_total` is now `LawfulSszFieldsProjection.roots_total`.
   - Containers, progressive and fork-chosen containers, fork-chosen lists and rooted fork-chosen lists are lawful projections when their parts are (`LawfulSszProjection.container`, `LawfulSszProjection.progressiveContainer`, `LawfulSszProjection.forkContainer`, and instances for the lists).
-
-- In Lean and Python, the fork Hegotá no longer has the fork-choice enforced inclusion lists of EIP-7805.
-  consensus-specs moved EIP-7805 out of Heze into an optional feature on 2026-12-04 ([consensus-specs#5927](https://github.com/ethereum/consensus-specs/pull/5927)), and EthLib specifies forks only, so both layers drop it.
-  Heze now has the bid, the topics and the req/resp protocols of Gloas.
-  - In Python, `consensus.inclusion_list_satisfaction` and `engine.get_inclusion_list` are removed.
-    `consensus.get_execution_payload_bid` and `consensus.get_self_built_execution_payload_bid` lose the argument `inclusion_list_bits`, and `consensus.reqresp_is_valid_response` loses the argument `committee`.
-  - The containers `InclusionList`, `SignedInclusionList`, `InclusionListBits` and `InclusionListCommittee` are removed, with the store of inclusion lists, the committee and its domain `DOMAIN_INCLUSION_LIST_COMMITTEE`.
-    The presets `INCLUSION_LIST_COMMITTEE_SIZE`, `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_HEZE` and `MAX_SIGNED_INCLUSION_LIST_SIZE` are removed.
-    The configurations `INCLUSION_LIST_DUE_BPS`, `MAX_REQUEST_INCLUSION_LIST`, `MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS` and `MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST` are removed.
-  - `ExecutionPayloadBid` loses the field `inclusion_list_bits`, so it has the same twelve fields at Gloas and Heze, and `upgradeBidToHeze` copies the Gloas bid field by field.
-    `Parameters.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE` is removed: the gossip limit of a bid is `preset.MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE` at every fork from Gloas.
-    The gossip check of a bid no longer ignores a bid for its inclusion bits.
-  - The `inclusion_list` gossip topic and the `inclusion_lists_by_indices` protocol are removed.
-  - The fork choice store loses `inclusionLists` and `payloadInclusionListSatisfaction`.
-    `onInclusionList`, `checkInclusionList`, `recordEnvelope`, `recordPayloadInclusionListSatisfaction`, `isPayloadInclusionListSatisfied`, `recordValidatedInclusionListSatisfaction`, `OptimisticStore.onValidatedPayload` and `BlockSources.inclusionListSatisfied` are removed, with the `inclusionList` steps of the reachable store and of the network model.
-  - `onExecutionPayloadEnvelope` no longer returns early at Heze for a payload that the store holds, so it acts as at Gloas.
-    Its theorems `Store.onExecutionPayloadEnvelope_ok`, `_of_ok`, `_of_unknown`, `_of_data_error`, `_of_invalid`, `_changes`, `_verified` and `_isPayloadVerified_iff` lose the hypothesis `fresh`, and `_changes` now says that only the map of payload envelopes changes.
-    The theorems of `shouldExtendPayload` lose the hypothesis `satisfied`.
-  - `Execution.blocks_of_partiallySynchronous_of_anchorSlot` is renamed back to `Execution.blocks_of_partiallySynchronous`.
-    It, `Execution.payloadVerified_of_partiallySynchronous` and `VoteAt.validatePayloadVote_or_collision` lose the hypothesis `anchorSlot`, which only the inclusion lists needed.
-    `Store.Reachable.payloadInclusionListSatisfaction_isSome` and `getForkchoiceStore_heze` are removed.
-  - `ForkChoiceError` loses its nine inclusion list errors and `payloadNotOptimistic`, which only the inclusion lists raised.
-    Their codes 43 to 52 are retired and not reused, and code 53 keeps its meaning.
-  - `getSignedInclusionList`, `getPayloadInclusionListTransactions`, `getBidInclusionListBits` and `isBidInclusionListInclusive` are removed.
-    `getExecutionPayloadBid` and `getSelfBuiltExecutionPayloadBid` lose the argument of the inclusion list bits.
-    The payload attributes of a Heze proposer carry no inclusion list, and `prepareExecutionPayloadGloas_eq_ok` loses that conjunct.
-  - In the Engine API, `engine_newPayloadV6`, `engine_forkchoiceUpdatedV5`, `PayloadAttributesV5`, `PayloadStatusV2` and `engine_getInclusionListV1` are removed, since the Bogotá document of execution-apis defines only these methods of EIP-7805.
-    EthLib defines versions 1 to 5 of `engine_newPayload` and versions 1 to 4 of `engine_forkchoiceUpdated`.
-    `exists_acceptsFork_iff` and `exists_attributesTakeFork_iff` now end before Hegotá: some version takes a fork exactly when the fork is from Paris to Glamsterdam.
-    No version takes a payload or attributes of Hegotá yet, so Heze calls no version of `engine_newPayload` (`newPayloadVersion .hegota = 0`).
-    `PayloadAttributes` loses `inclusionListTransactions`, `attributesForkAt` maps Hegotá to the structure of Glamsterdam, and the input of a payload ID loses its inclusion list part.
-  - The Heze vectors of consensus-specs v1.7.0-beta.5 encode the bid of EIP-7805.
-    So the vendored Heze cases that hold a state, a block, a body or a bid are removed, with the `ssz_static` Heze cases of those containers and of `InclusionList` and `SignedInclusionList`.
-    Heze vector coverage returns with the next release of consensus-specs.
-  - Migration: drop the inclusion list arguments and calls, and any handling of the codes 43 to 52 of `ForkChoiceError`.
 
 - In Lean and Python, the fork timeline ends at PQ, after Hegotá: the post-quantum upgrade of the consensus layer, whose signatures EIP-8530 specifies.
   - `Fork.pq` is the last case of `Fork`, with the name `pq`, and `Fork.last` is now `pq`.
@@ -8799,12 +8711,6 @@ Not yet released.
   `execution.network.session` reports such a send as `refused`, where it reported `sent`.
   In Lean, `sendEth` (`Execution/Network/Session.lean`) reads the type of each transaction with `mayBroadcastWire` (`Execution/Network/Transactions.lean`).
   `mayBroadcastWhole` (`Execution/Network/Pool.lean`) and `mayBroadcastWire` both read the type through `mayBroadcastType`.
-
-- `engine.get_inclusion_list` leaves out a candidate of type `0x03`, a blob transaction, or `0x06`, a frame transaction of EIP-8141.
-  EIP-7805 at `edba685` skips both in step 2 of its check, and says the method should omit them; `bogota.md` asks the same for blob transactions.
-  A skipped candidate takes no bytes, so a later one can still join the list.
-  In Lean, `skippedByInclusionList` (`Engine/GetInclusionList.lean`) states the rule, and `not_skipped_of_getInclusionList` (`Engine/Proofs/GetInclusionList.lean`) states that no answer holds such a transaction.
-  `selectInclusionList_of_valid` gains the hypothesis that no candidate is skipped.
 
 - A JSON-RPC object without an identifier whose `params` is neither an array nor an object gets the error `-32600`.
   The response has the identifier `null`, alone or in a batch.
@@ -9610,12 +9516,9 @@ Not yet released.
   `Transactions.keptOrWiped_applyAuthorization` and `Transactions.keptOrWiped_foldlM_applyAuthorization` are gone; `Transactions.rel_applyAuthorization` and `Transactions.rel_foldlM_applyAuthorization` prove the same for any relation of states that each write keeps.
 
 - The consensus vectors move to consensus-specs `v1.7.0-beta.5` ([#1368](https://github.com/ethereum/EthLib/issues/1368)).
-  In Lean, `Config.INCLUSION_LIST_DUE_BPS` is 7500 basis points in both configurations, in place of 6667: that is 9 s of a 12-second slot, as EIP-7805 states.
   The new field `Config.MIN_TRANSACTION_GAS`, 4096 in both configurations, is a lower bound on the gas of one transaction from Gloas, and the Beacon API lists it.
   The upgrade to Gloas clears the availability bit of the payload of the fork slot ([#3515](https://github.com/ethereum/EthLib/issues/3515)).
   `upgradeToGloas_executionPayloadAvailability` (`Consensus/Proofs/Transition/Upgrade.lean`) shows that every other bit is set.
-  From Heze, the store that starts from an anchor records the payload of the anchor as satisfying its inclusion lists.
-  `getForkchoiceStore_heze` (`Consensus/Proofs/ForkChoice/Store.lean`) states it.
   At Fulu, the data of a block is available only when each sampled column carries its header and an inclusion proof to its body.
   `columnsAvailable_ok_iff`, `validateDataAvailability_ok_of_fulu` and `validatePayloadData_ok_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`) state the new check.
   From Gloas, the proposer decides whether to build on the full head at the slot of its state, not at the current slot of the store.
@@ -9907,12 +9810,6 @@ Not yet released.
   `spec_getFee` of the request contracts of EIP-7002 and EIP-7251, and `spec_get` of the contracts of EIP-2935 and EIP-4788, drop a hypothesis `fork < .glamsterdam` that their proofs did not use.
   From Glamsterdam, their runs with no error carry to the state gas meter through `Reaches.followsMeter`.
   Migration: drop that argument.
-
-- From Heze, `Consensus.Store.onExecutionPayloadEnvelope` returns the store unchanged for an envelope of a block whose payload the store already holds, before any other check.
-  So a second delivery of an envelope no longer records its answer on the inclusion lists again.
-  `Store.onExecutionPayloadEnvelope_ok`, `Store.onExecutionPayloadEnvelope_inclusionListSatisfied`, `Store.onExecutionPayloadEnvelope_ne_ok_of_invalidated` and `Store.isPayloadInclusionListSatisfied_of_notValidated` take a hypothesis that the payload is new from Heze.
-  `Store.onExecutionPayloadEnvelope_of_known` gives the unchanged store, and `Store.onExecutionPayloadEnvelope_changes` the fields that an accepted envelope can change.
-  `Store.onExecutionPayloadEnvelope_isPayloadVerified_iff` gives the verified payloads after an envelope, and `Store.onExecutionPayloadEnvelope_isPayloadInclusionListSatisfied_of_known` states that the handler never changes the answer for a payload that the store holds.
 
 - In Lean, a run from genesis stays on the fork schedule at every ordered configuration, Altair at epoch zero included, whenever the upgrades due at genesis succeed ([#4624](https://github.com/ethereum/EthLib/issues/4624)).
   `Run.onSchedule_of_genesis` (`Consensus/Proofs/Transition/Schedule.lean`) takes the run from the state after the upgrades due at the slot of genesis, in place of a run from genesis itself.
@@ -11749,13 +11646,12 @@ Not yet released.
 
 - In Lean, the errors of the fork choice, of weak subjectivity and of custody carry the values that their check compared, and their codes keep their meaning.
   - `ForkChoiceError.anchorStateMismatch` takes the state root of the anchor block and the root of the anchor state.
-  - `futureBlock`, `attestationNotYetDue`, `ptcVoteNotCurrent`, `futureInclusionList` and `inclusionListTooOld` also take the current slot.
+  - `futureBlock`, `attestationNotYetDue` and `ptcVoteNotCurrent` also take the current slot.
   - `blockNotAfterFinalized` also takes the first slot of the finalized epoch, and `targetEpochNotRecent` the current epoch.
   - `targetEpochMismatch` also takes the epoch of the slot, `targetNotCheckpointBlock` the root of the checkpoint block, and `terminalBlockHashNotActive` the activation epoch.
   - `futureVote` also takes the slots of the attestation and of the block, `notPreviousSlot` and `dependentBlockTooLate` the two slots they compared.
   - `invalidIndexedAttestation` takes the attestation data, and `notSlashable` the data of both attestations.
-  - `invalidPayloadAttestation` and `invalidInclusionListSignature` take the validator index and the slot.
-  - `invalidInclusionListSize` also takes the limit, and `emptyInclusionListTransaction` the position of the first empty transaction.
+  - `invalidPayloadAttestation` takes the validator index and the slot.
   - `WeakSubjectivityError.blockRootMismatch` takes the checkpoint root and the root that the state holds.
   - `CustodyError.outOfFuel` takes the number of groups found and the number asked for.
 
@@ -12689,17 +12585,17 @@ Not yet released.
   The sizes are unchanged: a 32-byte seed, a 32-byte public key and a 7740-byte signature.
   The public key is now `PK.seed` then the root, 16 bytes each, in place of the root then the public parameter.
   The Python constant `sphincs.PUBLIC_PARAM_LEN` and the C export `eth_sphincs_const_public_param_len` are removed.
-- The gossip topics of Heze are now those of Gloas followed by `inclusion_list` ([#1469](https://github.com/ethereum/EthLib/issues/1469)).
+- The gossip topics of Heze are now those of Gloas ([#1469](https://github.com/ethereum/EthLib/issues/1469)).
   `consensus.gossip_topics` and `consensus.gossip_topic_bound` now answer at `hegota`, where they raised `ConsensusError`.
   The error of code 304 is gone, since every fork now has a list of topics, and no other error takes that code.
   In Lean, `Config.gossipTopics` returns a `List GossipTopic`, where it returned an `Option`.
-- The gossip bounds of four topics are now held to the size limits that the networking specification sets on their messages ([#1610](https://github.com/ethereum/EthLib/issues/1610)).
-  `consensus.gossip_topic_bound` answers the limit for `beacon_aggregate_and_proof`, `attester_slashing` and `execution_payload_bid` from `glamsterdam`, and for `inclusion_list` at `hegota`, where it answered the payload cap of 10485760 bytes.
-  On mainnet the limits are 16829, 2097616, 196932 and 41112 bytes, and that of a bid is 196934 bytes at `hegota`.
+- The gossip bounds of three topics are now held to the size limits that the networking specification sets on their messages ([#1610](https://github.com/ethereum/EthLib/issues/1610)).
+  `consensus.gossip_topic_bound` answers the limit for `beacon_aggregate_and_proof`, `attester_slashing` and `execution_payload_bid` from `glamsterdam`, where it answered the payload cap of 10485760 bytes.
+  On mainnet the limits are 16829, 2097616 and 196932 bytes.
   In Lean, `topicBound_eq` now takes a topic without a size limit, and `decodePayload_message` a message within the size limit of its topic.
-- Data column sidecars on gossip and in responses, and inclusion lists in responses, are now held to the size limits of the networking specification ([#1618](https://github.com/ethereum/EthLib/issues/1618)).
+- Data column sidecars on gossip and in responses are now held to the size limits of the networking specification ([#1618](https://github.com/ethereum/EthLib/issues/1618)).
   From `glamsterdam`, `consensus.gossip_topic_bound` answers 44072 bytes on mainnet and 18920 on minimal for `data_column_sidecar_{subnet_id}`, where it answered the payload cap of 10485760 bytes.
-  `consensus.reqresp_response_bounds` answers (56, 44072) on mainnet and (56, 18920) on minimal for `data_column_sidecars_by_range` and `data_column_sidecars_by_root`, and (152, 41112) for `inclusion_lists_by_indices` at `hegota`.
+  `consensus.reqresp_response_bounds` answers (56, 44072) on mainnet and (56, 18920) on minimal for `data_column_sidecars_by_range` and `data_column_sidecars_by_root`.
   Their largest length was the payload cap of 10485760 bytes.
   The limit of a sidecar is its size with a cell and a proof for each blob of the largest blob limit.
   In Lean, `GossipTopic.sizeLimit` now takes the configuration, and the gossip `sizeLimit_ne_none_iff` names the data column sidecar topics.
@@ -12804,7 +12700,7 @@ Not yet released.
   The other chunks have the fork of the exchange.
   Blocks by range and by root send a digest from version 2.
   Blocks by head and the four light client protocols send one in every version.
-  So do the blob and data column sidecar protocols, the payload envelope protocols and inclusion lists by indices.
+  So do the blob and data column sidecar protocols and the payload envelope protocols.
   A digest that no epoch of the chain has raises `ConsensusError` with the new code 305.
   A digest of a fork before the first type of the protocol raises it with code 301.
   The Phase 0 digest on a light client protocol is such a digest.

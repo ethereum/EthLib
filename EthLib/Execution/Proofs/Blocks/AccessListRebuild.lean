@@ -81,9 +81,6 @@ A transaction may also need `T` of the block state where it runs.
 These are assumptions on the calls, which this file does not prove. -/
 structure KeepsFollowable (env : BlockEnvironment fork) (P : BlockState → Prop)
     (W : Address → Prop) (T : BlockState → Transaction → Prop) : Prop where
-  /-- The nonces of EIP-8253, at the first block of the provisional fork. -/
-  bump : ∀ block tx, P block → bumpNonces fork block env.zeroNonceAccounts = .ok tx →
-    KeepsIf P W block tx
   /-- Each system call. -/
   systemCall : ∀ block target data out, P block →
     systemCall env block target data = .ok out → KeepsIf P W block out.state
@@ -145,35 +142,24 @@ private theorem BodyState.join_keeps {P : BlockState → Prop} {W : Address → 
 
 /-- The system calls at the start keep the property and the builder, at the same position. -/
 private theorem startSystemCalls_tracks {env : BlockEnvironment fork} {P : BlockState → Prop}
-    {W : Address → Prop} {parentHash : Hash32} {body0 body' : BodyState} {base : BlockState}
+    {W : Address → Prop} {parentHash : Hash32} {body body' : BodyState} {base : BlockState}
     {T : BlockState → Transaction → Prop}
-    (hkeep : KeepsFollowable env P W T) (hP0 : P body0.block)
-    (hcalls : startSystemCalls env parentHash body0 = .ok body') :
-    P body'.block ∧ ClearsLe body0.block body'.block ∧
-      (WipesIn W body'.block → body0.builder.Tracks base body0.block →
+    (hkeep : KeepsFollowable env P W T) (hP : P body.block)
+    (hcalls : startSystemCalls env parentHash body = .ok body') :
+    P body'.block ∧ ClearsLe body.block body'.block ∧
+      (WipesIn W body'.block → body.builder.Tracks base body.block →
         body'.builder.Tracks base body'.block) ∧
-      body'.builder.index = body0.builder.index := by
-  obtain ⟨body, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok hcalls
-  -- The nonces of EIP-8253 join the body first, as a call of their own.
-  have hbody : P body.block ∧ ClearsLe body0.block body.block ∧
-      (WipesIn W body.block → body0.builder.Tracks base body0.block →
-        body.builder.Tracks base body.block) ∧
-      body.builder.index = body0.builder.index := by
-    rcases bumpBody_eq_ok hBump with rfl | ⟨tx, htx, hJoin⟩
-    · exact ⟨hP0, fun _ h => h, fun _ h => h, rfl⟩
-    · exact BodyState.join_keeps (hkeep.bump _ _ hP0 htx) hJoin
-  have hP := hbody.1
-  have hmid : P mid.block ∧ ClearsLe body0.block mid.block ∧
-      (WipesIn W mid.block → body0.builder.Tracks base body0.block →
+      body'.builder.index = body.builder.index := by
+  obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok hcalls
+  have hmid : P mid.block ∧ ClearsLe body.block mid.block ∧
+      (WipesIn W mid.block → body.builder.Tracks base body.block →
         mid.builder.Tracks base mid.block) ∧
-      mid.builder.index = body0.builder.index := by
+      mid.builder.index = body.builder.index := by
     by_cases hDencun : .dencun ≤ fork
     · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
-      obtain ⟨h₁, h₂, h₃, h₄⟩ := BodyState.join_keeps (hkeep.systemCall _ _ _ _ hP hOut) hJoin
-      exact ⟨h₁, hbody.2.1.trans h₂,
-        fun hwipes h => h₃ hwipes (hbody.2.2.1 (hwipes.of_clearsLe h₂) h), h₄.trans hbody.2.2.2⟩
+      exact BodyState.join_keeps (hkeep.systemCall _ _ _ _ hP hOut) hJoin
     · obtain rfl := hNoFirst hDencun
-      exact hbody
+      exact ⟨hP, fun _ h => h, fun _ h => h, rfl⟩
   by_cases hPectra : .pectra ≤ fork
   · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
     obtain ⟨h₁, h₂, h₃, h₄⟩ :=
@@ -381,11 +367,11 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
     --
     -- So does SELFDESTRUCT, which deletes the account before Glamsterdam and clears it from then.
     (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
-      KeepsFollowable (blockEnvironment chain.config hashes block.header chain.parentFork none
+      KeepsFollowable (blockEnvironment chain.config hashes block.header none
           chain.verifiers) P W T)
     -- Each transaction has `T` of the block state where the body runs it.
     (htx : ∀ hashes, recentHashes chain.recent = .ok hashes →
-      TransactionsMeet (blockEnvironment chain.config hashes block.header chain.parentFork none
+      TransactionsMeet (blockEnvironment chain.config hashes block.header none
           chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ T)
     -- The state before the block has that property.
@@ -393,14 +379,14 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
     -- `W` holds at each address whose storage the body wipes.
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block
+          none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, W address)
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block
+          none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in the header is the hash of the list that the builder built after the body.
       BlockAccessList.hash output.body.builder.build =

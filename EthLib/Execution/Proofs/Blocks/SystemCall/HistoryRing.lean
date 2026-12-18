@@ -201,7 +201,7 @@ theorem codeHyp_CODE : CodeHyp CODE where
 /-- From Shapella, each call that runs the code keeps the ring, with one counter of gas. -/
 theorem framesKeepCode (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork) :
     FramesKeepCode HISTORY_STORAGE_ADDRESS CODE fork Nat Ring := by
-  intro bound runChild _ message state substate meter after within hat hcode _ _ _ good _ hrun herr
+  intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
   have start : At CODE message 0 [] .empty meter state substate .empty
       (startFrame message state substate meter) := by
     refine ⟨hcode, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -225,7 +225,6 @@ theorem ring_of_reaches {chain chain' : BlockChain}
     (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg))
     (fun _ _ _ h hg _ => absurd (Nat.lt_of_lt_of_le h.2.1 (by decide)) (Nat.not_lt.mpr hg))
     (fun _ _ _ h => h.2.2)
-    (fun _ _ _ h hg => absurd (Nat.lt_of_lt_of_le h.2.1 (by decide)) (Nat.not_lt.mpr hg))
     (fun _ _ _ h hg => absurd (Nat.lt_of_lt_of_le h.2.1 (by decide)) (Nat.not_lt.mpr hg)) start
 
 end EthLib.Execution.Blocks.HistoryStorage

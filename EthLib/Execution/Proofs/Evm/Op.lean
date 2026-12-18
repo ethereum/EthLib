@@ -103,8 +103,6 @@ def addedOpcodes : List (UInt8 × Fork) :=
     -- APPROVE and the six introspection instructions, EIP-8141
     (0xaa, .hegota), (0xb0, .hegota), (0xb1, .hegota), (0xb2, .hegota), (0xb3, .hegota),
     (0xb4, .hegota), (0xb5, .hegota),
-    -- TXTRACE and EVENTDATACOPY, EIP-7906
-    (0xb6, .provisional), (0xb7, .provisional),
     -- SETSELFDELEGATE, EIP-7851
     (0xa7, .hegota)]
 

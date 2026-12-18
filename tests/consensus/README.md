@@ -14,7 +14,7 @@ Each file keeps its upstream bytes and its upstream path below `parameters/`, an
 - Each configuration in Lean holds every value of its file, except three kinds.
   The gossip message ID defines the two message domains of the file as constants, so the configuration leaves them out.
   It leaves out the fork version and epoch of Izar, the fork after Heze in the release, which EthLib names PQ with another fork version.
-  It also leaves out the values of the feature forks of EIP-8198 and EIP-7805, which no fork schedules.
+  It also leaves out the values of the feature forks, which no fork schedules: those under a comment that names an EIP alone.
 - At each fork from Phase 0 on, the parameters in Lean hold each value that a fork replaces.
   Each one is the value of the latest fork that names it.
 

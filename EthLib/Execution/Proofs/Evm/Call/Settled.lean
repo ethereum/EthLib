@@ -247,7 +247,7 @@ theorem stepRules_settledLe :
 theorem settledLe_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     SettledLe fork evm.state after.state :=
   rel_approveStep SettledLe.refl SettledLe.trans settledLe_incrementNonce
-    settledLe_setAccountBalance settledLe_setStorage h
+    settledLe_setAccountBalance h
 
 /-- Whether the second frame keeps the settled accounts, the nonces and the block of the first. -/
 private abbrev SettledStep (a b : Evm fork Meter) : Prop :=

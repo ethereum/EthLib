@@ -10,17 +10,11 @@ A transaction state records the accounts and the slots that the transaction read
 
 From Paris, each account that it writes is one that it read, and so is each slot.
 
-The one exception is the nonce domain of a frame transaction, which APPROVE writes.
-
-The checks of the transaction read that domain before any frame runs, by [EIP-8250][eip-8250].
-
 A rollback restores earlier writes and keeps the reads, so it keeps that too.
 
 So every step, run and message keeps it.
 
 Before Paris, a message gives its target an empty account without a read, so it holds from Paris.
-
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#nonce-state
 -/
 
 @[expose] public section
@@ -28,51 +22,42 @@ Before Paris, a message gives its target an empty account without a read, so it 
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork U256)
-open EthLib.Execution.FrameTransactions (NONCE_MANAGER nonceSlot consumeNonceSet)
 open EthLib.Execution.State (Account StateError TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## The invariant -/
 
-/-- A slot of the nonce domain of the sender of a frame transaction. -/
-def NonceSlot (frame : Option FrameView) (address : Address) (key : Bytes32) : Prop :=
-  ∃ view, frame = some view ∧ address = NONCE_MANAGER ∧
-    ∃ k ∈ view.env.tx.nonceKeys, key = nonceSlot view.env.tx.sender k
-
-/-- From Paris, each written account is read, and so is each written slot but the nonce domain. -/
-structure WritesRead (fork : Fork) (frame : Option FrameView) (tx : TransactionState) :
-    Prop where
+/-- From Paris, each written account is read, and so is each written slot. -/
+structure WritesRead (fork : Fork) (tx : TransactionState) : Prop where
   /-- Each written account is read. -/
   account : .paris ≤ fork → ∀ address, address ∈ tx.accountWrites → address ∈ tx.accountReads
-  /-- Each written slot is read, or lies in the nonce domain. -/
+  /-- Each written slot is read. -/
   slot : .paris ≤ fork → ∀ address key, (tx.storageWrites.slot address key).isSome →
-    key ∈ tx.storageReads.getD address ∅ ∨ NonceSlot frame address key
+    key ∈ tx.storageReads.getD address ∅
 
 namespace WritesRead
 
-variable {frame : Option FrameView} {tx tx' : TransactionState}
+variable {tx tx' : TransactionState}
 
 /-- A state with no write has every write read. -/
 theorem ofBlock (block : State.BlockState) :
-    WritesRead fork frame (TransactionState.ofBlock block) :=
+    WritesRead fork (TransactionState.ofBlock block) :=
   ⟨fun _ _ h => by simp [TransactionState.ofBlock] at h,
     fun _ _ _ h => by simp [TransactionState.ofBlock, State.StorageMap.slot] at h⟩
 
 /-- A state that only adds reads keeps every write read. -/
-theorem of_readsMore (w : WritesRead fork frame tx) (h : tx.ReadsMore tx') :
-    WritesRead fork frame tx' := by
+theorem of_readsMore (w : WritesRead fork tx) (h : tx.ReadsMore tx') :
+    WritesRead fork tx' := by
   have haw : tx'.accountWrites = tx.accountWrites := by rw [h.rest]; rfl
   have hsw : tx'.storageWrites = tx.storageWrites := by rw [h.rest]; rfl
-  refine ⟨fun hp a ha => h.accountReads _ (w.account hp a (haw ▸ ha)), fun hp a k hk => ?_⟩
-  rcases w.slot hp a k (hsw ▸ hk) with hr | hn
-  · exact .inl (h.storageReads _ _ hr)
-  · exact .inr hn
+  exact ⟨fun hp a ha => h.accountReads _ (w.account hp a (haw ▸ ha)),
+    fun hp a k hk => h.storageReads _ _ (w.slot hp a k (hsw ▸ hk))⟩
 
 /-- A write of a read account keeps every write read. -/
-theorem setAccount (w : WritesRead fork frame tx) {address : Address}
+theorem setAccount (w : WritesRead fork tx) {address : Address}
     (ha : address ∈ tx.accountReads) (value : Option Account) :
-    WritesRead fork frame (tx.setAccount address value) := by
+    WritesRead fork (tx.setAccount address value) := by
   refine ⟨fun hp a hmem => ?_, fun hp a k hk => w.slot hp a k hk⟩
   simp only [TransactionState.setAccount, Std.ExtTreeMap.mem_insert] at hmem ⊢
   rcases hmem with heq | hmem
@@ -81,8 +66,8 @@ theorem setAccount (w : WritesRead fork frame tx) {address : Address}
   · exact w.account hp a hmem
 
 /-- A wipe of the storage of an address keeps every write read. -/
-theorem destroyStorage (w : WritesRead fork frame tx) (address : Address) :
-    WritesRead fork frame (tx.destroyStorage address) := by
+theorem destroyStorage (w : WritesRead fork tx) (address : Address) :
+    WritesRead fork (tx.destroyStorage address) := by
   refine ⟨fun hp a hmem => w.account hp a hmem, fun hp a k hk => ?_⟩
   by_cases ha : a = address
   · subst ha
@@ -90,14 +75,12 @@ theorem destroyStorage (w : WritesRead fork frame tx) (address : Address) :
   · have hk' : (tx.storageWrites.slot a k).isSome := by
       simpa [TransactionState.destroyStorage, State.StorageMap.slot,
         Std.ExtTreeMap.getElem?_erase, Ne.symm ha] using hk
-    rcases w.slot hp a k hk' with hr | hn
-    · exact .inl (TransactionState.mem_storageReads_destroyStorage_of_mem hr)
-    · exact .inr hn
+    exact TransactionState.mem_storageReads_destroyStorage_of_mem (w.slot hp a k hk')
 
 /-- A change of one account keeps every write read: it reads the account first. -/
-theorem modifyState (w : WritesRead fork frame tx) {address : Address}
+theorem modifyState (w : WritesRead fork tx) {address : Address}
     {f : Account → Except StateError Account} (h : tx.modifyState fork address f = .ok tx') :
-    WritesRead fork frame tx' := by
+    WritesRead fork tx' := by
   obtain ⟨account, -, rfl⟩ := TransactionState.modifyState_eq_ok_iff.mp h
   have hr : address ∈ (tx.recordAccountRead address).accountReads :=
     (TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)
@@ -106,11 +89,11 @@ theorem modifyState (w : WritesRead fork frame tx) {address : Address}
   · exact (w1.destroyStorage address).setAccount hr none
   · exact w1
 
-/-- A write of a slot that is read, or in the nonce domain, keeps every write read. -/
-theorem setStorage (w : WritesRead fork frame tx) {address : Address} {key : Bytes32}
+/-- A write of a slot that is read keeps every write read. -/
+theorem setStorage (w : WritesRead fork tx) {address : Address} {key : Bytes32}
     {value : U256} (h : tx.setStorage address key value = .ok tx')
-    (hk : key ∈ tx.storageReads.getD address ∅ ∨ NonceSlot frame address key) :
-    WritesRead fork frame tx' := by
+    (hk : key ∈ tx.storageReads.getD address ∅) :
+    WritesRead fork tx' := by
   unfold TransactionState.setStorage at h
   split at h
   · cases h
@@ -138,28 +121,26 @@ theorem setStorage (w : WritesRead fork frame tx) {address : Address} {key : Byt
       exact w.slot hp a k hk'
 
 /-- A rollback to a state whose writes are read keeps them read: it keeps the later reads. -/
-theorem restoreTxState {snapshot : TransactionState} (w : WritesRead fork frame snapshot)
-    (h : snapshot.ReadsLe tx) : WritesRead fork frame (tx.restoreTxState snapshot) := by
-  refine ⟨fun hp a hmem => h.accountReads _ (w.account hp a hmem), fun hp a k hk => ?_⟩
-  rcases w.slot hp a k hk with hr | hn
-  · exact .inl (h.storageReads _ _ hr)
-  · exact .inr hn
+theorem restoreTxState {snapshot : TransactionState} (w : WritesRead fork snapshot)
+    (h : snapshot.ReadsLe tx) : WritesRead fork (tx.restoreTxState snapshot) := by
+  exact ⟨fun hp a hmem => h.accountReads _ (w.account hp a hmem),
+    fun hp a k hk => h.storageReads _ _ (w.slot hp a k hk)⟩
 
 /-- A write of code keeps every write read. -/
-theorem setCode (w : WritesRead fork frame tx) {address : Address} {code : ByteArray}
-    (h : tx.setCode fork address code = .ok tx') : WritesRead fork frame tx' := by
+theorem setCode (w : WritesRead fork tx) {address : Address} {code : ByteArray}
+    (h : tx.setCode fork address code = .ok tx') : WritesRead fork tx' := by
   unfold TransactionState.setCode at h
   revert h
   dsimp only [TransactionState.storeCode]
   split
   · exact w.modifyState
-  · exact (show WritesRead fork frame { tx with codeWrites := tx.codeWrites.insert _ code } from
+  · exact (show WritesRead fork { tx with codeWrites := tx.codeWrites.insert _ code } from
       ⟨w.account, w.slot⟩).modifyState
 
 /-- An adoption of code at an account read from Paris keeps every write read. -/
-theorem adoptCode (w : WritesRead fork frame tx) {address : Address} (codeHash : Base.Hash32)
+theorem adoptCode (w : WritesRead fork tx) {address : Address} (codeHash : Base.Hash32)
     (ha : .paris ≤ fork → address ∈ tx.accountReads) :
-    WritesRead fork frame (tx.adoptCode address codeHash) := by
+    WritesRead fork (tx.adoptCode address codeHash) := by
   rcases TransactionState.adoptCode_cases tx address codeHash with h | ⟨account, -, -, h⟩
   · rw [h]
     exact w
@@ -168,15 +149,15 @@ theorem adoptCode (w : WritesRead fork frame tx) {address : Address} (codeHash :
       fun hp => (w.setAccount (ha hp) (some { account with codeHash })).slot hp⟩
 
 /-- A move of ether keeps every write read. -/
-theorem moveEther (w : WritesRead fork frame tx) {sender recipient : Address} {amount : U256}
-    (h : tx.moveEther fork sender recipient amount = .ok tx') : WritesRead fork frame tx' := by
+theorem moveEther (w : WritesRead fork tx) {sender recipient : Address} {amount : U256}
+    (h : tx.moveEther fork sender recipient amount = .ok tx') : WritesRead fork tx' := by
   obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
   exact (w.modifyState h1).modifyState h2
 
 /-- The move of the balance of a destroyed account keeps every write read. -/
-theorem selfdestructTransfer (w : WritesRead fork frame tx) {originator beneficiary : Address}
+theorem selfdestructTransfer (w : WritesRead fork tx) {originator beneficiary : Address}
     (h : Evm.selfdestructTransfer fork tx originator beneficiary = .ok tx') :
-    WritesRead fork frame tx' := by
+    WritesRead fork tx' := by
   unfold Evm.selfdestructTransfer at h
   split at h
   · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -187,43 +168,17 @@ theorem selfdestructTransfer (w : WritesRead fork frame tx) {originator benefici
   · obtain ⟨mid, h1, h⟩ := Base.bind_ok_iff.mp h
     exact (w.modifyState h1).modifyState h
 
-/-- The consumption of the nonce domain of the frame keeps every write read. -/
-theorem consumeNonceSet (w : WritesRead fork frame tx) {view : FrameView}
-    (hview : frame = some view) (h : consumeNonceSet fork tx view.env.tx = .ok tx') :
-    WritesRead fork frame tx' := by
-  unfold FrameTransactions.consumeNonceSet at h
-  split at h
-  · exact w.modifyState h
-  · dsimp only at h
-    -- Each key writes one slot of the nonce domain.
-    have hkeys : ∀ k ∈ view.env.tx.nonceKeys,
-        NonceSlot frame NONCE_MANAGER (nonceSlot view.env.tx.sender k) :=
-      fun k hk => ⟨view, hview, rfl, k, hk, rfl⟩
-    revert h hkeys
-    generalize view.env.tx.nonceKeys = keys
-    induction keys generalizing tx with
-    | nil =>
-      intro h _
-      cases h
-      exact w
-    | cons key keys ih =>
-      intro h hkeys
-      rw [List.foldlM_cons] at h
-      obtain ⟨mid, hmid, h⟩ := Base.bind_ok_iff.mp h
-      exact ih (w.setStorage hmid (.inr (hkeys key List.mem_cons_self))) h
-        fun k hk => hkeys k (List.mem_cons_of_mem _ hk)
-
 end WritesRead
 
 /-! ## Steps and messages -/
 
-/-- Each write of a step keeps every write read, for the nonce domain of any frame. -/
-theorem stepRules_writesRead (frame : Option FrameView) :
+/-- Each write of a step keeps every write read. -/
+theorem stepRules_writesRead :
     StepRules fork (fun a b : Evm fork Meter =>
-      WritesRead fork frame a.state → WritesRead fork frame b.state) where
+      WritesRead fork a.state → WritesRead fork b.state) where
   trans hab hbc w := hbc (hab w)
   static h w := w.of_readsMore h.tracker
-  sstore _ _ _ _ h hr w := w.setStorage h (.inl hr)
+  sstore _ _ _ _ h hr w := w.setStorage h hr
   tstore _ _ _ w := ⟨w.account, w.slot⟩
   log _ hs _ _ _ w := hs ▸ w
   selfdestruct _ _ h w := by
@@ -238,35 +193,34 @@ theorem stepRules_writesRead (frame : Option FrameView) :
     rw [state_incorporateChild]
     exact h w
 
-/-- A successful APPROVE keeps every write read: it writes only the nonce domain of its frame. -/
+/-- A successful APPROVE keeps every write read: it changes only two accounts, and reads both. -/
 theorem writesRead_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after)
-    (w : WritesRead fork evm.message.txEnv.frame evm.state) :
-    WritesRead fork evm.message.txEnv.frame after.state := by
-  rcases (approveStep_writes_view h).2 with hs | ⟨view, _, _, _, hview, ha⟩
+    (w : WritesRead fork evm.state) :
+    WritesRead fork after.state := by
+  rcases (approveStep_writes_view h).2 with hs | ⟨_, _, _, _, -, ha⟩
   · rw [hs]
     exact w
-  rcases attemptApproval_approved ha with hs | ⟨mid, _, _, hc, hb, -, -⟩
-  · rw [hs]
-    exact w
-  · exact (w.consumeNonceSet hview hc).modifyState hb
+  exact rel_of_approved (P := fun a b => WritesRead fork a → WritesRead fork b) (fun _ => id)
+    (fun hab hbc w => hbc (hab w)) (fun hn w => w.modifyState hn)
+    (fun hb w => w.modifyState hb) ha w
 
-/-- Every successful step keeps every write read, for the nonce domain of its own frame.
+/-- Every successful step keeps every write read.
 
 A message that it sends must end in a frame whose writes are read when those of its caller are. -/
 theorem writesRead_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) :
-    result.Keeps (fun a b : Evm fork Meter => WritesRead fork evm.message.txEnv.frame a.state →
-        WritesRead fork evm.message.txEnv.frame b.state)
-      (fun caller _ child => WritesRead fork evm.message.txEnv.frame caller.state →
-        WritesRead fork evm.message.txEnv.frame child.state) evm :=
-  (stepRules_writesRead evm.message.txEnv.frame).step_of_approve
+    result.Keeps (fun a b : Evm fork Meter => WritesRead fork a.state →
+        WritesRead fork b.state)
+      (fun caller _ child => WritesRead fork caller.state →
+        WritesRead fork child.state) evm :=
+  stepRules_writesRead.step_of_approve
     (fun _ ha w => writesRead_approveStep ha w) h
 
 /-- The state that a message enters keeps every write read: from Paris, it moves only ether. -/
-theorem writesRead_entered {frame : Option FrameView} {message : Message fork}
+theorem writesRead_entered {message : Message fork}
     {state entry : TransactionState} {substate entrySubstate : Substate}
     (h : Entered fork message state substate entry entrySubstate)
-    (w : WritesRead fork frame state) : WritesRead fork frame entry := by
+    (w : WritesRead fork state) : WritesRead fork entry := by
   -- Before Paris, the invariant says nothing.
   by_cases hp : .paris ≤ fork
   · have hstart : startState fork message state = state := by
@@ -281,10 +235,10 @@ theorem writesRead_entered {frame : Option FrameView} {message : Message fork}
   · exact ⟨fun h => absurd h hp, fun h => absurd h hp⟩
 
 /-- A preparation of a creation keeps every write read. -/
-theorem writesRead_prepareCreation {frame : Option FrameView} {state prepared : TransactionState}
+theorem writesRead_prepareCreation {state prepared : TransactionState}
     {address : Address} (h : prepareCreation fork state address = .ok prepared)
-    (w : WritesRead fork frame state) : WritesRead fork frame prepared := by
-  have wiped : WritesRead fork frame ((state.destroyStorage address).markAccountCreated address) :=
+    (w : WritesRead fork state) : WritesRead fork prepared := by
+  have wiped : WritesRead fork ((state.destroyStorage address).markAccountCreated address) :=
     have w' := w.destroyStorage address
     ⟨w'.account, w'.slot⟩
   unfold prepareCreation at h
@@ -306,27 +260,26 @@ theorem mem_accountReads_prepareCreation {state prepared : TransactionState} {ad
 /-- By induction on gas, calls and creations keep every write read, every read and the message.
 
 The creation needs the message: the deposit of code writes the account of the creation. -/
-private theorem writesRead_message_induction [LawfulGasMeter Meter] (frame : Option FrameView)
-    (n : Nat) :
+private theorem writesRead_message_induction [LawfulGasMeter Meter] (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        message.txEnv.frame = frame → (state.ReadsLe ended.val.state ∧
-          (WritesRead fork frame state → WritesRead fork frame ended.val.state)) ∧
+        (state.ReadsLe ended.val.state ∧
+          (WritesRead fork state → WritesRead fork ended.val.state)) ∧
           ended.val.message = message) ∧
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        message.txEnv.frame = frame → (state.ReadsLe ended.val.state ∧
-          (WritesRead fork frame state → WritesRead fork frame ended.val.state)) ∧
+        (state.ReadsLe ended.val.state ∧
+          (WritesRead fork state → WritesRead fork ended.val.state)) ∧
           ended.val.message = message) :=
-  have rules := (stepRules_readsLe.and (stepRules_writesRead frame)).and stepRules_messageCode
-  rules.toFrameStepRules.processMessage_of_incorporate rules.selfdestruct
-    (Q := (· = frame))
-    (fun hq ha => ⟨⟨readsLe_approveStep ha, fun w => hq ▸ writesRead_approveStep ha (hq ▸ w)⟩,
+  have rules := (stepRules_readsLe.and stepRules_writesRead).and stepRules_messageCode
+  have hall := rules.toFrameStepRules.processMessage_of_incorporate rules.selfdestruct
+    (Q := fun _ => True)
+    (fun _ ha => ⟨⟨readsLe_approveStep ha, writesRead_approveStep ha⟩,
       (approveStep_eq_ok ha).2.1, (approveStep_eq_ok ha).2.2.1⟩)
     (M := fun message state _ _ ended => (state.ReadsLe ended.state ∧
-      (WritesRead fork frame state → WritesRead fork frame ended.state)) ∧ ended.message = message)
+      (WritesRead fork state → WritesRead fork ended.state)) ∧ ended.message = message)
     (fun hentry hrun => by
       have hle := (readsLe_entered hentry).trans hrun.1.1
       refine ⟨⟨hle.trans (readsLe_rollbackOnError _ _), fun w => ?_⟩,
@@ -356,44 +309,48 @@ private theorem writesRead_message_induction [LawfulGasMeter Meter] (frame : Opt
           exact hm.1.1.accountReads _ (mem_accountReads_prepareCreation hpf hp))
     (fun h => ⟨by rw [state_incorporateChild]; exact h.1, message_incorporateChild _ _,
       code_incorporateChild _ _⟩) n
+  ⟨fun message state substate meter held hn ended h =>
+      hall.1 message state substate meter held hn ended h trivial,
+    fun message state substate meter held hn ended h =>
+      hall.2 message state substate meter held hn ended h trivial⟩
 
 /-- By induction on gas, calls and creations keep every write read, and every read. -/
-private theorem writesRead_induction [LawfulGasMeter Meter] (frame : Option FrameView) (n : Nat) :
+private theorem writesRead_induction [LawfulGasMeter Meter] (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        message.txEnv.frame = frame → state.ReadsLe ended.val.state ∧
-          (WritesRead fork frame state → WritesRead fork frame ended.val.state)) ∧
+        state.ReadsLe ended.val.state ∧
+          (WritesRead fork state → WritesRead fork ended.val.state)) ∧
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        message.txEnv.frame = frame → state.ReadsLe ended.val.state ∧
-          (WritesRead fork frame state → WritesRead fork frame ended.val.state)) :=
-  ⟨fun message state substate meter held hn ended h hq =>
-      ((writesRead_message_induction frame n).1 message state substate meter held hn ended h hq).1,
-    fun message state substate meter held hn ended h hq =>
-      ((writesRead_message_induction frame n).2 message state substate meter held hn ended h hq).1⟩
+        state.ReadsLe ended.val.state ∧
+          (WritesRead fork state → WritesRead fork ended.val.state)) :=
+  ⟨fun message state substate meter held hn ended h =>
+      ((writesRead_message_induction n).1 message state substate meter held hn ended h).1,
+    fun message state substate meter held hn ended h =>
+      ((writesRead_message_induction n).2 message state substate meter held hn ended h).1⟩
 
-/-- A call keeps every write read, for the nonce domain of its own frame. -/
+/-- A call keeps every write read. -/
 theorem writesRead_processMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (h : processMessage fork message state substate meter held = .ok ended)
-    (w : WritesRead fork message.txEnv.frame state) :
-    WritesRead fork message.txEnv.frame ended.val.state :=
-  ((writesRead_induction message.txEnv.frame message.gas).1 message state substate meter held rfl
-    ended h rfl).2 w
+    (w : WritesRead fork state) :
+    WritesRead fork ended.val.state :=
+  ((writesRead_induction message.gas).1 message state substate meter held rfl
+    ended h).2 w
 
-/-- A creation keeps every write read, for the nonce domain of its own frame. -/
+/-- A creation keeps every write read. -/
 theorem writesRead_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (h : processCreateMessage fork message state substate meter held = .ok ended)
-    (w : WritesRead fork message.txEnv.frame state) :
-    WritesRead fork message.txEnv.frame ended.val.state :=
-  ((writesRead_induction message.txEnv.frame message.gas).2 message state substate meter held rfl
-    ended h rfl).2 w
+    (w : WritesRead fork state) :
+    WritesRead fork ended.val.state :=
+  ((writesRead_induction message.gas).2 message state substate meter held rfl
+    ended h).2 w
 
 end EthLib.Execution.Evm

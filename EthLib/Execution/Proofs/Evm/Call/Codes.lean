@@ -190,8 +190,7 @@ theorem hasCodes_approveStep {evm after : Evm fork Meter} (h : approveStep evm =
     rel_approveStep (P := fun a b => (HasCodes a → HasCodes b) ∧ (HasPreCodes a → HasPreCodes b))
       (fun _ => ⟨id, id⟩) (fun hab hbc => ⟨fun h => hbc.1 (hab.1 h), fun h => hbc.2 (hab.2 h)⟩)
       (fun h => ⟨hasCodes_incrementNonce h, hasPreCodes_modifyState h⟩)
-      (fun h => ⟨hasCodes_setAccountBalance h, hasPreCodes_modifyState h⟩)
-      (fun h => ⟨hasCodes_setStorage h, hasPreCodes_setStorage h⟩) h⟩
+      (fun h => ⟨hasCodes_setAccountBalance h, hasPreCodes_modifyState h⟩) h⟩
 
 /-- A successful APPROVE keeps the pending code hashes valid. -/
 theorem pendingCodesValid_approveStep {evm after : Evm fork Meter}
@@ -199,7 +198,7 @@ theorem pendingCodesValid_approveStep {evm after : Evm fork Meter}
     PendingCodesValid after.state :=
   rel_approveStep (P := fun a b => PendingCodesValid a → PendingCodesValid b) (fun _ => id)
     (fun hab hbc v => hbc (hab v)) pendingCodesValid_modifyState pendingCodesValid_modifyState
-    pendingCodesValid_setStorage h valid
+    h valid
 
 /-- A successful APPROVE keeps the block and the code of each account available. -/
 theorem codesKept_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :

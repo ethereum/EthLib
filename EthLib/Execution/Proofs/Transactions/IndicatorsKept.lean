@@ -350,7 +350,7 @@ private theorem frameSteps_holdsIndicator (parent : BlockState) (address : Addre
     (nonempty : IndicatorsNotEmpty) {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
     {gasPrice : Nat} {precompiles : Address → Option Address} (hfork : .hegota ≤ fork) :
     FrameSteps fork blockEnv env gasPrice precompiles fun s =>
-      (FrameHasNonceOrCode False parent address s ∧ address ∉ s.createdAccounts) ∧
+      (FrameHasNonceOrCode parent address s ∧ address ∉ s.createdAccounts) ∧
         HoldsIndicator s address := by
   have N := frameSteps_hasNonceOrCode_fresh (blockEnv := blockEnv) (env := env)
     (gasPrice := gasPrice) (precompiles := precompiles) (Nat.le_trans (by decide) hfork) parent
@@ -368,10 +368,6 @@ private theorem frameSteps_holdsIndicator (parent : BlockState) (address : Addre
         (fun _ h => h) (fun hab hbc h => hbc (hab h))
         (fun h => holdsIndicator_modifyState h fun _ _ hf => by cases hf; rfl)
         (fun h => holdsIndicator_modifyState h fun _ _ hf => by cases hf; rfl)
-        (fun h => holdsIndicator_of_eq
-          (by simp only [TransactionState.getAccount,
-            TransactionState.getAccountOptional_setStorage h])
-          (TransactionState.getCode_setStorage h))
         h valid.2⟩
     call valid hprep hrun := by
       refine ⟨N.call valid.1 hprep hrun, ?_⟩
@@ -429,11 +425,11 @@ theorem processFrameTransaction_holdsIndicator
     rw [hh]
     exact nonempty delegate
   -- The checks only read, and create no account.
-  have vin : (FrameHasNonceOrCode False block address included.state ∧
+  have vin : (FrameHasNonceOrCode block address included.state ∧
       address ∉ included.state.createdAccounts) ∧ HoldsIndicator included.state address :=
     ⟨⟨⟨pendingCodesValid_of_pendingCode_eq_empty
       ((checkFrameInclusion_pendingCode hcheck).trans rfl), hp,
-      .inr ((hw.keepsNonceOrCode hp).2 address hnc)⟩, by
+      (hw.keepsNonceOrCode hp).2 address hnc⟩, by
         rw [checkFrameInclusion_createdAccounts hcheck]
         simp [TransactionState.ofBlock]⟩,
       holdsIndicator_of_eq (by rw [hw.getAccount hp]) (hw.getCode hp) holds⟩
@@ -642,11 +638,10 @@ private theorem FrameStored.attemptApproval {parent : BlockState}
       (rel_of_approved (P := fun a b => ∀ codeHash, b.getCode codeHash = a.getCode codeHash)
         (fun _ _ => rfl) (fun hab hbc codeHash => (hbc codeHash).trans (hab codeHash))
         (fun h => congrFun (TransactionState.getCode_modifyState h))
-        (fun h => congrFun (TransactionState.getCode_modifyState h))
-        (fun h => TransactionState.getCode_setStorage h) h) stored.1,
+        (fun h => congrFun (TransactionState.getCode_modifyState h)) h) stored.1,
     (rel_of_approved (P := fun a b => b.parent = a.parent) (fun _ => rfl)
       (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
-      TransactionState.parent_setAccountBalance TransactionState.parent_setStorage h).trans
+      TransactionState.parent_setAccountBalance h).trans
       stored.2⟩
 
 /-- A call with no authorization that runs at its target keeps the indicators stored.
@@ -796,11 +791,10 @@ private theorem FrameStored.rollback {parent : BlockState} {run : FrameRun}
   ⟨indicatorsStored_of_getCode
     (TransactionState.getCode_restoreTxState (grun.2.trans gpoint.2.symm)) gpoint.1, grun.2⟩
 
-/-- The loop state, and each point that it can roll back to, keep the indicators stored. -/
+/-- The loop state, and the point that it can roll back to, keep the indicators stored. -/
 private def FrameLoopStored (parent : BlockState) (loop : FrameLoop) : Prop :=
   FrameStored parent loop.run.state ∧
-    (∀ point, loop.batch = some point → FrameStored parent point.run.state) ∧
-    (∀ point, loop.prefixEnd = some point → FrameStored parent point.run.state)
+    (∀ point, loop.batch = some point → FrameStored parent point.run.state)
 
 /-- The frames from any index on keep the indicators stored.
 
@@ -834,7 +828,7 @@ private theorem runFrames_frameStored {blockEnv : BlockEnvironment fork} {env : 
         loop0.batch.isNone = true then { loop0 with batch := some ⟨index, loop0.run⟩ }
         else loop0) := by
       split
-      · refine ⟨valid.1, fun point hp => ?_, valid.2.2⟩
+      · refine ⟨valid.1, fun point hp => ?_⟩
         cases hp
         exact valid.1
       · exact valid
@@ -852,7 +846,7 @@ private theorem runFrames_frameStored {blockEnv : BlockEnvironment fork} {env : 
       unfold FrameLoopStored at v1 ⊢
       split
       · exact v1
-      · exact ⟨v1.1, (fun _ hp => nomatch hp), v1.2.2⟩
+      · exact ⟨v1.1, fun _ hp => nomatch hp⟩
     simp only [hskip, Bool.false_eq_true, ↓reduceIte] at unfolded
     -- A `SENDER` frame needs the approval of execution.
     by_cases hsend : frame.mode = FrameMode.sender ∧ !loop.run.st.senderApproved = true
@@ -878,42 +872,21 @@ private theorem runFrames_frameStored {blockEnv : BlockEnvironment fork} {env : 
     · have h := ((unfolded rest).trans (ite_eq_left hver)).symm.trans h0
       cases h
     replace unfolded := fun more => (unfolded more).trans (ite_eq_right hver)
-    -- A failed `ASSERT` frame rolls back to the end of the validation prefix.
-    by_cases hass : frame.mode = FrameMode.assert ∧ outcome.receipt.status = FrameStatus.failure
-    · have h := ((unfolded rest).trans (ite_eq_left hass)).symm.trans h0
-      cases h
-      dsimp only
-      split
-      · exact vout.rollback (v1.2.2 _ ‹_›)
-      · exact vout
-    replace unfolded := fun more => (unfolded more).trans (ite_eq_right hass)
     refine runFrames_frameStored rest (index + 1) _ run
       (fun pos f r hv => apart pos f r (.tail unfolded hv)) ?_ ((unfolded rest).symm.trans h0)
-    -- The validation prefix may end here, at the loop state.
-    have prefixEnd : ∀ l : FrameLoop, FrameLoopStored parent l →
-        FrameLoopStored parent (if l.prefixEnd.isNone = true ∧
-          l.run.st.payer.isSome = true then { l with prefixEnd := some ⟨index + 1, l.run⟩ }
-          else l) := by
-      intro l hl
-      split
-      · exact ⟨hl.1, hl.2.1, fun point hp => by
-          cases hp
-          exact hl.1⟩
-      · exact hl
-    apply prefixEnd
     unfold FrameLoopStored at v1 ⊢
     -- A failed frame of a batch rolls back to the start of the batch.
     split
     · rename_i point hpoint
-      have vback := FrameStored.rollback (point := point) vout (v1.2.1 _ hpoint)
+      have vback := FrameStored.rollback (point := point) vout (v1.2 _ hpoint)
       split
       · split
-        · exact ⟨vback, (fun _ hp => nomatch hp), v1.2.2⟩
-        · exact ⟨vback, v1.2.1, v1.2.2⟩
+        · exact ⟨vback, fun _ hp => nomatch hp⟩
+        · exact ⟨vback, v1.2⟩
       · split
-        · exact ⟨vout, (fun _ hp => nomatch hp), v1.2.2⟩
-        · exact ⟨vout, v1.2.1, v1.2.2⟩
-    · exact ⟨vout, v1.2.1, v1.2.2⟩
+        · exact ⟨vout, fun _ hp => nomatch hp⟩
+        · exact ⟨vout, v1.2⟩
+    · exact ⟨vout, v1.2⟩
 
 /-- A frame transaction keeps each code under the hash of an indicator an indicator.
 
@@ -928,9 +901,9 @@ theorem processFrameTransaction_indicatorsStored {blockEnv : BlockEnvironment fo
       precompiles = .ok out) :
     IndicatorsStored out.state := by
   obtain ⟨run, hrun, -, hpaid⟩ := processFrameTransaction_eq_ok h
-  -- The loop starts with no batch and no prefix end.
+  -- The loop starts with no batch.
   have vrun := runFrames_frameStored (parent := state.parent) _ _ _ run apart
-    ⟨⟨stored, rfl⟩, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩ hrun
+    ⟨⟨stored, rfl⟩, fun _ hp => nomatch hp⟩ hrun
   -- The two credits keep every code.
   obtain ⟨mid, hmid, hpaid⟩ := hpaid
   exact indicatorsStored_of_getCode (congrFun (TransactionState.getCode_modifyState hpaid))

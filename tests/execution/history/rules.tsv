@@ -203,7 +203,6 @@ Execution.Evm.GasCosts.OPCODE_DIV	-	5
 Execution.Evm.GasCosts.OPCODE_DUP	-	3
 Execution.Evm.GasCosts.OPCODE_DUPN	-	3
 Execution.Evm.GasCosts.OPCODE_EQ	-	3
-Execution.Evm.GasCosts.OPCODE_EVENTDATACOPY_BASE	-	3
 Execution.Evm.GasCosts.OPCODE_EXCHANGE	-	3
 Execution.Evm.GasCosts.OPCODE_EXP_BASE	-	10
 Execution.Evm.GasCosts.OPCODE_FRAMEDATACOPY_BASE	-	3
@@ -262,7 +261,6 @@ Execution.Evm.GasCosts.OPCODE_TIMESTAMP	-	2
 Execution.Evm.GasCosts.OPCODE_TLOAD	-	100
 Execution.Evm.GasCosts.OPCODE_TSTORE	-	100
 Execution.Evm.GasCosts.OPCODE_TXPARAM	-	2
-Execution.Evm.GasCosts.OPCODE_TXTRACE	-	100
 Execution.Evm.GasCosts.OPCODE_XOR	-	3
 Execution.Evm.GasCosts.REFUND_AUTH_PER_EXISTING_ACCOUNT	-	12500
 Execution.Evm.GasCosts.SETSELFDELEGATE_ACCESS_GAS	-	100
@@ -1803,8 +1801,6 @@ Execution.Fees.GasLimit.LIMIT_ADJUSTMENT_FACTOR	-	1024
 Execution.Fees.GasLimit.LIMIT_MINIMUM	-	5000
 Execution.FrameTransactions.EXPIRY_DATA_LENGTH	-	8
 Execution.FrameTransactions.MAX_FRAMES	-	64
-Execution.FrameTransactions.MAX_NONCE_KEYS	-	16
-Execution.FrameTransactions.MAX_NONCE_SEQ	-	18446744073709551615
 Execution.FrameTransactions.SET_DELEGATE_DATA_LENGTH	-	24
 Execution.History.E2HS_BLOCKS	-	8192
 Execution.History.MAX_ERA1_BLOCKS	-	8192
@@ -1836,7 +1832,6 @@ Execution.Network.TRANSACTIONS_ID	-	2
 Execution.Rpc.ChainView.maxProofKeys	-	1024
 Execution.Transactions.FRAME_TX_INTRINSIC_COST	-	12000
 Execution.Transactions.FRAME_TX_PER_FRAME_COST	-	475
-Execution.Transactions.KEYED_NONCE_ACCESS_COST	-	12100
 Execution.Transactions.MAX_BLOBS_PER_TRANSACTION	-	6
 Execution.Transactions.WRAPPER_VERSION	-	1
 Execution.Transactions.authorizationCost ·	frontier	25000

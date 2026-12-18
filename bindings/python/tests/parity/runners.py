@@ -106,7 +106,7 @@ _HEZE: dict[str, str] = {}
 # That is the scope of EthLib's Hegotá.
 _BOGOTA_FORK = {HEGOTA_DEVNET: "hegota"}
 # The plan for the Bogota networks of every other suite, by suite.
-_OTHER_BOGOTA = {HEZE_DEVNET: "the Bogota of the Heze devnet: EIP-7805 (G89) and EIP-8198 (G94)"}
+_OTHER_BOGOTA = {HEZE_DEVNET: "the Bogota of the Heze devnet, whose EIPs no fork of EthLib holds"}
 # The plan for the formats of hegota-devnet-0 that no runner covers at Hegotá yet.
 _BOGOTA: dict[str, str] = dict.fromkeys(
     ("blockchain_test_engine", "blockchain_test_engine_x", "blockchain_test_engine_reorg"),
@@ -476,10 +476,6 @@ def chain_of(
         "depositContractAddress": DEPOSIT_CONTRACT_ADDRESS,
         "activations": [list(a) for a in activations],
         "blobSchedules": [list(s) for s in sorted(schedules, key=lambda s: s[1])],
-        # The accounts whose nonce the first block of Bogota sets to one, by EIP-8253.
-        "zeroNonceStorageAccounts": [
-            as_str(address) for address in as_json_list(chain.get("zeroNonceStorageAccounts", []))
-        ],
     }
     return config, activations
 

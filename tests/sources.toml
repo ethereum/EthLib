@@ -124,7 +124,6 @@ directories = ["bindings/python/tests/secp256k1/tiny_secp256k1"]
 [repositories."ethereum/EIPs"]
 commit = "d44d2fd4d748a6b5620529e377349d865e9fc7f0"
 directories = [
-  "bindings/python/tests/chain/eip8253",
   "bindings/python/tests/consensus/deposit_tree",
   "bindings/python/tests/precompile/eips",
   "bindings/python/tests/state/dao",
@@ -136,7 +135,7 @@ directories = [
 commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
 
 # The EIP-8141 text of hegota-devnet-1, with its SHAKE256 signature hash.
-# Its EIP-8141 and EIP-8250 hash vectors are in bindings/python/tests/eth/frame_hashes.
+# Its EIP-8141 hash vectors are in bindings/python/tests/eth/frame_hashes.
 # bindings/python/tests/transactions/test_eip8141_selfdestruct.py checks its SELFDESTRUCT rule.
 # bindings/python/tests/transactions/test_eip8141_claim_resolution.py checks its resolved claims.
 [repositories."ethereum/EIPs, EIP-8141 devnet-1"]

@@ -568,9 +568,9 @@ theorem newPayloadOnChain_eq_error_of_not_acceptsNewPayloadFork
 
 /-- A payload from Hegotá fails as an unsupported fork: EthLib's method has no version for it.
 
-The one version for Hegotá in the Engine API takes an inclusion list of EIP-7805.
+The one version for Hegotá in the Engine API takes an inclusion list.
 
-Heze, the consensus side of Hegotá, does not hold that EIP. -/
+Heze, the consensus side of Hegotá, holds no inclusion list. -/
 theorem newPayloadOnChain_eq_error_of_hegota_le {transition : TransitionConfiguration}
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat} {params : Lean.Json}
     {any : Json.AnyPayload} {amsterdam hashes beacon requests} {fork : Fork}

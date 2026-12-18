@@ -204,11 +204,11 @@ private theorem sameCodes_prepareCreation {state prepared : TransactionState} {t
   · cases h
     exact wipe
 
-/-- A successful APPROVE keeps every code hash: it raises a nonce, sets a balance and storage. -/
+/-- A successful APPROVE keeps every code hash: it raises a nonce and sets a balance. -/
 private theorem sameCodes_approveStep {evm after : Evm fork Meter}
     (h : approveStep evm = .ok after) : SameCodes evm.state after.state :=
   rel_approveStep SameCodes.refl SameCodes.trans sameCodes_incrementNonce
-    sameCodes_setAccountBalance sameCodes_setStorage h
+    sameCodes_setAccountBalance h
 
 /-! ## A step -/
 

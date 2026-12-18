@@ -41,38 +41,32 @@ theorem hasNetworkForm_iff (fork : Fork) (type : UInt8) :
       simp [typeFork, FrameTransactions.FRAME_TX_TYPE]
     · simp [h3, h6]
 
-/-- The form check of a block passes on a frame transaction at each fork that has its form. -/
-theorem checkFrameForm_of_fork_le {fork : Fork} {tx : FrameTransactions.FrameTransaction}
-    (h : tx.fork ≤ fork) : checkFrameForm fork tx = .ok () :=
-  (checkFrameForm_eq_ok_iff (Nat.le_trans (hegota_le_frameFork tx) h)).mpr h
-
 /-- A transaction with blobs has a network form at each fork that has the transaction. -/
 theorem BlobCarrier.hasNetworkForm_of_fork_le {fork : Fork} {c : BlobCarrier}
     (h : c.toTransaction.typeAddedAt ≤ fork) : hasNetworkForm fork c.type = true := by
   rw [hasNetworkForm_iff]
   cases c with
   | blob tx => exact .inl ⟨rfl, h⟩
-  | frame tx => exact .inr ⟨rfl, Nat.le_trans (hegota_le_frameFork tx) h⟩
+  | frame tx => exact .inr ⟨rfl, by
+      simpa [BlobCarrier.toTransaction, Transaction.typeAddedAt, Transaction.type, typeFork,
+        FrameTransactions.FRAME_TX_TYPE] using h⟩
 
 /-- The payload body of a transaction with blobs reads back from its RLP list, under its type.
 
 That holds at each fork that has the transaction. -/
-theorem BlobCarrier.ofItem_toItem {fork : Fork} {c : BlobCarrier}
-    (hFork : c.toTransaction.typeAddedAt ≤ fork) :
-    BlobCarrier.ofItem fork c.type c.toItem = .ok c := by
+theorem BlobCarrier.ofItem_toItem {c : BlobCarrier} :
+    BlobCarrier.ofItem c.type c.toItem = .ok c := by
   cases c with
   | blob tx =>
     simp [BlobCarrier.ofItem, BlobCarrier.type, BlobCarrier.toItem, LawfulCodec.ofItem_toItem,
       Except.mapError, Functor.map, Except.map]
   | frame tx =>
-    have hc : checkFrameForm fork tx = .ok () := checkFrameForm_of_fork_le hFork
     simp [BlobCarrier.ofItem, BlobCarrier.type, BlobCarrier.toItem, FrameTransactions.FRAME_TX_TYPE,
-      FrameTransactions.FrameTransaction.ofItem_toItem, hc, Except.mapError, Functor.map,
-      Except.map, bind, Except.bind, pure, Except.pure]
+      FrameTransactions.FrameTransaction.ofItem_toItem, Except.mapError, Functor.map, Except.map]
 
 /-- A list that holds a payload body under a type is the list of that body, of that type. -/
-theorem BlobCarrier.toItem_of_ofItem {fork : Fork} {type : UInt8} {item : Item} {c : BlobCarrier}
-    (h : BlobCarrier.ofItem fork type item = .ok c) : c.toItem = item ∧ c.type = type := by
+theorem BlobCarrier.toItem_of_ofItem {type : UInt8} {item : Item} {c : BlobCarrier}
+    (h : BlobCarrier.ofItem type item = .ok c) : c.toItem = item ∧ c.type = type := by
   unfold BlobCarrier.ofItem at h
   split at h
   · rename_i h3
@@ -81,28 +75,7 @@ theorem BlobCarrier.toItem_of_ofItem {fork : Fork} {type : UInt8} {item : Item} 
   split at h
   · rename_i h6
     obtain ⟨tx, htx, rfl⟩ := map_ok_iff.mp (mapError_ok_iff.mp h)
-    obtain ⟨tx', hd, htx⟩ := bind_ok_iff.mp htx
-    obtain ⟨u, -, htx⟩ := bind_ok_iff.mp htx
-    cases htx
-    exact ⟨FrameTransactions.FrameTransaction.toItem_of_ofItem hd, h6.symm⟩
-  · exact nomatch h
-
-/-- A frame transaction that a payload body reads to passes the form check of a block. -/
-theorem BlobCarrier.checkFrameForm_of_ofItem {fork : Fork} {type : UInt8} {item : Item}
-    {tx : FrameTransactions.FrameTransaction}
-    (h : BlobCarrier.ofItem fork type item = .ok (.frame tx)) :
-    checkFrameForm fork tx = .ok () := by
-  unfold BlobCarrier.ofItem at h
-  split at h
-  · obtain ⟨tx', -, h⟩ := map_ok_iff.mp (mapError_ok_iff.mp h)
-    cases h
-  split at h
-  · obtain ⟨tx', htx, h⟩ := map_ok_iff.mp (mapError_ok_iff.mp h)
-    cases h
-    obtain ⟨tx'', -, htx⟩ := bind_ok_iff.mp htx
-    obtain ⟨u, hc, htx⟩ := bind_ok_iff.mp htx
-    cases htx
-    exact hc
+    exact ⟨FrameTransactions.FrameTransaction.toItem_of_ofItem htx, h6.symm⟩
   · exact nomatch h
 
 /-- The sidecar of a network form reads back from its three RLP items. -/
@@ -126,17 +99,14 @@ theorem NetworkBlobTransaction.toItem_of_sidecarOfItems {b c p : Item} {blobs : 
   exact ⟨LawfulCodec.toItem_of_ofItem h1, LawfulCodec.toItem_of_ofItem h2,
     LawfulCodec.toItem_of_ofItem h3⟩
 
-/-- The network form reads back from its RLP list under its type.
-
-That holds at each fork that has its transaction. -/
-theorem NetworkBlobTransaction.ofItem_toItem {fork : Fork} {w : NetworkBlobTransaction}
-    (hFork : w.tx.toTransaction.typeAddedAt ≤ fork) :
+/-- The network form reads back from its RLP list under its type. -/
+theorem NetworkBlobTransaction.ofItem_toItem {fork : Fork} {w : NetworkBlobTransaction} :
     NetworkBlobTransaction.ofItem fork w.tx.type (w.toItem fork) = .ok w := by
   unfold NetworkBlobTransaction.ofItem NetworkBlobTransaction.toItem
   by_cases h : fork ≥ .fusaka
-  · simp [h, LawfulCodec.ofItem_toItem, WRAPPER_VERSION, BlobCarrier.ofItem_toItem hFork,
+  · simp [h, LawfulCodec.ofItem_toItem, WRAPPER_VERSION, BlobCarrier.ofItem_toItem,
       sidecarOfItems_toItem, Except.mapError, bind, Except.bind, pure, Except.pure]
-  · simp [h, BlobCarrier.ofItem_toItem hFork, sidecarOfItems_toItem, Except.mapError, bind,
+  · simp [h, BlobCarrier.ofItem_toItem, sidecarOfItems_toItem, Except.mapError, bind,
       Except.bind, pure, Except.pure]
 
 /-- A list that holds a network form under a type is the list of that form, of that type. -/
@@ -175,33 +145,6 @@ theorem NetworkBlobTransaction.toItem_of_ofItem {fork : Fork} {type : UInt8} {it
     · exact nomatch h
     · exact nomatch h
 
-/-- A frame transaction that a network form reads to passes the form check of a block. -/
-theorem NetworkBlobTransaction.checkFrameForm_of_ofItem {fork : Fork} {type : UInt8} {item : Item}
-    {w : NetworkBlobTransaction} {tx : FrameTransactions.FrameTransaction}
-    (h : NetworkBlobTransaction.ofItem fork type item = .ok w) (hw : w.tx = .frame tx) :
-    checkFrameForm fork tx = .ok () := by
-  unfold NetworkBlobTransaction.ofItem at h
-  split at h
-  · split at h
-    · obtain ⟨version, -, h⟩ := bind_ok_iff.mp h
-      split at h
-      · exact nomatch h
-      obtain ⟨carrier, hc, h⟩ := bind_ok_iff.mp h
-      obtain ⟨⟨blobs, commitments, proofs⟩, -, h⟩ := bind_ok_iff.mp h
-      cases h
-      subst hw
-      exact BlobCarrier.checkFrameForm_of_ofItem (mapError_ok_iff.mp hc)
-    · exact nomatch h
-    · exact nomatch h
-  · split at h
-    · obtain ⟨carrier, hc, h⟩ := bind_ok_iff.mp h
-      obtain ⟨⟨blobs, commitments, proofs⟩, -, h⟩ := bind_ok_iff.mp h
-      cases h
-      subst hw
-      exact BlobCarrier.checkFrameForm_of_ofItem (mapError_ok_iff.mp hc)
-    · exact nomatch h
-    · exact nomatch h
-
 /-- The network form reads back from its bytes, at each fork that has its transaction. -/
 theorem decodeNetwork_encodeNetwork {fork : Fork} {w : NetworkBlobTransaction} {bytes : ByteArray}
     (hFork : w.tx.toTransaction.typeAddedAt ≤ fork) (h : encodeNetwork fork w = .ok bytes) :
@@ -218,7 +161,7 @@ theorem decodeNetwork_encodeNetwork {fork : Fork} {w : NetworkBlobTransaction} {
   simp only [BlobCarrier.hasNetworkForm_of_fork_le hFork, ↓reduceIte, Array.toArray_toList]
   rw [show (⟨payload.data⟩ : ByteArray) = payload from rfl,
     Serialization.Rlp.decode_encode _ _ hPayload]
-  exact NetworkBlobTransaction.ofItem_toItem hFork
+  exact NetworkBlobTransaction.ofItem_toItem
 
 /-- Bytes that decode to a network form are the encoding of that form.
 
@@ -271,19 +214,12 @@ theorem fork_le_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
     rw [hw] at hn
     rcases hn with ⟨h3, -⟩ | ⟨-, hh⟩
     · simp [BlobCarrier.type, FrameTransactions.FRAME_TX_TYPE] at h3
-    · -- The decoder ran the form check of a block on the frame transaction.
-      unfold decodeNetwork at h
-      split at h
-      · exact nomatch h
-      split at h
-      · obtain ⟨item, -, h⟩ := bind_ok_iff.mp h
-        exact (checkFrameForm_eq_ok_iff hh).mp
-          (NetworkBlobTransaction.checkFrameForm_of_ofItem h hw)
-      · exact nomatch h
+    · simpa [BlobCarrier.toTransaction, Transaction.typeAddedAt, Transaction.type, typeFork,
+        FrameTransactions.FRAME_TX_TYPE] using hh
 
 /-- Bytes decode to a network form exactly when they encode it, at a fork that has its transaction.
 
-That is a blob transaction from Dencun, and a frame transaction from the fork of its form. -/
+That is a blob transaction from Dencun, and a frame transaction from Hegotá. -/
 theorem decodeNetwork_eq_ok_iff (fork : Fork) (bytes : ByteArray) (w : NetworkBlobTransaction) :
     decodeNetwork fork bytes = .ok w ↔
       encodeNetwork fork w = .ok bytes ∧ w.tx.toTransaction.typeAddedAt ≤ fork :=
