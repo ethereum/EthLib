@@ -20,7 +20,11 @@ From Hegotá, a proof frame that the leanSPHINCS verifier proves has exactly tha
 
 Its data is a claim of 82 bytes, a 40-byte key and a 40-byte message, then the 6772-byte signature.
 
-Sources: [EIP-8141][eip-8141], [EIP-7976][eip-7976] and [EIP-7825][eip-7825].
+[EIP-8141][base] sets the base price and defines the [verifier][eip-8141].
+
+[EIP-7976][eip-7976] prices the bytes and [EIP-7825][eip-7825] caps the gas.
+
+[base]: https://github.com/ethereum/EIPs/blob/cd68a8f704038dd75361225044e852582f1d4ed1/EIPS/eip-8141.md#constants
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4cebdca7c381465dfe83f761be46786e8c63489c/EIPS/eip-8141.md#protocol-verifiers
 [eip-7976]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7976.md#specification
@@ -87,7 +91,7 @@ private theorem data_size_of_verifierInput {env : FrameTxEnv} {frame : Frame}
     unfold claimLength at fits hproof
     omega
 
-/-- From Glamsterdam, the floor of a valid frame transaction is at least 12000 gas.
+/-- From Glamsterdam, the floor of a valid frame transaction is at least 9000 gas.
 
 It grows by at least 438720 gas per frame of 6854 data bytes or more. -/
 theorem calldataFloor_ge_frames {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
@@ -136,13 +140,13 @@ theorem sphincsSizedFrames_le_38 {fork : Fork} {tx : FrameTransaction} {v : Fram
   have hfloor := calldataFloor_ge_frames glamsterdam valid
   -- The static rules keep the floor within the cap of EIP-7825.
   obtain ⟨-, -, -, -, -, -, -, -, -, -, hcap, -⟩ := validateFrameTransaction_ok valid
-  have h12000 : FRAME_TX_INTRINSIC_COST = 12000 := rfl
+  have hbase : FRAME_TX_INTRINSIC_COST = 9000 := rfl
   have hmax : TX_MAX_GAS_LIMIT = 16777216 := rfl
   rw [hmax] at hcap
-  rw [h12000] at hfloor
+  rw [hbase] at hfloor
   omega
 
-/-- From Glamsterdam, a frame transaction that runs uses at least 12000 gas.
+/-- From Glamsterdam, a frame transaction that runs uses at least 9000 gas.
 
 It uses at least 438720 more per frame of 6854 data bytes or more. -/
 theorem processFrameTransaction_frames_le_gasUsed {fork : Fork} {v : FrameValidation}

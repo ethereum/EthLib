@@ -1,6 +1,10 @@
 """The set-delegate operation and the call data floor of EIP-8141 at Hegotá, against the EIP."""
 
-# The expected values come from the texts of EIP-8141, and of EIP-7851 where a comment says so.
+# EIP-8141 sets the base cost of a frame transaction.
+# Repository: ethereum/EIPs
+# Commit: cd68a8f704038dd75361225044e852582f1d4ed1
+
+# The other values come from EIP-8141 and, where indicated, EIP-7851.
 # Repository: ethereum/EIPs
 # Commit: 4ac9c0fd0002975c199cfdecc49f9c025d036bd6
 
@@ -42,7 +46,7 @@ from .hegota import (
 )
 
 # EIP-8141, Constants, and the parameters it takes from other EIPs.
-FRAME_TX_INTRINSIC_COST: Final = 12_000
+FRAME_TX_INTRINSIC_COST: Final = 9_000
 FRAME_TX_PER_FRAME_COST: Final = 475
 TX_MAX_GAS_LIMIT: Final = 16_777_216
 CPSB: Final = 1_530
@@ -344,14 +348,15 @@ def _payload_with_content(content: int) -> list[Item]:
     return entry
 
 
-# The most frame bytes whose floor fits the cap: the floor is then 16777184 gas.
+# The most frame bytes whose floor fits the cap: the floor is then 16777192 gas.
 MOST_CONTENT: Final = (TX_MAX_GAS_LIMIT - FRAME_TX_INTRINSIC_COST) // FLOOR_GAS_PER_BYTE
 
 
 def test_floor_below_the_transaction_cap_is_valid() -> None:
     # EIP-8141, Constraints: the floor must not exceed TX_MAX_GAS_LIMIT.
+    assert MOST_CONTENT == 262_003
     entry = _payload_with_content(MOST_CONTENT)
-    assert _calldata_floor_gas(_all_frames(entry)) == 16_777_184
+    assert _calldata_floor_gas(_all_frames(entry)) == 16_777_192
     checked = transactions.check(FORK, CHAIN_ID, frame_tx([entry]))
     assert checked == (SENDER, _intrinsic_gas(_all_frames(entry)))
 
@@ -360,7 +365,7 @@ def test_floor_above_the_transaction_cap_is_invalid() -> None:
     # EIP-8141, Constraints: one more byte puts the floor above the cap.
     entry = _payload_with_content(MOST_CONTENT + 1)
     floor = _calldata_floor_gas(_all_frames(entry))
-    assert floor == TX_MAX_GAS_LIMIT + 32
+    assert floor == TX_MAX_GAS_LIMIT + 40
     message = f"frame (EthLib.Execution.FrameTransactions.FrameError.gasLimitExceeded {floor})"
     with raises(transactions.TransactionError, message):
         transactions.check(FORK, CHAIN_ID, frame_tx([entry]))

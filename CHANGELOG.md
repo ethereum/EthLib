@@ -6853,6 +6853,10 @@ Not yet released.
   `depositCode_of_prefix`, `depositCode_of_maxCodeSize_lt` and `depositCode_of_chargeCodeDeposit_ok` (`Execution/Proofs/Evm/Logic/Deposit.lean`) assume that no indicator is pending.
   `depositCode_of_pendingIndicator` and `depositIndicator_of_output` (new, same file) state the deposit of an indicator and its failure on returned data.
 
+- On the PQ branch, EIP-8141 frame transactions start at 9,000 gas for both intrinsic gas and the calldata floor.
+  Callers that estimate fees or check the gas cap must replace the old 12,000 gas base.
+  The base price of an ordinary transaction stays the same.
+
 - In Lean and Python on the PQ branch, a proof frame of EIP-8141 starts with a claim that carries its lengths, `k ‖ m ‖ key ‖ msg`, in place of a fixed 64-byte key and message ([#6703](https://github.com/ethereum/EthLib/pull/6703), closes [#6685](https://github.com/ethereum/EthLib/issues/6685), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Both lengths run from 32 to 64 bytes, the data holds every byte of the claim and the key is not zero.
   The new error `proofClaimLengths` reports lengths out of range.

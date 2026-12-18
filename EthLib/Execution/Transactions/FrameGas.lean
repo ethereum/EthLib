@@ -14,7 +14,7 @@ The intrinsic gas prices the frame data by tokens, and the floor prices every en
 
 Both read the transaction alone, and both are execution gas.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/cd68a8f704038dd75361225044e852582f1d4ed1/EIPS/eip-8141.md#gas-accounting
 -/
 
 @[expose] public section
@@ -29,8 +29,10 @@ open EthLib.Serialization.Rlp
 
 /-! ## Prices -/
 
-/-- The base price of a frame transaction: `FRAME_TX_INTRINSIC_COST` of EIP-8141. -/
-def FRAME_TX_INTRINSIC_COST : Nat := 12000
+/-- The base price of a frame transaction under EIP-8141.
+
+The frame that verifies a signature pays for recovery separately. -/
+def FRAME_TX_INTRINSIC_COST : Nat := 9000
 
 /-- The price of each frame: `FRAME_TX_PER_FRAME_COST` of EIP-8141. -/
 def FRAME_TX_PER_FRAME_COST : Nat := 475

@@ -13030,14 +13030,21 @@ A refund is at most a fifth of the gas that a transaction uses before the refund
 So the burn covers at least four fifths of the gas used of the header, and the same bounds hold with `5 S / 4` in place of `S` (`stateTransition_expectedBaseFee_le_five_fourths`, `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths`, same file).
 These forms hold from London, since before Glamsterdam the burn covers all the gas used of the header.
 With the same supply, `5 S / 4 / (t + 1)` is below `2^63` from a target of about 16 million gas, below the mainnet target.
-A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`.
+
 From London, a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (`stateTransition_expectedBaseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeBound.lean`).
-A block above its target holds a transaction, since a block with no transaction uses no gas (`stateTransition_gasUsed_of_nil`, `Proofs/Blocks/BodyGas.lean`).
-That transaction passed the inclusion checks, so its gas limit is at least 12000 (`stateTransition_txGas_ge`, same file).
+A rise needs a block above its target.
+Such a block holds a transaction, since a block with no transaction uses no gas (`stateTransition_gasUsed_of_nil`, `Proofs/Blocks/BodyGas.lean`).
+An ordinary transaction in that block has a gas limit of at least 12000 (`stateTransition_txGas_ge`, same file).
 Its sender holds that gas limit at a price of at least the base fee in a balance below `2^256` (`stateTransition_baseFee_mul_txGas_lt`).
-So twice the base fee is below `2^256`, and the rule raises it by at most itself plus 1, for every gas limit, a target of 0 included (`calculateBaseFeePerGas_lt_two_pow_256`, `Proofs/Fees/BaseFee.lean`).
+
+A frame transaction sets gas limits per frame.
+Its maximum gas is at least 2 because it includes the base cost of 9000 gas.
+Its fee budget is below `2^256` and covers that maximum gas at the base fee (`two_mul_baseFee_lt_of_frame`, `Proofs/Blocks/BaseFeeBound.lean`).
+In either case, twice the base fee is below `2^256`.
+The base fee rises by at most its own value plus 1 for every gas limit, even at a target of 0 (`calculateBaseFeePerGas_lt_two_pow_256`, `Proofs/Fees/BaseFee.lean`).
 At or below its target the base fee does not rise.
-These read the header check, the inclusion checks and the gas that the body counts, so they hold at every fork from London at which a block passes the transition.
+The proof uses the header check, the inclusion checks and the gas that the body counts.
+It holds at every fork from London for blocks that pass the transition.
 
 Suppose the base fee that the chain gives the first block of the run is below `2^256`.
 Then every base fee from London along a run of blocks that pass the transition is below `2^256` (`ChainRun.baseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeChain.lean`).
