@@ -5198,7 +5198,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, a block body observer now runs the frames of this specification by construction ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+- In Lean, a block body observer now runs the frames of this specification by construction ([#6724](https://github.com/ethereum/EthLib/pull/6724)).
   `BodyObserver` (`Execution/Blocks/SystemCall/Observer.lean`) took any run of a system call and of a transaction, and nothing checked that they were the runs of this specification.
   It now holds two observers of the events of the frames: `observeSystemCall` and `observeTransaction`.
   The body passes them to the system calls and the transactions of this specification.
