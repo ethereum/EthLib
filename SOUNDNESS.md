@@ -2833,7 +2833,7 @@ So code that an earlier simulated block set there stays in the state, and a dele
 The value that the message carries is still transferred, and a transfer that fails ends the run with an error, so the theorems say nothing of it.
 Before Pectra no code names a delegate.
 
-Every message that a step of a call or a creation sends is within the depth limit of 1024 (`depth_le_of_step_eq_child`, `Proofs/Evm/Call/Depth.lean`).
+Every message that a step of a call or a creation sends is within the depth limit of 1024 (`depth_le_of_step_eq_child`, `Proofs/Evm/Call/StepRules.lean`).
 A transaction and a system call build their message at depth 0 (`transactionMessage` in `Transactions/Process.lean`, `systemMessage` in `Blocks/SystemCall.lean`), and no other message is built outside a step.
 The message processing of execution-specs first checks that a message is within the depth limit.
 EthLib has no such check; the runner enters only those messages and the ones that a step sends, so the check never fails.
@@ -9306,7 +9306,7 @@ Its data is the value under `data`, `null` included, and none when the member is
 A withdrawal, and a list of withdrawals, decode back from their encodings (`withdrawal_withdrawalJson`, `array_withdrawal_listJson`, `Execution/Proofs/Rpc/Json.lean`).
 An input that a shared reader rejects is an invalid parameter of the Engine API, for the same reason (`liftM_error`, `liftM_eq_ok_iff`, `Engine/Proofs/Json.lean`).
 A payload of version 4 decodes exactly when it holds the fields of version 4 and each part decodes (`payloadV4_eq_ok_iff`).
-A field that appears at a fork decodes exactly when it is present from that fork on and absent before (`exists_sinceOfOption_iff`, `Proofs/ExecutionEngine.lean`).
+A field that appears at a fork decodes exactly when it is present from that fork on and absent before (`exists_sinceOfOption_iff`, `Engine/Proofs/Json.lean`).
 So a decoded payload takes a fork exactly when its version is that of the fork (`exists_atFork_iff_of_anyPayload`).
 Version 1 takes the forks before Shapella, version 2 takes Shapella and version 3 takes the forks from Dencun.
 
@@ -9817,7 +9817,7 @@ Its `pruned_access_lists` argument removes lists at named block numbers while ke
 `encode_block_access_list` reads a JSON list under the same schema and returns its RLP bytes, so callers can check a JSON answer against a header hash.
 It does not check the order of the list, so only a list in canonical order gives the hash of the header.
 
-The receipt methods return the object `ReceiptInfo` of [`receipt.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/receipt.yaml), with its logs as objects `Log` (`Execution/Rpc/Receipt.lean`).
+The receipt methods return the object `ReceiptInfo` of [`receipt.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/receipt.yaml), with its logs as objects `Log`, each written from a `LogInfo` (`Execution/Rpc/Receipt.lean`).
 The receipt objects of a block are one for each receipt, in order, each built from its transaction and its receipt (`receiptInfos_eq_ok`, `receiptInfo_eq_ok`, `Proofs/Rpc/Receipt.lean`).
 Their logs are numbered `0, 1, 2, …` across the block (`logIndex_receiptInfos`), and the lookup of one receipt returns the object at its index among those of its block (`transactionReceipt_eq_ok`).
 In a valid view, it is the object at that index among the receipts of the number of the block, so both methods give each log the same `logIndex` (`Valid.transactionReceipt_blockReceipts`).
@@ -10209,7 +10209,7 @@ The body records them without changing anything else that it computes.
 From Byzantium, the status of a call result agrees with its receipt: the receipt succeeds exactly when the result has no error (`applyTransaction_status`, `Proofs/Blocks/Transition.lean`).
 A body has as many results as receipts (`applyTransactions_results_length`), and a refund never raises the gas used (`runTransaction_gasUsed_le`, `Proofs/Transactions/Process.lean`).
 
-Each frame also records the logs that a simulation reports with `traceTransfers` (`Execution/Evm/TransferLog.lean`).
+Each frame also records the logs that a simulation reports with `traceTransfers`, by `pushSimulatedTransferLog` (`Execution/Evm/TransferLog.lean`).
 They are its logs, with a log from `0xeeee…eeee` before Glamsterdam for each move of ether that EIP-7708 would log, in the order of execution.
 A frame that fails drops them with its logs.
 The flag is not an input of the blocks of a simulation, so they and their headers do not depend on it (`simulateBlocks_traceTransfers`, `Proofs/Rpc/SimulateCalls.lean`).

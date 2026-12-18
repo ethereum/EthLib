@@ -155,10 +155,10 @@ The G1 generator has order `r`, the modulus of `Fr` (`addOrderOf_toPoint_generat
 So scalars can be taken modulo `r` without changing the point they produce.
 
 **Multi-scalar multiplication.**
-A KZG commitment is a sum `sum_i scalars_i * points_i`, computed by `msm` (`G1Msm.lean`).
+A KZG commitment is a sum `sum_i scalars_i * points_i`, computed by `msm` (`G1.lean`).
 Let `n` be the smaller of the two array lengths.
 When the first `n` points are valid, `msm` returns a valid point equal to `sum_{i < n} scalars_i *
-points_i` (`toPoint_msm`).
+points_i` (`toPoint_msm`, `G1Msm.lean`).
 For arrays of equal length, that sum covers every pair.
 
 **Compression of G1 points.**
