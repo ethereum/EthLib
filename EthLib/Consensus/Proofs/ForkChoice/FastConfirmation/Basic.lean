@@ -629,18 +629,22 @@ private theorem getSlotCommittee_exists {head : Root} {headState : BeaconState p
       by simp only [committeeOk, Except.mapError, pure, Except.pure], trivial⟩
   · trivial
 
-/-- Every committee window that ends by the end of the current epoch reads, from a held head state.
-
-The slot after the window must fit in 64 bits.
-
-The registry of the state stays within its limit, and the parameter bounds hold. -/
+/-- Every committee window ending by the end of the current epoch reads, from a held head state. -/
 theorem getCommitteesBetweenSlots_exists_of_epoch_le {head : Root}
     {headState : BeaconState preset fork} {first last current : Slot}
+    -- The parameter bounds of the committee windows hold.
     (fit : config.CommitteeWindowsFit preset)
-    (stateOk : store.blockState head = .ok headState) (within : headState.RegistryWithinLimit)
-    (currentOk : store.getCurrentSlot config = .ok current) (room : last.toNat + 1 < 2 ^ 64)
+    -- The store holds the state `headState` of the block at `head`.
+    (stateOk : store.blockState head = .ok headState)
+    -- The registry of that state stays within its limit.
+    (within : headState.RegistryWithinLimit)
+    -- The current slot of the store is `current`.
+    (currentOk : store.getCurrentSlot config = .ok current)
+    -- The slot after the window fits in 64 bits.
+    (room : last.toNat + 1 < 2 ^ 64)
     -- The window ends in the epoch of the current slot or before it.
     (ends : (computeEpochAtSlot preset last).toNat ≤ (computeEpochAtSlot preset current).toNat) :
+    -- The committees of the slots from `first` to `last` read.
     ∃ participants, store.getCommitteesBetweenSlots head first last = .ok participants := by
   have currentLe := computeSlotAtTimeMs_le (mapError_ok_iff.mp currentOk)
   have registryLe : headState.validators.data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat :=
@@ -719,25 +723,29 @@ theorem mem_getCommitteesBetweenSlots {head : Root} {startSlot endSlot slot : Sl
     ⟨slot, low, high, members, membersOk,
       mem_getSlotCommittee membersOk stateOk below committeeOk member⟩
 
-/-- No validator is in the committees of a range and in those of later slots of the same epoch.
-
-The committees are read in the state of the head.
-
-Its registry stays within its limit.
-
-Its validators times a bound on the committees of an epoch fit in 64 bits. -/
+/-- No validator is in the committees of a range and in those of later slots of the same epoch. -/
 theorem not_mem_getCommitteesBetweenSlots_of_mem {head : Root} {first last next final : Slot}
     {participants later : Std.TreeSet ValidatorIndex} {headState : BeaconState preset fork}
     {validator : ValidatorIndex}
-    (stateOk : store.blockState head = .ok headState) (within : headState.RegistryWithinLimit)
+    -- The committees are read in the state `headState` of the head.
+    (stateOk : store.blockState head = .ok headState)
+    -- The registry of that state stays within its limit.
+    (within : headState.RegistryWithinLimit)
+    -- Its validators times a bound on the committees of an epoch fit in 64 bits.
     (committeeRoom : headState.validators.data.size *
       (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The committees of the slots from `first` to `last` are `participants`.
     (participantsOk : store.getCommitteesBetweenSlots head first last = .ok participants)
+    -- The committees of the slots from `next` to `final` are `later`.
     (laterOk : store.getCommitteesBetweenSlots head next final = .ok later)
-    -- The later slots come after the range, and both end in the epoch of the first slot.
+    -- The later slots start after the range.
     (after : last < next)
+    -- The later slots end in the epoch of the first slot of the range.
     (sameEpoch : computeEpochAtSlot preset final = computeEpochAtSlot preset first)
-    (member : validator ∈ participants) : validator ∉ later := by
+    -- The validator is in the committees of the range.
+    (member : validator ∈ participants) :
+    -- The validator is not in the later committees.
+    validator ∉ later := by
   intro inLater
   obtain ⟨slot, low, high, members, membersOk, inMembers⟩ :=
     (mem_getCommitteesBetweenSlots_iff participantsOk validator).mp member
@@ -893,25 +901,30 @@ theorem mem_getCommitteesBetweenSlots_of_active {head : Root} {startSlot endSlot
   exact mem_getCommitteesBetweenSlots computed (UInt64.le_iff_toNat_le.mpr (by omega))
     (UInt64.le_iff_toNat_le.mpr (by omega)) stateOk (slotEpoch ▸ below) foundOk member
 
-/-- A validator active in an epoch and outside the committees of a range is in those after it.
-
-The committees and the active validators come from the state of the head.
-
-The range and the slots after it, together, hold every slot of the epoch. -/
+/-- A validator active in an epoch and outside the committees of a range is in those after it. -/
 theorem mem_getCommitteesBetweenSlots_of_not_mem {head : Root}
     {startSlot endSlot nextSlot lastSlot : Slot}
     {participants remaining : Std.TreeSet ValidatorIndex} {headState : BeaconState preset fork}
     {epoch : Epoch} {validator : ValidatorIndex}
+    -- An epoch has a slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The committees are read in the state `headState` of the head.
     (stateOk : store.blockState head = .ok headState)
+    -- The committees of the range from `startSlot` to `endSlot` are `participants`.
     (participantsOk : store.getCommitteesBetweenSlots head startSlot endSlot = .ok participants)
     -- The slots after the range run from the next slot to a last slot.
     (next : nextSlot.toNat = endSlot.toNat + 1)
+    -- The committees of the slots from `nextSlot` to `lastSlot` are `remaining`.
     (remainingOk : store.getCommitteesBetweenSlots head nextSlot lastSlot = .ok remaining)
+    -- The range starts at the first slot of the epoch or before it.
     (low : startSlot.toNat ≤ epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The slots after the range end at the last slot of the epoch or after it.
     (high : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ lastSlot.toNat + 1)
+    -- The validator is active in the epoch, in the head state.
     (active : validator ∈ getActiveValidatorIndices headState epoch)
+    -- The validator is not in the committees of the range.
     (outside : validator ∉ participants) :
+    -- The validator is in the committees of the slots after the range.
     validator ∈ remaining := by
   -- The two reads join into one from the first slot to the last.
   obtain ⟨after, afterOk, -⟩ := bind_ok_iff.mp remainingOk
@@ -1182,36 +1195,35 @@ theorem blockShouldBeFinalized_eq_ok_iff {root : Root} {block : BeaconBlock pres
   simp only [UInt64.le_iff_toNat_le, startValue, Except.ok.injEq, productFits, true_and]
   cases due <;> simp
 
-/-- The confirmed block after a restart, once the two blocks and the current slot are known.
-
-The block confirmed before the restart replaces the confirmed block exactly when three things hold.
-
-Otherwise the confirmed block stays. -/
+/-- The confirmed block after a restart, once the two blocks and the current slot are known. -/
 theorem getRestartResilientConfirmedRoot_eq_ok_iff {fcr : FastConfirmationStore}
     {head rootBeforeRestart root : Root} {before confirmed : BeaconBlock preset fork}
-    {currentSlot : Slot} (positive : 0 < preset.SLOTS_PER_EPOCH)
+    {currentSlot : Slot}
+    -- An epoch has a slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH)
+    -- The store holds the block `before`, confirmed before the restart, at its root.
     (storedBefore : store.blocks[rootBeforeRestart]? = some before)
+    -- The store holds the block `confirmed` at the confirmed root.
     (storedConfirmed : store.blocks[fcr.confirmedRoot]? = some confirmed)
+    -- The current slot of the store is `currentSlot`.
     (now : store.getCurrentSlot config = .ok currentSlot) :
+    -- The restart gives `root` exactly when the cases below allow it.
     store.getRestartResilientConfirmedRoot config fcr head rootBeforeRestart = .ok root ↔
-      -- First, the block is at a later slot than the confirmed block.
+      -- First, a block `before` at no later slot than the confirmed block leaves it in place.
       if before.slot.toNat ≤ confirmed.slot.toNat then root = fcr.confirmedRoot
       -- For a newer block, the restart fails when the test of finality overflows.
       else before.slot.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
+        -- The slot from which the block is due for finality also fits in 64 bits.
         ((before.slot.toNat + preset.SLOTS_PER_EPOCH.toNat - 1) / preset.SLOTS_PER_EPOCH.toNat +
           2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
-        -- Second, the block is not yet due for finality.
-        --
-        -- The slot from which it is due is still ahead.
+        -- Second, a block due for finality by the current slot leaves the confirmed block in place.
         if ((before.slot.toNat + preset.SLOTS_PER_EPOCH.toNat - 1) / preset.SLOTS_PER_EPOCH.toNat +
             2) * preset.SLOTS_PER_EPOCH.toNat ≤ currentSlot.toNat then root = fcr.confirmedRoot
-        -- Third, the block is in the chain of the head.
-        --
-        -- For a newer block not yet due, the restart also fails when the test of the chain fails.
-        --
-        -- From Gloas the payload status of the head does not change which blocks are in its chain.
+        -- For a newer block not yet due, the restart fails when the test of the chain fails.
         else ∃ onChain,
+          -- The chain test from the head gives `onChain`; from Gloas it ignores the payload status.
           store.isAncestor ⟨head, .pending⟩ ⟨rootBeforeRestart, .pending⟩ = .ok onChain ∧
+            -- Third, the block `before` replaces the confirmed block exactly when on that chain.
             root = if onChain then rootBeforeRestart else fcr.confirmedRoot := by
   unfold getRestartResilientConfirmedRoot
   simp only [Store.block, storedBefore, storedConfirmed, bind, Except.bind, pure, Except.pure]

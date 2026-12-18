@@ -280,9 +280,7 @@ theorem nextForkDigest_eq_of_nextDigestEpoch_eq_none {config : Config}
 
 /-! ## Reading back the written entries -/
 
-/-- A record built from a node's consensus pairs reads back at the node's fork and subnet count.
-
-The sync committee subnets read back from Altair, the custody group count and `nfd` from Fulu. -/
+/-- A record built from a node's consensus pairs reads back at the node's fork and subnet count. -/
 theorem readConsensusEntries_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
     {epoch : Epoch}
     -- The SSZ laws of a bit vector assume at least one bit, so at least one attestation subnet.
@@ -290,14 +288,22 @@ theorem readConsensusEntries_consensusPairs {config : Config} {genesisValidators
     {attnets : Attnets config.ATTESTATION_SUBNET_COUNT} {syncnets : Syncnets} {cgc : UInt64}
     {pairs : List (ByteArray × Serialization.Rlp.Item)} {eth2 : EnrForkId} {nfd : ForkDigest}
     {sk : Fn} {seq : UInt64} {r : Enr}
+    -- The node's consensus entries at the epoch are the pairs `pairs`.
     (hp : consensusPairs config genesisValidatorsRoot epoch attnets syncnets cgc = .ok pairs)
+    -- The node's `eth2` value at the epoch is `eth2`.
     (heth2 : enrForkId config genesisValidatorsRoot epoch = .ok eth2)
+    -- The node's `nfd` value at the epoch is `nfd`.
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
+    -- The record `r` is signed with the key `sk`, at sequence number `seq`, over those pairs.
     (hr : makeRecordV4 sk seq pairs = .ok r) :
+    -- Read at the fork of the epoch, `r` gives back `eth2` and the attestation subnets.
     readConsensusEntries config.ATTESTATION_SUBNET_COUNT (config.consensusForkAtEpoch epoch) r =
       .ok ⟨eth2, some attnets,
+        -- From Altair, the sync committee subnets read back too.
         if .altair ≤ config.consensusForkAtEpoch epoch then some syncnets else none,
+        -- From Fulu, the custody group count reads back.
         if .fusaka ≤ config.consensusForkAtEpoch epoch then some cgc else none,
+        -- From Fulu, `nfd` reads back.
         if .fusaka ≤ config.consensusForkAtEpoch epoch then some nfd else none⟩ := by
   simp only [consensusPairs, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hp
   obtain ⟨eth2', h1, eth2Bytes, heb, attB, hab, synB, hsb, nfd', h2, hpairs⟩ := hp

@@ -648,8 +648,12 @@ theorem onTick_slot_induction
     (holds : P s old)
     -- The tick takes `s` to `t`.
     (tick : s.onTick config time = .ok t) :
-    -- The store `t` is at a slot `current`, at or after `old`, and the fact holds for it there.
-    ∃ current, t.getCurrentSlot config = .ok current ∧ old ≤ current ∧ P t current := by
+    -- The store `t` is at a slot `current`.
+    ∃ current, t.getCurrentSlot config = .ok current ∧
+      -- That slot is at or after `old`.
+      old ≤ current ∧
+      -- The fact holds for `t` at `current`.
+      P t current := by
   -- The catch-up loop ticks once for each slot up to the target.
   have tickToSlot : ∀ {s t : Store preset fork} {old target : Slot},
       s.getCurrentSlot config = .ok old → old ≤ target → P s old →
@@ -834,21 +838,24 @@ private theorem unrealized_bounds (s : Store preset fork) (j f : Checkpoint) :
     Checkpoint.toNat_epoch_ite]
   omega
 
-/-- A block that the store adds runs the pull-up of its state, on a store with its checkpoints.
-
-On that store, the pull-up records the block's pulled-up checkpoint. -/
+/-- A block that the store adds runs the pull-up of its state, on a store with its checkpoints. -/
 theorem onBlock_pulledUp {before after : Store preset fork} {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork}
+    -- The store handles the signed block and becomes `after`.
     (added : before.onBlock config checks sources signed = .ok after) :
     -- A known block leaves the store as it was.
     after = before ∨ ∃ (blockRoot : Root) (state pulled : BeaconState preset fork)
         (base : Store preset fork) (epoch : Epoch),
-      SszType.hashTreeRoot signed.message = .ok blockRoot ∧ ¬ before.blocks.contains blockRoot ∧
+      -- Otherwise the block has the root `blockRoot`.
+      SszType.hashTreeRoot signed.message = .ok blockRoot ∧
+      -- The store before held no block at that root.
+      ¬ before.blocks.contains blockRoot ∧
       -- A new block enters the store at its root, with the state after it.
       after.blocks = before.blocks.insert blockRoot signed.message ∧
       after.blockStates = before.blockStates.insert blockRoot state ∧
       -- The store pulls up the state of the block, by justification and finalization.
       processJustificationAndFinalization state = .ok pulled ∧
+      -- The store before the block is in the epoch `epoch`.
       before.getCurrentStoreEpoch config = .ok epoch ∧
       -- The store before the pull-up has the old justified checkpoint or the state's current one.
       (base.justifiedCheckpoint = before.justifiedCheckpoint ∨
@@ -858,14 +865,15 @@ theorem onBlock_pulledUp {before after : Store preset fork} {checks : SignatureC
         base.finalizedCheckpoint = state.finalizedCheckpoint) ∧
       -- Its unrealized justified checkpoint is that of the store before the block.
       base.unrealizedJustifiedCheckpoint = before.unrealizedJustifiedCheckpoint ∧
-      -- The pull-up then updates the unrealized checkpoints.
-      --
-      -- It also updates the realized ones for a block of an earlier epoch.
+      -- Either the epoch of the block is before the store's epoch.
       ((computeEpochAtSlot preset signed.message.slot < epoch ∧
+          -- Then the pull-up records the pulled-up checkpoints as unrealized, then as realized.
           after = (base.updateUnrealizedCheckpoints pulled.currentJustifiedCheckpoint
             pulled.finalizedCheckpoint).updateCheckpoints pulled.currentJustifiedCheckpoint
               pulled.finalizedCheckpoint) ∨
+        -- Or the epoch of the block is not before the store's epoch.
         (¬ computeEpochAtSlot preset signed.message.slot < epoch ∧
+          -- Then the pull-up records the pulled-up checkpoints as unrealized only.
           after = base.updateUnrealizedCheckpoints pulled.currentJustifiedCheckpoint
             pulled.finalizedCheckpoint)) := by
   rcases Store.onBlock_cases added with rfl | ⟨blockRoot, hashed, fresh, -, ⟨run⟩⟩

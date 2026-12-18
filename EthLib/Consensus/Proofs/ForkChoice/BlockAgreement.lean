@@ -486,8 +486,10 @@ theorem Execution.not_honestCollision_of_agree {time : ℕ}
 theorem Execution.validateOnBlock_of_validated {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The sender and the receiver both start from the anchor's store.
-    {v u : ValidatorIndex} (startSender : e.start v = anchor) (startReceiver : e.start u = anchor)
+    -- The sender starts from the anchor's store.
+    {v u : ValidatorIndex} (startSender : e.start v = anchor)
+    -- The receiver starts from the anchor's store too.
+    (startReceiver : e.start u = anchor)
     {i k : ℕ}
     -- The two stores agree on the blocks that they both hold.
     (agree : ∀ (r : Root) (left right : BeaconBlock preset fork),
@@ -683,30 +685,42 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
     exact Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp higher)
   exact ⟨target, targetOk, node, (agree target slotLe).trans nodeOk, rootOk⟩
 
-/-- From Gloas, synchrony delivers a payload that an honest sender verified to a later receiver.
-
-Otherwise two honest stores at bounded times collide.
-
-Those stores may be any honest ones, so the result has content when all start at the anchor. -/
+/-- From Gloas, synchrony delivers an honest sender's verified payload, or honest stores collide. -/
 theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
-    (sync : e.PartiallySynchronous GST Δ) (gloas : .glamsterdam ≤ fork) {anchor : Store preset fork}
+    -- The execution is synchronous from GST on, with delay `Δ`.
+    (sync : e.PartiallySynchronous GST Δ)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Both stores start at the anchor store.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) (startSender : e.start v = anchor)
+    -- The sender is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver is honest.
+    (receiver : u ∈ J)
+    -- The sender starts from the anchor's store.
+    (startSender : e.start v = anchor)
+    -- The receiver starts from the anchor's store too.
     (startReceiver : e.start u = anchor) {n k : ℕ}
-    (late : max (e.world n).time GST + Δ ≤ (e.world k).time) (bounded : (e.world k).time ≤ last)
-    -- Take each envelope in the view of the receiver that its store accepts.
-    --
-    -- The store of the receiver already marks the root of that envelope verified.
+    -- The receiver's event comes at least `Δ` after both the sender's event and GST.
+    (late : max (e.world n).time GST + Δ ≤ (e.world k).time)
+    -- The receiver's event is no later than `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The receiver marks verified the root of each envelope of its view that its store accepts.
     (closed : ∀ (signed : SignedExecutionPayloadEnvelope preset fork) after,
       .envelope gloas signed ∈ (e.world k).view u →
       ((e.world k).state u).onExecutionPayloadEnvelope config checks sources gloas signed =
         .ok after →
       ((e.world k).state u).isPayloadVerified gloas signed.message.beaconBlockRoot = true)
-    {root : Root} (verified : ((e.world n).state v).isPayloadVerified gloas root = true)
+    {root : Root}
+    -- The sender's store marks the payload of the block `root` verified.
+    (verified : ((e.world n).state v).isPayloadVerified gloas root = true)
     -- The receiver holds the state of the payload's block.
     (held : ∃ state, ((e.world k).state u).blockStates[root]? = some state) :
-    ((e.world k).state u).isPayloadVerified gloas root = true ∨ HonestCollision (e := e) last := by
+    -- The receiver's store marks the payload of the block `root` verified.
+    ((e.world k).state u).isPayloadVerified gloas root = true ∨
+      -- Or some two honest stores, not only these two, collide on one root at times at most `last`.
+      HonestCollision (e := e) last := by
   rcases e.blocksAgree_or_collision last with agree | collision
   swap
   · exact .inr collision
@@ -738,18 +752,24 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
   -- The receiver already marks verified the root of each envelope of its view that it accepts.
   exact closed _ _ memK acceptedHere
 
-/-- Under synchrony, a receiver passes the parent payload check that an honest sender passed. -/
+/-- Synchrony lets a receiver pass an honest sender's parent payload check, or stores collide. -/
 theorem Execution.validateParentPayload_of_partiallySynchronous {GST Δ last : ℕ}
     -- The execution is synchronous from GST on, with delay `Δ`.
     (sync : e.PartiallySynchronous GST Δ) {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The sender and the receiver are honest, and the sender starts from the anchor's store.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) (startSender : e.start v = anchor)
+    -- The sender is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver is honest.
+    (receiver : u ∈ J)
+    -- The sender starts from the anchor's store.
+    (startSender : e.start v = anchor)
     -- The receiver starts from the anchor's store too.
     (startReceiver : e.start u = anchor) {i k : ℕ}
-    -- The receiver's event is `Δ` after the sender's event and GST, and no later than `last`.
-    (late : max (e.world i).time GST + Δ ≤ (e.world k).time) (bounded : (e.world k).time ≤ last)
+    -- The receiver's event comes at least `Δ` after both the sender's event and GST.
+    (late : max (e.world i).time GST + Δ ≤ (e.world k).time)
+    -- The receiver's event is no later than `last`.
+    (bounded : (e.world k).time ≤ last)
     -- The receiver's store is up to date with its view.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))

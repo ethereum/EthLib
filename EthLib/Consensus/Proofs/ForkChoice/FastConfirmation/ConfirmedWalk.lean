@@ -30,24 +30,21 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 /-- Coverage of a walk, from the coverage of its start and a step for each member. -/
 theorem Execution.walk_covers {first last : ℕ} {P : Prop} {start : Root} (members : List Root)
     (parentOf : Root → Root)
-    -- The walk starts after a start block and lists its roots oldest first.
-    --
-    -- Each member's parent is the member before it.
-    --
-    -- The first member's parent is the start.
+    -- The walk lists its roots oldest first, each member with its parent.
     (parents : ∀ i (h : i < members.length), parentOf members[i] =
+      -- The first member's parent is the start, and each later member's parent is the one before.
       if _ : i = 0 then start else members[i - 1]'(by omega))
+    -- Honest heads cover the start from time `first` to before time `last + 1`.
     (startCovers : HonestHeadsCover (e := e) start first (last + 1))
-    -- The step covers a member up to one more time, from its parent's coverage up to that time.
-    --
-    -- It may also read the coverage of every member before that time.
-    --
-    -- The step may fail with an alternative `P` instead.
-    --
-    -- The result then holds `P`.
-    (step : ∀ T, T ≤ last → (∀ m ∈ members, HonestHeadsCover (e := e) m first T) →
+    -- At each time `T` at most `last`, the step covers a member one time further, or gives `P`.
+    (step : ∀ T, T ≤ last →
+      -- Every member is covered from time `first` to before time `T`.
+      (∀ m ∈ members, HonestHeadsCover (e := e) m first T) →
+      -- The member's parent is covered from time `first` to before time `T + 1`.
       ∀ m ∈ members, HonestHeadsCover (e := e) (parentOf m) first (T + 1) →
+        -- The member is then covered to before time `T + 1`, or the alternative `P` holds.
         HonestHeadsCover (e := e) m first (T + 1) ∨ P) :
+    -- Every member is covered from time `first` to before time `last + 1`, or `P` holds.
     (∀ m ∈ members, HonestHeadsCover (e := e) m first (last + 1)) ∨ P := by
   by_cases alternative : P
   · exact Or.inr alternative

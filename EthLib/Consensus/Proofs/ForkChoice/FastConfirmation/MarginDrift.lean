@@ -238,28 +238,48 @@ private theorem stake_le_add_fall (before after : ValidatorIndex → ℕ)
         exact Finset.sum_le_sum fun v _ => by omega
     _ ≤ _ := Nat.add_le_add_left (stake_mono sub) _
 
-/-- A reserve over the runs from a call's source gives the drift bound, or two stores collide.
-
-The horizon bounds every honest store's epoch through the deadline, and precedes the next fork. -/
+/-- A reserve over the runs from a call's source gives the drift bound, or two stores collide. -/
 theorem Execution.windowMarginDriftNear_of_runDriftReserve {anchor : Store preset fork}
+    -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
+    -- Every honest store starts as the same store `anchor`.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- A slot has a positive duration.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of historical roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    {last : ℕ} (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    {last : ℕ}
+    -- Up to `last`, honest stores hold only blocks with nonzero state roots.
+    (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- Up to `last`, no honest validator is slashed in a counted state.
     (unslashed : HonestCountedStatesUnslashed (e := e) last) {horizon : Epoch}
+    -- Up to `last`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- The horizon is before the first epoch of the next consensus fork, if there is one.
     (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
-    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ last)
-    -- The call's source is a checkpoint on the parent's chain, recent for the parent.
+    {u : ValidatorIndex}
+    -- The caller `u` is honest.
+    (caller : u ∈ J) {n : ℕ}
+    -- The call happens after `n` events, by the time `last`.
+    (callTime : (e.world n).time ≤ last)
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
     {parent : BeaconBlock preset fork}
+    -- The caller's store holds `source` as the state of the checkpoint.
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
+    -- The call's source is a checkpoint on the parent's chain, recent for the parent.
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
     {shift : ℕ}
+    -- A reserve, with the shift `shift`, covers the drift of the runs from the source.
     (reserve : RunDriftReserve (config := config) (checks := checks) (J := J) source shift) :
+    -- The drift bound holds for the windows after the parent, up to `last`.
     WindowMarginDriftNear (e := e) parentRoot parent n last checkpoint source shift ∨
+      -- Or two honest stores collide on a root by `last`.
       HonestCollision (e := e) last := by
   by_cases collision : HonestCollision (e := e) last
   · exact .inr collision

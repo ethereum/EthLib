@@ -601,20 +601,22 @@ private theorem Store.Reachable.anchor_processSlots_root
 
 /-- A history root in lookahead agrees with the ancestor walk from a block other than the anchor. -/
 theorem Store.Reachable.lookahead_history_ancestor_of_ne_anchor
-    -- The store is reachable from the anchor, whose block is no later than its state.
+    -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block's slot is at most the anchor state's slot.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The held blocks have nonzero state roots.
     (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
       block.stateRoot ≠ Vector.replicate 32 0)
-    -- The store holds a state at `root`.
     {root readRoot : Root} {state advanced : BeaconState preset fork}
     {checks : SignatureChecks} {slot query : Slot}
+    -- The store holds a state at `root`.
     (stored : store.blockStates[root]? = some state)
     -- The block at the root is not the anchor block.
     (notAnchor : ∀ block, store.blocks[root]? = some block → block ≠ anchorBlock)
-    -- A root read at `query` in the lookahead state of that state.
+    -- The lookahead state of that state at `slot` is `advanced`.
     (computed : lookaheadState config checks state slot = .ok advanced)
+    -- The block root that `advanced` records at `query` is `readRoot`.
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
     -- The query is at or after the anchor state.
     (later : anchorState.slot ≤ query) (status : PayloadStatus) :
@@ -742,20 +744,26 @@ private theorem stateTransition_currentJustified {checks : SignatureChecks}
 
 /-- A descendant of a block in one epoch keeps the current justified checkpoint of its state. -/
 theorem Store.Reachable.currentJustified_of_isAncestor
-    -- The store is reachable from the anchor, whose block is no later than its state.
+    -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block's slot is at most the anchor state's slot.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {root tip : Root} {rootBlock tipBlock : BeaconBlock preset fork}
     {rootState tipState : BeaconState preset fork}
-    -- The store holds both blocks and their states, and the tip descends from the root.
+    -- The store holds the block `rootBlock` at `root`.
     (rootFound : store.blocks[root]? = some rootBlock)
+    -- The store holds the block `tipBlock` at `tip`.
     (tipFound : store.blocks[tip]? = some tipBlock)
+    -- The store holds the state `rootState` at `root`.
     (rootStored : store.blockStates[root]? = some rootState)
+    -- The store holds the state `tipState` at `tip`.
     (tipStored : store.blockStates[tip]? = some tipState)
+    -- The tip descends from the root.
     (descends : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
     -- Both blocks lie in one epoch.
     (sameEpoch :
       computeEpochAtSlot preset tipBlock.slot = computeEpochAtSlot preset rootBlock.slot) :
+    -- The tip's state has the current justified checkpoint of the root's state.
     tipState.currentJustifiedCheckpoint = rootState.currentJustifiedCheckpoint := by
   obtain ⟨reached, walk, rooted⟩ := Store.getAncestor_of_isAncestor rootFound descends
   -- The walk from the tip down to the root keeps the checkpoint at each step.

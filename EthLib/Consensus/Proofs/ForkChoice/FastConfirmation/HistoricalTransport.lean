@@ -45,6 +45,7 @@ private theorem filteredTotal_exists {state : BeaconState preset fork}
     (read : getTotalActiveBalance state = .ok total)
     -- Each participant has a validator in the registry of the state.
     (inside : ∀ v ∈ participants, ∃ validator, validatorAt state v = .ok validator) :
+    -- The filter of the participants and the total balance of its result both succeed.
     ∃ active result,
       -- The participants active in the current epoch are filtered as the list `active`.
       participants.toList.filterM (fun index => do
@@ -971,28 +972,37 @@ private theorem stake_le_of_mem_supporters {β : Type} {T : BlockTree β}
 open Models.ForkChoice in
 /-- From Gloas, a receiver margin makes the path child below the parent outweigh each rival. -/
 private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
-    {store : Store preset fork} (lower : store.ParentsBelow) (gloas : .glamsterdam ≤ fork)
-    {state : BeaconState preset fork} (indexable : state.RegistryIndexable)
+    {store : Store preset fork}
+    -- Each known block with a known parent is at a later slot than its parent.
+    (lower : store.ParentsBelow)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {state : BeaconState preset fork}
+    -- Each position of the registry of `state` fits a 64-bit validator index.
+    (indexable : state.RegistryIndexable)
     {nodes : List ForkChoiceNode} {root : Root} {block parent : BeaconBlock preset fork}
     {members participants : Std.TreeSet ValidatorIndex} {score : Nat}
+    -- The store holds the block `block` at `root`.
     (found : store.blocks[root]? = some block)
+    -- The store holds the parent `parent` of that block.
     (parentFound : store.blocks[block.parentRoot]? = some parent)
-    -- Every competing voter is a window member outside the honest supporters and parent voters.
+    -- Each supporter of a node strictly below the parent's pending node is a window member.
     (inWindow : ∀ c, (Store.nodeTree lower).Ancestor (some block.parentRoot, none) c →
       c ≠ (some block.parentRoot, none) →
       ∀ i ∈ supporters (Store.voters state) (Store.nodeView lower nodes) c, i.toUInt64 ∈ members)
+    -- Each participant is a window member.
     (shortInside : ∀ v ∈ participants, v ∈ members)
     -- The boost is at most the score.
     (boostLe : store.boostScoreOfGloas config gloas ≤ score)
-    -- The margin counts the window, the score, twice the honest supporters and the parent voters.
-    --
-    -- Those parent voters are honest too.
+    -- The active stake of the window members plus the score is less than an honest stake.
     (margin : stake (fun v => balanceAt state v.toNat) (Store.activeMembers state members) +
         score <
+      -- That honest stake counts twice the unslashed active stake of the block's honest supporters.
       2 * stake (fun v =>
         if v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset
         then balanceAt state v.toNat else 0)
         {v ∈ store.supportersOf state ⟨root, .pending⟩ | v ∈ J} +
+      -- It also counts once the unslashed active stake of the honest parent voters.
       stake (fun v =>
         if v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset
         then balanceAt state v.toNat else 0)
@@ -1002,13 +1012,14 @@ private theorem sibling_bound_of_window_margin [DecidablePred (· ∈ J)]
         if v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset
         then balanceAt state v.toNat else 0)
         {v ∈ store.supportersOf state ⟨root, .pending⟩ | v ∈ J} ∧
-    -- The path runs from the parent's pending node to the block's pending node.
-    --
-    -- It passes the node of the status that the block builds on.
+    -- Take three nodes `p`, `c` and `d`.
     ∀ p c d : Option Root × Status,
+      -- The node `p` is at or below the parent's pending node, and `c` and `d` are its children.
       (Store.nodeTree lower).Ancestor (some block.parentRoot, none) p →
       (Store.nodeTree lower).IsChild c p → (Store.nodeTree lower).IsChild d p →
+      -- The child `c` is on the path to the block's pending node, and `d` is another child.
       (Store.nodeTree lower).Ancestor c (some root, none) → d ≠ c →
+      -- With the boost, the child `d` weighs less than the path child `c`.
       weight (Store.voters state).insertNone
           (boostStake (balanceAt state) (store.boostScoreOfGloas config gloas))
           ((Store.nodeView lower nodes).withBoost (store.boostedNode config gloas)) d <

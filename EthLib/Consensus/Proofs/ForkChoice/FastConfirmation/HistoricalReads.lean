@@ -297,22 +297,45 @@ public theorem Execution.carrier_delivered {Δ : ℕ} {anchor : Store preset for
 /-- An honest sender's checkpoint epoch is at most a later up-to-date receiver's justified epoch. -/
 private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
     {anchor : Store preset fork} {last : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
+    -- The execution is synchronous with delay `Δ`.
+    (sync : e.Synchronous Δ)
+    -- A slot has a positive duration.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of historical roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- Through `last`, a block held `Δ` before, which passes its checks, passes the block handler.
     (admitted : BlocksAdmitted e 0 Δ last)
+    -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (start : ∀ w ∈ J, e.start w = anchor) (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Every honest store starts as the same store `anchor`.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- Through `last`, honest stores hold only blocks with nonzero state roots.
+    (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- Through `last`, honest stores agree on the block at each common root.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
-    {u w : ValidatorIndex} (sender : u ∈ J) (receiver : w ∈ J) {m k : ℕ}
-    (late : (e.world m).time + Δ ≤ (e.world k).time) (bounded : (e.world k).time ≤ last)
+    {u w : ValidatorIndex}
+    -- The sender `u` is honest.
+    (sender : u ∈ J)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {m k : ℕ}
+    -- The time of event `k` is at least `Δ` after the time of event `m`.
+    (late : (e.world m).time + Δ ≤ (e.world k).time)
+    -- The time of event `k` is at most `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The receiver's store at event `k` is up to date.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
     {receiverSlot : Slot}
+    -- The current slot of the receiver's store at event `k` is `receiverSlot`.
     (receiverSlotOk : ((e.world k).state w).getCurrentSlot config = .ok receiverSlot)
     {checkpoint : Checkpoint}
     -- The checkpoint is the anchor's: the anchor state's epoch and the anchor block's root.
@@ -335,6 +358,7 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
       ((e.world m).state u).getCheckpointBlock checkpoint.root
         ((e.world k).state w).finalizedCheckpoint.epoch =
           .ok ((e.world k).state w).finalizedCheckpoint.root) :
+    -- The checkpoint's epoch is at most the receiver's justified epoch at event `k`.
     checkpoint.epoch ≤ ((e.world k).state w).justifiedCheckpoint.epoch := by
   have forward (v : ValidatorIndex) (honest : v ∈ J) (i : ℕ) :=
     e.forwardReachable (fun x hx => (start x hx).symm ▸ Store.ForwardReachable.anchor anchored)
@@ -381,18 +405,30 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
     exact (forward w receiver k).justified_le_of_pulledUp sound positive slots receiverSlotOk
       blockHeld stateHeld run earlier
 
-/-- An up-to-date honest receiver's justified epoch is at least an honest sender's finalized epoch.
-
-The receiver's event is at least a delay after the sender's, and by `last`. -/
+/-- An up-to-date honest receiver's justified epoch is at least an honest sender's finalized one. -/
 private theorem Execution.finalized_epoch_le_justified_of_late {Δ : ℕ} {anchor : Store preset fork}
     {last : ℕ}
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
+    -- The execution is synchronous with delay `Δ`.
+    (sync : e.Synchronous Δ)
+    -- A slot has a positive duration.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of historical roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- Through `last`, a block held `Δ` before, which passes its checks, passes the block handler.
     (admitted : BlocksAdmitted e 0 Δ last)
+    -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (start : ∀ w ∈ J, e.start w = anchor) (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Every honest store starts as the same store `anchor`.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- Through `last`, honest stores hold only blocks with nonzero state roots.
+    (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- Through `last`, honest stores agree on the block at each common root.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
@@ -404,10 +440,19 @@ private theorem Execution.finalized_epoch_le_justified_of_late {Δ : ℕ} {ancho
       ((e.world j).state b).getCheckpointBlock ((e.world j).state b).justifiedCheckpoint.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root)
-    {u w : ValidatorIndex} (sender : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
-    (late : (e.world n).time + Δ ≤ (e.world k).time) (bounded : (e.world k).time ≤ last)
+    {u w : ValidatorIndex}
+    -- The sender `u` is honest.
+    (sender : u ∈ J)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {n k : ℕ}
+    -- The time of event `k` is at least `Δ` after the time of event `n`.
+    (late : (e.world n).time + Δ ≤ (e.world k).time)
+    -- The time of event `k` is at most `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The receiver's store at event `k` is up to date.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w)) :
+    -- The sender's finalized epoch at event `n` is at most the receiver's justified epoch at `k`.
     ((e.world n).state u).finalizedCheckpoint.epoch ≤
       ((e.world k).state w).justifiedCheckpoint.epoch := by
   have forward (v : ValidatorIndex) (honest : v ∈ J) (i : ℕ) :=

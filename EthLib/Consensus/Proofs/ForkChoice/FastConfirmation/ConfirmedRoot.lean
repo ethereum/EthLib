@@ -581,23 +581,16 @@ theorem findLatestConfirmedDescendant_checked {fcr : FastConfirmationStore}
     root = start ∨ store.FastConfirmationChecked config fcr head start root := by
   exact (findLatestConfirmedDescendant_walk found).imp id (fun h => h.2 recent)
 
-/-- The latest confirmed descendant is the start, or a one-confirmed root of the walk to the head.
-
-The theorem does not record the other checks of the two walks of the rule:
-
-- the checks on the epochs of the start and of the walked blocks;
-- the check on the head of the slot before;
-- the checks that a voting source or an unrealized justification is recent;
-- the two checks on the justification of the target of the current epoch. -/
+/-- The latest confirmed descendant is the start, or a one-confirmed root of the walk. -/
 theorem findLatestConfirmedDescendant_eq_or {fcr : FastConfirmationStore}
     {head start root : Root}
+    -- The search for the latest confirmed descendant of the start returns `root`.
     (found : store.findLatestConfirmedDescendant config optimistic fcr head start = .ok root) :
+    -- The root is the start or a walk root; epoch, prior-head, recency, target checks are left out.
     root = start ∨ ∃ balanceSource chain later,
       -- The votes are those of the state of the observed justified checkpoint.
       store.checkpointState fcr.currentEpochObservedJustifiedCheckpoint = .ok balanceSource ∧
-      -- The walk goes from the head back to the start, without the start.
-      --
-      -- Its oldest root comes first.
+      -- The walk from the head back to the start, without the start, lists its oldest root first.
       store.getAncestorRoots head start = .ok (chain ++ root :: later) ∧
       -- Each root of the walk before it is one-confirmed too.
       ∀ member ∈ chain ++ [root], store.isOneConfirmed config optimistic head balanceSource
@@ -765,13 +758,11 @@ theorem getLatestConfirmed_checked_start {fcr : FastConfirmationStore} {head roo
   exact ⟨slot, start, slotOk, startCase,
     result.imp id (fun h => ⟨h.1, h.2.1⟩)⟩
 
-/-- The latest confirmed block is a block to start from, or its latest confirmed descendant.
-
-The rule starts from the stored block, the finalized block or the observed justified block.
-
-The theorem does not record the other checks on the epochs and the slots of the blocks. -/
+/-- The latest confirmed block is a block to start from, or its latest confirmed descendant. -/
 theorem getLatestConfirmed_eq_or {fcr : FastConfirmationStore} {head root : Root}
+    -- The rule returns `root` as the latest confirmed block for the head.
     (latest : store.getLatestConfirmed config optimistic fcr head = .ok root) :
+    -- The store reads a slot and the rule picks a start; block epoch and slot checks are left out.
     ∃ slot start, store.getCurrentSlot config = .ok slot ∧
       -- The rule keeps the stored block only when that block is in the chain of the head.
       (start = fcr.confirmedRoot ∧
@@ -779,6 +770,7 @@ theorem getLatestConfirmed_eq_or {fcr : FastConfirmationStore} {head root : Root
           -- At the first slot of an epoch, the chain of the stored block must also still be safe.
           (isStartSlotAtEpoch preset slot = .ok true →
             store.isConfirmedChainSafe config optimistic fcr head fcr.confirmedRoot = .ok true) ∨
+        -- Or the rule starts from the finalized block.
         start = store.finalizedCheckpoint.root ∨
         -- The rule takes the observed justified block only at the first slot of an epoch.
         start = fcr.currentEpochObservedJustifiedCheckpoint.root ∧
@@ -791,6 +783,7 @@ theorem getLatestConfirmed_eq_or {fcr : FastConfirmationStore} {head root : Root
           -- Its checkpoint is then the unrealized justification of the head.
           store.unrealizedJustification head =
             .ok fcr.currentEpochObservedJustifiedCheckpoint) ∧
+      -- The root is that start, or the latest confirmed descendant of it.
       (root = start ∨
         store.findLatestConfirmedDescendant config optimistic fcr head start = .ok root) := by
   obtain ⟨slot, start, slotOk, startCase, result⟩ := getLatestConfirmed_walk latest
@@ -843,14 +836,13 @@ theorem onFastConfirmation_checked
     obtain rfl : b = t := Except.ok.inj (bOk.symm.trans tOk)
     exact UInt64.lt_irrefl _ lt
 
-/-- The fast confirmation of a slot stores a block to start from, or a confirmed block after it.
-
-The rule starts from the block stored before, the finalized block or the observed justified block.
-
-The theorem does not record the other checks of the rule. -/
+/-- The fast confirmation of a slot stores a block to start from, or a confirmed block after it. -/
 theorem onFastConfirmation_confirmedRoot {fcr after : FastConfirmationStore}
+    -- The fast confirmation of the slot turns the rule's store `fcr` into `after`.
     (confirmed : store.onFastConfirmation config optimistic fcr = .ok after) :
+    -- The store reads a head and the rule picks a start; the rule's other checks are omitted.
     ∃ head slot start, store.getHead config = .ok head ∧
+      -- The store reads a current slot.
       store.getCurrentSlot config = .ok slot ∧
       -- The rule keeps the block stored before only when it is in the chain of the store's head.
       (start = fcr.confirmedRoot ∧
@@ -859,6 +851,7 @@ theorem onFastConfirmation_confirmedRoot {fcr after : FastConfirmationStore}
           (isStartSlotAtEpoch preset slot = .ok true →
             store.isConfirmedChainSafe config optimistic after head.root fcr.confirmedRoot =
               .ok true) ∨
+        -- Or the rule starts from the finalized block.
         start = store.finalizedCheckpoint.root ∨
         -- The rule takes the observed justified block only at the first slot of an epoch.
         start = after.currentEpochObservedJustifiedCheckpoint.root ∧
@@ -871,10 +864,9 @@ theorem onFastConfirmation_confirmedRoot {fcr after : FastConfirmationStore}
           -- Its checkpoint is then the unrealized justification of the head.
           store.unrealizedJustification head.root =
             .ok after.currentEpochObservedJustifiedCheckpoint) ∧
+      -- The stored block is that start, or a later block of the walk from it.
       (after.confirmedRoot = start ∨ ∃ balanceSource chain later,
-        -- The observed justified checkpoint is that of the store after the call.
-        --
-        -- The rule reads it there.
+        -- The votes are those of the state of the observed justified checkpoint of `after`.
         store.checkpointState after.currentEpochObservedJustifiedCheckpoint = .ok balanceSource ∧
         -- A later block is a root of the walk from the start to the head.
         store.getAncestorRoots head.root start = .ok (chain ++ after.confirmedRoot :: later) ∧
