@@ -1105,8 +1105,8 @@ theorem upgradeNext_rel
     -- It holds across the queue move of the excess balance of a compounding validator.
     (excess : ∀ {f : Base.Fork} {s t : BeaconState preset f} {electra : .pectra ≤ f}
       {index : ValidatorIndex}, queueExcessActiveBalance s electra index = .ok t → R s t)
-    -- The state before the upgrade, and the state after it at a later fork.
     {pre : ForkedBeaconState preset}
+    -- The state `post` after the upgrade is at a later fork than `pre`.
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     -- The upgrade takes `pre` to `post`.
     (computed : upgradeNext config checks pre = .ok post) :

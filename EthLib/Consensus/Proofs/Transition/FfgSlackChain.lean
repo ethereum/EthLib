@@ -182,36 +182,31 @@ private theorem processAttestation_window {fork : Fork}
   · obtain ⟨recent, epoch, early, -⟩ := processAttestation_checks (Nat.lt_of_not_le altair) computed
     exact ⟨recent, epoch, early⟩
 
-/-- A block checks each of its attestations, and accepts it.
-
-The check runs on a state inside the block, after the operations start.
-
-It checks the indexed form that the state before the block reads, since the attesters agree.
-
-Its target is the current or the previous epoch of that state, and the epoch of its slot.
-
-The attestation was included at least the least inclusion delay after its slot.
-
-It holds for any signature checks.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+/-- A block checks each of its attestations, and accepts it. -/
 theorem processBlock_attestation_checked
+    -- There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {block : BeaconBlock preset fork} {attestation : Attestation preset fork}
+    -- The block applies to `state` and gives `after`, under any signature checks.
     (computed : processBlock config checks engine state block = .ok after)
+    -- The attestation is one of the attestations of the block.
     (included : attestation ∈ block.body.attestations.data) :
+    -- Two states inside the block and an indexed form witness the check.
     ∃ (input checked : BeaconState preset fork) (indexed : IndexedAttestation preset fork),
+      -- The operations of the block start at the state `input`.
       OperationsInput config checks engine state block input ∧
+      -- The check runs on the state `checked` inside the block, after the operations start.
       AttestationSite config checks input block.body state.latestBlockHeader.slot checked
         indexed ∧
-      -- The check reads the indexed form that the state before the block reads.
-      --
-      -- The two forms agree, since the attesters agree.
+      -- The state before the block reads the same indexed form, since the attesters agree.
       getIndexedAttestation state attestation = .ok indexed ∧
+      -- The indexed form is valid on the state `checked`.
       isValidIndexedAttestation config checks checked indexed = .ok true ∧
+      -- The attestation targets the previous or the current epoch of the state before the block.
       (attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
+      -- The target epoch of the attestation is the epoch of its slot.
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
       -- The attestation was included at least the least inclusion delay after its slot.
       attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
@@ -262,28 +257,27 @@ theorem processBlock_attestation_checked
   simp only [getPreviousEpoch, getCurrentEpoch, slot] at window
   exact window
 
-/-- A vote of a block that applies is in an indexed attestation that the block checked.
-
-The voter is among its attesters, and its data is the data of the vote.
-
-The check ran on a state inside the block, and it accepted.
-
-The result also says where in the block the check ran: at an attestation or an attester slashing.
-
-It holds for any signature checks.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+/-- A vote of a block that applies is in an indexed attestation that the block checked. -/
 theorem blockVotes_verified
+    -- There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {block : BeaconBlock preset fork} {vote : ValidatorIndex × AttestationData}
+    -- The block applies to `state` and gives `after`, under any signature checks.
     (computed : processBlock config checks engine state block = .ok after)
+    -- The attestations of the block cast the vote, in the committees of `state`.
     (cast : vote ∈ blockVotes state block) :
+    -- Two states inside the block and an indexed form witness the check.
     ∃ (input checked : BeaconState preset fork) (indexed : IndexedAttestation preset fork),
+      -- The operations of the block start at the state `input`.
       OperationsInput config checks engine state block input ∧
+      -- The check runs on the state `checked`, at an attestation or an attester slashing.
       AttestationSite config checks input block.body state.latestBlockHeader.slot checked
         indexed ∧
-      vote.1 ∈ indexed.attestingIndices.data.toList ∧ indexed.data = vote.2 ∧
+      -- The voter is among the attesters of the indexed form.
+      vote.1 ∈ indexed.attestingIndices.data.toList ∧
+      -- The data of the indexed form is the data of the vote.
+      indexed.data = vote.2 ∧
       -- The check ran on a state inside the block, and it accepted.
       isValidIndexedAttestation config checks checked indexed = .ok true := by
   obtain ⟨attestation, included, dataEq, indices, indicesOk, iMem⟩ := cast
@@ -580,6 +574,7 @@ theorem initializeBeaconStateFromEth1_slackChainInvariant {fork : Fork}
     -- The genesis state, the eth1 block and the deposits it starts from, at Phase 0.
     {state : BeaconState preset fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
     -- The genesis state is built from the eth1 block and the deposits.
     (computed :
@@ -612,6 +607,7 @@ theorem slackJustifiedCheckpoints_of_chain
     -- The genesis state, the eth1 block and the deposits it starts from, at Phase 0.
     {fork : Fork} {state : BeaconState preset fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
     -- The genesis state is built from the eth1 block and the deposits.
     (computed :
@@ -665,6 +661,7 @@ theorem slackJustifiedCheckpoints_of_chainSteps
     -- The genesis state, the eth1 block and the deposits it starts from, at Phase 0.
     {fork : Fork} {state : BeaconState preset fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
     -- The genesis state is built from the eth1 block and the deposits.
     (computed :

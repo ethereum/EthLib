@@ -29,18 +29,13 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- A run from Electra bounds the slack of a recent checkpoint at its end, Gloas included.
-
-The slack is the stake of the validators active in the epoch and not in the next one.
-
-The sets are read at a state that a chain reaches from the end of the run.
-
-It assumes each charge is at most `big`, and the exit churn at each step start at most `exitCap`.
-
-It assumes each consolidation churn it reads is at most `cap`, and 64-bit positions at the end. -/
+/-- A run from Electra bounds the slack of a recent checkpoint at its end, Gloas included. -/
 theorem stake_sdiff_activeSetAt_le_of_rates {x forked last : ForkedBeaconState preset}
+    -- Steps of the chain take the end of the run to `last`, where the sets are read.
     (toLast : Relation.ReflTransGen (ChainStep config checks) forked last)
+    -- The run goes from `x` to `forked`.
     (tail : Run config checks x forked)
+    -- The run starts at Electra or later.
     (electra : .pectra ≤ x.fork)
     -- An epoch has at least two slots, so the epoch after the current one is not the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
@@ -56,18 +51,23 @@ theorem stake_sdiff_activeSetAt_le_of_rates {x forked last : ForkedBeaconState p
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
+    -- Assume each charge of the run is at most `big`.
     (bounded : ∀ charge ∈ tail.departureCharges, charge.amount ≤ big)
-    -- The checkpoint is of the current or the previous epoch at the end of the run.
     {epoch : Epoch}
+    -- The checkpoint is of the current or the previous epoch at the end of the run.
     (recent : epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) :
+    -- The slack is weighed by the effective balances at the end of the run.
     Models.stake (fun i => balanceAt forked.state i.toNat)
+        -- It counts those active in the epoch and not in the next one, read in `last`.
         (activeSetAt last.state epoch.toNat \ activeSetAt last.state (epoch.toNat + 1)) ≤
-      -- Those that already exit at the next epoch at `x`, all of them when `x` is the end.
+      -- It is at most the stake of those that the end of the run sees leave after the epoch.
       Models.stake (fun i => balanceAt forked.state i.toNat)
         (((getActiveValidatorIndices forked.state epoch).toFinset \
           (getActiveValidatorIndices forked.state (epoch + 1)).toFinset).filter
             fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
+              -- Those counted exit at the next epoch at `x`, as all do when `x` is the end.
               old.exitEpoch.toNat = (epoch + 1).toNat) +
+      -- The run adds its allowance for departures at the next epoch.
       tail.departureAllowance electra exitCap cap big (epoch + 1).toNat := by
   -- The epoch is at most the current one, which is at least two epochs before the far future.
   have below := getCurrentEpoch_succ_lt_farFuture twoSlots forked.state
@@ -87,17 +87,16 @@ theorem stake_sdiff_activeSetAt_le_of_rates {x forked last : ForkedBeaconState p
   exact DirectSafety.stake_sdiff_getActiveValidatorIndices_le_of_rates tail electra exitCap cap big
     indexable exitRates rates bounded next (fun far => by rw [far] at next; omega)
 
-/-- Before Gloas, a run from Electra bounds the slack of a recent checkpoint at its end.
-
-The slack is the stake of the validators active in the epoch and not in the next one.
-
-The sets are read at a state that a chain reaches from the end of the run.
-
-Each charge of the run must be at most `big`. -/
+/-- Before Gloas, a run from Electra bounds the slack of a recent checkpoint at its end. -/
 theorem stake_sdiff_activeSetAt_le_of_run {x forked last : ForkedBeaconState preset}
+    -- Steps of the chain take the end of the run to `last`, where the sets are read.
     (toLast : Relation.ReflTransGen (ChainStep config checks) forked last)
+    -- The run goes from `x` to `forked`.
     (tail : Run config checks x forked)
-    (electra : .pectra ≤ x.fork) (early : forked.fork < .glamsterdam)
+    -- The run starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- The run ends before Gloas.
+    (early : forked.fork < .glamsterdam)
     -- An epoch has at least two slots, so the epoch after the current one is not the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead is at least one epoch, so both epochs keep their activity.
@@ -106,46 +105,54 @@ theorem stake_sdiff_activeSetAt_le_of_run {x forked last : ForkedBeaconState pre
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
+    -- Assume each charge of the run is at most `big`.
     (bounded : ∀ charge ∈ tail.departureCharges, charge.amount ≤ big)
-    -- The checkpoint is of the current or the previous epoch at the end of the run.
     {epoch : Epoch}
+    -- The checkpoint is of the current or the previous epoch at the end of the run.
     (recent : epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) :
+    -- The slack is weighed by the effective balances at the end of the run.
     Models.stake (fun i => balanceAt forked.state i.toNat)
+        -- It counts those active in the epoch and not in the next one, read in `last`.
         (activeSetAt last.state epoch.toNat \ activeSetAt last.state (epoch.toNat + 1)) ≤
-      -- Those that already exit at the next epoch at `x`, all of them when `x` is the end.
+      -- It is at most the stake of those that the end of the run sees leave after the epoch.
       Models.stake (fun i => balanceAt forked.state i.toNat)
         (((getActiveValidatorIndices forked.state epoch).toFinset \
           (getActiveValidatorIndices forked.state (epoch + 1)).toFinset).filter
             fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
+              -- Those counted exit at the next epoch at `x`, as all do when `x` is the end.
               old.exitEpoch.toNat = (epoch + 1).toNat) +
+      -- The run adds an allowance that uses `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
       tail.departureAllowance electra config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat cap
+        -- The allowance is that of departures at the next epoch.
         big (epoch + 1).toNat :=
   stake_sdiff_activeSetAt_le_of_rates toLast tail electra twoSlots maxLookahead
     config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat cap big
     (BeaconState.RegistryWithinLimit.indexable (forked.state.validators.size_le early))
     (tail.exitChurn_le_of_lt_glamsterdam early) rates bounded recent
 
-/-- Departures bound the slack of a checkpoint along a chain under each weight, Gloas included.
-
-Each weight is the effective balances of a state whose epoch step may justify the checkpoint.
-
-Any run from Electra to that state, with each exit churn at most `exitCap`, bounds the slack.
-
-It also assumes 64-bit registry positions at that state.
-
-It also assumes each consolidation churn at most `cap` and each charge at most `big`. -/
+/-- Departures bound the slack of a checkpoint along a chain under each weight, Gloas included. -/
 theorem slack_le_of_mem_justifyingBalances_of_rates {β : Type*} {block : Root → β}
     {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
     {weights : ValidatorIndex → ℕ}
+    -- The weights are those of a state of the chain whose epoch step may justify `c`.
     (member : weights ∈ justifyingBalances config checks block first last c)
+    -- An epoch has at least two slots, so the epoch after the current one is not the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The seed lookahead is at least one epoch, so both epochs keep their activity.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) :
+    -- Steps of the chain take `first` to a state `forked`.
     ∃ forked, Relation.ReflTransGen (ChainStep config checks) first forked ∧
-      weights = (fun i => balanceAt forked.state i.toNat) ∧ ∃ epoch : Epoch,
+      -- The weights are the effective balances of `forked`.
+      weights = (fun i => balanceAt forked.state i.toNat) ∧
+      -- There is an epoch `epoch` such that the facts below hold.
+      ∃ epoch : Epoch,
+        -- That epoch is the current or the previous epoch of `forked`.
         (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
+        -- The checkpoint is of that epoch.
         c.epoch = epoch.toNat ∧
         -- The run ends at the state that membership picks; the caller cannot choose it.
         ∀ {x : ForkedBeaconState preset} (tail : Run config checks x forked)
+          -- Assume the run starts at Electra or later.
           (electra : .pectra ≤ x.fork) (exitCap cap big : Nat)
           -- Assume the state of the weight has 64-bit registry positions.
           (_indexable : forked.state.RegistryIndexable)
@@ -159,14 +166,18 @@ theorem slack_le_of_mem_justifyingBalances_of_rates {β : Type*} {block : Root �
               getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
           -- Assume each charge of the run is at most `big`.
           (_bounded : ∀ charge ∈ tail.departureCharges, charge.amount ≤ big),
+          -- The slack under the weights counts those active in the epoch and not the next one.
           Models.stake weights
+              -- The two active sets are read in `last`.
               (activeSetAt last.state c.epoch \ activeSetAt last.state (c.epoch + 1)) ≤
-            -- Those that already exit at the next epoch at `x`, all of them when `x` is that state.
+            -- It is at most the stake of those that `forked` sees leave after the epoch.
             Models.stake weights
               (((getActiveValidatorIndices forked.state epoch).toFinset \
                 (getActiveValidatorIndices forked.state (epoch + 1)).toFinset).filter
                   fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
+                    -- Those counted exit at the next epoch at `x`, as all do when `x` is `forked`.
                     old.exitEpoch.toNat = (epoch + 1).toNat) +
+            -- The run adds its allowance for departures at the next epoch.
             tail.departureAllowance electra exitCap cap big (epoch + 1).toNat := by
   obtain ⟨forked, after, toForked, step, -, toLast, -, rfl, epoch, recent, epochEq⟩ :=
     exists_state_of_mem_justifyingBalances member
@@ -176,37 +187,52 @@ theorem slack_le_of_mem_justifyingBalances_of_rates {β : Type*} {block : Root �
   exact stake_sdiff_activeSetAt_le_of_rates (.head step toLast) tail electra twoSlots
     maxLookahead exitCap cap big indexable exitRates rates bounded recent
 
-/-- Before Gloas, departures bound the slack of a checkpoint along a chain under each weight.
-
-Each weight is the effective balances of a state whose epoch step may justify the checkpoint.
-
-Any run from Electra to that state bounds the slack under it by its departures. -/
+/-- Before Gloas, departures bound the slack of a checkpoint along a chain under each weight. -/
 theorem slack_le_of_mem_justifyingBalances {β : Type*} {block : Root → β}
     {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
     {weights : ValidatorIndex → ℕ}
+    -- The weights are those of a state of the chain whose epoch step may justify `c`.
     (member : weights ∈ justifyingBalances config checks block first last c)
+    -- An epoch has at least two slots, so the epoch after the current one is not the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The seed lookahead is at least one epoch, so both epochs keep their activity.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) :
+    -- Steps of the chain take `first` to a state `forked`.
     ∃ forked, Relation.ReflTransGen (ChainStep config checks) first forked ∧
-      weights = (fun i => balanceAt forked.state i.toNat) ∧ ∃ epoch : Epoch,
+      -- The weights are the effective balances of `forked`.
+      weights = (fun i => balanceAt forked.state i.toNat) ∧
+      -- There is an epoch `epoch` such that the facts below hold.
+      ∃ epoch : Epoch,
+        -- That epoch is the current or the previous epoch of `forked`.
         (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
+        -- The checkpoint is of that epoch.
         c.epoch = epoch.toNat ∧
         -- The run ends at the state that membership picks; the caller cannot choose it.
         ∀ {x : ForkedBeaconState preset} (tail : Run config checks x forked)
-          (electra : .pectra ≤ x.fork) (_early : forked.fork < .glamsterdam) (cap big : Nat)
+          -- Assume the run starts at Electra or later.
+          (electra : .pectra ≤ x.fork)
+          -- Assume the run ends before Gloas.
+          (_early : forked.fork < .glamsterdam) (cap big : Nat)
+          -- Assume the consolidation churn at each site of the run is at most `cap`.
           (_rates : ∀ site ∈ tail.consolidationSites,
             ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
               getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
+          -- Assume each charge of the run is at most `big`.
           (_bounded : ∀ charge ∈ tail.departureCharges, charge.amount ≤ big),
+          -- The slack under the weights counts those active in the epoch and not the next one.
           Models.stake weights
+              -- The two active sets are read in `last`.
               (activeSetAt last.state c.epoch \ activeSetAt last.state (c.epoch + 1)) ≤
-            -- Those that already exit at the next epoch at `x`, all of them when `x` is that state.
+            -- It is at most the stake of those that `forked` sees leave after the epoch.
             Models.stake weights
               (((getActiveValidatorIndices forked.state epoch).toFinset \
                 (getActiveValidatorIndices forked.state (epoch + 1)).toFinset).filter
                   fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
+                    -- Those counted exit at the next epoch at `x`, as all do when `x` is `forked`.
                     old.exitEpoch.toNat = (epoch + 1).toNat) +
+            -- The run adds an allowance that uses `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
             tail.departureAllowance electra config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat
+              -- The allowance is that of departures at the next epoch.
               cap big (epoch + 1).toNat := by
   obtain ⟨forked, reach, rfl, epoch, recent, epochEq, bound⟩ :=
     slack_le_of_mem_justifyingBalances_of_rates member twoSlots maxLookahead
@@ -236,32 +262,41 @@ theorem stake_sdiff_getActiveValidatorIndices_processSlot {fork : Fork}
   obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
   rfl
 
-/-- Before Gloas, a run from Electra bounds the churn term of a recent epoch after its last slot.
-
-The term is read at the state that caches the roots of the last slot of the run.
-
-An epoch has at least two slots, and each charge of the run is at most `big`. -/
+/-- Before Gloas, a run from Electra bounds the churn term of a recent epoch after its last slot. -/
 theorem stake_sdiff_processSlot_le_of_run {x y : ForkedBeaconState preset}
+    -- The run goes from `x` to `y`.
     (tail : Run config checks x y)
-    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    -- The run starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- The run ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- An epoch has at least two slots, so the epoch after the current one is not the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (cap big : Nat)
     -- The consolidation churn where each site of the run reads it is at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
+    -- Assume each charge of the run is at most `big`.
     (bounded : ∀ charge ∈ tail.departureCharges, charge.amount ≤ big)
+    -- Caching the roots of the last slot of the run takes `y` to `cached`.
     {cached : BeaconState preset y.fork} (cachedOk : processSlot y.state = .ok cached)
     -- The epoch is the current or the previous one.
     {epoch : Epoch} (recent : epoch = getCurrentEpoch cached ∨ epoch = getPreviousEpoch cached) :
+    -- The churn term weighs the effective balances of `cached`.
     Models.stake (fun i => balanceAt cached i.toNat)
+        -- It counts those active in the epoch and not in the current epoch of `cached`.
         ((getActiveValidatorIndices cached epoch).toFinset \
           (getActiveValidatorIndices cached (getCurrentEpoch cached)).toFinset) ≤
+      -- It is at most the stake of those that `y` sees leave after its previous epoch.
       Models.stake (fun i => balanceAt y.state i.toNat)
           (((getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset \
             (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset).filter
               fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
+                -- Those counted already exit at `x` at the current epoch of `y`.
                 old.exitEpoch.toNat = (getCurrentEpoch y.state).toNat) +
+        -- The run adds an allowance that uses `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
         tail.departureAllowance electra config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat cap
+          -- The allowance is that of departures at the current epoch of `y`.
           big (getCurrentEpoch y.state).toNat := by
   rcases recent with rfl | rfl
   · -- For the current epoch the term is the stake of the empty set.
@@ -275,39 +310,47 @@ theorem stake_sdiff_processSlot_le_of_run {x y : ForkedBeaconState preset}
     rw [stake_sdiff_getActiveValidatorIndices_processSlot cachedOk, previous, current]
     exact DirectSafety.churnTerm_le tail electra early twoSlots cap big rates bounded
 
-/-- Before Gloas, a run from Electra bounds the churn term of a link read after its last slot.
-
-The link is read at the state that caches the roots of the last slot of the run.
-
-Its churn term is at most twice the bound that the run gives at its end.
-
-An epoch has at least two slots, and each charge of the run is at most `big`. -/
+/-- Before Gloas, a run from Electra bounds the churn term of a link read after its last slot. -/
 theorem LinkWithChurn.le_of_run {x y : ForkedBeaconState preset}
+    -- The run goes from `x` to `y`.
     (tail : Run config checks x y)
-    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    -- The run starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- The run ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- An epoch has at least two slots, so the epoch after the current one is not the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (cap big : Nat)
     -- The consolidation churn where each site of the run reads it is at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap)
+    -- Assume each charge of the run is at most `big`.
     (bounded : ∀ charge ∈ tail.departureCharges, charge.amount ≤ big)
+    -- Caching the roots of the last slot of the run takes `y` to `cached`.
     {cached : BeaconState preset y.fork} (cachedOk : processSlot y.state = .ok cached)
     {β : Type*} {votes : Set (Models.Ffg.Vote ValidatorIndex β)} {epoch : Epoch}
     {source target : Models.Ffg.Checkpoint β}
     -- The link is of the current or the previous epoch.
     (recent : epoch = getCurrentEpoch cached ∨ epoch = getPreviousEpoch cached)
+    -- In `cached`, the link from `source` to `target` meets the stake bound up to churn.
     (link : LinkWithChurn cached votes epoch source target) :
+    -- Twice the stake in `cached` of those active in the epoch is at most the sum below.
     2 * Models.stake (fun i => balanceAt cached i.toNat)
         (getActiveValidatorIndices cached epoch).toFinset ≤
+      -- The sum holds three times the stake in `cached` of the active voters for the link.
       3 * Models.stake (fun i => balanceAt cached i.toNat)
           (Models.Ffg.signers (getActiveValidatorIndices cached epoch).toFinset votes source
             target) +
+        -- It adds twice a sum: the stake of those that `y` sees leave after its previous epoch.
         2 * (Models.stake (fun i => balanceAt y.state i.toNat)
             (((getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset \
               (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset).filter
                 fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
+                  -- Those counted already exit at `x` at the current epoch of `y`.
                   old.exitEpoch.toNat = (getCurrentEpoch y.state).toNat) +
+          -- The run adds an allowance that uses `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
           tail.departureAllowance electra config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat cap
+        -- The allowance is that of departures at the current epoch of `y`.
         big (getCurrentEpoch y.state).toNat) := by
   have churn := stake_sdiff_processSlot_le_of_run tail electra early twoSlots cap big rates
     bounded cachedOk recent

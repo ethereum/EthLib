@@ -47,34 +47,42 @@ theorem processParentExecutionPayload_of_empty_requests {body : BeaconBlockBody 
       .error (.parentRequestsNotEmpty ((body.parentExecutionRequests gloas).count gloas)) := by
   simp [processParentExecutionPayload, empty, requests, ensure, bind, Except.bind]
 
-/-- A full parent settles the payment of its builder, then runs each list of its requests in order.
-
-The types of the requests bound their counts, so no step checks them. -/
-theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork}
+/-- A full parent settles its builder payment, then runs each list of its requests in order. -/
+theorem applyParentExecutionPayload_ok
+    -- The types of the requests bound their counts, so no step checks them.
+    {requests : ExecutionRequests preset fork}
+    -- The payload of the parent, with the requests `requests`, takes `state` to `after`.
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
+    -- The states between the steps, and the new availability bits, exist.
     ∃ settled deposited withdrawn consolidated builderDeposited exited bits,
+      -- Settling the payment of the builder of the parent takes `state` to `settled`.
       settleParentPayment state gloas = .ok settled ∧
-      -- The deposits run first, then the withdrawals and the consolidations.
+      -- The deposit requests run first and take `settled` to `deposited`.
       requests.deposits.data.toList.foldlM
         (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited ∧
+      -- The withdrawal requests then take `deposited` to `withdrawn`.
       requests.withdrawals.data.toList.foldlM
         (processWithdrawalRequest config · (Nat.le_trans (by decide) gloas) ·) deposited =
         .ok withdrawn ∧
+      -- The consolidation requests then take `withdrawn` to `consolidated`.
       requests.consolidations.data.toList.foldlM
         (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) ·) withdrawn =
         .ok consolidated ∧
-      -- The requests of builders run last.
+      -- The deposit requests of builders then take `consolidated` to `builderDeposited`.
       (requests.builderDeposits gloas).data.toList.foldlM
         (processBuilderDepositRequest config checks · gloas ·) consolidated =
         .ok builderDeposited ∧
+      -- The exit requests of builders run last and take `builderDeposited` to `exited`.
       (requests.builderExits gloas).data.toList.foldlM
         (processBuilderExitRequest config · gloas ·) builderDeposited = .ok exited ∧
-      -- It then marks the slot of the parent as having a payload.
+      -- The slot of the parent is then marked as having a payload, which gives the bits `bits`.
       writeCircular (exited.executionPayloadAvailability gloas).bits
         state.latestBlockHeader.slot true = .ok bits ∧
-      -- The hash of the parent bid becomes the latest block hash.
+      -- The state `after` is `exited` with two fields replaced.
       after = { exited with
+        -- The availability bits are `bits`.
         executionPayloadAvailability := fun _ => ⟨bits⟩
+        -- The latest block hash is the block hash of the parent bid.
         latestBlockHash := fun _ => (state.latestExecutionPayloadBid gloas).blockHash } := by
   simp only [bind_ok_iff, applyParentExecutionPayload, processParentRequests, pure, Except.pure,
     Except.ok.injEq, ← Array.foldlM_toList] at computed
@@ -85,43 +93,48 @@ theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork
     depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, liftAccessor_ok.mp written,
     rfl⟩
 
-/-- A parent payload step that succeeds finds the parent empty or full.
-
-An empty parent takes no request and leaves the state as it is.
-
-A full parent settles the payment of its builder, then runs each list of its requests in order.
-
-The checks of the root and the counts of the requests come before, and are left out here. -/
+/-- A parent payload step that succeeds finds the parent empty or full. -/
 theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
+    -- The payload of the parent, as the body names it, takes `state` to `after`.
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    -- Either the parent is empty: the bid of the block does not build on the parent bid.
     ((body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
         (state.latestExecutionPayloadBid gloas).blockHash ∧
+      -- The block then carries no request, and the state stays as it is.
       (body.parentExecutionRequests gloas).isEmpty gloas = true ∧ after = state) ∨
+    -- Or the parent is full: the bid of the block builds on the block hash of the parent bid.
     ((body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (state.latestExecutionPayloadBid gloas).blockHash ∧
+      -- The states between the steps exist; the checks of the root and the counts are left out.
       ∃ settled deposited withdrawn consolidated builderDeposited exited bits,
+        -- Settling the payment of the builder of the parent takes `state` to `settled`.
         settleParentPayment state gloas = .ok settled ∧
-        -- The deposits run first, then the withdrawals and the consolidations.
+        -- The deposit requests run first and take `settled` to `deposited`.
         (body.parentExecutionRequests gloas).deposits.data.toList.foldlM
           (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited ∧
+        -- The withdrawal requests then take `deposited` to `withdrawn`.
         (body.parentExecutionRequests gloas).withdrawals.data.toList.foldlM
           (processWithdrawalRequest config · (Nat.le_trans (by decide) gloas) ·) deposited =
           .ok withdrawn ∧
+        -- The consolidation requests then take `withdrawn` to `consolidated`.
         (body.parentExecutionRequests gloas).consolidations.data.toList.foldlM
           (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) ·) withdrawn =
           .ok consolidated ∧
-        -- The requests of builders run last.
+        -- The deposit requests of builders then take `consolidated` to `builderDeposited`.
         ((body.parentExecutionRequests gloas).builderDeposits gloas).data.toList.foldlM
           (processBuilderDepositRequest config checks · gloas ·) consolidated =
           .ok builderDeposited ∧
+        -- The exit requests of builders run last and take `builderDeposited` to `exited`.
         ((body.parentExecutionRequests gloas).builderExits gloas).data.toList.foldlM
           (processBuilderExitRequest config · gloas ·) builderDeposited = .ok exited ∧
-        -- It then marks the slot of the parent as having a payload.
+        -- The slot of the parent is then marked as having a payload, which gives the bits `bits`.
         writeCircular (exited.executionPayloadAvailability gloas).bits
           state.latestBlockHeader.slot true = .ok bits ∧
-        -- The hash of the parent bid becomes the latest block hash.
+        -- The state `after` is `exited` with two fields replaced.
         after = { exited with
+          -- The availability bits are `bits`.
           executionPayloadAvailability := fun _ => ⟨bits⟩
+          -- The latest block hash is the block hash of the parent bid.
           latestBlockHash := fun _ => (state.latestExecutionPayloadBid gloas).blockHash }) := by
   unfold processParentExecutionPayload at computed
   dsimp only at computed

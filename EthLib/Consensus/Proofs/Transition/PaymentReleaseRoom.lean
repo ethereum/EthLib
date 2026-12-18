@@ -158,30 +158,26 @@ theorem registries_le_of_chainSteps {first last : ForkedBeaconState preset}
   simp only [early, late, ↓reduceDIte] at builders
   omega
 
-/-- From Gloas, room at the first state of a chain keeps both registries small, across forks.
-
-The chain ends by a horizon slot.
-
-The room counts one epoch's pending deposits for each epoch up to the horizon.
-
-It counts one payload's builder deposit requests for each slot after the first state's latest block.
-
-Both registries then hold at most `2^40` entries at the last state.
-
-The payment theorems of a chain take those two bounds. -/
+/-- From Gloas, room at the first state of a chain keeps both registries small, across forks. -/
 theorem registriesFit_of_chainSteps {first last : ForkedBeaconState preset}
+    -- Steps of a chain lead from the first state to the last one.
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
-    (early : .glamsterdam ≤ first.fork) {horizon : ℕ}
-    (inHorizon : last.state.slot.toNat ≤ horizon)
-    -- The validators fit with the pending deposits of each epoch up to that of the horizon.
+    -- The fork of the first state is Gloas or later.
+    (early : .glamsterdam ≤ first.fork)
+    -- The chain ends by a horizon slot: the slot of the last state is at most `horizon`.
+    {horizon : ℕ} (inHorizon : last.state.slot.toNat ≤ horizon)
+    -- The validators fit with one epoch's pending deposits per epoch up to that of the horizon.
     (validatorRoom : first.state.validators.data.size +
         (horizon / preset.SLOTS_PER_EPOCH.toNat - (getCurrentEpoch first.state).toNat) *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤ 2 ^ 40)
-    -- The builders fit with the builder deposit requests of a block at each slot up to it.
+    -- The builders fit with one payload's builder deposit requests for each slot up to the horizon.
     (builderRoom : (first.state.builders early).data.size +
+        -- Those slots are the ones after the latest block of the first state.
         (horizon - first.state.latestBlockHeader.slot.toNat) *
           preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat ≤ 2 ^ 40) :
+    -- The registry of validators holds at most `2^40` entries at the last state.
     last.state.validators.data.size ≤ 2 ^ 40 ∧
+      -- From Gloas, so does the registry of builders; the payment theorems of a chain take both.
       ∀ late : .glamsterdam ≤ last.fork, (last.state.builders late).data.size ≤ 2 ^ 40 := by
   obtain ⟨validators, builders⟩ := registries_le_of_chainSteps steps early
   -- The epoch of the last state is at most that of the horizon.
@@ -194,29 +190,30 @@ theorem registriesFit_of_chainSteps {first last : ForkedBeaconState preset}
     (Nat.sub_le_sub_right inHorizon first.state.latestBlockHeader.slot.toNat)
   exact ⟨by omega, fun late => by have := builders late; omega⟩
 
-/-- A chain from the upgrade to Gloas needs no bound on the builders of its first state.
-
-Its builder room reads the preset, the horizon and the slot of its latest block header.
-
-The upgrade copies that header from the Fulu state.
-
-The room of the validators stays a premise: the Fulu registry may already be near its limit. -/
+/-- A chain from the upgrade to Gloas needs no bound on the builders of its first state. -/
 theorem registriesFit_of_upgradeToGloas {pre : BeaconState preset .fusaka}
     {upgraded : BeaconState preset .glamsterdam}
-    (computed : upgradeToGloas config checks pre = .ok upgraded) {last : ForkedBeaconState preset}
+    -- The upgrade from Fulu to Gloas succeeds with the state `upgraded`.
+    (computed : upgradeToGloas config checks pre = .ok upgraded)
+    {last : ForkedBeaconState preset}
+    -- Steps of a chain lead from the upgraded state to the last one.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨.glamsterdam, upgraded⟩ last)
+    -- The chain ends by a horizon slot: the slot of the last state is at most `horizon`.
     {horizon : ℕ} (inHorizon : last.state.slot.toNat ≤ horizon)
-    -- The validators fit with the pending deposits of each epoch up to that of the horizon.
+    -- The room of the validators stays a premise, since the Fulu registry may be near its limit.
     (validatorRoom : upgraded.validators.data.size +
+        -- The validators fit with one epoch's pending deposits per epoch up to that of the horizon.
         (horizon / preset.SLOTS_PER_EPOCH.toNat - (getCurrentEpoch upgraded).toNat) *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤ 2 ^ 40)
-    -- The upgrade makes builders only from the Fulu queue of pending deposits.
-    --
-    -- A full queue fits with the builder deposit requests up to the horizon.
+    -- The upgrade makes builders only from the Fulu queue of pending deposits, at most its limit.
     (builderRoom : preset.PENDING_DEPOSITS_LIMIT.toNat +
+        -- The upgrade copies the Fulu latest block header, after whose slot the count starts.
         (horizon - upgraded.latestBlockHeader.slot.toNat) *
+          -- A full queue fits with one payload's builder deposit requests per slot to the horizon.
           preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat ≤ 2 ^ 40) :
+    -- The registry of validators holds at most `2^40` entries at the last state.
     last.state.validators.data.size ≤ 2 ^ 40 ∧
+      -- From Gloas, so does the registry of builders.
       ∀ late : .glamsterdam ≤ last.fork, (last.state.builders late).data.size ≤ 2 ^ 40 := by
   refine registriesFit_of_chainSteps steps (Nat.le_refl _) inHorizon validatorRoom ?_
   -- The upgrade makes at most as many builders as the Fulu queue holds deposits.

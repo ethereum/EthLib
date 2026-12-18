@@ -156,10 +156,10 @@ private theorem Stay.foldlM {index : Nat} {α ε : Type}
 
 /-- The requests of the execution layer keep the balance of a validator that sends no switch. -/
 private theorem stay_processExecutionRequests
-    -- A block body, at a fork from Electra and before Gloas.
     {body : BeaconBlockBody preset fork}
+    -- The fork of the block body is Electra or later, and before Gloas.
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
-    -- A registry position, a validator, and an earlier state.
+    -- The statement fixes a registry position, a validator and an earlier state.
     {index : Nat} {validator : Validator}
     {start : BeaconState preset fork}
     -- The execution requests of the body take `state` to `after`.
@@ -189,20 +189,13 @@ private theorem stay_processExecutionRequests
 
 /-! ## The operations -/
 
-/-- The balance of a validator through the operations of a block.
-
-The proposer slashings, the attester slashings and the attestations each keep it from falling.
-
-The operations after them keep it.
-
-It needs three conditions.
-
-- The slashings spare it.
-- Before Electra, no deposit of the block carries its key.
-- From Electra to Fulu, no consolidation request comes from its key. -/
+/-- Under three conditions, the operations of a block do not lower the balance of a validator. -/
 theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    (computed : processOperations config checks state body parentSlot = .ok after) {index : Nat}
-    {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- The operations of the block body take `state` to `after`.
+    (computed : processOperations config checks state body parentSlot = .ok after)
+    {index : Nat} {validator : Validator}
+    -- The registry position `index` of `state` holds `validator`.
+    (found : state.validators.data[index]? = some validator)
     -- The proposer slashings must spare it.
     (unslashedByProposers : ∀ slashing ∈ body.proposerSlashings.data,
       slashing.signedHeader1.message.proposerIndex.toNat ≠ index)
@@ -210,26 +203,34 @@ theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSl
     (unslashedByAttesters : ∀ slashing ∈ body.attesterSlashings.data,
       ∀ slashed ∈ slashingIndices slashing, slashed.toNat ≠ index)
     -- Before Electra, no deposit of the block may carry its key.
-    --
-    -- Only a deposit to its key, before Electra, raises its balance at once.
     (undeposited : ∀ before : fork < .pectra,
+      -- Only a deposit to its key, before Electra, raises its balance at once.
       ∀ deposit ∈ (body.deposits (Nat.lt_trans before (by decide))).data,
         deposit.data.pubkey ≠ validator.pubkey)
     -- From Electra to Fulu, no consolidation request may come from its key either.
-    --
-    -- Only a request to switch it to compounding credentials, from Electra, lowers it at once.
     (unswitched : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
+      -- Only a request to switch it to compounding credentials, from Electra, lowers it at once.
       ∀ request ∈ (body.executionRequests electra).consolidations.data,
         request.sourcePubkey ≠ validator.pubkey) :
+    -- The operations go through the states `slashed`, `caught` and `attested`.
     ∃ slashed caught attested,
+      -- The proposer slashings of the body take `state` to `slashed`.
       body.proposerSlashings.data.foldlM (processProposerSlashing config checks) state =
         .ok slashed ∧
+      -- The attester slashings of the body then take `slashed` to `caught`.
       body.attesterSlashings.data.foldlM (processAttesterSlashing config checks) slashed =
         .ok caught ∧
+      -- The attestations of the body then take `caught` to `attested`.
       body.attestations.data.foldlM (processAttestation config checks · parentSlot ·) caught =
         .ok attested ∧
-      BalanceRises index state slashed ∧ BalanceRises index slashed caught ∧
-      BalanceRises index caught attested ∧ BalanceStays index attested after := by
+      -- The balance at the position does not fall through the proposer slashings.
+      BalanceRises index state slashed ∧
+      -- It does not fall through the attester slashings.
+      BalanceRises index slashed caught ∧
+      -- It does not fall through the attestations.
+      BalanceRises index caught attested ∧
+      -- The operations after the attestations keep it.
+      BalanceStays index attested after := by
   have exits {u v : BeaconState preset fork} {signed : List SignedVoluntaryExit}
       {start : BeaconState preset fork} (held : Stay index start u)
       (ok : signed.foldlM (processVoluntaryExit config checks) u = .ok v) :

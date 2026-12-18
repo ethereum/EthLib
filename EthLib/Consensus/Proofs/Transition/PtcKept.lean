@@ -29,8 +29,8 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 /-- A slot step keeps the committee of each slot that both windows cover. -/
 theorem getPtc_ok_of_advanceSlot
-    -- The states before and after a slot step from Gloas, a slot and a committee.
     {state after : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {slot : Slot} {committee : PayloadTimelinessCommittee preset}
     -- The slot step takes `state` to `after`.
     (ok : advanceSlot config checks state = .ok after)
@@ -92,10 +92,12 @@ theorem upgradeNext_ptcWindow {pre : ForkedBeaconState preset}
 
 /-- A step of a chain from Gloas keeps the committee of each slot that both windows cover. -/
 theorem ChainStep.getPtc_ok {x y : ForkedBeaconState preset}
-    -- A step of a chain from `x` to `y`.
+    -- A step of a chain leads from `x` to `y`.
     (step : ChainStep config checks x y)
-    -- Both states are at Gloas or later, and a slot and a committee.
-    {gloas : .glamsterdam ≤ x.fork} {gloas' : .glamsterdam ≤ y.fork} {slot : Slot}
+    -- The fork of `x` is Gloas or later.
+    {gloas : .glamsterdam ≤ x.fork}
+    -- The fork of `y` is Gloas or later.
+    {gloas' : .glamsterdam ≤ y.fork} {slot : Slot}
     {committee : PayloadTimelinessCommittee preset}
     -- The epoch of the slot is at most the last epoch of the lookahead before the step.
     (lookahead : (computeEpochAtSlot preset slot).toNat ≤
@@ -137,9 +139,10 @@ theorem ChainStep.getPtc_ok {x y : ForkedBeaconState preset}
 theorem getPtc_ok_of_chainSteps {first last : ForkedBeaconState preset}
     -- Chain steps lead from `first` to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
-    -- Both states are at Gloas or later, and a slot.
-    (gloas : .glamsterdam ≤ first.fork) {gloas' : .glamsterdam ≤ last.fork} {slot : Slot}
-    -- A committee.
+    -- The fork of `first` is Gloas or later.
+    (gloas : .glamsterdam ≤ first.fork)
+    -- The fork of `last` is Gloas or later.
+    {gloas' : .glamsterdam ≤ last.fork} {slot : Slot}
     {committee : PayloadTimelinessCommittee preset}
     -- The epoch of the slot is at most the last epoch of the lookahead of `first`.
     (lookahead : (computeEpochAtSlot preset slot).toNat ≤
@@ -168,11 +171,12 @@ theorem getPtc_eq_of_chainSteps {base duty last : ForkedBeaconState preset}
     (toDuty : Relation.ReflTransGen (ChainStep config checks) base duty)
     -- Chain steps lead from `base` to `last`.
     (toLast : Relation.ReflTransGen (ChainStep config checks) base last)
-    -- The common state `base` is at Gloas or later, and so are `duty` and `last`.
-    (gloas : .glamsterdam ≤ base.fork) {dutyGloas : .glamsterdam ≤ duty.fork}
-    -- The state `last` is at Gloas or later, and a slot.
+    -- The fork of the common state `base` is Gloas or later.
+    (gloas : .glamsterdam ≤ base.fork)
+    -- The fork of `duty` is Gloas or later.
+    {dutyGloas : .glamsterdam ≤ duty.fork}
+    -- The fork of `last` is Gloas or later.
     {lastGloas : .glamsterdam ≤ last.fork} {slot : Slot}
-    -- Two committees.
     {assigned seated : PayloadTimelinessCommittee preset}
     -- The epoch of the slot is at most the last epoch of the lookahead of `base`.
     (lookahead : (computeEpochAtSlot preset slot).toNat ≤

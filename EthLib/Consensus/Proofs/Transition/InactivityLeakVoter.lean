@@ -50,7 +50,9 @@ theorem BalanceNotLowered.of_balances (same : after.balances = state.balances) (
   exact ⟨earlier, by rw [same]; exact found, UInt64.le_refl _⟩
 
 /-- An active, unslashed validator with a flag of a recent epoch participates with it there. -/
-theorem mem_getUnslashedParticipatingIndices_of_recent_flag {altair : .altair ≤ fork}
+theorem mem_getUnslashedParticipatingIndices_of_recent_flag
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     -- The epoch is the current one when `current` holds, and the previous one otherwise.
     {flagIndex : UInt64} {result : List ValidatorIndex} (current : Bool)
     -- The read of the participants with the flag in that epoch succeeds with `result`.
@@ -99,7 +101,9 @@ theorem mem_getUnslashedParticipatingIndices_of_recent_flag {altair : .altair �
   exact ⟨_, ⟨listed, by simp [set, unslashed]⟩, rfl⟩
 
 /-- A validator with a flag of the previous epoch participates with it there. -/
-theorem mem_getUnslashedParticipatingIndices_of_flag {altair : .altair ≤ fork}
+theorem mem_getUnslashedParticipatingIndices_of_flag
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {flagIndex : UInt64} {result : List ValidatorIndex}
     -- The read of the participants with the flag in the previous epoch succeeds with `result`.
     (computed : getUnslashedParticipatingIndices state altair flagIndex (getPreviousEpoch state) =
@@ -204,14 +208,16 @@ theorem processPendingDeposits_balanceNotLowered {electra : .pectra ≤ fork}
       applyPendingDeposit_balanceNotLowered altair credited)
     (fun s _ _ _ => ⟨ValidatorsKept.refl s, BalanceNotLowered.refl index s, rfl⟩) computed) inside
 
-/-- A pass over pending consolidations lowers no balance of a validator that cannot yet leave.
-
-Each consolidation from that validator finds it not yet withdrawable, so the pass stops there. -/
+/-- A pass over pending consolidations lowers no balance of a validator that cannot yet leave. -/
 theorem passPendingConsolidations_balanceNotLowered_of_waiting {nextEpoch : Epoch} {index : Nat} :
+    -- The claim holds for every list of consolidations, starting state and result.
     ∀ {consolidations : List PendingConsolidation} {state : BeaconState preset fork} {result},
+      -- The pass over the consolidations from `state` succeeds with `result`.
       passPendingConsolidations nextEpoch state consolidations = .ok result →
+      -- Each consolidation from the validator finds it not yet withdrawable, so the pass stops.
       (∀ c ∈ consolidations, c.sourceIndex.toNat = index → ∀ w,
         state.validators.data[index]? = some w → nextEpoch < w.withdrawableEpoch) →
+      -- The pass lowers no balance of the validator at `index`.
       BalanceNotLowered index state result.1
   | [], _, _, computed, _ => by
     simp only [passPendingConsolidations, pure, Except.pure, Except.ok.injEq] at computed
@@ -292,20 +298,19 @@ theorem processPendingConsolidations_balanceNotLowered {electra : .pectra ≤ fo
     (fun c member => unsourced c (by simpa using member)) earlier found
   exact ⟨later, by rw [balances]; exact atLater, low⟩
 
-/-- One leak epoch of a voter, from Altair: its balance does not fall.
-
-The voter is unslashed, votes when eligible, and is the source of no pending consolidation.
-
-The epoch that advances finality is not covered. -/
-theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
+/-- One leak epoch of a voter, from Altair: its balance does not fall. -/
+theorem voterEpoch_processEpoch
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
     -- The epoch transition succeeds.
     (computed : processEpoch config checks state = .ok after)
     -- The registry is within its limit.
-    --
+    (within : state.RegistryWithinLimit)
     -- The state before the epoch leaks.
-    (within : state.RegistryWithinLimit) (leak : isInInactivityLeak state = .ok true)
-    -- The epoch transition does not raise the finalized epoch.
+    (leak : isInInactivityLeak state = .ok true)
+    -- The epoch transition does not raise the finalized epoch: one that does is not covered.
     (stalled : after.finalizedCheckpoint.epoch ≤ state.finalizedCheckpoint.epoch)
+    -- Before the epoch, the registry holds `validator` at `index`.
     {index : Nat} {validator : Validator} (found : state.validators.data[index]? = some validator)
     -- The validator is unslashed.
     (unslashed : validator.slashed = false)
@@ -318,15 +323,17 @@ theorem voterEpoch_processEpoch (altair : .altair ≤ fork)
     (unsourced : ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ (state.pendingConsolidations electra).data,
         consolidation.sourceIndex.toNat ≠ index) :
+    -- The validator has balances and effective balances around the epoch, and a record after it.
     ∃ balance settled effective now,
+      -- Before the epoch its balance is `balance`.
       state.balances.data[index]? = some balance ∧
       -- After the epoch its balance is no lower.
       after.balances.data[index]? = some settled ∧ balance ≤ settled ∧
-      -- Its new effective balance is the update of the old one from that balance.
-      --
       -- The update uses the largest effective balance of the validator before the epoch.
       updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator) settled
+        -- From that balance, it takes the old effective balance to `effective`.
         validator.effectiveBalance = .ok effective ∧
+      -- After the epoch the validator is `now`, with effective balance `effective`.
       after.validators.data[index]? = some now ∧ now.effectiveBalance = effective ∧
       -- It keeps its key and its withdrawal credentials.
       now.pubkey = validator.pubkey ∧

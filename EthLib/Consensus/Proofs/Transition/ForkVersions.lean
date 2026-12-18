@@ -99,6 +99,7 @@ theorem chainSteps_forkVersions {property : Fork → ForkVersions → Prop}
 /-- The genesis state that deposits build holds the genesis version twice, from epoch 0. -/
 theorem initializeBeaconStateFromEth1_forkVersions {fork : Fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {state : BeaconState preset fork}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
     -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (computed :
@@ -214,6 +215,7 @@ private theorem forkEntry_upgrade {pre : ForkedBeaconState preset}
 private theorem forkEntry_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
     -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (initialized :
@@ -231,6 +233,7 @@ private theorem forkEntry_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : H
 theorem forkVersions_eq_of_fork {fork0 : Fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit} {genesis : BeaconState preset fork0}
     {a b : ForkedBeaconState preset}
+    -- The genesis fork is Phase 0.
     {phase0 : fork0 = .phase0}
     -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (initialized :
@@ -283,6 +286,7 @@ theorem ForkVersions.OfConfig.versionAt {versions : ForkVersions}
 theorem forkVersions_ofConfig_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
     -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (initialized :
@@ -304,6 +308,7 @@ theorem forkVersions_ofConfig_of_genesis_chainSteps {fork : Fork} {eth1BlockHash
 theorem versionAt_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
     -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (initialized :
@@ -311,7 +316,7 @@ theorem versionAt_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
         .ok genesis)
     -- Steps of a chain lead from genesis to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last)
-    -- Any epoch.
+    -- The epoch `epoch` is arbitrary.
     (epoch : Epoch) :
     -- At the epoch, the last state reads the version of its own fork.
     last.state.forkVersions.versionAt epoch = config.forkVersion last.fork ∨
@@ -330,14 +335,11 @@ theorem versionAt_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
     · exact .inr ⟨previous, first, next, by rw [read, same]⟩
     · exact .inl (by rw [read, same])
 
-/-- Along a chain from the genesis state of deposits, a state reads no third version.
-
-Assume a version other than those of the fork of the state and of the consensus fork before it.
-
-Then the state reads it at no epoch. -/
+/-- Along a chain from the genesis state of deposits, a state reads no third version. -/
 theorem versionAt_ne_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
     -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (initialized :
@@ -352,6 +354,7 @@ theorem versionAt_ne_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32
     (before : ∀ previous first, config.nextConsensusFork previous = some (last.fork, first) →
       version ≠ config.forkVersion previous)
     (epoch : Epoch) :
+    -- The last state does not read that version at the epoch, whichever epoch it is.
     last.state.forkVersions.versionAt epoch ≠ version := by
   rintro rfl
   rcases versionAt_of_genesis_chainSteps initialized steps epoch with

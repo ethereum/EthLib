@@ -42,32 +42,29 @@ def ReachesQuorum (config : Config) (checks : SignatureChecks) (state : BeaconSt
     position.toNat < preset.SLOTS_PER_EPOCH.toNat ∧
     quorum ≤ (paymentAt state gloas position.toNat).weight
 
-/-- With a positive quorum, one slot queues the withdrawals of open payments, each closed after it.
-
-The positive quorum is an assumption on the preset, which both presets meet. -/
-theorem advanceSlot_release (positive : preset.PaymentQuorumPositive)
-    -- The hypothesis on the parent payment is part of the builder debt invariant.
-    {gloas : .glamsterdam ≤ fork} (fresh : ParentPaymentFresh state gloas)
-    -- The hypotheses on the weights and the genesis epoch hold along a chain.
-    --
-    -- That chain starts at the upgrade to Gloas.
-    (paid : WeightedPaymentsFunded state gloas) (genesis : GenesisFirstHalfEmpty state gloas)
+/-- With a positive quorum, a slot queues the withdrawals of open payments, each closed after it. -/
+theorem advanceSlot_release
+    -- Assume the preset has a payment quorum of at least one gwei, as both presets do.
+    (positive : preset.PaymentQuorumPositive)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- Assume the parent payment is fresh, as the builder debt invariant gives.
+    (fresh : ParentPaymentFresh state gloas)
+    -- Each payment with a positive weight has a positive amount, as along a chain from Gloas.
+    (paid : WeightedPaymentsFunded state gloas)
+    -- In the genesis epoch, the first half of the window is empty, as along a chain from Gloas.
+    (genesis : GenesisFirstHalfEmpty state gloas)
+    -- The slot step succeeds with the state `after`.
     (computed : advanceSlot config checks state = .ok after) :
+    -- The slot releases the payments of some list `released`, with no slot twice.
     ∃ released : List Slot, PaymentRelease state after gloas released ∧
       -- Each payment it pays is closed after the slot.
       (∀ slot ∈ released, ¬ PaymentOpen after gloas slot) ∧
       -- A slot inside an epoch releases no payment.
       (after.slot % preset.SLOTS_PER_EPOCH ≠ 0 → released = []) ∧
-      -- At the last slot of an epoch, the epoch transition runs.
-      --
-      -- Its step of the payments reads the state that it reaches before that step.
-      --
-      -- That state comes after the slot is cached.
-      --
-      -- The slot pays each payment of the previous epoch whose weight is at least the quorum there.
-      --
-      -- It pays no other payment.
+      -- At the last slot of an epoch, the epoch transition runs on the state with the slot cached.
       (after.slot % preset.SLOTS_PER_EPOCH = 0 →
+        -- The slot pays exactly the previous epoch's payments that reach the transition's quorum.
         ∀ slot, slot ∈ released ↔ ReachesQuorum config checks state gloas slot) := by
   obtain ⟨next, cached, sum, cachedOk, cachedFrame, ⟨inside, rfl⟩ |
     ⟨boundary, pending, settled, pendingOk, before, settledOk, frame⟩⟩ :=
