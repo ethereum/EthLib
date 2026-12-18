@@ -247,9 +247,9 @@ theorem stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths
   let ⟨used, paid⟩ := paid_five_fourths_of_stateTransition hLondon h
   calculateBaseFeePerGas_lt_two_pow_64 used (by omega) fee small
 
-/-- From London, a frame transaction of a block that passes its transition bounds the base fee.
+/-- From London, a frame transaction in a passing block keeps twice the base fee below `2^256`.
 
-Its [fee budget][budget] covers its maximum gas at the base fee.
+Its [fee budget][budget], below `2^256`, covers its maximum gas of at least 2 at the base fee.
 
 [budget]: https://github.com/ethereum/EIPs/blob/cd68a8f704038dd75361225044e852582f1d4ed1/EIPS/eip-8141.md#fee-budget
 -/

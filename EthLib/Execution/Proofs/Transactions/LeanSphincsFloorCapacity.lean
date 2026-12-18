@@ -20,9 +20,7 @@ From Hegotá, a proof frame that the leanSPHINCS verifier proves has exactly tha
 
 Its data is a claim of 82 bytes, a 40-byte key and a 40-byte message, then the 6772-byte signature.
 
-[EIP-8141][base] sets the base price and defines the [verifier][eip-8141].
-
-[EIP-7976][eip-7976] prices the bytes and [EIP-7825][eip-7825] caps the gas.
+Sources: [EIP-8141][eip-8141], its [base price][base], [EIP-7976][eip-7976], [EIP-7825][eip-7825].
 
 [base]: https://github.com/ethereum/EIPs/blob/cd68a8f704038dd75361225044e852582f1d4ed1/EIPS/eip-8141.md#constants
 

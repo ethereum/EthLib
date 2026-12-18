@@ -349,6 +349,9 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     """The frame tip uses the gas charged at settlement and excludes the blob fee."""
     # EIP-8141, Gas Accounting. The claim has 44 zero and 22 nonzero bytes.
     # All 65 bytes of the proof count as nonzero.
+    # The base of 9000 gas is FRAME_TX_INTRINSIC_COST at the EIP-8141 commit below.
+    # Repository: ethereum/EIPs
+    # Commit: cd68a8f704038dd75361225044e852582f1d4ed1
     intrinsic = 9_000 + 2 * 475 + 4 * (44 + 4 * (22 + 65))
     max_gas = intrinsic + 10_000 + 50_000
     # The proof costs its limit and VERIFY pays only the warm access to the sender.
@@ -435,7 +438,7 @@ def test_receipt_and_logs_in_a_mixed_block(ordinary_index: int) -> None:
     log_gas = 4 + 375
     ordinary_gas = 15_000 + log_gas
     # EIP-8141, Gas Accounting. The claim has 44 zero and 22 nonzero bytes.
-    # All 65 bytes of the proof count as nonzero.
+    # All 65 bytes of the proof count as nonzero, and the base is 9000 gas as above.
     intrinsic = 9_000 + 4 * 475 + 4 * (44 + 4 * (22 + 65))
     # The proof costs its limit, VERIFY accesses the warm sender and both calls are cold.
     frame_gas = intrinsic + 10_000 + 100 + 2 * (3_000 + log_gas)

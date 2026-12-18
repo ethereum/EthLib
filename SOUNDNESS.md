@@ -13039,7 +13039,7 @@ Its sender holds that gas limit at a price of at least the base fee in a balance
 
 A frame transaction sets gas limits per frame.
 Its maximum gas is at least 2 because it includes the base cost of 9000 gas.
-Its fee budget is below `2^256` and covers that maximum gas at the base fee (`two_mul_baseFee_lt_of_frame`, `Proofs/Blocks/BaseFeeBound.lean`).
+Its fee budget is below `2^256` and covers that maximum gas at the base fee (a private lemma of `Proofs/Blocks/BaseFeeBound.lean`).
 In either case, twice the base fee is below `2^256`.
 The base fee rises by at most its own value plus 1 for every gas limit, even at a target of 0 (`calculateBaseFeePerGas_lt_two_pow_256`, `Proofs/Fees/BaseFee.lean`).
 At or below its target the base fee does not rise.
