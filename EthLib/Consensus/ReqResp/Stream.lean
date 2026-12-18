@@ -35,7 +35,7 @@ open Base Networking.ReqResp Serialization.Ssz
 
 They are the bounds of the type of the fork that the context bytes name. -/
 def successBounds (preset : Preset) (config : Config) (genesisValidatorsRoot : Root) (fork : Fork)
-    (id : ProtocolId) (context : ByteArray) : Except ResponseChunkError (UInt64 × UInt64) := do
+    (id : ProtocolId) (context : ByteArray) : Except ResponseChunkError LengthBounds := do
   forkChunkBounds preset config id (← contextFork config genesisValidatorsRoot fork id context)
 
 /-- The successful chunks of a response stream, each at its fork's bounds, and why reading stopped.

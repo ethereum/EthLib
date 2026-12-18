@@ -52,11 +52,13 @@ theorem receiveFrame_hello_active {length : Capability → Nat} {ours theirs : H
     (named : theirs.nodeId = Rlpx.encodePublicKey remote) :
     -- The session becomes active with both Hellos, reports the Hello and sends nothing.
     receiveFrame length ours (.awaitHello remote) frame =
-      -- The session uses Snappy when both versions allow it.
-      .ok (.active ours theirs (snappyEnabled ours.protocolVersion theirs.protocolVersion)
-        -- The session holds the shared capabilities with their first IDs.
-        (sharedMessageOffsets length ours.capabilities theirs.capabilities),
-        some (.p2p (.hello theirs)), []) := by
+      .ok
+        -- The session uses Snappy when both versions allow it.
+        { phase := .active ours theirs (snappyEnabled ours.protocolVersion theirs.protocolVersion)
+            -- The session holds the shared capabilities with their first IDs.
+            (sharedMessageOffsets length ours.capabilities theirs.capabilities)
+          event := some (.p2p (.hello theirs))
+          actions := [] } := by
   obtain ⟨rest, hs, hb⟩ := decodeBody_encodeMessage_false encoded framed
   simp only [Message.id] at hs hb
   simp only [receiveFrame, hs, hb, Except.mapError, bind, Except.bind, named]
@@ -66,12 +68,18 @@ theorem receiveFrame_hello_active {length : Capability → Nat} {ours theirs : H
 
 The session sends a Disconnect for an unexpected identity, `0x09`, and reports no message. -/
 theorem receiveFrame_hello_unexpectedIdentity {length : Capability → Nat} {ours theirs : Hello}
+    -- The key that the handshake authenticated, and the encoded message data and frame data.
     {remote : Cryptography.Secp256k1.Point} {data frame : ByteArray}
+    -- The peer's Hello encodes in RLP to `data`.
     (encoded : encode (Message.hello theirs).toItem = .ok data)
+    -- The frame data of the peer's Hello, without Snappy, is `frame`.
     (framed : encodeMessage false (.hello theirs) = .ok frame)
+    -- The peer's Hello names another key than `remote`.
     (other : theirs.nodeId ≠ Rlpx.encodePublicKey remote) :
+    -- The session closes with reason `0x09`, reports nothing and sends that Disconnect.
     receiveFrame length ours (.awaitHello remote) frame =
-      .ok (.closed (some 0x09), none, [.sendDisconnect .unexpectedIdentity]) := by
+      .ok { phase := .closed (some 0x09), event := none,
+            actions := [.sendDisconnect .unexpectedIdentity] } := by
   obtain ⟨rest, hs, hb⟩ := decodeBody_encodeMessage_false encoded framed
   simp only [Message.id] at hs hb
   simp only [receiveFrame, hs, hb, Except.mapError, bind, Except.bind, other]
@@ -101,7 +109,8 @@ theorem receiveFrame_hello_of_respond {length : Capability → Nat} {ours theirs
       -- Another key than `initiator-pubk` of `msg` closes the session with a Disconnect `0x09`.
       (theirs.nodeId ≠ msg.initiatorPubkey →
         receiveFrame length ours (.awaitHello remote) frame =
-          .ok (.closed (some 0x09), none, [.sendDisconnect .unexpectedIdentity])) := by
+          .ok { phase := .closed (some 0x09), event := none,
+                actions := [.sendDisconnect .unexpectedIdentity] }) := by
   obtain ⟨msg, remoteEphemeral, read, named, -⟩ := Rlpx.exists_readAuth_of_respond responded
   exact ⟨msg, remoteEphemeral, read, fun other =>
     receiveFrame_hello_unexpectedIdentity encoded framed (named ▸ other)⟩
@@ -178,7 +187,8 @@ theorem receiveFrame_ping {length : Capability → Nat} {ours mine theirs : Hell
     {offsets : List (Capability × Nat)} {frame : ByteArray}
     (framed : encodeMessage snappy .ping = .ok frame) :
     receiveFrame length ours (.active mine theirs snappy offsets) frame =
-      .ok (.active mine theirs snappy offsets, some (.p2p .ping), [.sendPong]) := by
+      .ok { phase := .active mine theirs snappy offsets, event := some (.p2p .ping),
+            actions := [.sendPong] } := by
   obtain ⟨rest, hs, hb⟩ := decodeBody_encodeMessage (data := ⟨#[0xc0]⟩) rfl (by decide) framed
   simp only [Message.id] at hs hb
   simp only [receiveFrame, hs, hb, Except.mapError, bind, Except.bind]

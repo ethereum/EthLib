@@ -115,7 +115,7 @@ def readResponseStreamOf (args : UInt64 × UInt64 × UInt64 × UInt64 × Nat × 
   let (maxPayloadSize, contextBytes, typeMin, typeBound, maxChunks, bs) := args
   -- Every successful chunk has the same bounds, whatever its context bytes.
   let read := readResponseStream id maxPayloadSize contextBytes.toNat
-    (fun _ => pure (typeMin, typeBound)) maxChunks bs
+    (fun _context => pure { minLength := typeMin, maxLength := typeBound }) maxChunks bs
   return (read.chunks.map chunkTuple, streamEndOf read.stop)
 
 /-- The successful chunks read from a response stream, and why reading stopped.
@@ -134,6 +134,8 @@ def readResponseStreamExport (args : PyValue) : Result PyValue :=
 def handleRequestOf (args : UInt64 × Option (UInt64 × UInt64) × ByteArray) :
     Result (Result ByteArray × Option (UInt8 × ByteArray × ByteArray)) := do
   let (maxPayloadSize, bounds, bs) := args
+  -- The bounds come as the pair of the smallest and the largest length.
+  let bounds := bounds.map fun (minLength, maxLength) => { minLength, maxLength }
   match handleRequest maxPayloadSize bounds bs with
   | .payload ssz => return (pure ssz, none)
   -- An invalid request is answered with the error chunk of code 1, InvalidRequest.

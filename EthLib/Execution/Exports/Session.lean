@@ -75,11 +75,12 @@ def disconnectOf : List Action → Option Nat
 /-- One frame's outcome: the phase after it, what it carries, and what to send back.
 
 A message of the "p2p" capability gives its ID and its RLP data, with an empty capability. -/
-def outcomeOf (phase : Phase) (event : Option Event) (actions : List Action) :
+def outcomeOf (step : SessionStep) :
     Result (String × String × ByteArray × Nat × Nat × ByteArray × Bool × Option Nat) := do
-  let pong := actions.contains .sendPong
-  let disconnect := disconnectOf actions
-  match event with
+  let phase := step.phase
+  let pong := step.actions.contains .sendPong
+  let disconnect := disconnectOf step.actions
+  match step.event with
   | some (.p2p message) =>
     let data ← toResult none ((Serialization.Rlp.encode message.toItem).mapError fun _ =>
       UnreadArgument.mk "message does not encode")
@@ -105,10 +106,9 @@ def sessionOf (args : ByteArray × ByteArray × List ByteArray) :
   let mut phase := Phase.awaitHello remote
   let mut outcomes := #[]
   for (frame, index) in frames.zipIdx do
-    let (next, event, actions) ←
-      toResult s!"frame {index}" (receiveFrame capabilityLength ours phase frame)
-    phase := next
-    outcomes := outcomes.push (← outcomeOf next event actions)
+    let step ← toResult s!"frame {index}" (receiveFrame capabilityLength ours phase frame)
+    phase := step.phase
+    outcomes := outcomes.push (← outcomeOf step)
   return outcomes.toList
 
 /-- The outcomes of the frames a session receives in turn, from before the peer's Hello.

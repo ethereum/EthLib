@@ -39,10 +39,10 @@ theorem responseDesc_isSome (mem : id ∈ protocolIds fork) (chunkFork : Fork) :
 /-- The bounds of a fork read exactly when it is at or after the first fork of the protocol.
 
 They are then the response bounds of that fork. -/
-theorem forkChunkBounds_eq_ok_iff {chunkFork : Fork} {low high : UInt64} :
-    forkChunkBounds preset config id chunkFork = .ok (low, high) ↔
+theorem forkChunkBounds_eq_ok_iff {chunkFork : Fork} {bounds : LengthBounds} :
+    forkChunkBounds preset config id chunkFork = .ok bounds ↔
       id.protocol.firstChunkFork ≤ chunkFork ∧
-        responseBounds preset config chunkFork id = some (low, high) := by
+        responseBounds preset config chunkFork id = some bounds := by
   unfold forkChunkBounds
   by_cases first : id.protocol.firstChunkFork ≤ chunkFork
   · cases responseBounds preset config chunkFork id
@@ -62,7 +62,8 @@ theorem decodeChunkAtFork_eq_ok {bs : ByteArray} {chunkFork' : Fork} {chunk : Re
       -- That fork is at or after the first fork of the protocol.
       id.protocol.firstChunkFork ≤ chunkFork' ∧
       -- At that fork, the protocol has bounds `low` and `high` on a response.
-      ∃ low high, responseBounds preset config chunkFork' id = some (low, high) ∧
+      ∃ low high,
+        responseBounds preset config chunkFork' id = some { minLength := low, maxLength := high } ∧
         -- The chunk decoder accepts the bytes at those bounds, and gives the chunk.
         decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes low high bs = .ok chunk := by
   unfold decodeChunkAtFork at h
@@ -255,7 +256,8 @@ theorem decodeChunkAtFork_response {α : Type} [SszType α] [LawfulSszType α] {
   rw [bytes] at decoded ⊢
   -- The fork of the digest is at or after the first fork of the protocol, and has bounds.
   have hfb :
-      forkChunkBounds preset config id (config.consensusForkAtEpoch epoch) = .ok (low, high) :=
+      forkChunkBounds preset config id (config.consensusForkAtEpoch epoch) =
+        .ok { minLength := low, maxLength := high } :=
     forkChunkBounds_eq_ok_iff.mpr ⟨first, by rw [← same]; exact bounds⟩
   simp only [List.contains_iff_mem.mpr mem, ↓reduceIte,
     responseChunkFork_digest sends found early, hfb, four, decoded, bind, Except.bind,

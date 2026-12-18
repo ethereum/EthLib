@@ -140,14 +140,15 @@ theorem readPayload_encode_append {maxPayloadSize typeMin typeBound n bound : UI
 section Chunk
 
 variable {ε : Type} {lift : ReqRespError → ε} {maxPayloadSize : UInt64} {contextBytes : Nat}
-  {bounds : ByteArray → Except ε (UInt64 × UInt64)}
+  {bounds : ByteArray → Except ε LengthBounds}
 
 /-- Bytes that, read alone, are one successful chunk, at the bounds of its context bytes. -/
 def SuccessPart (maxPayloadSize : UInt64) (contextBytes : Nat)
-    (bounds : ByteArray → Except ε (UInt64 × UInt64)) (p : List UInt8) (c : ResponseChunk) :
+    (bounds : ByteArray → Except ε LengthBounds) (p : List UInt8) (c : ResponseChunk) :
     Prop :=
-  c.code = .success ∧ ∃ typeMin typeBound, bounds c.context = .ok (typeMin, typeBound) ∧
-    decodeResponseChunk maxPayloadSize contextBytes typeMin typeBound ⟨p.toArray⟩ = .ok c
+  c.code = .success ∧ ∃ typeBounds, bounds c.context = .ok typeBounds ∧
+    decodeResponseChunk maxPayloadSize contextBytes typeBounds.minLength typeBounds.maxLength
+      ⟨p.toArray⟩ = .ok c
 
 /-- The byte of a success reads as a success. -/
 private theorem ofByte_success_toByte :
@@ -159,7 +160,7 @@ private theorem readSuccessChunk_append_of_successPart {p : List UInt8} {c : Res
     (h : SuccessPart maxPayloadSize contextBytes bounds (ResponseCode.success.toByte :: p) c)
     (more : List UInt8) :
     readSuccessChunk lift maxPayloadSize contextBytes bounds (p ++ more) = .ok (c, more) := by
-  obtain ⟨hcode, typeMin, typeBound, hb, hd⟩ := h
+  obtain ⟨hcode, typeBounds, hb, hd⟩ := h
   obtain ⟨-, hctx, q, hq, hdq⟩ := decodeResponseChunk_eq_ok_iff.mp hd
   obtain ⟨code, context, payload⟩ := c
   simp only at hcode hctx hq hdq hb
@@ -193,9 +194,9 @@ theorem readSuccessChunk_eq_ok_iff {l rest : List UInt8} {c : ResponseChunk} :
     · simp [hlt, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases hbd : bounds ⟨(l.take contextBytes).toArray⟩ with
     | error e => simp [hlt, hbd, bind, Except.bind] at h
-    | ok tb =>
-      obtain ⟨typeMin, typeBound⟩ := tb
-      cases hp : readPayload maxPayloadSize typeMin typeBound (l.drop contextBytes) with
+    | ok typeBounds =>
+      cases hp : readPayload maxPayloadSize typeBounds.minLength typeBounds.maxLength
+          (l.drop contextBytes) with
       | error e => simp [hlt, hbd, hp, bind, Except.bind, Except.mapError] at h
       | ok r =>
         obtain ⟨payload, after⟩ := r
@@ -206,7 +207,7 @@ theorem readSuccessChunk_eq_ok_iff {l rest : List UInt8} {c : ResponseChunk} :
         have htake : (l.take contextBytes).length = contextBytes := by
           simp only [List.length_take]
           omega
-        refine ⟨l.take contextBytes ++ q, ?_, rfl, typeMin, typeBound, hbd, ?_⟩
+        refine ⟨l.take contextBytes ++ q, ?_, rfl, typeBounds, hbd, ?_⟩
         · rw [List.append_assoc, ← hq, List.take_append_drop]
         · simp only [decodeResponseChunk, ofByte_success_toByte]
           have hnot : contextBytes ≤ min contextBytes l.length + q.length := by omega
@@ -222,7 +223,7 @@ end Chunk
 section Loop
 
 variable {ε : Type} {lift : ReqRespError → ε} {maxPayloadSize : UInt64} {contextBytes : Nat}
-  {bounds : ByteArray → Except ε (UInt64 × UInt64)}
+  {bounds : ByteArray → Except ε LengthBounds}
 
 /-- The loop returns the chunks read before it, then those it reads itself. -/
 private theorem go_acc (left : Nat) (l : List UInt8) (read : List ResponseChunk) :
@@ -265,7 +266,7 @@ private theorem length_go_le (left : Nat) (l : List UInt8) :
 
 /-- Why the loop stopped, from the number of chunks it read and the bytes after them. -/
 private def Stopped (lift : ReqRespError → ε) (maxPayloadSize : UInt64) (contextBytes : Nat)
-    (bounds : ByteArray → Except ε (UInt64 × UInt64)) (left count : Nat) (tail : List UInt8) :
+    (bounds : ByteArray → Except ε LengthBounds) (left count : Nat) (tail : List UInt8) :
     StreamEnd ε → Prop
   | .endOfStream => tail = []
   | .requestedCount => count = left ∧ tail ≠ []
@@ -340,7 +341,7 @@ private theorem go_flatten {parts : List (List UInt8)} {chunks : List ResponseCh
     obtain ⟨left, rfl⟩ : ∃ k, left = k + 1 := ⟨left - 1, by simp at hlen; omega⟩
     -- A chunk that decodes starts with its code, so the stream is not empty.
     have hcode := hpc.1
-    obtain ⟨_, _, _, hd⟩ := hpc.2
+    obtain ⟨_, _, hd⟩ := hpc.2
     obtain ⟨hc, -, q, hq, -⟩ := decodeResponseChunk_eq_ok_iff.mp hd
     have hcons : p = c.code.toByte :: (c.context.data.toList ++ q.data.toList) := by
       have := congrArg (fun a : ByteArray => a.data.toList) hq
@@ -523,7 +524,7 @@ end Loop
 /-- Successful chunks of the encoder, one after the other, read back as those chunks. -/
 theorem readResponseStream_encodeResponseChunk {ε : Type} {lift : ReqRespError → ε}
     {maxPayloadSize : UInt64} {contextBytes : Nat}
-    {bounds : ByteArray → Except ε (UInt64 × UInt64)} {maxChunks : Nat} {cs : List ResponseChunk}
+    {bounds : ByteArray → Except ε LengthBounds} {maxChunks : Nat} {cs : List ResponseChunk}
     -- The cap fits in 63 bits.
     (hcap : maxPayloadSize.toNat < 2 ^ 63)
     -- Each chunk is a success.
@@ -533,9 +534,10 @@ theorem readResponseStream_encodeResponseChunk {ε : Type} {lift : ReqRespError 
       -- Its payload fits the cap.
       c.payload.size ≤ maxPayloadSize.toNat ∧
       -- Its context bytes select bounds.
-      ∃ typeMin typeBound, bounds c.context = .ok (typeMin, typeBound) ∧
+      ∃ typeBounds, bounds c.context = .ok typeBounds ∧
         -- Its payload fits those bounds.
-        typeMin.toNat ≤ c.payload.size ∧ c.payload.size ≤ typeBound.toNat)
+        typeBounds.minLength.toNat ≤ c.payload.size ∧
+          c.payload.size ≤ typeBounds.maxLength.toNat)
     -- The requester asked for at least that many chunks.
     (hlen : cs.length ≤ maxChunks) :
     -- The reader returns the chunks and stops at the end of the stream.
@@ -546,8 +548,8 @@ theorem readResponseStream_encodeResponseChunk {ε : Type} {lift : ReqRespError 
     ⟨hlen, cs.map fun c => (encodeResponseChunk c).data.toList, by simp [List.flatMap], ?_⟩
   rw [List.forall₂_map_left_iff]
   refine List.forall₂_same.mpr fun c hm => ?_
-  obtain ⟨hs, hctx, hp, typeMin, typeBound, hb, hmin, hty⟩ := hc c hm
-  refine ⟨hs, typeMin, typeBound, hb, ?_⟩
+  obtain ⟨hs, hctx, hp, typeBounds, hb, hmin, hty⟩ := hc c hm
+  refine ⟨hs, typeBounds, hb, ?_⟩
   rw [byteArray_mk_toArray_toList]
   exact decodeResponseChunk_encodeResponseChunk hcap (by rw [hs]; rfl) (by simp [hs, hctx]) hp
     (by simpa [hs] using hty) (fun _ => hmin)
@@ -557,7 +559,7 @@ theorem readResponseStream_encodeResponseChunk {ε : Type} {lift : ReqRespError 
 The requester stops at that code, with no chunk, if it asked for at least one chunk. -/
 theorem readResponseStream_encodeResponseChunk_invalidRequestChunk {ε : Type}
     {lift : ReqRespError → ε} {maxPayloadSize : UInt64} {contextBytes : Nat}
-    {bounds : ByteArray → Except ε (UInt64 × UInt64)} {maxChunks : Nat}
+    {bounds : ByteArray → Except ε LengthBounds} {maxChunks : Nat}
     (hmax : 0 < maxChunks) :
     readResponseStream lift maxPayloadSize contextBytes bounds maxChunks
         (encodeResponseChunk invalidRequestChunk) =
@@ -574,11 +576,12 @@ theorem readResponseStream_encodeResponseChunk_invalidRequestChunk {ε : Type}
 /-! ## The responding side -/
 
 /-- With bounds, a request gives its SSZ bytes exactly when its payload decodes alone. -/
-theorem handleRequest_some_eq_payload_iff {maxPayloadSize typeMin typeBound : UInt64}
+theorem handleRequest_some_eq_payload_iff {maxPayloadSize : UInt64} {typeBounds : LengthBounds}
     {bs d : ByteArray} :
-    handleRequest maxPayloadSize (some (typeMin, typeBound)) bs = .payload d ↔
-      decodePayload maxPayloadSize typeMin typeBound bs = .ok d := by
-  cases h : decodePayload maxPayloadSize typeMin typeBound bs <;> simp [handleRequest, h]
+    handleRequest maxPayloadSize (some typeBounds) bs = .payload d ↔
+      decodePayload maxPayloadSize typeBounds.minLength typeBounds.maxLength bs = .ok d := by
+  cases h : decodePayload maxPayloadSize typeBounds.minLength typeBounds.maxLength bs <;>
+    simp [handleRequest, h]
 
 /-- Without request content, only the empty request gives a payload, and that payload is empty.
 
