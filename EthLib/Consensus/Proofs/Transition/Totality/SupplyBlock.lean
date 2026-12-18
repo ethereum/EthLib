@@ -2178,8 +2178,10 @@ theorem processOperations_requestsStart
     -- The states before and after, a block body and the slot of the parent.
     {input last : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    -- The fork is Electra or later, and before Gloas.
-    (electra : .pectra ≤ fork) (gloas : ¬ .glamsterdam ≤ fork)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
+    (gloas : ¬ .glamsterdam ≤ fork)
     -- The operations of the body take `input` to `last`.
     (computed : processOperations config checks input body parentSlot = .ok last) :
     -- The operations before the requests take `input` to some `changed`.

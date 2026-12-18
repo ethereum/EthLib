@@ -22,13 +22,14 @@ variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset 
 
 /-- Before Gloas or after a full parent, the withdrawal step applies the expected withdrawals. -/
 private theorem processWithdrawals_applies
-    -- From Capella, the payload of the block before Gloas.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after)
-    -- The state expects the withdrawals `expected`.
     {expected : ExpectedWithdrawals}
+    -- The state expects the withdrawals `expected`.
     (expectedOk : getExpectedWithdrawals state capella = .ok expected)
     -- From Gloas, the parent has its payload; without it the step changes nothing.
     (full : ∀ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = true) :
@@ -49,13 +50,14 @@ private theorem processWithdrawals_applies
 
 /-- The withdrawal step lowers the balance of a validator by exactly what it withdraws. -/
 theorem processWithdrawals_balance_of_notBuilder
-    -- From Capella, the payload of the block before Gloas.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after)
-    -- The withdrawals are the expected ones, which a payload before Gloas carries.
     {expected : ExpectedWithdrawals}
+    -- The withdrawals are the expected ones, which a payload before Gloas carries.
     (expectedOk : getExpectedWithdrawals state capella = .ok expected)
     -- The step applies them before Gloas, and from Gloas after a parent with its payload.
     (full : ∀ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = true)
@@ -79,13 +81,14 @@ theorem processWithdrawals_balance_of_notBuilder
 
 /-- The withdrawal step lowers the balance of each validator of the registry by its withdrawals. -/
 theorem processWithdrawals_balance_of_registry
-    -- From Capella, the payload of the block before Gloas.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after)
-    -- The withdrawals are the expected ones.
     {expected : ExpectedWithdrawals}
+    -- The withdrawals are the expected ones.
     (expectedOk : getExpectedWithdrawals state capella = .ok expected)
     -- The step applies them before Gloas, and from Gloas after a parent with its payload.
     (full : ∀ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = true)
@@ -95,8 +98,8 @@ theorem processWithdrawals_balance_of_registry
     (limit : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- The index is a position of the registry.
     {index : ValidatorIndex} (member : index.toNat < state.validators.data.size)
-    -- The validator at the index has the balance `balance` in `state`.
     {balance : Gwei}
+    -- The validator at the index has the balance `balance` in `state`.
     (found : state.balances.data[index.toNat]? = some balance) :
     -- The withdrawals never take more than the balance.
     withdrawnFrom expected.withdrawals index ≤ balance.toNat ∧
@@ -196,8 +199,9 @@ theorem foldlM_applyWithdrawal_builder (gloas : .glamsterdam ≤ fork) {index : 
 
 /-- From Gloas, after a parent with its payload, the step lowers each builder's balance. -/
 theorem processWithdrawals_builder
-    -- From Capella, the payload of the block before Gloas.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -205,11 +209,11 @@ theorem processWithdrawals_builder
     (full : isParentBlockFull state gloas = true)
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after)
-    -- The state expects the withdrawals `expected`.
     {expected : ExpectedWithdrawals}
+    -- The state expects the withdrawals `expected`.
     (expectedOk : getExpectedWithdrawals state capella = .ok expected)
-    -- The builder index is below `2^40`.
     {index : BuilderIndex}
+    -- The builder index is below `2^40`.
     (small : index.toNat < 2 ^ 40) :
     -- The balance of the builder in `after` is its balance less what it withdraws, stopping at 0.
     ((after.builders gloas).data[index.toNat]?).map (·.balance.toNat) =
@@ -363,9 +367,10 @@ theorem getBuilderWithdrawals_loop_processed {prior : Array Withdrawal} {limit :
 
 /-- The bounds of the parts of the expected withdrawals. -/
 theorem getExpectedWithdrawals_bounds
-    -- From Capella, the state expects the withdrawals `expected`.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
     {expected : ExpectedWithdrawals}
+    -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected) :
     -- The sweep visits at most the registry and at most the most validators per sweep.
     expected.processedSweepWithdrawalsCount.toNat ≤
@@ -442,8 +447,8 @@ private theorem getValidatorsSweepWithdrawals_loop_pays
     {limit : Nat}
     -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
-    -- The sweep starts at a validator `start` of the registry.
     {start : Nat}
+    -- The sweep starts at a validator `start` of the registry.
     (first : start < state.validators.data.size) :
     -- The visits left, the withdrawals so far, the next withdrawal index, the validator, the count.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
@@ -583,12 +588,13 @@ private theorem getValidatorsSweepWithdrawals_loop_outside {prior : Array Withdr
 
 /-- The sweep pays each validator it visits at most once. -/
 private theorem getValidatorsSweepWithdrawals_sweepPays
-    -- From Capella, the registry is within its limit.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
-    -- The sweep after the prior withdrawals gives `sweep`, the next index and its count.
     {start : WithdrawalIndex}
     {prior sweep : Array Withdrawal} {next : WithdrawalIndex} {processed : Nat}
+    -- The sweep after the prior withdrawals gives `sweep`, the next index and its count.
     (computed : getValidatorsSweepWithdrawals state capella start prior =
       .ok (sweep, next, processed)) :
     -- Each withdrawal of the sweep pays by the rule of the sweep, after those before it.
@@ -611,12 +617,13 @@ private theorem getValidatorsSweepWithdrawals_sweepPays
 
 /-- For a registry within its limit, what each withdrawal of the sweep pays. -/
 theorem getValidatorsSweepWithdrawals_pays
-    -- From Capella, the registry is within its limit.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
-    -- The sweep after the prior withdrawals gives `sweep`, the next index and its count.
     {start : WithdrawalIndex}
     {prior sweep : Array Withdrawal} {next : WithdrawalIndex} {processed : Nat}
+    -- The sweep after the prior withdrawals gives `sweep`, the next index and its count.
     (computed : getValidatorsSweepWithdrawals state capella start prior =
       .ok (sweep, next, processed)) :
     -- For each withdrawal of the sweep, the registry holds the validator `validator` it names.
@@ -678,8 +685,8 @@ private theorem withdrawnFrom_of_sweepPays
       SweepPays state epoch (prior ++ sweep.extract 0 k) sweep[k])
     -- The sweep names each validator at most once.
     (distinct : (sweep.toList.map (·.validatorIndex.toNat)).Nodup)
-    -- A position `k` of the sweep.
     {k : Nat}
+    -- The position `k` lies inside the sweep.
     (inside : k < sweep.size) :
     -- The registry holds the validator `validator` that the withdrawal at `k` names.
     ∃ validator balance left, getValidator state sweep[k].validatorIndex = .ok validator ∧
@@ -724,8 +731,9 @@ private theorem withdrawnFrom_of_sweepPays
 
 /-- For a registry within its limit, the sweep leaves each validator it pays at a fixed balance. -/
 theorem processWithdrawals_sweep
-    -- From Capella, the payload of the block before Gloas.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after)
@@ -733,13 +741,13 @@ theorem processWithdrawals_sweep
     (within : state.RegistryWithinLimit)
     -- The registry limit must be at most `2^40`.
     (limit : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
-    -- The state expects the withdrawals `expected`.
     {expected : ExpectedWithdrawals}
+    -- The state expects the withdrawals `expected`.
     (expectedOk : getExpectedWithdrawals state capella = .ok expected)
     -- The step applies the expected withdrawals before Gloas, and from Gloas after a full parent.
     (full : ∀ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = true)
-    -- The sweep of validators after the withdrawals `prior` gives `sweep`.
     {start next : WithdrawalIndex} {prior sweep : Array Withdrawal} {processed : Nat}
+    -- The sweep of validators after the withdrawals `prior` gives `sweep`.
     (sweepOk : getValidatorsSweepWithdrawals state capella start prior =
       .ok (sweep, next, processed))
     -- The sweep is the last part of the expected withdrawals, after the withdrawals before it.
@@ -857,11 +865,11 @@ private theorem getPendingPartialWithdrawals_loop_pays
 
 /-- From Electra, each queued partial withdrawal that a payload pays follows that rule. -/
 private theorem getPendingPartialWithdrawals_partialPays
-    -- From Electra, a first withdrawal index.
+    -- The fork is Electra or later.
     {electra : .pectra ≤ fork}
     {start : WithdrawalIndex}
-    -- The queued partial withdrawals after `prior` give `partials`, the next index and the count.
     {prior partials : Array Withdrawal} {next : WithdrawalIndex} {processed : Nat}
+    -- The queued partial withdrawals after `prior` give `partials`, the next index and the count.
     (computed : getPendingPartialWithdrawals state electra start prior =
       .ok (partials, next, processed)) :
     -- Each of them pays by the rule, at the current epoch, for an entry of the queue of `state`.
@@ -876,10 +884,10 @@ private theorem getPendingPartialWithdrawals_partialPays
 
 /-- From Electra, what each queued partial withdrawal of a payload pays. -/
 theorem getPendingPartialWithdrawals_pays
-    -- From Electra, a first withdrawal index.
+    -- The fork is Electra or later.
     {electra : .pectra ≤ fork} {start : WithdrawalIndex}
-    -- The queued partial withdrawals after `prior` give `partials`, the next index and the count.
     {prior partials : Array Withdrawal} {next : WithdrawalIndex} {processed : Nat}
+    -- The queued partial withdrawals after `prior` give `partials`, the next index and the count.
     (computed : getPendingPartialWithdrawals state electra start prior =
       .ok (partials, next, processed)) :
     -- Each of them comes from an entry `pending` of the queue of the state.
@@ -907,9 +915,10 @@ The theorems above state what the partials and the sweep pay; the withdrawal pro
 
 /-- The expected withdrawals are the four parts that their calls compute, in payload order. -/
 theorem getExpectedWithdrawals_parts
-    -- From Capella, the state expects the withdrawals `expected`.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
     {expected : ExpectedWithdrawals}
+    -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected) :
     -- Four parts, the withdrawal index after each, and the count that each reads.
     ∃ (builders partials buildersSweep sweep : Array Withdrawal)
