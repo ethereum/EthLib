@@ -457,6 +457,44 @@ theorem processPtcWindow_spec {state after : BeaconState preset fork}
       dite_eq_right (by omega)]
     exact ptc
 
+/-- Moving the window fails with an overflow when the slot after the drawn epoch reaches `2^64`. -/
+theorem processPtcWindow_eq_overflow {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork}
+    -- The slot after the epoch that the step draws is `2^64` or more.
+    (endOverflows : 2 ^ 64 ≤ ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
+      preset.SLOTS_PER_EPOCH.toNat) :
+    -- Then the step fails with an overflow, before it reads a seed.
+    processPtcWindow state gloas = .error (.arith .overflow) := by
+  have one : (1 : UInt64).toNat = 1 := rfl
+  rw [processPtcWindow_eq]
+  -- Each checked step of the drawn epoch and its slots fails with an overflow or passes on.
+  by_cases first : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64
+  · have firstNat := toNat_add_of_lt first
+    by_cases second : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD).toNat +
+        (1 : UInt64).toNat < 2 ^ 64
+    · have secondNat := toNat_add_of_lt second
+      by_cases start : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+          preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
+      · have startNat : ((getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) *
+            preset.SLOTS_PER_EPOCH).toNat = (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD +
+            1).toNat * preset.SLOTS_PER_EPOCH.toNat := by
+          rw [UInt64.toNat_mul, Nat.mod_eq_of_lt start]
+        -- The last check, of the slot after the epoch, fails.
+        have last : ¬((getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) *
+            preset.SLOTS_PER_EPOCH).toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
+          rw [startNat, secondNat, firstNat, one]
+          simp only [Nat.add_mul, Nat.one_mul] at endOverflows ⊢
+          omega
+        simp only [liftArith, epochSlots, computeStartSlotAtEpoch, addChecked_of_lt first,
+          addChecked_of_lt second, mulChecked_of_lt start, bind, Except.bind]
+        simp only [addChecked, last, ↓reduceIte, Except.mapError]
+      · simp only [liftArith, epochSlots, computeStartSlotAtEpoch, addChecked_of_lt first,
+          addChecked_of_lt second, bind, Except.bind]
+        simp only [mulChecked, start, ↓reduceIte, Except.mapError]
+    · simp only [liftArith, addChecked_of_lt first, bind, Except.bind]
+      simp only [addChecked, second, ↓reduceIte, Except.mapError]
+  · simp only [liftArith, addChecked, first, ↓reduceIte, bind, Except.bind, Except.mapError]
+
 /-- The position in the window of a slot of the current epoch or of the lookahead. -/
 theorem ptcWindowPosition_of_le {config : Config} {state : BeaconState preset fork}
     -- An epoch has a slot at least.

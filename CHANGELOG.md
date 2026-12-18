@@ -5197,6 +5197,7 @@ Not yet released.
   Before, Lean checked only each slot of the epoch, so it drew every committee when the last slot was `2^64 - 1`.
   `processPtcWindow` (`Consensus/PayloadTimeliness.lean`) now checks that end before it reads the seeds; the step fails with `.accessor (.arith .overflow)`.
   `processPtcWindow_eq` (`Consensus/Proofs/PayloadTimeliness.lean`) states the new check.
+  `processPtcWindow_eq_overflow` (new, same file) states that the step fails with that overflow when the slot after the drawn epoch is `2^64` or more.
   `processPtcWindow_ok` (`Consensus/Proofs/Transition/Totality/PtcWindow.lean`) takes `slotRoom` with `<` in place of `≤`.
   `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) takes the premise `ptcSlotRoom`, that bound from Gloas on.
   `processEpoch_exists_ok_of_run` (`Consensus/Proofs/Transition/Totality/RunStep.lean`) derives it from its own premises, so its statement does not change.
