@@ -175,33 +175,30 @@ theorem FinalizedBy.slashableLinksBy
 
 open scoped Classical in
 omit [Preorder β] in
-/-- The slashable stake of two links up to slack, as in the proof of Gasper Theorem 8.3.
-
-Each validator that votes for both links is slashable. -/
+/-- The slashable stake of two links up to slack, as in the proof of Gasper Theorem 8.3. -/
 theorem two_mul_stake_le_of_slashable {s₁ t₁ s₂ t₂ : Checkpoint β} {w₁ w₂ : ν → ℕ}
-    -- The links have the validator sets `L` and `R` of their targets.
-    --
-    -- Under `w₁`, twice the stake of `L` is at most three times that of its voters.
-    --
-    -- Twice its slack is added to that bound.
+    -- Under `w₁`, twice the stake of the set `L` of `t₁` is at most the sum on the next line.
     (h₁ : 2 * stake w₁ (V t₁) ≤
+      -- The sum is three times the stake of its voters plus twice its stake outside `U t₁`.
       3 * stake w₁ (signers (V t₁) votes s₁ t₁) + 2 * stake w₁ (V t₁ \ U t₁))
-    -- The same holds for `R` under weights `w₂`.
+    -- The same holds for the set `R` of `t₂` under weights `w₂`.
     (h₂ : 2 * stake w₂ (V t₂) ≤
       3 * stake w₂ (signers (V t₂) votes s₂ t₂) + 2 * stake w₂ (V t₂ \ U t₂))
+    -- Each validator that votes for both links is slashable.
     (h : ∀ v : ν, ⟨v, s₁, t₁⟩ ∈ votes → ⟨v, s₂, t₂⟩ ∈ votes → Slashable votes v)
     -- `V₀` is any reference set, and the stake of `L \ V₀` and `V₀ \ R` counts the change since it.
-    --
-    -- Every other stake is measured under any reference weights `w₀`.
-    (V₀ : Finset ν) (w₀ : ν → ℕ) :
-    -- The slashable validators of both sets then hold stake `x` with the bound below.
-    --
-    -- The bound: `2 * w₀(L) ≤ 3 * x + w₀(R) + 3 * (w₀(L \ V₀) + w₀(V₀ \ R)) + δL + δR`.
-    2 * stake w₀ (V t₁) ≤ 3 * stake w₀ {v ∈ V t₁ ∩ V t₂ | Slashable votes v} +
+    (V₀ : Finset ν)
+    -- Any reference weights `w₀` measure every stake of the bound but the change and slack terms.
+    (w₀ : ν → ℕ) :
+    -- Under `w₀`, twice the stake of `L` is at most the sum below.
+    2 * stake w₀ (V t₁) ≤
+      -- The sum has three times the stake of the slashable validators of both sets.
+      3 * stake w₀ {v ∈ V t₁ ∩ V t₂ | Slashable votes v} +
+      -- It adds the stake of `R`, and three times the stake of `L \ V₀` and of `V₀ \ R`.
       stake w₀ (V t₂) + 3 * (stake w₀ (V t₁ \ V₀) + stake w₀ (V₀ \ V t₂)) +
-      -- There `δL` is the change from `w₀` to `w₁` on `L`, plus twice the slack of `L` under `w₁`.
+      -- It adds the change from `w₀` to `w₁` on `L`, plus twice the slack of `L` under `w₁`.
       ((weightChange w₀ w₁ (V t₁) + 2 * stake w₁ (V t₁ \ U t₁)) +
-        -- `δR` is the same for `R` and `w₂`.
+        -- It adds the same for `R` and `w₂`.
         (weightChange w₀ w₂ (V t₂) + 2 * stake w₂ (V t₂ \ U t₂))) := by
   classical
   refine (two_mul_stake_le_stake_inter_add_slack V₀ (Finset.filter_subset _ _)
@@ -218,54 +215,42 @@ theorem two_mul_stake_le_of_slashable {s₁ t₁ s₂ t₂ : Checkpoint β} {w�
   exact ⟨⟨hv.1.1, hv.2.1⟩, h v hv.1.2 hv.2.2⟩
 
 open scoped Classical in
-/-- Accountable safety with slack links, and a validator set and a set of weights per checkpoint.
-
-This extends Gasper Theorem 8.3, which has no slack and one stake for each validator. -/
+/-- Accountable safety with slack links, and a validator set and a set of weights per checkpoint. -/
 theorem accountable_safety_dynamic_slack {W : Checkpoint β → Set (ν → ℕ)} {c₁ c₂ : Checkpoint β}
-    -- Take two slack-finalized checkpoints whose blocks conflict.
-    (h₁ : SlackFinalized V U W genesis votes c₁) (h₂ : SlackFinalized V U W genesis votes c₂)
+    -- The checkpoint `c₁` is slack-finalized.
+    (h₁ : SlackFinalized V U W genesis votes c₁)
+    -- The checkpoint `c₂` is slack-finalized.
+    (h₂ : SlackFinalized V U W genesis votes c₂)
+    -- The blocks of the two checkpoints conflict.
     (hc : Conflicting c₁.block c₂.block) :
-    -- Then two slack-justified checkpoints `l` and `r` have the property below.
-    --
-    -- Their epochs lie between the epochs of the two finalized checkpoints.
+    -- Checkpoints `l` and `r` exist, and the epoch of `l` lies between those of `c₁` and `c₂`.
     ∃ l r : Checkpoint β, min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The epoch of `r` lies between those of `c₁` and `c₂` too.
       min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- Both `l` and `r` are slack-justified, with validator sets `L` and `R`.
       SlackJustified V U W genesis votes l ∧ SlackJustified V U W genesis votes r ∧
-      -- Each checkpoint has a set of weights, and its links hold under some weights of that set.
-      --
-      -- So `l` and `r` come with weights `wl` from the set of `l` and `wr` from the set of `r`.
-      --
-      -- The two checkpoints and their weights do not depend on the reference set or weights.
-      --
-      -- Take the validator sets `L` and `R` of `l` and `r`.
-      --
-      -- Take a reference set `V₀` and reference weights `w₀`.
-      ∃ wl ∈ W l, ∃ wr ∈ W r, ∀ (V₀ : Finset ν) (w₀ : ν → ℕ),
-        -- Under `w₀`, the sets `L \ V₀` and `R \ V₀`, of stake `aL` and `aR`, activated since `V₀`.
-        --
-        -- Under `w₀`, the sets `V₀ \ L` and `V₀ \ R`, of stake `eL` and `eR`, exited since `V₀`.
-        --
-        -- The slashable validators of both sets hold stake `x` under `w₀`, with two bounds.
-        --
-        -- The bounds measure every stake but the slack under the reference weights.
-        --
-        -- The first bound: `2 * w₀(L) ≤ 3 * x + w₀(R) + 3 * (aL + eR) + δL + δR`.
-        2 * stake w₀ (V l) ≤ 3 * stake w₀ {v ∈ V l ∩ V r | Slashable votes v} +
-          stake w₀ (V r) + 3 * (stake w₀ (V l \ V₀) + stake w₀ (V₀ \ V r)) +
-          -- The term `δL` is the change from `w₀` to `wl` on `L`.
-          --
-          -- It adds twice the slack of `l`: the stake of `L` outside the second set of `l`.
-          --
-          -- The change and slack terms are measured under `wl`.
-          --
-          -- So each bound loses the change from the reference weights to those of the two links.
-          --
-          -- It also loses twice the slack of each of the two links.
-          ((weightChange w₀ wl (V l) + 2 * stake wl (V l \ U l)) +
-            -- The term `δR` is the same for `r` and `wr`.
-            --
-            -- The bounds have content only when `w₀` stays close to `wl` on `L` and to `wr` on `R`.
-            (weightChange w₀ wr (V r) + 2 * stake wr (V r \ U r))) ∧
+      -- Weights `wl` lie in the set of weights of `l`.
+      ∃ wl ∈ W l,
+      -- Weights `wr` lie in the set of weights of `r`.
+      ∃ wr ∈ W r,
+      -- The checkpoints and their weights serve every reference set `V₀` and weights `w₀`.
+      ∀ (V₀ : Finset ν) (w₀ : ν → ℕ),
+        -- The first bound extends Gasper Theorem 8.3: twice `w₀(L)` is at most the sum below.
+        2 * stake w₀ (V l) ≤
+          -- The sum has three times the stake of the slashable validators of both sets.
+          3 * stake w₀ {v ∈ V l ∩ V r | Slashable votes v} +
+          -- It adds the stake of `R`.
+          stake w₀ (V r) +
+          -- It adds three times the stakes of `L \ V₀`, which joined, and of `V₀ \ R`, which left.
+          3 * (stake w₀ (V l \ V₀) + stake w₀ (V₀ \ V r)) +
+          -- The bound loses the change from `w₀` to `wl` on `L`; Gasper has one stake function.
+          ((weightChange w₀ wl (V l) +
+            -- It loses twice the slack of `l` under `wl`, the stake of `L` outside the second set.
+            2 * stake wl (V l \ U l)) +
+            -- It loses the change from `w₀` to `wr` on `R`, which is small only for `w₀` near `wr`.
+            (weightChange w₀ wr (V r) +
+              -- It loses twice the slack of `r` under `wr`; Gasper Theorem 8.3 has no slack.
+              2 * stake wr (V r \ U r))) ∧
         -- The second bound is the first with the two sides swapped.
         2 * stake w₀ (V r) ≤ 3 * stake w₀ {v ∈ V l ∩ V r | Slashable votes v} +
           stake w₀ (V l) + 3 * (stake w₀ (V r \ V₀) + stake w₀ (V₀ \ V l)) +
@@ -289,43 +274,35 @@ theorem accountable_safety_dynamic_slack {W : Checkpoint β → Set (ν → ℕ)
   exact two_mul_stake_le_of_slashable b₂ b₁ (fun v hv₂ hv₁ => hboth v hv₁ hv₂) V₀ w₀
 
 open scoped Classical in
-/-- Accountable safety with a validator set for each checkpoint: Gasper Theorem 8.3.
-
-The bound loses the stake that activated and exited since a reference set.
-
-The theorem has content only when each justified checkpoint in the window has positive stake. -/
+/-- Accountable safety with a validator set for each checkpoint: Gasper Theorem 8.3. -/
 theorem accountable_safety_dynamic {c₁ c₂ : Checkpoint β}
-    -- Take two finalized checkpoints whose blocks conflict.
-    (h₁ : Finalized V w genesis votes c₁) (h₂ : Finalized V w genesis votes c₂)
+    -- The checkpoint `c₁` is finalized.
+    (h₁ : Finalized V w genesis votes c₁)
+    -- The checkpoint `c₂` is finalized.
+    (h₂ : Finalized V w genesis votes c₂)
+    -- The blocks of the two checkpoints conflict.
     (hc : Conflicting c₁.block c₂.block) :
-    -- Then two justified checkpoints `l` and `r` have the property below.
-    --
-    -- Their epochs lie between the epochs of the two finalized checkpoints.
+    -- Checkpoints `l` and `r` exist, and the epoch of `l` lies between those of `c₁` and `c₂`.
     ∃ l r : Checkpoint β, min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The epoch of `r` lies between those of `c₁` and `c₂` too.
       min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
-      -- Take the validator sets `L` and `R` of `l` and `r`, and any reference set `V₀`.
-      --
-      -- The two checkpoints do not depend on the reference set.
-      Justified V w genesis votes l ∧ Justified V w genesis votes r ∧ ∀ V₀ : Finset ν,
-        -- The sets `L \ V₀` and `R \ V₀`, of stake `aL` and `aR`, activated since `V₀`.
-        --
-        -- The sets `V₀ \ L` and `V₀ \ R`, of stake `eL` and `eR`, exited since `V₀`.
-        --
-        -- The slashable validators of both sets hold stake `x` with two bounds, one for each side.
-        --
-        -- The first bound: `2 * w(L) ≤ 3 * x + w(R) + 3 * (aL + eR)`.
-        --
-        -- Gasper states the bound `max(w(L) - aL - eR, w(R) - aR - eL) - w(L)/3 - w(R)/3`.
-        --
-        -- Each bound here is that bound with one term of the maximum, times three.
-        --
-        -- That form needs neither division nor subtraction.
-        --
-        -- If `L` or `R` has no stake, both bounds hold with no slashable validator.
-        2 * stake w (V l) ≤ 3 * stake w {v ∈ V l ∩ V r | Slashable votes v} +
-          stake w (V r) + 3 * (stake w (V l \ V₀) + stake w (V₀ \ V r)) ∧
-        -- The second bound is the first with the two sides swapped.
-        2 * stake w (V r) ≤ 3 * stake w {v ∈ V l ∩ V r | Slashable votes v} +
+      -- Both `l` and `r` are justified, with validator sets `L` and `R`.
+      Justified V w genesis votes l ∧ Justified V w genesis votes r ∧
+      -- Every `V₀` works; if `L` or `R` has no stake, the bounds hold with no slashable validator.
+      ∀ V₀ : Finset ν,
+        -- In the first bound, twice the stake `w(L)` of `L` is at most the sum below.
+        2 * stake w (V l) ≤
+          -- The sum has three times the stake `x` of the slashable validators of both sets.
+          3 * stake w {v ∈ V l ∩ V r | Slashable votes v} +
+          -- It adds the stake `w(R)` of `R`.
+          stake w (V r) +
+          -- It adds three times the stake `aL` that joined, `L \ V₀`, and `eR` that left, `V₀ \ R`.
+          3 * (stake w (V l \ V₀) + stake w (V₀ \ V r)) ∧
+        -- The second bound swaps the sides, with the stakes `aR` of `R \ V₀` and `eL` of `V₀ \ L`.
+        2 * stake w (V r) ≤
+          -- It has `3 * x`; Gasper has `x ≥ max(w(L) - aL - eR, w(R) - aR - eL) - w(L)/3 - w(R)/3`.
+          3 * stake w {v ∈ V l ∩ V r | Slashable votes v} +
+          -- It adds `w(L)` and three times `aR + eL`, so it needs neither division nor subtraction.
           stake w (V l) + 3 * (stake w (V r \ V₀) + stake w (V₀ \ V l)) := by
   -- With no slack, a slack link is a supermajority link, which gives the bounds without slack.
   obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, wl, hwl, wr, hwr, h⟩ :=
@@ -337,46 +314,38 @@ theorem accountable_safety_dynamic {c₁ c₂ : Checkpoint β}
   exact ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, fun V₀ => by simpa using h V₀ w⟩
 
 open scoped Classical in
-/-- Accountable safety with slack links against a reference set `V₀` and reference weights `w₀`.
-
-The bound has content only when the reference weights stay close to the weights of both links. -/
+/-- Accountable safety with slack links against a reference set `V₀` and reference weights `w₀`. -/
 theorem accountable_safety_reference_slack [DecidableEq ν] {W : Checkpoint β → Set (ν → ℕ)}
     {c₁ c₂ : Checkpoint β}
-    -- Take two slack-finalized checkpoints whose blocks conflict.
-    (h₁ : SlackFinalized V U W genesis votes c₁) (h₂ : SlackFinalized V U W genesis votes c₂)
+    -- The checkpoint `c₁` is slack-finalized.
+    (h₁ : SlackFinalized V U W genesis votes c₁)
+    -- The checkpoint `c₂` is slack-finalized.
+    (h₂ : SlackFinalized V U W genesis votes c₂)
+    -- The blocks of the two checkpoints conflict.
     (hc : Conflicting c₁.block c₂.block) :
-    -- Then two slack-justified checkpoints `l` and `r` have the property below.
-    --
-    -- Their epochs lie between the epochs of the two finalized checkpoints.
+    -- Checkpoints `l` and `r` exist, and the epoch of `l` lies between those of `c₁` and `c₂`.
     ∃ l r : Checkpoint β, min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The epoch of `r` lies between those of `c₁` and `c₂` too.
       min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- Both `l` and `r` are slack-justified, with validator sets `L` and `R`.
       SlackJustified V U W genesis votes l ∧ SlackJustified V U W genesis votes r ∧
-      -- They come with weights `wl` from the set of `l` and `wr` from the set of `r`.
-      --
-      -- The change and slack terms below are measured under those weights.
-      --
-      -- The two checkpoints and their weights do not depend on the reference set or weights.
-      --
-      -- Take the validator sets `L` and `R` of `l` and `r`.
-      ∃ wl ∈ W l, ∃ wr ∈ W r, ∀ (V₀ : Finset ν) (w₀ : ν → ℕ),
-      -- The slashable validators of both sets hold stake `x` under `w₀`.
-      --
-      -- It is at least a third of `w₀(V₀)`, less a third of the two sums below.
-      stake w₀ V₀ ≤ 3 * stake w₀ {v ∈ V l ∩ V r | Slashable votes v} +
-        -- Under `w₀`, the change of `L` since `V₀` is the stake that joined plus twice what left.
-        --
-        -- Add the change from `w₀` to `wl` on `L`, where a gain counts once and a loss twice.
-        --
-        -- So a gain of weight counts like an activation, and a loss like an exit.
-        --
-        -- Add twice the slack of `l`, the stake of `L` outside the second set of `l`, under `wl`.
-        --
-        -- So a validator that counts in the slack weighs as much as one that left.
-        --
-        -- It stays slashable, but it weakens the quorum of its link.
-        (stake w₀ (V l \ V₀) + 2 * stake w₀ (V₀ \ V l) + weightChange w₀ wl (V l) +
+      -- Weights `wl` lie in the set of `l`, and measure the change and slack terms of `L` below.
+      ∃ wl ∈ W l,
+      -- Weights `wr` lie in the set of `r`, and measure the change and slack terms of `R` below.
+      ∃ wr ∈ W r,
+      -- The checkpoints and their weights serve every reference set `V₀` and weights `w₀`.
+      ∀ (V₀ : Finset ν) (w₀ : ν → ℕ),
+      -- Under `w₀`, `V₀` weighs at most the sum below, useful only when `w₀` is near `wl` and `wr`.
+      stake w₀ V₀ ≤
+        -- The sum has three times the stake of the slashable validators of `L` and `R`.
+        3 * stake w₀ {v ∈ V l ∩ V r | Slashable votes v} +
+        -- It adds the change of `L` since `V₀` under `w₀`: what joined plus twice what left.
+        (stake w₀ (V l \ V₀) + 2 * stake w₀ (V₀ \ V l) +
+          -- It adds the change from `w₀` to `wl` on `L`, a gain once like a join, a loss twice.
+          weightChange w₀ wl (V l) +
+          -- It adds twice the slack of `l` under `wl`, weighed like what left, yet still slashable.
           2 * stake wl (V l \ U l)) +
-        -- Do the same for `R` and `wr`.
+        -- It adds the same terms for `R` and `wr`.
         (stake w₀ (V r \ V₀) + 2 * stake w₀ (V₀ \ V r) + weightChange w₀ wr (V r) +
           2 * stake wr (V r \ U r)) := by
   obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, wl, hwl, wr, hwr, h⟩ :=
@@ -394,34 +363,29 @@ theorem accountable_safety_reference_slack [DecidableEq ν] {W : Checkpoint β �
   omega
 
 open scoped Classical in
-/-- Accountable safety against a fixed reference set `V₀`, such as the set of a trusted checkpoint.
-
-The bound follows from the first bound of Gasper Theorem 8.3.
-
-An exit counts twice and an activation once. -/
+/-- Accountable safety against a fixed reference set `V₀`, such as that of a trusted checkpoint. -/
 theorem accountable_safety_reference [DecidableEq ν] {c₁ c₂ : Checkpoint β}
-    -- Take two finalized checkpoints whose blocks conflict.
-    (h₁ : Finalized V w genesis votes c₁) (h₂ : Finalized V w genesis votes c₂)
+    -- The checkpoint `c₁` is finalized.
+    (h₁ : Finalized V w genesis votes c₁)
+    -- The checkpoint `c₂` is finalized.
+    (h₂ : Finalized V w genesis votes c₂)
+    -- The blocks of the two checkpoints conflict.
     (hc : Conflicting c₁.block c₂.block) :
-    -- Then two justified checkpoints `l` and `r` have the property below.
-    --
-    -- Their epochs lie between the epochs of the two finalized checkpoints.
+    -- Checkpoints `l` and `r` exist, and the epoch of `l` lies between those of `c₁` and `c₂`.
     ∃ l r : Checkpoint β, min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The epoch of `r` lies between those of `c₁` and `c₂` too.
       min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
-      -- Take the validator sets `L` and `R` of `l` and `r`.
-      --
-      -- The two checkpoints do not depend on the reference set.
-      Justified V w genesis votes l ∧ Justified V w genesis votes r ∧ ∀ V₀ : Finset ν,
-      -- The slashable validators of both sets hold stake `x` with the bound below.
-      --
-      -- So `x` is at least a third of the stake of `V₀`, less a third of the two changes.
-      stake w V₀ ≤ 3 * stake w {v ∈ V l ∩ V r | Slashable votes v} +
-        -- The change of `L` since `V₀` is the stake that joined plus twice the stake that left.
-        --
-        -- An exit lowers the stake of its set, which the bound counts twice.
-        --
-        -- So an exit counts twice.
+      -- Both `l` and `r` are justified, with validator sets `L` and `R`.
+      Justified V w genesis votes l ∧ Justified V w genesis votes r ∧
+      -- The checkpoints serve every reference set `V₀`.
+      ∀ V₀ : Finset ν,
+      -- The stake of `V₀` is at most the sum below, from the first bound of Gasper Theorem 8.3.
+      stake w V₀ ≤
+        -- The sum has three times the stake of the slashable validators of `L` and `R`.
+        3 * stake w {v ∈ V l ∩ V r | Slashable votes v} +
+        -- It adds the change of `L` since `V₀`: the stake that joined plus twice what left.
         (stake w (V l \ V₀) + 2 * stake w (V₀ \ V l)) +
+        -- It adds the same change of `R`: an exit lowers its set, which the bound counts twice.
         (stake w (V r \ V₀) + 2 * stake w (V₀ \ V r)) := by
   obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, wl, hwl, wr, hwr, h⟩ :=
     accountable_safety_reference_slack (U := V) (h₁.slackFinalized V) (h₂.slackFinalized V) hc
@@ -431,37 +395,41 @@ theorem accountable_safety_reference [DecidableEq ν] {c₁ c₂ : Checkpoint β
   exact ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, fun V₀ => by simpa using h V₀ w⟩
 
 open scoped Classical in
-/-- Accountable safety with slack links when the sets and weights change little since a reference.
-
-The reference is a set `V₀` with weights `w₀`.
-
-The bound has content only when `w₀` stays close to the weights of each such checkpoint. -/
+/-- Accountable safety with slack links when sets and weights change little since a reference. -/
 theorem accountable_safety_of_change_slack [DecidableEq ν] {W : Checkpoint β → Set (ν → ℕ)}
     {c₁ c₂ : Checkpoint β}
-    -- Take two slack-finalized checkpoints whose blocks conflict.
-    (h₁ : SlackFinalized V U W genesis votes c₁) (h₂ : SlackFinalized V U W genesis votes c₂)
-    (hc : Conflicting c₁.block c₂.block) (V₀ : Finset ν) (w₀ : ν → ℕ) (b : ℕ)
-    -- Take each slack-justified checkpoint whose epoch lies between theirs.
-    --
-    -- Take each of its weights.
+    -- The checkpoint `c₁` is slack-finalized.
+    (h₁ : SlackFinalized V U W genesis votes c₁)
+    -- The checkpoint `c₂` is slack-finalized.
+    (h₂ : SlackFinalized V U W genesis votes c₂)
+    -- The blocks of the two checkpoints conflict.
+    (hc : Conflicting c₁.block c₂.block)
+    -- The reference is a set `V₀`.
+    (V₀ : Finset ν)
+    -- Its weights are `w₀`; the bound has content only when they stay near the checkpoint weights.
+    (w₀ : ν → ℕ)
+    -- The bound `b` limits the change of each checkpoint below.
+    (b : ℕ)
+    -- Each checkpoint `c` with its epoch between those of `c₁` and `c₂` meets the condition below.
     (change : ∀ c : Checkpoint β, min c₁.epoch c₂.epoch ≤ c.epoch →
-      c.epoch ≤ max c₁.epoch c₂.epoch → SlackJustified V U W genesis votes c → ∀ w ∈ W c,
-      -- Under `w₀`, take the stake that joined its set since `V₀`, plus twice the stake that left.
-      --
-      -- Add the change from `w₀` to those weights on its set.
-      --
-      -- There a gain counts once and a loss twice.
-      --
-      -- Add twice its slack, the stake of its set outside its second set, under those weights.
-      --
-      -- Assume that sum is at most `b`.
-      stake w₀ (V c \ V₀) + 2 * stake w₀ (V₀ \ V c) + weightChange w₀ w (V c) +
+      c.epoch ≤ max c₁.epoch c₂.epoch →
+      -- The checkpoint `c` is slack-justified.
+      SlackJustified V U W genesis votes c →
+      -- The condition holds for all weights `w` in the set of `c`.
+      ∀ w ∈ W c,
+      -- Under `w₀`, the sum counts what joined the set of `c` since `V₀`, plus twice what left.
+      stake w₀ (V c \ V₀) + 2 * stake w₀ (V₀ \ V c) +
+        -- It adds the change from `w₀` to `w` on that set, a gain counted once and a loss twice.
+        weightChange w₀ w (V c) +
+        -- It adds twice the slack of `c` under `w`, and the whole sum is assumed at most `b`.
         2 * stake w (V c \ U c) ≤ b) :
-    -- Then two such slack-justified checkpoints `l` and `r` have slashable validators of both sets.
+    -- Checkpoints `l` and `r` exist, and the epoch of `l` lies between those of `c₁` and `c₂`.
     ∃ l r : Checkpoint β, min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The epoch of `r` lies between those of `c₁` and `c₂` too.
       min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- Both `l` and `r` are slack-justified, with validator sets `L` and `R`.
       SlackJustified V U W genesis votes l ∧ SlackJustified V U W genesis votes r ∧
-      -- Their stake `x` under `w₀` satisfies `w₀(V₀) ≤ 3 * x + 2 * b`.
+      -- Under `w₀`, the slashable validators of `L` and `R` hold `x` with `w₀(V₀) ≤ 3 * x + 2 * b`.
       stake w₀ V₀ ≤ 3 * stake w₀ {v ∈ V l ∩ V r | Slashable votes v} + 2 * b := by
   obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, wl, hwl, wr, hwr, h⟩ :=
     accountable_safety_reference_slack h₁ h₂ hc
@@ -474,19 +442,30 @@ theorem accountable_safety_of_change_slack [DecidableEq ν] {W : Checkpoint β �
 open scoped Classical in
 /-- Accountable safety when the validator sets change little since a reference set `V₀`. -/
 theorem accountable_safety_of_change [DecidableEq ν] {c₁ c₂ : Checkpoint β}
-    -- Take two finalized checkpoints whose blocks conflict.
-    (h₁ : Finalized V w genesis votes c₁) (h₂ : Finalized V w genesis votes c₂)
-    (hc : Conflicting c₁.block c₂.block) (V₀ : Finset ν) (b : ℕ)
-    -- Take each justified checkpoint whose epoch lies between theirs.
+    -- The checkpoint `c₁` is finalized.
+    (h₁ : Finalized V w genesis votes c₁)
+    -- The checkpoint `c₂` is finalized.
+    (h₂ : Finalized V w genesis votes c₂)
+    -- The blocks of the two checkpoints conflict.
+    (hc : Conflicting c₁.block c₂.block)
+    -- The reference is a set `V₀`.
+    (V₀ : Finset ν)
+    -- The bound `b` limits the change of each checkpoint below.
+    (b : ℕ)
+    -- Each checkpoint `c` with its epoch between those of `c₁` and `c₂` meets the condition below.
     (change : ∀ c : Checkpoint β, min c₁.epoch c₂.epoch ≤ c.epoch →
-      c.epoch ≤ max c₁.epoch c₂.epoch → Justified V w genesis votes c →
+      c.epoch ≤ max c₁.epoch c₂.epoch →
+      -- The checkpoint `c` is justified.
+      Justified V w genesis votes c →
       -- Assume the stake that joined its set since `V₀`, plus twice what left, is at most `b`.
       stake w (V c \ V₀) + 2 * stake w (V₀ \ V c) ≤ b) :
-    -- Then two such justified checkpoints `l` and `r` have slashable validators of both sets.
+    -- Checkpoints `l` and `r` exist, and the epoch of `l` lies between those of `c₁` and `c₂`.
     ∃ l r : Checkpoint β, min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The epoch of `r` lies between those of `c₁` and `c₂` too.
       min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- Both `l` and `r` are justified, with validator sets `L` and `R`.
       Justified V w genesis votes l ∧ Justified V w genesis votes r ∧
-      -- Their stake `x` satisfies `w(V₀) ≤ 3 * x + 2 * b`.
+      -- The slashable validators of `L` and `R` hold stake `x` with `w(V₀) ≤ 3 * x + 2 * b`.
       stake w V₀ ≤ 3 * stake w {v ∈ V l ∩ V r | Slashable votes v} + 2 * b := by
   obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, h⟩ := accountable_safety_of_change_slack (U := V)
     (h₁.slackFinalized V) (h₂.slackFinalized V) hc V₀ w b
@@ -499,35 +478,39 @@ theorem accountable_safety_of_change [DecidableEq ν] {c₁ c₂ : Checkpoint β
   exact ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, h⟩
 
 open scoped Classical in
-/-- Accountable safety when the validator sets change slowly after a reference set `V₀`.
-
-When the sets change by at most `d` in each of `n` steps, the loss is at most `2 n d / 3`. -/
+/-- Accountable safety when the validator sets change slowly after a reference set `V₀`. -/
 theorem accountable_safety_of_steps [DecidableEq ν] {c₁ c₂ : Checkpoint β}
-    -- Take two finalized checkpoints whose blocks conflict.
-    (h₁ : Finalized V w genesis votes c₁) (h₂ : Finalized V w genesis votes c₂)
-    (hc : Conflicting c₁.block c₂.block) (V₀ : Finset ν) (n d : ℕ)
-    -- Take each justified checkpoint whose epoch lies between theirs.
-    --
-    -- Assume its set is reached from `V₀` in at most `n` steps of sets.
-    --
-    -- The sequence of steps may depend on the checkpoint, as each branch has its own sets.
+    -- The checkpoint `c₁` is finalized.
+    (h₁ : Finalized V w genesis votes c₁)
+    -- The checkpoint `c₂` is finalized.
+    (h₂ : Finalized V w genesis votes c₂)
+    -- The blocks of the two checkpoints conflict.
+    (hc : Conflicting c₁.block c₂.block)
+    -- The reference is a set `V₀`.
+    (V₀ : Finset ν)
+    -- The count `n` bounds the steps, and `d` bounds the change of each step.
+    (n d : ℕ)
+    -- Each checkpoint `c` with its epoch between those of `c₁` and `c₂` meets the condition below.
     (steps : ∀ c : Checkpoint β, min c₁.epoch c₂.epoch ≤ c.epoch →
-      c.epoch ≤ max c₁.epoch c₂.epoch → Justified V w genesis votes c →
+      c.epoch ≤ max c₁.epoch c₂.epoch →
+      -- The checkpoint `c` is justified.
+      Justified V w genesis votes c →
+      -- Sets `S` lead from `V₀` to the set of `c` in at most `n` steps, and may depend on `c`.
       ∃ S : ℕ → Finset ν, ∃ m ≤ n, S 0 = V₀ ∧ S m = V c ∧
-        -- At each step, the stake that joins plus twice the stake that leaves is at most `d`.
-        --
-        -- A step can stand for one epoch.
-        --
-        -- Then `d` bounds the stake that activates plus twice the stake that exits in an epoch.
-        ∀ i < m, stake w (S (i + 1) \ S i) + 2 * stake w (S i \ S (i + 1)) ≤ d) :
-    -- Then two such justified checkpoints `l` and `r` have slashable validators of both sets.
+        -- Each step before `m` obeys the bound below; a step can stand for one epoch.
+        ∀ i < m,
+          -- The stake that joins plus twice the stake that leaves is at most `d`.
+          stake w (S (i + 1) \ S i) + 2 * stake w (S i \ S (i + 1)) ≤ d) :
+    -- Checkpoints `l` and `r` exist, and the epoch of `l` lies between those of `c₁` and `c₂`.
     ∃ l r : Checkpoint β, min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The epoch of `r` lies between those of `c₁` and `c₂` too.
       min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- Both `l` and `r` are justified, with validator sets `L` and `R`.
       Justified V w genesis votes l ∧ Justified V w genesis votes r ∧
-      -- Their stake `x` satisfies `w(V₀) ≤ 3 * x + 2 * n * d`.
-      --
-      -- So `x` is at least a third of the stake of `V₀`, less two thirds of `n * d`.
-      stake w V₀ ≤ 3 * stake w {v ∈ V l ∩ V r | Slashable votes v} + 2 * (n * d) := by
+      -- The slashable validators of `L` and `R` hold `x` with `w(V₀) ≤ 3 * x + 2 * n * d`.
+      stake w V₀ ≤
+        -- So `x` is at least a third of the stake of `V₀`, less two thirds of `n * d`.
+        3 * stake w {v ∈ V l ∩ V r | Slashable votes v} + 2 * (n * d) := by
   -- The change of each set since `V₀` is at most the changes of its steps, so at most `n * d`.
   refine accountable_safety_of_change h₁ h₂ hc V₀ (n * d) fun c lo hi hj => ?_
   obtain ⟨S, m, hm, h0, hS, hstep⟩ := steps c lo hi hj

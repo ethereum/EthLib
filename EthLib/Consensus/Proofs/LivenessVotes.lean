@@ -134,8 +134,8 @@ theorem targetIndices_of_votesGathered {fork : Fork} {state : BeaconState preset
     -- No honest validator is slashed.
     (unslashed : ∀ i ∈ honest,
       (state.validators.data[i.toNat]?).map (·.slashed) = some false)
-    -- The committees of the last slot, read at the state, are `committees`.
     {committees : List (Array ValidatorIndex)}
+    -- The committees of the last slot, read at the state, are `committees`.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
       (fun position => getBeaconCommittee state state.slot position.toUInt64) = .ok committees) :
@@ -558,8 +558,8 @@ theorem Run.Honest.vote_fresh {x y : ForkedBeaconState preset} {honest : Finset 
     (honestRun : run.Honest config honest payloadVote key)
     -- The run starts from a state that keeps the invariant of the state transition.
     (invariant : Invariant x.state)
-    -- The run carries the vote.
     {vote : ValidatorIndex × AttestationData}
+    -- The run carries the vote.
     (member : vote ∈ run.votes) :
     -- The validator of the vote is honest.
     vote.1 ∈ honest ∧

@@ -289,7 +289,9 @@ theorem initializeProposerLookahead_drawn {lookahead : Vector ValidatorIndex
   simp [Vector.getElem_flatten]
 
 /-- Moving the lookahead shifts every proposer back by one epoch. -/
-theorem processProposerLookahead_spec {fulu : .fusaka ≤ fork}
+theorem processProposerLookahead_spec
+    -- The fork is Fulu or later.
+    {fulu : .fusaka ≤ fork}
     -- Moving the lookahead takes `state` to `after`.
     {after : BeaconState preset fork} (computed : processProposerLookahead state fulu = .ok after) :
     -- The epoch after the seed lookahead fits in 64 bits.

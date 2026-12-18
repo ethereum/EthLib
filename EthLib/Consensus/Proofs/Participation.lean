@@ -34,6 +34,7 @@ theorem hasFlag_addFlag (flags : ParticipationFlags) (flagIndex : UInt64) :
 
 /-- A validator that participates with a flag in a recent epoch is active then and not slashed. -/
 theorem mem_getUnslashedParticipatingIndices {state : BeaconState preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} {flagIndex : UInt64} {epoch : Epoch} {result : List ValidatorIndex}
     -- The unslashed validators with the flag in the epoch are `result`.
     (computed : getUnslashedParticipatingIndices state altair flagIndex epoch = .ok result) :
@@ -228,21 +229,17 @@ theorem getBaseReward_eq_mul_of_altair {state : BeaconState preset fork}
     exact read
   · cases found
 
-/-- The base reward reads only the effective balance of its validator, the total and the fork.
-
-Two validators with the same effective balance read the same base reward.
-
-The first validator's index must be in the registry. -/
+/-- The base reward reads only the effective balance of its validator, the total and the fork. -/
 theorem getBaseReward_congr {f h : Base.Fork} {a : BeaconState preset f}
     {b : BeaconState preset h} {total : Gwei} {first second : ValidatorIndex}
-    -- A missing validator's error names its index, so two missing validators differ.
-    --
-    -- So the first index must be in the registry.
+    -- The first index is in the registry, since the error of a missing validator names its index.
     (inside : first.toNat < a.validators.data.size)
+    -- The two indices read the same effective balance, or both read no validator.
     (same : (a.validators.data[first.toNat]?).map (·.effectiveBalance) =
       (b.validators.data[second.toNat]?).map (·.effectiveBalance))
     -- The two validators may sit in one state, or in two states whose forks agree on Altair.
     (altair : Base.Fork.altair ≤ f ↔ Base.Fork.altair ≤ h := by rfl) :
+    -- The two validators read the same base reward.
     getBaseReward a total first = getBaseReward b total second := by
   unfold getBaseReward getValidator
   rw [Array.getElem?_eq_getElem inside] at same ⊢

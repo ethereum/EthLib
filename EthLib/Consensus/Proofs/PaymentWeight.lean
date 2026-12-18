@@ -232,7 +232,9 @@ private theorem slotPaymentPosition_of_attestation {fork : Fork}
 /-! ## One attestation -/
 
 /-- From Gloas, an attestation weighs the payment of a slot only by its new same-slot attesters. -/
-private theorem attestation_weight {fork : Fork} {gloas : .glamsterdam ≤ fork}
+private theorem attestation_weight {fork : Fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {mid next : BeaconState preset fork} {parentSlot : Slot}
     {attestation : Attestation preset fork}
     -- The attestation takes `mid` to `next`.
@@ -434,7 +436,9 @@ private theorem attestation_weight {fork : Fork} {gloas : .glamsterdam ≤ fork}
 /-! ## The attestations of a block -/
 
 /-- From Gloas, the attestations of a block weigh the payment of a slot only by its voters. -/
-private theorem attestations_weight {fork : Fork} {gloas : .glamsterdam ≤ fork}
+private theorem attestations_weight {fork : Fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {pre first : BeaconState preset fork} {block : BeaconBlock preset fork} {parentSlot : Slot}
     {slot : Slot} {weight : ValidatorIndex → Nat} {bound : Nat} {initial : Finset ValidatorIndex}
     -- The state `first` reads the attesters of each attestation of the block as `pre` does.
@@ -593,8 +597,9 @@ private theorem balances_of_kept {fork : Fork} {state after : BeaconState preset
     (balances : ∀ (i : ValidatorIndex) (validator : Validator), allowed i →
       state.validators.data[i.toNat]? = some validator →
         validator.effectiveBalance.toNat ≤ weight i)
-    -- An allowed validator of the registry of `after`.
+    -- The validator `i` is allowed.
     (i : ValidatorIndex) (validator : Validator) (permitted : allowed i)
+    -- The registry of `after` holds `validator` at `i`.
     (found : after.validators.data[i.toNat]? = some validator) :
     -- The effective balance of that validator is at most its weight.
     validator.effectiveBalance.toNat ≤ weight i := by
@@ -956,26 +961,29 @@ private theorem step_weight
       exact below
     · exact empty (Or.inl gloas)
 
-/-- The weight of the payment of a slot grows along a run only by same-slot voters.
-
-Each counts once, with its effective balance before a block of the run that carries its vote.
-
-That block may be any block with its vote, not only the one that added its weight.
-
-At slot 0 every vote counts as same-slot, as the specification defines. -/
+/-- The weight of the payment of a slot grows along a run only by same-slot voters. -/
 theorem Run.slotPaymentWeight_le {x y : ForkedBeaconState preset}
+    -- A run goes from `x` to `y`, and `slot` is the slot of the payment.
     (run : Run config checks x y) (slot : Slot)
     -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
-    --
-    -- So the RANDAO step of a block never writes a mix that the seeds of its votes read.
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    (apart :
+      -- A block's RANDAO step thus never writes a mix that the seeds of its votes read.
+      preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- There are a set `voters` and a balance `balance` for each of them.
     ∃ (voters : Finset ValidatorIndex) (balance : ValidatorIndex → Nat),
-      -- Each voter has a same-slot vote in a block of the run, weighed by its balance there.
-      (∀ i ∈ voters, ∃ u w, ∃ step : Step config checks u w, run.Contains step ∧
+      -- Each voter has a step from `u` to `w`.
+      (∀ i ∈ voters, ∃ u w, ∃ step : Step config checks u w,
+        -- The run contains that step; it may be any block with the vote, not one that added weight.
+        run.Contains step ∧
+        -- The block carries a vote `data` of the voter, at the slot.
         ∃ data validator, (i, data) ∈ step.votes ∧ data.slot = slot ∧
+          -- The vote is same-slot; at slot 0 every vote is, as the specification defines.
           isAttestationSameSlot u.state data = .ok true ∧
+          -- Before the block, the registry holds the voter as `validator`.
           u.state.validators.data[i.toNat]? = some validator ∧
+          -- The balance of the voter is its effective balance before the block.
           balance i = validator.effectiveBalance.toNat) ∧
+      -- The weight grows by at most the balances of the voters, each counted once.
       y.slotPaymentWeight slot ≤ x.slotPaymentWeight slot + Models.stake balance voters := by
   -- Along the run, the voters also keep marks of their votes in the state reached.
   suffices along : ∃ (voters : Finset ValidatorIndex) (balance : ValidatorIndex → Nat),

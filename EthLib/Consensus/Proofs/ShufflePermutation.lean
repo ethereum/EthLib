@@ -500,24 +500,34 @@ theorem shuffledCommittee_ok {indices : Array ValidatorIndex} {shuffled : Array 
     bounded (indices.size * index.toNat / count.toNat + i) (by omega)
   exact ⟨indices[position.toNat], by simp [found, valid, pure, Except.pure]⟩
 
-/-- A committee below the count whose upper product fits fails exactly at its first bad read.
-
-The error names the missing place or the position past the indices, and the length it missed. -/
+/-- A committee below the count whose upper product fits fails exactly at its first bad read. -/
 theorem shuffledCommittee_eq_error_iff {indices : Array ValidatorIndex}
-    {shuffled : Array UInt64} {index count : UInt64} {error : ShuffleError} (inside : index < count)
+    {shuffled : Array UInt64} {index count : UInt64} {error : ShuffleError}
+    -- The committee position is below the count of committees.
+    (inside : index < count)
     -- The upper product is the number of indices times one more than the committee position.
     (fits : indices.size * (index.toNat + 1) < 2 ^ 64) :
+    -- Cutting the committee from the shuffle fails with `error` exactly when the facts below hold.
     shuffledCommittee indices shuffled index count = .error error ↔
+      -- Some member `i` is below the size of the committee.
       ∃ i, i < Shuffle.committeeSize indices.size count.toNat index.toNat ∧
+        -- For each earlier member, the shuffle holds a position at its place.
         (∀ k < i, ∃ position,
           shuffled[indices.size * index.toNat / count.toNat + k]? = some position ∧
+            -- That position points into the indices.
             position.toNat < indices.size) ∧
+        -- The error is an index out of range, with a value `first` and a length `length`.
         ∃ first length, error = .indexOutOfRange first length ∧
+          -- Either the shuffle holds no position at the place of member `i`.
           ((shuffled[indices.size * index.toNat / count.toNat + i]? = none ∧
+              -- Then the error names that place and the length of the shuffle.
               first.toNat = indices.size * index.toNat / count.toNat + i ∧
               length.toNat = shuffled.size) ∨
+            -- Or the shuffle holds a position at the place of member `i`.
             ∃ position, shuffled[indices.size * index.toNat / count.toNat + i]? = some position ∧
+              -- That position points past the indices, and the error names it.
               indices.size ≤ position.toNat ∧ first = position ∧
+              -- The error names the number of indices as the length.
               length.toNat = indices.size) := by
   obtain ⟨low, positive, below, stopLe⟩ := cut_bounds inside fits
   simp only [shuffledCommittee, ensure, low, ne_eq, positive, below, fits, and_self,
@@ -1096,8 +1106,10 @@ theorem eq_of_mem_computeCommittee {preset : Preset} {indices : Array ValidatorI
     (nodup : indices.toList.Nodup)
     -- The number of indices times the count is below `2^64`.
     (fits : indices.size * count.toNat < 2 ^ 64) {first second : Nat}
-    -- The two committee indices are below the count.
-    (firstLt : first < count.toNat) (secondLt : second < count.toNat)
+    -- The first committee index is below the count.
+    (firstLt : first < count.toNat)
+    -- The second committee index is below the count.
+    (secondLt : second < count.toNat)
     {firstCommittee secondCommittee : Array ValidatorIndex}
     -- The first index gives the committee `firstCommittee`.
     (firstComputed :
@@ -1105,8 +1117,9 @@ theorem eq_of_mem_computeCommittee {preset : Preset} {indices : Array ValidatorI
     -- The second index gives the committee `secondCommittee`.
     (secondComputed :
       computeCommittee preset indices seed (UInt64.ofNat second) count = .ok secondCommittee)
-    -- Both committees hold the entry `member`.
+    -- The first committee holds the entry `member`.
     {member : ValidatorIndex} (firstMem : member ∈ firstCommittee)
+    -- The second committee holds the same entry.
     (secondMem : member ∈ secondCommittee) :
     -- The two committee indices are the same.
     first = second := by

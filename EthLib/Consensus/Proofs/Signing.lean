@@ -255,22 +255,28 @@ theorem computeSigningRoot_ne_or_collision {α : Type} [SszType α] [LawfulSszTy
         exact bMember
   · exact .inl same
 
-/-- Two different objects of one type have two different signing roots, or SHA-256 collides.
-
-The search over the messages of their two signing roots returns the collision.
-
-The domains may differ. -/
+/-- Two different objects of one type have two different signing roots, or SHA-256 collides. -/
 theorem computeSigningRoot_ne_or_findMessageCollision {α : Type} [SszType α] [LawfulSszType α]
     {first second : α}
+    -- The two domains may differ.
     {firstDomain secondDomain : Domain} {firstRoot secondRoot : Root}
-    -- Every variable-size count in both objects must fit its 256-bit word.
+    -- Every variable-size count in the first object fits its 256-bit word.
     (firstSized : CommitmentSized (desc α) (toValue first))
+    -- Every variable-size count in the second object fits its 256-bit word.
     (secondSized : CommitmentSized (desc α) (toValue second))
+    -- The two objects differ.
     (differ : first ≠ second)
+    -- The first object has the signing root `firstRoot` in its domain.
     (firstSigned : computeSigningRoot first firstDomain = .ok firstRoot)
+    -- The second object has the signing root `secondRoot` in its domain.
     (secondSigned : computeSigningRoot second secondDomain = .ok secondRoot) :
-    firstRoot ≠ secondRoot ∨ ∃ x y, findMessageCollision (signingMessages first firstDomain)
-      (signingMessages second secondDomain) = some (x, y) ∧ MessageCollision x y := by
+    -- The two signing roots differ.
+    firstRoot ≠ secondRoot ∨
+      -- Or the search over the messages of the two signing roots returns a pair `x` and `y`.
+      ∃ x y, findMessageCollision (signingMessages first firstDomain)
+        (signingMessages second secondDomain) = some (x, y) ∧
+        -- The pair is two different 64-byte messages with one SHA-256 digest.
+        MessageCollision x y := by
   rcases computeSigningRoot_ne_or_collision firstSized secondSized differ firstSigned
       secondSigned with differ | ⟨a, aMember, b, bMember, collision⟩
   · exact .inl differ

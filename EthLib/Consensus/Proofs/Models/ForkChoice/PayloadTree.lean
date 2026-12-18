@@ -223,22 +223,23 @@ theorem weight_empty (hfull : ∀ r, r ≠ T.genesis → full r = true)
     exact absurd he (by simp)
   · exact absurd (payloadTree_isChild_some.mp hc) (by simp)
 
-/-- The rule over nodes agrees with the rule over blocks when every payload is present.
-
-The rule over nodes then picks the head of the rule over blocks, with its payload. -/
-theorem ghost_payloadTree {root : β → ρ} (hroot : Set.InjOn root {r | r ≠ T.genesis})
+/-- The rule over nodes agrees with the rule over blocks when every payload is present. -/
+theorem ghost_payloadTree {root : β → ρ}
+    -- The roots of the blocks other than genesis are distinct.
+    (hroot : Set.InjOn root {r | r ≠ T.genesis})
     -- Every block builds on a full parent.
     (hfull : ∀ r, r ≠ T.genesis → full r = true)
-    -- The views hold the same pending nodes as blocks, and the full node of each block.
+    -- The view of nodes holds the pending node of a block exactly when the view of blocks holds it.
     (hpending : ∀ r, (r, none) ∈ N.blocks ↔ r ∈ G.blocks)
+    -- The view of nodes holds the full node of each block of the view of blocks.
     (hpayload : ∀ r ∈ G.blocks, (r, some true) ∈ N.blocks)
     -- No vote names an empty node.
     (hvote : ∀ v r, N.latest v ≠ some (r, some false))
     -- Votes name the same blocks.
-    --
-    -- Take a block, and the head that the rule over blocks reaches from it.
-    (hlatest : ∀ v, G.latest v = (N.latest v).map Prod.fst) {b : β} (hb : b ∈ G.blocks) :
-    -- From the pending node of that block, the rule over nodes reaches the full node of that head.
+    (hlatest : ∀ v, G.latest v = (N.latest v).map Prod.fst)
+    -- The block `b` is in the view of blocks.
+    {b : β} (hb : b ∈ G.blocks) :
+    -- From the pending node of `b`, the node rule reaches the full node of the block rule's head.
     ghost V w N (nodeKey root) (b, none) = (ghost V w G root b, some true) := by
   -- The full node of a block is the heaviest child of its pending node.
   have pend : ∀ r ∈ G.blocks, ghost V w N (nodeKey root) (r, none) =
@@ -314,24 +315,19 @@ theorem ghost_payloadTree {root : β → ρ} (hroot : Set.InjOn root {r | r ≠ 
     obtain rfl := kids_fst b n x hn
     exact h ⟨_, (kids b n).mp hn⟩
 
-/-- Lemma 2 of [arXiv 2405.00549v4][fcr], Appendix A.1, on the tree of payload-status nodes.
-
-The model has no time, so the paper's conditions on GST and on the slot of `b` have no part here.
-
-The rule compares weights only: the tiebreaker of EIP-7732 for the previous slot is left out.
-
-[fcr]: https://arxiv.org/abs/2405.00549v4 -/
+/-- Lemma 2, Appendix A.1, of [arXiv 2405.00549v4](https://arxiv.org/abs/2405.00549v4), on nodes. -/
 theorem ancestor_ghost_payloadTree_of_honest_support {key : β × Status → ρ} {a b : β}
-    -- Take any set `J` of validators; the paper takes the honest ones.
+    -- The set `J` of validators is arbitrary; the paper takes the honest ones.
     (J : Set ν) [DecidablePred (· ∈ J)]
     -- Each block comes with a bound; only the blocks of the chain use it.
     (Φ : β → ℕ)
-    -- The pending node of `b` is in the view, and `a` is `b` or one of its ancestors.
-    (hb : (b, none) ∈ N.blocks) (hab : T.Ancestor a b)
-    -- Take each block `c` from just above `a` up to and including `b`.
-    --
-    -- Assume that the bound caps its pending node with any other child of the node it builds on.
+    -- The pending node of `b` is in the view; the model has no time, so no GST or slot condition.
+    (hb : (b, none) ∈ N.blocks)
+    -- The block `a` is `b` or one of its ancestors.
+    (hab : T.Ancestor a b)
+    -- Assume a cap for each block `c` from just above `a` up to and including `b`.
     (fits : ∀ c, T.Ancestor a c → T.Ancestor c b → c ≠ a →
+      -- The bound of `c` caps its pending node with any other child of the node it builds on.
       ∀ c' ∈ children N (T.parent c, some (full c)), c' ≠ (c, none) →
         weight V w N (c, none) + weight V w N c' ≤ Φ c)
     -- Assume also that it caps that node with the other status of its parent, if in the view.
@@ -341,7 +337,7 @@ theorem ancestor_ghost_payloadTree_of_honest_support {key : β × Status → ρ}
     -- Assume that the supporters of that pending node in `J` hold more than half of the bound.
     (honest : ∀ c, T.Ancestor a c → T.Ancestor c b → c ≠ a →
       Φ c < 2 * stake w {v ∈ supporters V N (c, none) | v ∈ J}) :
-    -- Then the walk ends at the pending node of `b` or below it, at any status.
+    -- The walk, by weight only (no EIP-7732 tiebreaker), ends at or below the pending node of `b`.
     (T.payloadTree full).Ancestor (b, none) (ghost V w N key (a, none)) := by
   -- The supporters of a pending node in `J` are some of its supporters.
   have lower : ∀ c, stake w {v ∈ supporters V N (c, none) | v ∈ J} ≤ weight V w N (c, none) :=

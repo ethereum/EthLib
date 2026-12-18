@@ -67,28 +67,33 @@ theorem Justified.epoch_le (hV : ∀ c, 0 < stake w (V c)) {m : ℕ}
     obtain ⟨v, hv⟩ := hl.exists_vote (hV _)
     exact hm _ hv
 
-/-- Plausible liveness: honest validators can finalize a new checkpoint and stay unslashable.
-
-A constant set gives the theorem of Casper FFG, with one set for all votes. -/
+/-- Plausible liveness: honest validators can finalize a new checkpoint and stay unslashable. -/
 theorem plausible_liveness
-    -- The set of votes is finite, and the stake of each set is positive.
-    {H : Finset ν} (hfin : votes.Finite) (hV : ∀ c, 0 < stake w (V c))
-    -- Honest validators `H` are in the set `V c` of each checkpoint, with two thirds of its stake.
-    --
-    -- So no honest validator ever exits; the theorem does not cover an honest exit.
-    (hH : ∀ c, H ⊆ V c) (hq : ∀ c, 2 * stake w (V c) ≤ 3 * stake w H)
+    -- The honest validators are `H`.
+    {H : Finset ν}
+    -- The set of votes is finite.
+    (hfin : votes.Finite)
+    -- Each checkpoint's set has positive stake; a constant set `V` gives Casper FFG's theorem.
+    (hV : ∀ c, 0 < stake w (V c))
+    -- The set `V c` of each checkpoint holds `H`, so the theorem does not cover an honest exit.
+    (hH : ∀ c, H ⊆ V c)
+    -- Honest validators hold at least two thirds of the stake of each set.
+    (hq : ∀ c, 2 * stake w (V c) ≤ 3 * stake w H)
     -- Each honest vote has a justified source.
     (hsrc : ∀ x ∈ votes, x.validator ∈ H → Justified V w genesis votes x.source)
     -- No honest validator is slashable.
     (hsafe : ∀ v ∈ H, ¬Slashable votes v) :
-    -- Then some justified checkpoint `a` has this property.
-    --
-    -- Take any block `b` that has the block of `a` in its chain.
-    ∃ a, Justified V w genesis votes a ∧ ∀ b, a.block ≤ b → ∃ e, ∃ votes' : Set (Vote ν β),
+    -- Some checkpoint `a` is justified.
+    ∃ a, Justified V w genesis votes a ∧
+      -- The rest holds for every block `b` that has the block of `a` in its chain.
+      ∀ b, a.block ≤ b →
+      -- An epoch `e` and added votes `votes'` exist with the properties below.
+      ∃ e, ∃ votes' : Set (Vote ν β),
       -- The finalized epoch is after every justified epoch.
       (∀ c, Justified V w genesis votes c → c.epoch < e) ∧
-      -- Honest validators add votes that finalize `b`.
+      -- Honest validators cast every added vote.
       (∀ x ∈ votes', x.validator ∈ H) ∧
+      -- With the added votes, the checkpoint of `b` at epoch `e` is finalized.
       Finalized V w genesis (votes ∪ votes') ⟨b, e⟩ ∧
       -- Each added vote has a justified source.
       (∀ x ∈ votes', Justified V w genesis (votes ∪ votes') x.source) ∧

@@ -47,28 +47,19 @@ theorem wins_signingValue_iff {shape : Desc} {first second : Value}
   simp only [Wins, wellFormed_signingShape_iff, fits_signingValue_iff,
     commitmentSized_signingValue_iff, ne_eq, signingValue_inj, Prod.mk.injEq]
 
-/-- A collision of the signing root, at probability at most `Q^2 / 2^256`.
-
-The adversary outputs two objects of one type, each with a domain, and the domains may differ.
-
-It wins when the two pairs differ, both objects fit the type, and their signing values share a root.
--/
+/-- A collision of the signing root, at probability at most `Q^2 / 2^256`. -/
 theorem prEvent_signingRoot_le_two_pow (shape : Desc)
+    -- The adversary outputs two objects of one type, each with a domain; the domains may differ.
     (adversary : OracleComp (unifSpec + HashOracle) ((Value × Domain) × (Value × Domain)))
     {Q : Nat}
-    -- `Q` bounds the calls to the node hash in the whole experiment, repeats included.
-    --
-    -- It counts the calls of the adversary and those of the extraction.
-    --
-    -- The extraction hashes every node of the padded tree of each value.
-    --
-    -- So for a type with a list, `Q` grows with the capacity of the list.
+    -- `Q` bounds the node-hash calls of the adversary and the extraction, repeats included.
     (budget : IsQueryBoundP (experiment (signingShape shape) (signingValues <$> adversary))
+      -- The extraction hashes the padded tree of each value, so `Q` grows with a list's capacity.
       (fun t => t.isRight = true) Q) :
     -- The root is computed with the oracle as the node hash.
     Pr{let z ← (simulateQ HashOracle.romImpl
         (experiment (signingShape shape) (signingValues <$> adversary))).run ∅}[
-      -- A win also needs every variable-size count in the two objects to fit its 256-bit word.
+      -- The pairs win: they differ, fit the well-formed type, have 256-bit counts and share a root.
       Wins (signingShape shape) z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) :=
   prEvent_wins_le_two_pow _ _ budget
 

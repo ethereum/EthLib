@@ -251,25 +251,31 @@ theorem deserialize_errorMessage_of_decodeResponseChunk {contextBytes : Nat} {lo
   have : 2 ^ (8 * bytesPerOffset) = 4294967296 := rfl
   omega
 
-/-- On a chain whose digests identify the forks, the receiver reads a chunk at the right type.
-
-The sender serializes a value of the type of its fork, at an epoch.
-
-It puts the fork digest of that epoch in the context bytes of the chunk. -/
+/-- On a chain whose digests identify the forks, the receiver reads a chunk at the right type. -/
 theorem decodeResponseChunk_firstEpochOfDigest {α : Type} [SszType α] [LawfulSszType α] {a : α}
     {data : ByteArray} {genesisValidatorsRoot : Root} {epoch : Epoch} {digest : ForkDigest}
+    -- The payload cap of the network is below `2^63`.
     (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
+    -- The search reads the right fork back from the digest of each epoch at which it can change.
     (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- The fork digest of the sender's epoch is `digest`, which the chunk carries as context bytes.
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
+    -- At the fork of that epoch, the protocol responds with values of the type `α`.
     (h : responseDesc preset config (config.consensusForkAtEpoch epoch) id = some (SszType.desc α))
-    (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
+    -- The sender serializes the value `a` to the bytes `data`.
+    (wrote : SszType.serialize a = .ok data)
+    -- The bytes fit the payload cap of the network.
+    (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
+    -- The bytes fit the size limit of the protocol at that fork, if the protocol has one.
     (hlimit : ∀ limit, id.protocol.sizeLimit preset config (config.consensusForkAtEpoch epoch) =
       some limit → data.size ≤ limit.toNat) :
-    -- The search finds an epoch for that digest, whose fork is the sender's.
+    -- The search finds an epoch `start` for that digest.
     ∃ start lo hi, firstEpochOfDigest config genesisValidatorsRoot digest = some start ∧
+      -- The fork of `start` is the fork of the sender's epoch.
       config.consensusForkAtEpoch start = config.consensusForkAtEpoch epoch ∧
-      -- At the bounds of that fork, the chunk decodes with the same context bytes and payload.
+      -- At that fork, the protocol has bounds `lo` and `hi` on a response.
       responseBounds preset config (config.consensusForkAtEpoch start) id = some (lo, hi) ∧
+      -- At those bounds, the chunk decodes with the same context bytes and payload.
       decodeResponseChunk config.MAX_PAYLOAD_SIZE 4 lo hi
         (encodeResponseChunk ⟨.success, ⟨digest.toArray⟩, data⟩) =
         .ok ⟨.success, ⟨digest.toArray⟩, data⟩ ∧

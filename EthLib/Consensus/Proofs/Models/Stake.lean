@@ -136,19 +136,24 @@ theorem two_mul_stake_le_add_weightChange {w₀ : ν → ℕ} {L A : Finset ν} 
   unfold weightChange
   omega
 
-/-- Two quorums up to slacks of two validator sets share stake, up to the change between the sets.
-
-With no slack, this is the bound in the proof of Gasper Theorem 8.3, times three. -/
+/-- Two quorums up to slacks of two validator sets share stake, up to the change between them. -/
 theorem two_mul_stake_le_stake_inter_add_slack [DecidableEq ν] {L R A B : Finset ν}
-    -- The stake of `L \ V₀` and `V₀ \ R` measures that change against any reference set `V₀`.
-    (V₀ : Finset ν) {a b : ℕ} (hA : A ⊆ L) (hB : B ⊆ R)
+    -- The stake of `L \ V₀` and `V₀ \ R` measures the change against any reference set `V₀`.
+    (V₀ : Finset ν) {a b : ℕ}
+    -- The quorum `A` is a subset of `L`.
+    (hA : A ⊆ L)
+    -- The quorum `B` is a subset of `R`.
+    (hB : B ⊆ R)
     -- The quorum `A` holds two thirds of the stake of `L`, up to a slack `a`.
-    --
-    -- The quorum `B` holds the same share of the stake of `R`, up to a slack `b`.
-    (hA' : 2 * stake w L ≤ 3 * stake w A + a) (hB' : 2 * stake w R ≤ 3 * stake w B + b) :
+    (hA' : 2 * stake w L ≤ 3 * stake w A + a)
+    -- The quorum `B` holds two thirds of the stake of `R`, up to a slack `b`.
+    (hB' : 2 * stake w R ≤ 3 * stake w B + b) :
+    -- Twice the stake of `L` is at most a sum: three times the stake of `A ∩ B`, and that of `R`.
     2 * stake w L ≤ 3 * stake w (A ∩ B) + stake w R +
-      -- The bound loses each slack once.
-      3 * (stake w (L \ V₀) + stake w (V₀ \ R)) + (a + b) := by
+      -- The sum adds three times the stake of `L \ V₀` and `V₀ \ R`, the change between the sets.
+      3 * (stake w (L \ V₀) + stake w (V₀ \ R)) +
+      -- Each slack counts once; with none, it is thrice the bound in the Gasper Theorem 8.3 proof.
+      (a + b) := by
   have hsum : stake w (A ∪ B) + stake w (A ∩ B) = stake w A + stake w B :=
     Finset.sum_union_inter
   -- A validator of `L` outside `R` either joined after `V₀` or left `V₀` before `R`.

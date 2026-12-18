@@ -68,8 +68,9 @@ theorem ResponseSidecar.ofColumn_eq_ok_iff {sidecar : DataColumnSidecar preset f
       -- From Gloas, `response` is the slot and the root that the sidecar carries, with its index.
       if gloas : .glamsterdam ≤ fork then
         response = ⟨sidecar.slot gloas, sidecar.beaconBlockRoot gloas, sidecar.index⟩
-      -- Before, the header of the sidecar has a root `blockRoot`.
+      -- Before Gloas, there is a root `blockRoot` with the two facts below.
       else ∃ blockRoot,
+        -- The root of the header of the sidecar is `blockRoot`.
         SszType.hashTreeRoot (sidecar.signedBlockHeader (Nat.lt_of_not_le gloas)).message =
           .ok blockRoot ∧
         -- Then `response` is the slot of the header, that root and the index.
