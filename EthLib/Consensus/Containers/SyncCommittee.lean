@@ -33,11 +33,12 @@ structure SyncCommittee (preset : Preset) where
 
 /-- The sync committee whose keys are all zero, which stands for an unknown committee. -/
 def SyncCommittee.empty (preset : Preset) : SyncCommittee preset :=
-  ⟨Vector.replicate _ ⟨Vector.replicate 48 0⟩, ⟨Vector.replicate 48 0⟩⟩
+  { pubkeys := Vector.replicate _ ⟨Vector.replicate 48 0⟩
+    aggregatePubkey := ⟨Vector.replicate 48 0⟩ }
 
 instance {preset : Preset} : SszType (SyncCommittee preset) :=
   .container ["pubkeys", "aggregate_pubkey"] (fun c => (c.pubkeys, c.aggregatePubkey))
-    (fun (pubkeys, aggregatePubkey) => ⟨pubkeys, aggregatePubkey⟩)
+    (fun (pubkeys, aggregatePubkey) => { pubkeys, aggregatePubkey })
 
 /-- The signature of the sync committee that a block carries, with the members that signed. -/
 structure SyncAggregate (preset : Preset) where
@@ -51,7 +52,7 @@ instance {preset : Preset} : SszType (SyncAggregate preset) :=
   .container ["sync_committee_bits", "sync_committee_signature"]
     (fun a => (a.syncCommitteeBits, a.syncCommitteeSignature))
     (fun (syncCommitteeBits, syncCommitteeSignature) =>
-      ⟨syncCommitteeBits, syncCommitteeSignature⟩)
+      { syncCommitteeBits, syncCommitteeSignature })
 
 /-- The keys of the members of a committee whose bit is set, in committee order.
 
@@ -77,7 +78,7 @@ instance : SszType SyncCommitteeMessage :=
   .container ["slot", "beacon_block_root", "validator_index", "signature"]
     (fun m => (m.slot, m.beaconBlockRoot, m.validatorIndex, m.signature))
     (fun (slot, beaconBlockRoot, validatorIndex, signature) =>
-      ⟨slot, beaconBlockRoot, validatorIndex, signature⟩)
+      { slot, beaconBlockRoot, validatorIndex, signature })
 
 /-- The number of members of one subcommittee: one subnet's share of the sync committee. -/
 def syncSubcommitteeSize (preset : Preset) : Nat :=
@@ -101,7 +102,7 @@ instance {preset : Preset} : SszType (SyncCommitteeContribution preset) :=
   .container ["slot", "beacon_block_root", "subcommittee_index", "aggregation_bits", "signature"]
     (fun c => (c.slot, c.beaconBlockRoot, c.subcommitteeIndex, c.aggregationBits, c.signature))
     (fun (slot, beaconBlockRoot, subcommitteeIndex, aggregationBits, signature) =>
-      ⟨slot, beaconBlockRoot, subcommitteeIndex, aggregationBits, signature⟩)
+      { slot, beaconBlockRoot, subcommitteeIndex, aggregationBits, signature })
 
 /-- A contribution that an aggregator publishes, with its proof of selection. -/
 structure ContributionAndProof (preset : Preset) where
@@ -117,7 +118,7 @@ instance {preset : Preset} : SszType (ContributionAndProof preset) :=
   .container ["aggregator_index", "contribution", "selection_proof"]
     (fun c => (c.aggregatorIndex, c.contribution, c.selectionProof))
     (fun (aggregatorIndex, contribution, selectionProof) =>
-      ⟨aggregatorIndex, contribution, selectionProof⟩)
+      { aggregatorIndex, contribution, selectionProof })
 
 /-- A contribution and its proof, with the signature of the aggregator. -/
 structure SignedContributionAndProof (preset : Preset) where
@@ -129,7 +130,7 @@ structure SignedContributionAndProof (preset : Preset) where
 
 instance {preset : Preset} : SszType (SignedContributionAndProof preset) :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 /-- What a member signs to show that it aggregates a subcommittee in a slot. -/
 structure SyncAggregatorSelectionData where
@@ -141,6 +142,6 @@ structure SyncAggregatorSelectionData where
 
 instance : SszType SyncAggregatorSelectionData :=
   .container ["slot", "subcommittee_index"] (fun d => (d.slot, d.subcommitteeIndex))
-    (fun (slot, subcommitteeIndex) => ⟨slot, subcommitteeIndex⟩)
+    (fun (slot, subcommitteeIndex) => { slot, subcommitteeIndex })
 
 end EthLib.Consensus

@@ -39,7 +39,7 @@ structure DepositContract where
 
 /-- The contract when it is created: every node zero, and no deposit. -/
 def DepositContract.empty : DepositContract :=
-  ⟨Vector.replicate _ (Vector.replicate 32 0), 0⟩
+  { branch := Vector.replicate _ (Vector.replicate 32 0), depositCount := 0 }
 
 /-- The arguments of a call to deposit, with the ether that it sends in wei. -/
 structure DepositCall where
@@ -140,7 +140,7 @@ def DepositContract.pushLeaf (contract : DepositContract) (node : Root) :
   -- The count grows first, and the climb reads the new count.
   let count := contract.depositCount + 1
   let some branch := DepositContract.insertFrom contract.branch 0 node count | throw .noLevel
-  return ⟨branch, count⟩
+  return { branch, depositCount := count }
 
 /-- The contract after a call to deposit, and the event that it emits, unless it reverts. -/
 def DepositContract.deposit (contract : DepositContract) (call : DepositCall) :
@@ -166,8 +166,11 @@ def DepositContract.deposit (contract : DepositContract) (call : DepositCall) :
   -- The event carries the amount and the index of the deposit, each in 8 little-endian bytes.
   let amountBytes := ByteOrder.toLE 8 amount
   let event : DepositEvent :=
-    ⟨pubkey, withdrawalCredentials, amountBytes, signature,
-      ByteOrder.toLE 8 contract.depositCount⟩
+    { pubkey
+      withdrawalCredentials
+      amount := amountBytes
+      signature
+      index := ByteOrder.toLE 8 contract.depositCount }
   -- The root that the contract computes must be the one that the call gives.
   let node := DepositContract.depositDataNode pubkey withdrawalCredentials amountBytes signature
   if node ≠ call.depositDataRoot then throw (.rootMismatch node call.depositDataRoot)

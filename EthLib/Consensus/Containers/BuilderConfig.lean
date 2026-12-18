@@ -59,7 +59,7 @@ instance : SszType BuilderEntry :=
     (fun e => (e.url, e.auth, e.builderPubkeys, e.maxExecutionPayment, e.minBid,
       e.builderBoostFactor))
     (fun (url, auth, builderPubkeys, maxExecutionPayment, minBid, builderBoostFactor) =>
-      ⟨url, auth, builderPubkeys, maxExecutionPayment, minBid, builderBoostFactor⟩)
+      { url, auth, builderPubkeys, maxExecutionPayment, minBid, builderBoostFactor })
 
 /-- From Gloas: the builders to ask for bids, and the terms of the bids received on gossip. -/
 structure BuilderConfig where
@@ -73,7 +73,7 @@ structure BuilderConfig where
 instance : SszType BuilderConfig :=
   .container ["min_bid", "builder_boost_factor", "builders"]
     (fun c => (c.minBid, c.builderBoostFactor, c.builders))
-    (fun (minBid, builderBoostFactor, builders) => ⟨minBid, builderBoostFactor, builders⟩)
+    (fun (minBid, builderBoostFactor, builders) => { minBid, builderBoostFactor, builders })
 
 /-- From Gloas: preferences that a validator client asks its node to submit to one builder.
 
@@ -95,7 +95,7 @@ instance : SszType BuilderPreferencesEntry :=
   .container ["proposer_pubkey", "url", "auth", "max_execution_payment"]
     (fun e => (e.proposerPubkey, e.url, e.auth, e.maxExecutionPayment))
     (fun (proposerPubkey, url, auth, maxExecutionPayment) =>
-      ⟨proposerPubkey, url, auth, maxExecutionPayment⟩)
+      { proposerPubkey, url, auth, maxExecutionPayment })
 
 /-- The most entries in one submission of builder preferences.
 
@@ -139,12 +139,14 @@ It holds the execution payment cap and the authentication of the entry. -/
 def BuilderPreferencesEntry.request (entry : BuilderPreferencesEntry) :
     BuilderPreferencesRequest :=
   -- The source: the node forwards the authentication byte for byte, so its signature verifies.
-  ⟨⟨entry.maxExecutionPayment⟩, entry.auth⟩
+  { preferences := ⟨entry.maxExecutionPayment⟩, auth := entry.auth }
 
 /-- The terms of a bid that a builder entry asked for. -/
 def BuilderEntry.terms (entry : BuilderEntry) : BidTerms :=
-  ⟨entry.builderPubkeys.data.toList, entry.maxExecutionPayment, entry.minBid,
-    entry.builderBoostFactor⟩
+  { builderPubkeys := entry.builderPubkeys.data.toList
+    maxExecutionPayment := entry.maxExecutionPayment
+    minBid := entry.minBid
+    builderBoostFactor := entry.builderBoostFactor }
 
 /-- The terms of the bids that a configuration asks for in a request for a slot, in order.
 
@@ -163,6 +165,9 @@ def BuilderConfig.entryTerms (config : BuilderConfig) (slot : Slot) : List BidTe
 
 They accept any builder, and count the whole execution payment. -/
 def BuilderConfig.gossipTerms (config : BuilderConfig) : BidTerms :=
-  ⟨[], MAX_EXECUTION_PAYMENT, config.minBid, config.builderBoostFactor⟩
+  { builderPubkeys := []
+    maxExecutionPayment := MAX_EXECUTION_PAYMENT
+    minBid := config.minBid
+    builderBoostFactor := config.builderBoostFactor }
 
 end EthLib.Consensus

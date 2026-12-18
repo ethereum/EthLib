@@ -260,7 +260,8 @@ def computeNewStateRoot (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) : Except ProposerError Root := do
   -- The block with an empty signature, 96 zero bytes.
-  let signed : SignedBeaconBlock preset fork := ⟨block, Vector.replicate 96 0⟩
+  let signed : SignedBeaconBlock preset fork :=
+    { message := block, signature := Vector.replicate 96 0 }
   -- The state transition on it, without the checks of the result.
   let post ← (stateTransition config checks engine state signed false).mapError .transition
   -- The root of the state after it.

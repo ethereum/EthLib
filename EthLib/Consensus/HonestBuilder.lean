@@ -69,7 +69,7 @@ def getSelfBuiltExecutionPayloadBid (state : BeaconState preset fork)
   let bid ← getExecutionPayloadBid state payload requests blobKzgCommitments state.slot
     feeRecipient BUILDER_INDEX_SELF_BUILD 0
   -- Its signature is the point at infinity, as EIP-7732 specifies.
-  return ⟨bid, Signatures.G2_POINT_AT_INFINITY⟩
+  return { message := bid, signature := Signatures.G2_POINT_AT_INFINITY }
 
 /-- From Gloas: the envelope that reveals a payload and its requests, after the block of its bid.
 

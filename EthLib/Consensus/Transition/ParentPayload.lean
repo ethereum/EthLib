@@ -91,7 +91,9 @@ def settleParentPayment (state : BeaconState preset fork) (gloas : .glamsterdam 
     -- If its bid has a value, that value joins the builder withdrawals directly.
     if 0 < parentBid.value then
       let withdrawal : BuilderPendingWithdrawal :=
-        ⟨parentBid.feeRecipient, parentBid.value, parentBid.builderIndex⟩
+        { feeRecipient := parentBid.feeRecipient
+          amount := parentBid.value
+          builderIndex := parentBid.builderIndex }
       let withdrawals := (state.builderPendingWithdrawals gloas).data.push withdrawal
       .ok { state with builderPendingWithdrawals := fun _ => ⟨withdrawals⟩ }
     else .ok state

@@ -395,7 +395,8 @@ def processHistoricalSummariesUpdate (state : BeaconState preset fork)
   else if nextEpoch % (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH) = 0 then
     -- The root of its block roots and the root of its state roots join the summaries, as one entry.
     let summary : HistoricalSummary :=
-      ⟨← liftSsz (hashTreeRoot state.blockRoots), ← liftSsz (hashTreeRoot state.stateRoots)⟩
+      { blockSummaryRoot := ← liftSsz (hashTreeRoot state.blockRoots)
+        stateSummaryRoot := ← liftSsz (hashTreeRoot state.stateRoots) }
     let summaries := state.historicalSummaries capella
     if fits : summaries.data.size < preset.HISTORICAL_ROOTS_LIMIT.toNat then
       let summaries : SszList HistoricalSummary preset.HISTORICAL_ROOTS_LIMIT.toNat :=

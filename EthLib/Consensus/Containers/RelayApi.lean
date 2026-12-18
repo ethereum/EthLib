@@ -70,8 +70,15 @@ instance : SszType BidTrace :=
       t.proposerFeeRecipient, t.gasLimit, t.gasUsed, t.value))
     (fun (slot, parentHash, blockHash, builderPubkey, proposerPubkey, proposerFeeRecipient,
         gasLimit, gasUsed, value) =>
-      ⟨slot, parentHash, blockHash, builderPubkey, proposerPubkey, proposerFeeRecipient,
-        gasLimit, gasUsed, value⟩)
+      { slot
+        parentHash
+        blockHash
+        builderPubkey
+        proposerPubkey
+        proposerFeeRecipient
+        gasLimit
+        gasUsed
+        value })
 
 end BidTrace
 
@@ -101,7 +108,7 @@ instance : SszType (SubmitBlockRequest preset fork) :=
   .container (names fork)
     (fun r => (r.message, r.executionPayload, r.blobsBundle, r.executionRequests, r.signature))
     (fun (message, executionPayload, blobsBundle, executionRequests, signature) =>
-      ⟨message, executionPayload, blobsBundle, executionRequests, signature⟩)
+      { message, executionPayload, blobsBundle, executionRequests, signature })
 
 end SubmitBlockRequest
 

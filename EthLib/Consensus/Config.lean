@@ -314,7 +314,8 @@ def mainnet : Config where
   MIN_EPOCHS_FOR_DATA_COLUMN_SIDECARS_REQUESTS := 2 ^ 12
   MAX_REQUEST_PAYLOADS := 2 ^ 7
   MIN_TRANSACTION_GAS := 2 ^ 12
-  BLOB_SCHEDULE := [⟨412672, 15⟩, ⟨419072, 21⟩]
+  BLOB_SCHEDULE :=
+    [{ EPOCH := 412672, MAX_BLOBS_PER_BLOCK := 15 }, { EPOCH := 419072, MAX_BLOBS_PER_BLOCK := 21 }]
   GAS_LIMIT_SCHEDULE := []
   CONFIRMATION_BYZANTINE_THRESHOLD := 25
 
@@ -408,9 +409,11 @@ def sepolia : Config :=
     DEPOSIT_CONTRACT_ADDRESS := #v[0x7f, 0x02, 0xc3, 0xe3, 0xc9, 0x8b, 0x13, 0x30, 0x55, 0xb8,
       0xb3, 0x48, 0xb2, 0xac, 0x62, 0x56, 0x69, 0xed, 0x29, 0x5d]
     -- The blob limits of BPO1 and BPO2.
-    BLOB_SCHEDULE := [⟨274176, 15⟩, ⟨275712, 21⟩]
+    BLOB_SCHEDULE :=
+      [{ EPOCH := 274176, MAX_BLOBS_PER_BLOCK := 15 },
+        { EPOCH := 275712, MAX_BLOBS_PER_BLOCK := 21 }]
     -- From Gloas, a gas limit of 200 million.
-    GAS_LIMIT_SCHEDULE := [⟨353024, 200000000⟩] }
+    GAS_LIMIT_SCHEDULE := [{ EPOCH := 353024, GAS_LIMIT := 200000000 }] }
 
 /-- The configuration of the Hoodi test network, from its [configuration file][hoodi].
 
@@ -454,9 +457,10 @@ def hoodi : Config :=
     DEPOSIT_CHAIN_ID := 560048
     DEPOSIT_NETWORK_ID := 560048
     -- The blob limits of BPO1 and BPO2.
-    BLOB_SCHEDULE := [⟨52480, 15⟩, ⟨54016, 21⟩]
+    BLOB_SCHEDULE :=
+      [{ EPOCH := 52480, MAX_BLOBS_PER_BLOCK := 15 }, { EPOCH := 54016, MAX_BLOBS_PER_BLOCK := 21 }]
     -- From Gloas, a gas limit of 200 million.
-    GAS_LIMIT_SCHEDULE := [⟨143616, 200000000⟩] }
+    GAS_LIMIT_SCHEDULE := [{ EPOCH := 143616, GAS_LIMIT := 200000000 }] }
 
 end Config
 

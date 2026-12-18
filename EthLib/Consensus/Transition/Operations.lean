@@ -358,8 +358,11 @@ def processAttestation (config : Config) (checks : SignatureChecks)
     -- The pending attestation keeps its bits, its data, its inclusion delay and the proposer.
     let proposer ← liftAccessor (getBeaconProposerIndex state)
     let pending : PendingAttestation preset :=
-      ⟨⟨bits, aggregationBits_size_le attestation (Nat.lt_trans before (by decide))⟩, data,
-        state.slot - data.slot, proposer⟩
+      { aggregationBits :=
+          ⟨bits, aggregationBits_size_le attestation (Nat.lt_trans before (by decide))⟩
+        data
+        inclusionDelay := state.slot - data.slot
+        proposerIndex := proposer }
     -- The source is the justified checkpoint that the state holds for the target epoch.
     let current := data.target.epoch == currentEpoch
     let justified :=
@@ -485,7 +488,8 @@ def applyDepositElectra (config : Config) (checks : SignatureChecks)
     (withdrawalCredentials : Bytes32) (amount : Gwei) (signature : BLSSignature) :
     Except TransitionError (BeaconState preset fork) := do
   -- The pending deposit has the genesis slot, which tells it apart from a request.
-  let deposit : PendingDeposit := ⟨pubkey, withdrawalCredentials, amount, signature, GENESIS_SLOT⟩
+  let deposit : PendingDeposit :=
+    { pubkey, withdrawalCredentials, amount, signature, slot := GENESIS_SLOT }
   match state.validators.data.findIdx? (·.pubkey == pubkey) with
   | none =>
     -- A new key with a valid signature gets a new validator with a balance of 0.
@@ -508,7 +512,7 @@ def applyDeposit (config : Config) (checks : SignatureChecks) (state : BeaconSta
   -- Before Electra the deposit is credited at once.
   else
     applyPendingDeposit config checks state
-      ⟨pubkey, withdrawalCredentials, amount, signature, GENESIS_SLOT⟩
+      { pubkey, withdrawalCredentials, amount, signature, slot := GENESIS_SLOT }
 
 /-- The state after a deposit of a block.
 
@@ -558,7 +562,11 @@ def processDepositRequest (state : BeaconState preset fork) (electra : .pectra �
   let state := recordDepositRequestsStart state request.index
   -- The deposit joins the pending deposits, at the current slot.
   liftAccessor (addPendingDeposit state electra
-    ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature, state.slot⟩)
+    { pubkey := request.pubkey
+      withdrawalCredentials := request.withdrawalCredentials
+      amount := request.amount
+      signature := request.signature
+      slot := state.slot })
 
 /-! ## Voluntary exits -/
 

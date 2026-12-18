@@ -80,8 +80,18 @@ instance {preset : Preset} {fork : Fork} : SszType (ExecutionPayloadBid preset f
     (fun (parentBlockHash, parentBlockRoot, blockHash, prevRandao, feeRecipient, gasLimit,
         builderIndex, slot, value, executionPayment, blobKzgCommitments,
         executionRequestsRoot) =>
-      ⟨parentBlockHash, parentBlockRoot, blockHash, prevRandao, feeRecipient, gasLimit,
-        builderIndex, slot, value, executionPayment, blobKzgCommitments, executionRequestsRoot⟩)
+      { parentBlockHash
+        parentBlockRoot
+        blockHash
+        prevRandao
+        feeRecipient
+        gasLimit
+        builderIndex
+        slot
+        value
+        executionPayment
+        blobKzgCommitments
+        executionRequestsRoot })
 
 end ExecutionPayloadBid
 
@@ -94,7 +104,7 @@ structure SignedExecutionPayloadBid (preset : Preset) (fork : Fork) where
 
 instance {preset : Preset} {fork : Fork} : SszType (SignedExecutionPayloadBid preset fork) :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 /-- The payload of a beacon block, with its requests, as its builder reveals them. -/
 structure ExecutionPayloadEnvelope (preset : Preset) (fork : Fork) where
@@ -124,7 +134,7 @@ instance {preset : Preset} {fork : Fork} : SszType (ExecutionPayloadEnvelope pre
     (fun e => (e.payload, e.executionRequests, e.builderIndex, e.beaconBlockRoot,
       e.parentBeaconBlockRoot))
     (fun (payload, executionRequests, builderIndex, beaconBlockRoot, parentBeaconBlockRoot) =>
-      ⟨payload, executionRequests, builderIndex, beaconBlockRoot, parentBeaconBlockRoot⟩)
+      { payload, executionRequests, builderIndex, beaconBlockRoot, parentBeaconBlockRoot })
 
 end ExecutionPayloadEnvelope
 
@@ -138,6 +148,6 @@ structure SignedExecutionPayloadEnvelope (preset : Preset) (fork : Fork) where
 instance {preset : Preset} {fork : Fork} :
     SszType (SignedExecutionPayloadEnvelope preset fork) :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 end EthLib.Consensus

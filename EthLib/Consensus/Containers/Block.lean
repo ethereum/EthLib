@@ -165,10 +165,22 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconBlockBody preset fork)
         deposits, voluntaryExits, syncAggregate, executionPayload, blsToExecutionChanges,
         blobKzgCommitments, executionRequests, signedExecutionPayloadBid, payloadAttestations,
         parentExecutionRequests) =>
-      ⟨randaoReveal, eth1Data, graffiti, proposerSlashings, attesterSlashings, attestations,
-        deposits, voluntaryExits, syncAggregate, executionPayload, blsToExecutionChanges,
-        blobKzgCommitments, executionRequests, signedExecutionPayloadBid, payloadAttestations,
-        parentExecutionRequests⟩)
+      { randaoReveal
+        eth1Data
+        graffiti
+        proposerSlashings
+        attesterSlashings
+        attestations
+        deposits
+        voluntaryExits
+        syncAggregate
+        executionPayload
+        blsToExecutionChanges
+        blobKzgCommitments
+        executionRequests
+        signedExecutionPayloadBid
+        payloadAttestations
+        parentExecutionRequests })
 
 end BeaconBlockBody
 
@@ -189,7 +201,7 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconBlock preset fork) :=
   .container ["slot", "proposer_index", "parent_root", "state_root", "body"]
     (fun b => (b.slot, b.proposerIndex, b.parentRoot, b.stateRoot, b.body))
     (fun (slot, proposerIndex, parentRoot, stateRoot, body) =>
-      ⟨slot, proposerIndex, parentRoot, stateRoot, body⟩)
+      { slot, proposerIndex, parentRoot, stateRoot, body })
 
 /-- The genesis block: the root of the genesis state, and every other field at its default.
 
@@ -210,6 +222,6 @@ structure SignedBeaconBlock (preset : Preset) (fork : Fork) where
 
 instance {preset : Preset} {fork : Fork} : SszType (SignedBeaconBlock preset fork) :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 end EthLib.Consensus

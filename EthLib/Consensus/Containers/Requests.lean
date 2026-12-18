@@ -55,7 +55,7 @@ instance : SszType PendingDeposit :=
   .container ["pubkey", "withdrawal_credentials", "amount", "signature", "slot"]
     (fun d => (d.pubkey, d.withdrawalCredentials, d.amount, d.signature, d.slot))
     (fun (pubkey, withdrawalCredentials, amount, signature, slot) =>
-      ⟨pubkey, withdrawalCredentials, amount, signature, slot⟩)
+      { pubkey, withdrawalCredentials, amount, signature, slot })
 
 /-- A withdrawal of part of a balance, waiting until it can be paid. -/
 structure PendingPartialWithdrawal where
@@ -71,7 +71,7 @@ instance : SszType PendingPartialWithdrawal :=
   .container ["validator_index", "amount", "withdrawable_epoch"]
     (fun w => (w.validatorIndex, w.amount, w.withdrawableEpoch))
     (fun (validatorIndex, amount, withdrawableEpoch) =>
-      ⟨validatorIndex, amount, withdrawableEpoch⟩)
+      { validatorIndex, amount, withdrawableEpoch })
 
 /-- A consolidation of one validator into another, waiting until the source can be withdrawn. -/
 structure PendingConsolidation where
@@ -83,7 +83,7 @@ structure PendingConsolidation where
 
 instance : SszType PendingConsolidation :=
   .container ["source_index", "target_index"] (fun c => (c.sourceIndex, c.targetIndex))
-    (fun (sourceIndex, targetIndex) => ⟨sourceIndex, targetIndex⟩)
+    (fun (sourceIndex, targetIndex) => { sourceIndex, targetIndex })
 
 /-- A deposit as the execution layer reports it from the logs of the deposit contract. -/
 structure DepositRequest where
@@ -103,7 +103,7 @@ instance : SszType DepositRequest :=
   .container ["pubkey", "withdrawal_credentials", "amount", "signature", "index"]
     (fun d => (d.pubkey, d.withdrawalCredentials, d.amount, d.signature, d.index))
     (fun (pubkey, withdrawalCredentials, amount, signature, index) =>
-      ⟨pubkey, withdrawalCredentials, amount, signature, index⟩)
+      { pubkey, withdrawalCredentials, amount, signature, index })
 
 /-- A request, sent from the withdrawal address, to withdraw from a validator or to exit it.
 
@@ -120,7 +120,7 @@ structure WithdrawalRequest where
 instance : SszType WithdrawalRequest :=
   .container ["source_address", "validator_pubkey", "amount"]
     (fun r => (r.sourceAddress, r.validatorPubkey, r.amount))
-    (fun (sourceAddress, validatorPubkey, amount) => ⟨sourceAddress, validatorPubkey, amount⟩)
+    (fun (sourceAddress, validatorPubkey, amount) => { sourceAddress, validatorPubkey, amount })
 
 /-- A request, sent from the withdrawal address of the source, to move its balance to a target. -/
 structure ConsolidationRequest where
@@ -135,7 +135,8 @@ structure ConsolidationRequest where
 instance : SszType ConsolidationRequest :=
   .container ["source_address", "source_pubkey", "target_pubkey"]
     (fun r => (r.sourceAddress, r.sourcePubkey, r.targetPubkey))
-    (fun (sourceAddress, sourcePubkey, targetPubkey) => ⟨sourceAddress, sourcePubkey, targetPubkey⟩)
+    (fun (sourceAddress, sourcePubkey, targetPubkey) =>
+      { sourceAddress, sourcePubkey, targetPubkey })
 
 /-- The deposit requests of one execution block.
 
@@ -189,7 +190,7 @@ instance {preset : Preset} {fork : Fork} : SszType (ExecutionRequests preset for
   .forkContainer .glamsterdam fork activeFields (names fork)
     (fun r => (r.deposits, r.withdrawals, r.consolidations, r.builderDeposits, r.builderExits))
     (fun (deposits, withdrawals, consolidations, builderDeposits, builderExits) =>
-      ⟨deposits, withdrawals, consolidations, builderDeposits, builderExits⟩)
+      { deposits, withdrawals, consolidations, builderDeposits, builderExits })
 
 /-- One list of requests: its type, the number of its requests, and its SSZ bytes. -/
 structure TypedList where
@@ -203,16 +204,22 @@ structure TypedList where
 /-- Each list of the requests with its type, in the order of the types. -/
 def typedLists {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork) :
     List TypedList :=
-  [⟨DEPOSIT_REQUEST_TYPE, requests.deposits.data.size, SszType.serialize requests.deposits⟩,
-    ⟨WITHDRAWAL_REQUEST_TYPE, requests.withdrawals.data.size,
-      SszType.serialize requests.withdrawals⟩,
-    ⟨CONSOLIDATION_REQUEST_TYPE, requests.consolidations.data.size,
-      SszType.serialize requests.consolidations⟩] ++
+  [{ type := DEPOSIT_REQUEST_TYPE
+     count := requests.deposits.data.size
+     bytes := SszType.serialize requests.deposits },
+    { type := WITHDRAWAL_REQUEST_TYPE
+      count := requests.withdrawals.data.size
+      bytes := SszType.serialize requests.withdrawals },
+    { type := CONSOLIDATION_REQUEST_TYPE
+      count := requests.consolidations.data.size
+      bytes := SszType.serialize requests.consolidations }] ++
   if gloas : .glamsterdam ≤ fork then
-    [⟨BUILDER_DEPOSIT_REQUEST_TYPE, (requests.builderDeposits gloas).data.size,
-        SszType.serialize (requests.builderDeposits gloas)⟩,
-      ⟨BUILDER_EXIT_REQUEST_TYPE, (requests.builderExits gloas).data.size,
-        SszType.serialize (requests.builderExits gloas)⟩]
+    [{ type := BUILDER_DEPOSIT_REQUEST_TYPE
+       count := (requests.builderDeposits gloas).data.size
+       bytes := SszType.serialize (requests.builderDeposits gloas) },
+      { type := BUILDER_EXIT_REQUEST_TYPE
+        count := (requests.builderExits gloas).data.size
+        bytes := SszType.serialize (requests.builderExits gloas) }]
   else []
 
 end ExecutionRequests
@@ -264,7 +271,7 @@ instance {preset : Preset} {fork : Fork} : SszType (NewPayloadRequest preset for
     (fun r => (r.executionPayload, r.versionedHashes, r.parentBeaconBlockRoot,
       r.executionRequests))
     (fun (executionPayload, versionedHashes, parentBeaconBlockRoot, executionRequests) =>
-      ⟨executionPayload, versionedHashes, parentBeaconBlockRoot, executionRequests⟩)
+      { executionPayload, versionedHashes, parentBeaconBlockRoot, executionRequests })
 
 end NewPayloadRequest
 

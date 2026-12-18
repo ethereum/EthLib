@@ -49,7 +49,7 @@ structure Withdrawal where
 instance : SszType Withdrawal :=
   .container ["index", "validator_index", "address", "amount"]
     (fun w => (w.index, w.validatorIndex, w.address, w.amount))
-    (fun (index, validatorIndex, address, amount) => ⟨index, validatorIndex, address, amount⟩)
+    (fun (index, validatorIndex, address, amount) => { index, validatorIndex, address, amount })
 
 /-- From Bellatrix: a transaction of the execution layer, as opaque bytes.
 
@@ -151,9 +151,25 @@ instance : SszType (ExecutionPayload preset fork) :=
     (fun (parentHash, feeRecipient, stateRoot, receiptsRoot, logsBloom, prevRandao, blockNumber,
         gasLimit, gasUsed, timestamp, extraData, baseFeePerGas, blockHash, transactions,
         withdrawals, blobGasUsed, excessBlobGas, blockAccessList, slotNumber) =>
-      ⟨parentHash, feeRecipient, stateRoot, receiptsRoot, logsBloom, prevRandao, blockNumber,
-        gasLimit, gasUsed, timestamp, extraData, baseFeePerGas, blockHash, transactions,
-        withdrawals, blobGasUsed, excessBlobGas, blockAccessList, slotNumber⟩)
+      { parentHash
+        feeRecipient
+        stateRoot
+        receiptsRoot
+        logsBloom
+        prevRandao
+        blockNumber
+        gasLimit
+        gasUsed
+        timestamp
+        extraData
+        baseFeePerGas
+        blockHash
+        transactions
+        withdrawals
+        blobGasUsed
+        excessBlobGas
+        blockAccessList
+        slotNumber })
 
 end ExecutionPayload
 
@@ -218,9 +234,23 @@ instance {preset : Preset} {fork : Fork} : SszType (ExecutionPayloadHeader prese
     (fun (parentHash, feeRecipient, stateRoot, receiptsRoot, logsBloom, prevRandao, blockNumber,
         gasLimit, gasUsed, timestamp, extraData, baseFeePerGas, blockHash, transactionsRoot,
         withdrawalsRoot, blobGasUsed, excessBlobGas) =>
-      ⟨parentHash, feeRecipient, stateRoot, receiptsRoot, logsBloom, prevRandao, blockNumber,
-        gasLimit, gasUsed, timestamp, extraData, baseFeePerGas, blockHash, transactionsRoot,
-        withdrawalsRoot, blobGasUsed, excessBlobGas⟩)
+      { parentHash
+        feeRecipient
+        stateRoot
+        receiptsRoot
+        logsBloom
+        prevRandao
+        blockNumber
+        gasLimit
+        gasUsed
+        timestamp
+        extraData
+        baseFeePerGas
+        blockHash
+        transactionsRoot
+        withdrawalsRoot
+        blobGasUsed
+        excessBlobGas })
 
 end ExecutionPayloadHeader
 
@@ -281,10 +311,22 @@ def ExecutionPayload.header {preset : Preset} {fork : Fork}
       let root ← SszType.hashTreeRoot (payload.withdrawals present)
       pure fun _ => root
     else pure fun later => absurd later present
-  return ⟨payload.parentHash, payload.feeRecipient, payload.stateRoot, payload.receiptsRoot,
-    payload.logsBloom, payload.prevRandao, payload.blockNumber, payload.gasLimit,
-    payload.gasUsed, payload.timestamp, payload.extraData, payload.baseFeePerGas,
-    payload.blockHash, transactionsRoot, withdrawalsRoot, payload.blobGasUsed,
-    payload.excessBlobGas⟩
+  return { parentHash := payload.parentHash
+           feeRecipient := payload.feeRecipient
+           stateRoot := payload.stateRoot
+           receiptsRoot := payload.receiptsRoot
+           logsBloom := payload.logsBloom
+           prevRandao := payload.prevRandao
+           blockNumber := payload.blockNumber
+           gasLimit := payload.gasLimit
+           gasUsed := payload.gasUsed
+           timestamp := payload.timestamp
+           extraData := payload.extraData
+           baseFeePerGas := payload.baseFeePerGas
+           blockHash := payload.blockHash
+           transactionsRoot
+           withdrawalsRoot
+           blobGasUsed := payload.blobGasUsed
+           excessBlobGas := payload.excessBlobGas }
 
 end EthLib.Consensus

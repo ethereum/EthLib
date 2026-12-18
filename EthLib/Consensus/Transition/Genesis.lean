@@ -48,7 +48,8 @@ theorem not_since_of_before_altair {added : Base.Fork} (before : fork < .altair)
 /-- The empty body of a block before Altair, whose root the empty genesis header holds. -/
 def emptyBody (before : fork < .altair) : BeaconBlockBody preset fork where
   randaoReveal := Vector.replicate 96 0
-  eth1Data := fun _ => ⟨Vector.replicate 32 0, 0, Vector.replicate 32 0⟩
+  eth1Data := fun _ =>
+    { depositRoot := Vector.replicate 32 0, depositCount := 0, blockHash := Vector.replicate 32 0 }
   graffiti := Vector.replicate 32 0
   proposerSlashings := ⟨#[], withinBound_zero _⟩
   attesterSlashings := ⟨#[], withinBound_zero _⟩
@@ -86,12 +87,21 @@ def emptyGenesisState (config : Config) (before : fork < .altair) (genesisTime :
   genesisTime
   genesisValidatorsRoot := Vector.replicate 32 0
   slot := GENESIS_SLOT
-  forkVersions := ⟨config.GENESIS_FORK_VERSION, config.GENESIS_FORK_VERSION, GENESIS_EPOCH⟩
-  latestBlockHeader := ⟨0, 0, Vector.replicate 32 0, Vector.replicate 32 0, bodyRoot⟩
+  forkVersions :=
+    { previousVersion := config.GENESIS_FORK_VERSION
+      currentVersion := config.GENESIS_FORK_VERSION
+      epoch := GENESIS_EPOCH }
+  latestBlockHeader :=
+    { slot := 0
+      proposerIndex := 0
+      parentRoot := Vector.replicate 32 0
+      stateRoot := Vector.replicate 32 0
+      bodyRoot }
   blockRoots := .ofVector (Vector.replicate _ (Vector.replicate 32 0))
   stateRoots := .ofVector (Vector.replicate _ (Vector.replicate 32 0))
   historicalRoots := ⟨#[], by simp⟩
-  eth1Data := fun _ => ⟨Vector.replicate 32 0, depositCount, eth1BlockHash⟩
+  eth1Data :=
+    fun _ => { depositRoot := Vector.replicate 32 0, depositCount, blockHash := eth1BlockHash }
   eth1DataVotes := fun _ => ⟨#[], by simp⟩
   eth1DepositIndex := fun _ => 0
   validators := .ofData #[] (withinBound_zero _)
@@ -105,9 +115,9 @@ def emptyGenesisState (config : Config) (before : fork < .altair) (genesisTime :
   currentEpochParticipation := fun since =>
     (not_since_of_before_altair before (by decide) since).elim
   justificationBits := ⟨Vector.replicate _ false⟩
-  previousJustifiedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
-  currentJustifiedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
-  finalizedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
+  previousJustifiedCheckpoint := { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 }
+  currentJustifiedCheckpoint := { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 }
+  finalizedCheckpoint := { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 }
   inactivityScores := fun since => (not_since_of_before_altair before (by decide) since).elim
   currentSyncCommittee := fun since => (not_since_of_before_altair before (by decide) since).elim
   nextSyncCommittee := fun since => (not_since_of_before_altair before (by decide) since).elim
