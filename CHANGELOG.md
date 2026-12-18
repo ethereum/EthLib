@@ -5206,6 +5206,7 @@ Not yet released.
   `getElem?_cellOpenings`, `mem_of_mem_cellOpenings`, `cellOpenings_of_count_eq`, `verifyBlobBundle_eq_of_count_eq`, `verifyBlobBundle_eq_of_full` and `verifyCellGroup_eq_ok_iff` (`Execution/Proofs/Network/CellProofs.lean`) read the entries by field; their meaning does not change.
   `TransactionTracer` (new, `Execution/Rpc/Trace.lean`) and `StorageByRoot` (new, `Execution/Network/Snap.lean`) name the types of the tracer of a transaction and of the storage that snap serves.
   The node composition of the trie and the gas of a call name the parameters of their callbacks; their types do not change.
+
 - In Lean, two fields of runs, a definition, an argument and two lemmas of the consensus layer get names that say what they hold ([#6713](https://github.com/ethereum/EthLib/pull/6713)).
   The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `ResponseEnvelope.next` → `ResponseEnvelope.mayFollow` (`Consensus/ReqResp/Validity.lean`): whether a payload envelope may follow another in a response by range.
