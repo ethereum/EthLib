@@ -52,7 +52,7 @@ structure EthSession where
   A response repeats the request ID of a request of this node.
 
   The section Protocol Messages says so. -/
-  pending : List Message
+  pendingRequests : List Message
   /-- The hashes of the transactions this node sent in Transactions or PooledTransactions.
 
   A node must not send a transaction twice to one peer, nor back to the peer it came from.
@@ -204,17 +204,17 @@ def receiveEth (s : ForkSchedule) (number timestamp : Nat) (session : EthSession
       -- A response repeats the request ID of a pending request of its type.
       --
       -- The oldest request it answers leaves the list.
-      let pending ← match m.responseId? with
-        | none => pure session.pending
+      let pendingRequests ← match m.responseId? with
+        | none => pure session.pendingRequests
         | some i =>
-          if session.pending.any (Message.answers · m) then
-            pure (session.pending.eraseP (Message.answers · m))
+          if session.pendingRequests.any (Message.answers · m) then
+            pure (session.pendingRequests.eraseP (Message.answers · m))
           else throw (.unsolicited i)
       -- The transactions that the peer sent join the received ones.
       --
       -- The hashes that the peer announced join the announced ones.
       return ({ session with
-          pending
+          pendingRequests
           receivedTxs := session.receivedTxs ++ m.transactionHashes
           announcedTxs := session.announcedTxs ++ m.announcedHashes }, .accept)
 
@@ -258,7 +258,8 @@ def sendEth (session : EthSession) (m : Message) : Option EthSession :=
   --
   -- The source prefers more hashes to a nonce gap, and fixes no set of hashes to leave out.
   | _, true =>
-    if m.isRequest then some { session with pending := session.pending ++ [m] } else some session
+    if m.isRequest then some { session with pendingRequests := session.pendingRequests ++ [m] }
+    else some session
 
 /-- Whether these shared capabilities, with their first IDs, meet the eth requirement of snap.
 

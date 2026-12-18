@@ -451,7 +451,7 @@ abbrev LocalValue :=
 abbrev RandomsValue := Vector UInt8 16 × Vector UInt8 8 × Vector UInt8 16 × ByteArray
 
 /-- The node of its Python values. -/
-def localOf (value : LocalValue) : Result Local := do
+def localOf (value : LocalValue) : Result LocalNode := do
   let (staticKey, nodeId, record, enrSeq, peers, reply) := value
   let peers ← peers.mapM fun (id, key, seq) => do return (id, ← publicKeyOf key, seq)
   return { staticKey := ← privateKeyOf staticKey, nodeId, record, enrSeq

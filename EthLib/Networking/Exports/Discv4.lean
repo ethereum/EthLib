@@ -126,7 +126,7 @@ def receiveOf (args : ReceiveArgs) :
     | rejectArgument none "nodes are not one RLP item"
   let some nodes := (Codec.ofItem item : Except RlpError (List Node)).toOption
     | rejectArgument none "nodes are not a list of [ip, udp-port, tcp-port, node-id]"
-  let node : Local := ⟨expiration, enrSeq, fun _ => nodes, record⟩
+  let node : LocalNode := ⟨expiration, enrSeq, fun _ => nodes, record⟩
   let remote : Remote := (← readKey key, ip)
   let known := PeerState.empty.set remote ⟨lastPingHash, lastPongTime⟩
   let (state, replies) := receive node now known ⟨ip, port⟩ received

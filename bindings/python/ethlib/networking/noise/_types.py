@@ -7,7 +7,7 @@ from typing import TypeAlias
 # A Noise cipher state: its key, if set, and its next nonce.
 CipherState: TypeAlias = tuple[bytes | None, int]
 
-# A Noise XX state: role, private keys, remote keys, step, chaining key, hash, cipher key and nonce.
+# A Noise XX state: role, keys, remote keys, message index, chaining key, hash, cipher key, nonce.
 HandshakeState: TypeAlias = tuple[
     bool, bytes, bytes, bytes | None, bytes | None, int, bytes, bytes, bytes | None, int
 ]

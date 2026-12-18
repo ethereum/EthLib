@@ -168,7 +168,7 @@ inductive ScoreEvent where
   /-- The peer left the mesh of the topic. -/
   | prune (topic : String)
   /-- The peer delivered the first message of an ID on a joined topic, with its validation. -/
-  | first (topic : String) (id : MessageId) (result : ValidationResult)
+  | firstDelivery (topic : String) (id : MessageId) (result : ValidationResult)
   /-- The peer delivered a message on a joined topic whose ID the seen cache holds. -/
   | duplicate (topic : String) (id : MessageId)
   /-- The peer sent a GRAFT for a joined topic within its backoff. -/
@@ -419,7 +419,7 @@ def receiveMessage (p : GossipsubParameters) (c : ClientChoices) (msgId : Messag
     -- EthLib inserts the ID before validation, so the ID of an invalid message stays there.
     let s := { s with seen := s.seen.insert now id }
     -- P₂ and P₄: the score reads the first delivery and its validation.
-    let out := { out with events := out.events ++ [(src, .first m.topic id (validate m))] }
+    let out := { out with events := out.events ++ [(src, .firstDelivery m.topic id (validate m))] }
     -- Extended Validators: the application accepts, rejects or ignores the message.
     match validate m with
     -- Accept: the message goes into the current window of the message cache, and is delivered.

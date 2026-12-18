@@ -266,9 +266,9 @@ private theorem eq_some_of_requireKey_eq_ok {key : Option Key} {k : Key}
   rfl
 
 /-- Writing message 1 keeps the chaining key, since its one token `e` mixes only into the hash. -/
-theorem chainingKey_writeMessage_of_step_eq_zero {s next : HandshakeState}
+theorem chainingKey_writeMessage_of_messageIndex_eq_zero {s next : HandshakeState}
     {payload message : ByteArray} (h : writeMessage s payload = .ok (next, message))
-    (hs : s.step = 0) : next.symmetric.chainingKey = s.symmetric.chainingKey := by
+    (hs : s.messageIndex = 0) : next.symmetric.chainingKey = s.symmetric.chainingKey := by
   -- `hs` fixes the message pattern, so only the role of the sender is left to match.
   simp only [writeMessage, hs] at h
   -- Both the token pass and the payload operation succeeded.
@@ -281,9 +281,9 @@ theorem chainingKey_writeMessage_of_step_eq_zero {s next : HandshakeState}
   exact (chainingKey_of_encryptAndHash payloadOk).trans rfl
 
 /-- Reading message 1 keeps the chaining key, since its one token `e` mixes only into the hash. -/
-theorem chainingKey_readMessage_of_step_eq_zero {s next : HandshakeState}
+theorem chainingKey_readMessage_of_messageIndex_eq_zero {s next : HandshakeState}
     {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
-    (hs : s.step = 0) : next.symmetric.chainingKey = s.symmetric.chainingKey := by
+    (hs : s.messageIndex = 0) : next.symmetric.chainingKey = s.symmetric.chainingKey := by
   -- `hs` fixes the message pattern; a message over 65535 bytes is an error.
   simp only [readMessage, hs] at h
   split at h <;> try contradiction
@@ -301,9 +301,9 @@ theorem chainingKey_readMessage_of_step_eq_zero {s next : HandshakeState}
 The responder computes `ee` from its ephemeral key and `es` from its static key.
 
 Both take the remote ephemeral key, which the state must hold. -/
-theorem chainingKey_writeMessage_of_step_eq_one {s next : HandshakeState}
+theorem chainingKey_writeMessage_of_messageIndex_eq_one {s next : HandshakeState}
     {payload message : ByteArray} (h : writeMessage s payload = .ok (next, message))
-    (hs : s.step = 1) :
+    (hs : s.messageIndex = 1) :
     ∃ re, s.remoteEphemeral = some re ∧ next.symmetric.chainingKey =
       ⟨(hkdf2 ⟨(hkdf2 s.symmetric.chainingKey (bytesOfVector (X25519.x25519 s.ephemeralKey re))).1⟩
         (bytesOfVector (X25519.x25519 s.staticKey re))).1⟩ := by
@@ -326,12 +326,12 @@ theorem chainingKey_writeMessage_of_step_eq_one {s next : HandshakeState}
   rfl
 
 /-- Reading message 2 mixes `ee`, then `es`, into the chaining key, Noise §§5.3, 7.5. -/
-theorem chainingKey_readMessage_of_step_eq_one {s next : HandshakeState}
+theorem chainingKey_readMessage_of_messageIndex_eq_one {s next : HandshakeState}
     {message payload : ByteArray}
     -- Reading `message` from the state `s` succeeds with the state `next` and `payload`.
     (h : readMessage s message = .ok (next, payload))
-    -- The state `s` is at step 1, so a successful read is the initiator's read of message 2.
-    (hs : s.step = 1) :
+    -- `s` is at message index 1, so a successful read is the initiator's read of message 2.
+    (hs : s.messageIndex = 1) :
     -- The new state stores the remote ephemeral key `re`.
     ∃ re rs, next.remoteEphemeral = some re ∧
       -- The new state stores the remote static key `rs`.
@@ -365,9 +365,9 @@ theorem chainingKey_readMessage_of_step_eq_one {s next : HandshakeState}
 /-- Writing message 3 mixes `se` into the chaining key, Noise §§5.3, 7.5.
 
 The initiator computes it from its static key and the remote ephemeral key that the state holds. -/
-theorem chainingKey_writeMessage_of_step_eq_two {s next : HandshakeState}
+theorem chainingKey_writeMessage_of_messageIndex_eq_two {s next : HandshakeState}
     {payload message : ByteArray} (h : writeMessage s payload = .ok (next, message))
-    (hs : s.step = 2) :
+    (hs : s.messageIndex = 2) :
     ∃ re, s.remoteEphemeral = some re ∧ next.symmetric.chainingKey =
       ⟨(hkdf2 s.symmetric.chainingKey (bytesOfVector (X25519.x25519 s.staticKey re))).1⟩ := by
   -- `hs` fixes the message pattern, so only the role of the sender is left to match.
@@ -392,9 +392,9 @@ theorem chainingKey_writeMessage_of_step_eq_two {s next : HandshakeState}
 The responder computes it from its ephemeral key and the remote static key, which it then stores.
 
 The stored remote ephemeral key stays as it was. -/
-theorem chainingKey_readMessage_of_step_eq_two {s next : HandshakeState}
+theorem chainingKey_readMessage_of_messageIndex_eq_two {s next : HandshakeState}
     {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
-    (hs : s.step = 2) :
+    (hs : s.messageIndex = 2) :
     next.remoteEphemeral = s.remoteEphemeral ∧ ∃ rs, next.remoteStatic = some rs ∧
       next.symmetric.chainingKey =
         ⟨(hkdf2 s.symmetric.chainingKey (bytesOfVector (X25519.x25519 s.ephemeralKey rs))).1⟩ := by
@@ -438,13 +438,13 @@ theorem chainingKey_writeMessage_readMessage_writeMessage {si ei : Key}
           (bytesOfVector (X25519.x25519 ei rs))).1⟩
           -- `se` pairs the static key of the initiator with the remote ephemeral key.
           (bytesOfVector (X25519.x25519 si re))).1⟩ := by
-  have c₁ := chainingKey_writeMessage_of_step_eq_zero h₁ rfl
+  have c₁ := chainingKey_writeMessage_of_messageIndex_eq_zero h₁ rfl
   have k₁ := keys_of_writeMessage h₁
   have s₁ := (writeMessage_ok h₁).2.1
-  obtain ⟨re, rs, hre, hrs, c₂⟩ := chainingKey_readMessage_of_step_eq_one h₂ s₁
+  obtain ⟨re, rs, hre, hrs, c₂⟩ := chainingKey_readMessage_of_messageIndex_eq_one h₂ s₁
   have k₂ := keys_of_readMessage h₂
   have s₂ := (readMessage_ok h₂).2.1
-  obtain ⟨re', hre', c₃⟩ := chainingKey_writeMessage_of_step_eq_two h₃ (by rw [s₂, s₁]; rfl)
+  obtain ⟨re', hre', c₃⟩ := chainingKey_writeMessage_of_messageIndex_eq_two h₃ (by rw [s₂, s₁]; rfl)
   rw [hre] at hre'
   cases hre'
   refine ⟨re, rs, by rw [(keys_of_writeMessage h₃).2.2, hre],
@@ -475,13 +475,14 @@ theorem chainingKey_readMessage_writeMessage_readMessage {sr er : Key}
           (bytesOfVector (X25519.x25519 sr re))).1⟩
           -- `se` pairs the ephemeral key of the responder with the remote static key.
           (bytesOfVector (X25519.x25519 er rs))).1⟩ := by
-  have c₁ := chainingKey_readMessage_of_step_eq_zero h₁ rfl
+  have c₁ := chainingKey_readMessage_of_messageIndex_eq_zero h₁ rfl
   have k₁ := keys_of_readMessage h₁
   have s₁ := (readMessage_ok h₁).2.1
-  obtain ⟨re, hre, c₂⟩ := chainingKey_writeMessage_of_step_eq_one h₂ s₁
+  obtain ⟨re, hre, c₂⟩ := chainingKey_writeMessage_of_messageIndex_eq_one h₂ s₁
   have k₂ := keys_of_writeMessage h₂
   have s₂ := (writeMessage_ok h₂).2.1
-  obtain ⟨he₃, rs, hrs, c₃⟩ := chainingKey_readMessage_of_step_eq_two h₃ (by rw [s₂, s₁]; rfl)
+  obtain ⟨he₃, rs, hrs, c₃⟩ :=
+    chainingKey_readMessage_of_messageIndex_eq_two h₃ (by rw [s₂, s₁]; rfl)
   refine ⟨re, rs, by rw [he₃, k₂.2.2, hre], hrs, ?_⟩
   rw [c₃, c₂, c₁, k₂.2.1, k₁.1, k₁.2]
   rfl
@@ -518,10 +519,10 @@ theorem transport_writeMessage_readMessage_writeMessage {si ei : Key}
   obtain rfl := Option.some.inj hre
   have initiator : i₃.initiator = true := by
     rw [(writeMessage_ok h₃).1, (readMessage_ok h₂).1, (writeMessage_ok h₁).1, initializeHandshake]
-  have step : i₃.step = 3 := by
+  have hindex : i₃.messageIndex = 3 := by
     rw [(writeMessage_ok h₃).2.1, (readMessage_ok h₂).2.1, (writeMessage_ok h₁).2.1,
       initializeHandshake]
-  refine ⟨_, rs, ⟨hm, rfl⟩, hrs, transport_eq_ok_iff.mpr ⟨step, ?_⟩⟩
+  refine ⟨_, rs, ⟨hm, rfl⟩, hrs, transport_eq_ok_iff.mpr ⟨hindex, ?_⟩⟩
   rw [initiator, ck]
   rfl
 
@@ -553,9 +554,9 @@ theorem transport_readMessage_writeMessage_readMessage {sr er : Key}
   obtain ⟨re, rs, hre, hrs, ck⟩ := chainingKey_readMessage_writeMessage_readMessage h₁ h₂ h₃
   -- The stored remote ephemeral key is the one that message 1 carried.
   obtain ⟨hm, read⟩ := remoteEphemeral_readMessage h₁ (.inl rfl)
-  have s₂ : r₂.step = 2 := by
+  have s₂ : r₂.messageIndex = 2 := by
     rw [(writeMessage_ok h₂).2.1, (readMessage_ok h₁).2.1, initializeHandshake]
-  rw [(chainingKey_readMessage_of_step_eq_two h₃ s₂).1, (keys_of_writeMessage h₂).2.2, read]
+  rw [(chainingKey_readMessage_of_messageIndex_eq_two h₃ s₂).1, (keys_of_writeMessage h₂).2.2, read]
     at hre
   obtain rfl := Option.some.inj hre
   have responder : r₃.initiator = false := by
@@ -589,12 +590,12 @@ private theorem extract_append_head_mid {a b c : ByteArray} (ha : a.size = 32) (
       (by rw [ByteArray.size_append])
 
 /-- Reading message 2 stores as `rs` the decryption of its bytes 32 to 80, Noise §§5.3, 7.5. -/
-theorem remoteStatic_readMessage_of_step_eq_one {s next : HandshakeState}
+theorem remoteStatic_readMessage_of_messageIndex_eq_one {s next : HandshakeState}
     {message payload : ByteArray}
     -- Reading `message` from the state `s` succeeds with the state `next` and `payload`.
     (h : readMessage s message = .ok (next, payload))
-    -- The state `s` is at step 1, so a successful read is the initiator's read of message 2.
-    (hs : s.step = 1) :
+    -- `s` is at message index 1, so a successful read is the initiator's read of message 2.
+    (hs : s.messageIndex = 1) :
     -- The message has at least 96 bytes.
     ∃ (hm : 96 ≤ message.size) (rs : Key),
       -- The new state stores the remote static key `rs`.
@@ -639,9 +640,9 @@ theorem remoteStatic_readMessage_of_step_eq_one {s next : HandshakeState}
 It assumes that the state holds no cipher key, as at the start of a handshake.
 
 It leaves the rest of the symmetric state as it was. -/
-theorem symmetric_writeMessage_of_step_eq_zero {s next : HandshakeState}
+theorem symmetric_writeMessage_of_messageIndex_eq_zero {s next : HandshakeState}
     {payload message : ByteArray} (h : writeMessage s payload = .ok (next, message))
-    (hs : s.step = 0) (hk : s.symmetric.cipher.key = none) :
+    (hs : s.messageIndex = 0) (hk : s.symmetric.cipher.key = none) :
     next.symmetric =
       mixHash (mixHash s.symmetric (message.extract 0 32)) (message.extract 32 message.size) := by
   simp only [writeMessage, hs] at h
@@ -664,9 +665,9 @@ theorem symmetric_writeMessage_of_step_eq_zero {s next : HandshakeState}
 It assumes that the state holds no cipher key, as at the start of a handshake.
 
 It leaves the rest of the symmetric state as it was. -/
-theorem symmetric_readMessage_of_step_eq_zero {s next : HandshakeState}
+theorem symmetric_readMessage_of_messageIndex_eq_zero {s next : HandshakeState}
     {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
-    (hs : s.step = 0) (hk : s.symmetric.cipher.key = none) :
+    (hs : s.messageIndex = 0) (hk : s.symmetric.cipher.key = none) :
     next.symmetric =
       mixHash (mixHash s.symmetric (message.extract 0 32)) (message.extract 32 message.size) := by
   simp only [readMessage, hs] at h
@@ -684,12 +685,12 @@ theorem symmetric_readMessage_of_step_eq_zero {s next : HandshakeState}
   rw [bytesOfVector_readBytes]
 
 /-- Writing message 2 mixes its three parts into the hash, and leaves the key of `es` at nonce 1. -/
-theorem cipher_hash_writeMessage_of_step_eq_one {s next : HandshakeState}
+theorem cipher_hash_writeMessage_of_messageIndex_eq_one {s next : HandshakeState}
     {payload message : ByteArray}
     -- Writing `payload` from the state `s` succeeds with the state `next` and `message`.
     (h : writeMessage s payload = .ok (next, message))
-    -- The state `s` is at step 1, so a successful write is the responder's write of message 2.
-    (hs : s.step = 1) :
+    -- `s` is at message index 1, so a successful write is the responder's write of message 2.
+    (hs : s.messageIndex = 1) :
     -- The state `s` holds the remote ephemeral key `re`.
     ∃ re : Key, s.remoteEphemeral = some re ∧
       -- The new cipher holds the key of `es` at nonce 1, after it encrypted the payload at 0.
@@ -726,12 +727,12 @@ theorem cipher_hash_writeMessage_of_step_eq_one {s next : HandshakeState}
   rfl
 
 /-- Reading message 3 stores as `rs` the decryption of its first 48 bytes, Noise §§5.3, 7.5. -/
-theorem remoteStatic_readMessage_of_step_eq_two {s next : HandshakeState}
+theorem remoteStatic_readMessage_of_messageIndex_eq_two {s next : HandshakeState}
     {message payload : ByteArray}
     -- Reading `message` from the state `s` succeeds with the state `next` and `payload`.
     (h : readMessage s message = .ok (next, payload))
-    -- The state `s` is at step 2, so a successful read is the responder's read of message 3.
-    (hs : s.step = 2) :
+    -- `s` is at message index 2, so a successful read is the responder's read of message 3.
+    (hs : s.messageIndex = 2) :
     -- The message has at least 64 bytes.
     ∃ (hm : 64 ≤ message.size) (key : ChaCha20Poly1305.Key) (rs : Key),
       -- The state `s` has a cipher key, as the 48 bytes of the token do not read as a key in clear.
@@ -797,10 +798,10 @@ theorem remoteStatic_writeMessage_readMessage {si ei : Key}
           (mixHash initializeSymmetric prologue)).hash.bytes)
         -- The ciphertext is bytes 32 to 64, the tag bytes 64 to 80, and the plaintext `rs`.
         (m₂.extract 32 64) (readBytes m₂ 64 16 (by omega)) = .ok (bytesOfVector rs) := by
-  have sym₁ := symmetric_writeMessage_of_step_eq_zero h₁ rfl rfl
+  have sym₁ := symmetric_writeMessage_of_messageIndex_eq_zero h₁ rfl rfl
   have e₁ : i₁.ephemeralKey = ei := (keys_of_writeMessage h₁).2.1
   obtain ⟨hm, rs, hrs, hd⟩ :=
-    remoteStatic_readMessage_of_step_eq_one h₂ (writeMessage_ok h₁).2.1
+    remoteStatic_readMessage_of_messageIndex_eq_one h₂ (writeMessage_ok h₁).2.1
   refine ⟨hm, rs, hrs, ?_⟩
   rw [sym₁, e₁] at hd
   exact hd
@@ -833,17 +834,17 @@ theorem remoteStatic_readMessage_writeMessage_readMessage {sr er : Key}
           (mixHash initializeSymmetric prologue)).hash.bytes)
         -- The ciphertext is bytes 0 to 32, the tag bytes 32 to 48, and the plaintext `rs`.
         (m₃.extract 0 32) (readBytes m₃ 32 16 (by omega)) = .ok (bytesOfVector rs) := by
-  have sym₁ := symmetric_readMessage_of_step_eq_zero h₁ rfl rfl
+  have sym₁ := symmetric_readMessage_of_messageIndex_eq_zero h₁ rfl rfl
   -- `ee` and `es` take the remote ephemeral key that message 1 carried.
   obtain ⟨hm₁, re₁⟩ := remoteEphemeral_readMessage h₁ (.inl rfl)
-  have s₁ : r₁.step = 1 := (readMessage_ok h₁).2.1
+  have s₁ : r₁.messageIndex = 1 := (readMessage_ok h₁).2.1
   have k₁ := keys_of_readMessage h₁
-  obtain ⟨re, hre, cipher₂, hash₂⟩ := cipher_hash_writeMessage_of_step_eq_one h₂ s₁
+  obtain ⟨re, hre, cipher₂, hash₂⟩ := cipher_hash_writeMessage_of_messageIndex_eq_one h₂ s₁
   rw [re₁] at hre
   obtain rfl := Option.some.inj hre
   -- Nonce 0 of the key of `es` encrypted the payload of message 2, so message 3 reads at 1.
   obtain ⟨hm₃, key, rs, hk, hrs, hd⟩ :=
-    remoteStatic_readMessage_of_step_eq_two h₃ (by rw [(writeMessage_ok h₂).2.1, s₁])
+    remoteStatic_readMessage_of_messageIndex_eq_two h₃ (by rw [(writeMessage_ok h₂).2.1, s₁])
   refine ⟨hm₁, hm₃, rs, hrs, ?_⟩
   rw [cipher₂] at hk
   cases hk

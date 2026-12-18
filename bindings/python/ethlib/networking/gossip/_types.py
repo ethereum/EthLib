@@ -190,7 +190,7 @@ class RouterStateValue(TypedDict):
 # A score event: a mesh change, a delivery, an early GRAFT, or a protocol violation.
 ScoreEvent: TypeAlias = (
     tuple[Literal["graft", "prune", "graft_in_backoff"], str]
-    | tuple[Literal["first"], str, bytes, ValidationResult]
+    | tuple[Literal["first_delivery"], str, bytes, ValidationResult]
     | tuple[Literal["duplicate"], str, bytes]
     | tuple[Literal["partial_delivery"], str, ValidationResult]
     | Literal["extensions_after_first", "unrequested_partial"]

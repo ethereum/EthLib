@@ -139,7 +139,7 @@ def ScoreState.apply (params : ScoreParams) (now : Nat) (st : ScoreState) :
       match params.topics.lookup t with
       | some tp => tp.prune now tc
       | none => { tc with graftedAt := none })
-  | (q, .first t id r) =>
+  | (q, .firstDelivery t id r) =>
     -- Spam Protection Measures: a message received from any peer fulfils the promises of its ID.
     let st := { st with promises := st.promises.filter (·.2.1 != id) }
     match r with

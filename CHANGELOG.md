@@ -5198,6 +5198,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python, fields and types of the networking layer get names that say what they hold ([#6726](https://github.com/ethereum/EthLib/pull/6726)).
+  The definitions and the statements of the lemmas are unchanged up to these names.
+  - `EthSession.pending` → `pendingRequests` (`Execution/Network/Session.lean`): the requests of this node that wait for a response.
+  - `Gossip.ScoreEvent.first` → `firstDelivery` (`Networking/Gossip/Router.lean`): the first delivery of a message ID by a peer.
+    In Python, the tag of that event is `"first_delivery"` in place of `"first"`.
+  - `Noise.Remote.key` → `identityKey` (`Networking/Noise/Identity.lean`): the secp256k1 identity key of the payload.
+  - `Noise.HandshakeState.step` → `messageIndex` (`Networking/Noise.lean`): the index of the next message pattern.
+    The second argument of `NoiseError.wrongPhase` follows, for callers that name it.
+  - `Discv4.Local` and `Discv5.Local` → `Discv4.LocalNode` and `Discv5.LocalNode` (`Networking/Discv4/Exchange.lean`, `Networking/Discv5/Node.lean`): what this node puts into its packets and knows of its peers; Python already names the Discv5 one `LocalNode`.
+  - The lemmas whose names hold an old name follow.
+    `sendEth_pending` (`Execution/Proofs/Network/Session.lean`) becomes `sendEth_pendingRequests`.
+    `receiveRpc_first_event` (`Networking/Proofs/Gossip/Router.lean`) becomes `receiveRpc_firstDelivery_event`.
+    `apply_first_accept`, `apply_first_reject`, `apply_first_ignore` and `apply_first_promises` (`Networking/Proofs/Gossip/Scoring.lean`) become `apply_firstDelivery_accept`, `apply_firstDelivery_reject`, `apply_firstDelivery_ignore` and `apply_firstDelivery_promises`.
+    The eleven lemmas `*_of_step_eq_*` of `Networking/Proofs/Noise/Handshake.lean` become `*_of_messageIndex_eq_*`, such as `chainingKey_writeMessage_of_messageIndex_eq_zero`.
 - In Lean, one definition reads the code of an account ([#6715](https://github.com/ethereum/EthLib/pull/6715)).
   `TransactionState.getAccountCode` (new, `Execution/State/Tracker.lean`) is the code of the account at an address, through the code hash of that account.
   `Blocks.codeAt` (`Execution/Blocks/SystemCall/Call.lean`) and `Evm.accountCode` (`Execution/Evm/Instructions/AccountData.lean`) are removed; their callers, the message call of a transaction, the check of an authority and the check of a sender read the code through `TransactionState.getAccountCode`.
@@ -5221,7 +5235,6 @@ Not yet released.
   `signWith_spec` (`Cryptography/Proofs/Ecdsa/Curve.lean`) states the result as that structure; its meaning does not change.
 
 - In Lean, the fields and constructors of the readers of DER, e2store and SSZ get names that say which position or number they hold ([#6722](https://github.com/ethereum/EthLib/pull/6722)).
-  The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `Der.Header.offset`, `start` and `stop` → `encodingStart`, `contentStart` and `contentEnd` (`Serialization/Der.lean`): where the encoding of the value starts, where its contents start, and where they end.
   - `E2store.Index.start` → `startingNumber` (`Serialization/E2store.lean`): the number of the first entry, the `starting-number` of the format.
   - `Ere.DynamicIndex.start` → `startingNumber` (`Execution/History/Ere.lean`): the number of the first block.

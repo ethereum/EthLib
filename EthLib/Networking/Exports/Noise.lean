@@ -39,14 +39,14 @@ def cipherToValue (s : CipherState) : CipherValue := (s.key, s.nonce)
 def cipherOfValue (s : CipherValue) : CipherState := ⟨s.1, s.2⟩
 
 def stateToValue (s : HandshakeState) : StateValue :=
-  (s.initiator, s.staticKey, s.ephemeralKey, s.remoteStatic, s.remoteEphemeral, s.step,
+  (s.initiator, s.staticKey, s.ephemeralKey, s.remoteStatic, s.remoteEphemeral, s.messageIndex,
     s.symmetric.chainingKey.bytes, s.symmetric.hash.bytes, s.symmetric.cipher.key,
     s.symmetric.cipher.nonce)
 
 def stateOfValue (v : StateValue) : HandshakeState :=
   let (initiator, staticKey, ephemeralKey, remoteStatic, remoteEphemeral,
-    step, ck, h, key, nonce) := v
-  ⟨initiator, staticKey, ephemeralKey, remoteStatic, remoteEphemeral, step,
+    messageIndex, ck, h, key, nonce) := v
+  ⟨initiator, staticKey, ephemeralKey, remoteStatic, remoteEphemeral, messageIndex,
     ⟨⟨ck⟩, ⟨h⟩, ⟨key, nonce⟩⟩⟩
 
 def remoteToValue (r : Remote) : RemoteValue :=
@@ -174,7 +174,7 @@ def completeExport (args : PyValue) : Result PyValue :=
     let state ← libp2pOfValue value
     let (remote, send, receive) ← complete state
     return (remote.staticKey,
-      (remote.publicKey, Libp2p.peerId remote.key, remote.signature, remote.extensions),
+      (remote.publicKey, Libp2p.peerId remote.identityKey, remote.signature, remote.extensions),
       cipherToValue send, cipherToValue receive, state.handshake.symmetric.hash.bytes))) args
 
 end EthLib.Networking.Noise.Exports

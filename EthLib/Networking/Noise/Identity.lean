@@ -113,14 +113,14 @@ structure Remote where
   /-- The static public key that the remote's encrypted token carries. -/
   staticKey : Key
   /-- The secp256k1 identity key of the payload. -/
-  key : Cryptography.Secp256k1.Point
+  identityKey : Cryptography.Secp256k1.Point
   /-- The DER signature by that key over the prefixed static key. -/
   signature : ByteArray
   /-- The opaque libp2p extensions of the payload, if any. -/
   extensions : Option ByteArray
 
 /-- The protobuf of the identity key, peer-IDs "Keys". -/
-def Remote.publicKey (remote : Remote) : ByteArray := Libp2p.encodePublicKey remote.key
+def Remote.publicKey (remote : Remote) : ByteArray := Libp2p.encodePublicKey remote.identityKey
 
 /-- Decode a payload, and verify it against the static key read from the encrypted token.
 
@@ -184,7 +184,7 @@ def writeLibp2p (s : Libp2pState) (identitySecret : Fn)
   -- Message 1: the initiator MUST NOT send extensions in its first message.
   --
   -- EthLib sends an empty payload: only messages 2 and 3 carry the handshake payload.
-  let payload ← if s.handshake.step = 0 then
+  let payload ← if s.handshake.messageIndex = 0 then
       if extensions.isSome then throw .firstMessageExtensions else pure .empty
     -- Messages 2 and 3: the payload signs the sender's own static public key.
     else makePayload identitySecret (Cryptography.X25519.publicKey s.handshake.staticKey) extensions
@@ -198,7 +198,7 @@ The first message carries no static key, so it leaves no remote. -/
 def readLibp2p (s : Libp2pState) (message : ByteArray) : Except NoiseError Libp2pState := do
   let (handshake, payload) ← readMessage s.handshake message
   -- Message 1 carries no identity.
-  if handshake.step = 1 then
+  if handshake.messageIndex = 1 then
     -- The receiving side of the rule that message 1 carries no extensions.
     --
     -- EthLib reads its payload as a protobuf and rejects extensions there.

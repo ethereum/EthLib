@@ -8,7 +8,7 @@
    "name": "HandshakeState",
    "module": "ethlib.networking.noise._types",
    "doc":
-   "A Noise XX state: role, private keys, remote keys, step, chaining key, hash, cipher key and nonce."},
+   "A Noise XX state: role, keys, remote keys, message index, chaining key, hash, cipher key, nonce."},
   {"type": "tuple[bytes, bytes, bytes, bytes | None]",
    "name": "Remote",
    "module": "ethlib.networking.noise._types",
@@ -635,7 +635,7 @@
    "doc":
    "The state of a router, with message IDs of 20 bytes and times in milliseconds."},
   {"type":
-   "tuple[Literal['graft', 'prune', 'graft_in_backoff'], str] | tuple[Literal['first'], str, bytes, ValidationResult] | tuple[Literal['duplicate'], str, bytes] | tuple[Literal['partial_delivery'], str, ValidationResult] | Literal['extensions_after_first', 'unrequested_partial']",
+   "tuple[Literal['graft', 'prune', 'graft_in_backoff'], str] | tuple[Literal['first_delivery'], str, bytes, ValidationResult] | tuple[Literal['duplicate'], str, bytes] | tuple[Literal['partial_delivery'], str, ValidationResult] | Literal['extensions_after_first', 'unrequested_partial']",
    "name": "ScoreEvent",
    "module": "ethlib.networking.gossip._types",
    "doc":

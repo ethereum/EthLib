@@ -288,7 +288,7 @@ theorem challenge?_expired {state : NodeState} {now : Nat} {key : SessionCacheKe
   simp [NodeState.challenge?, stored, SentChallenge.live, Nat.not_lt.mpr expired]
 
 /-- Sealing in a session gives the same session with its counter raised by one. -/
-theorem sealInSession_next {node : Local} {rand : Randoms} {peer : NodeId}
+theorem sealInSession_next {node : LocalNode} {rand : Randoms} {peer : NodeId}
     {session next : Session} {plaintext bytes : ByteArray}
     (h : sealInSession node rand peer session plaintext = .ok (bytes, next)) :
     next = { session with counter := session.counter + 1 } := by
@@ -301,7 +301,7 @@ theorem sealInSession_next {node : Local} {rand : Randoms} {peer : NodeId}
     exact h.2.symm
 
 /-- Answering in a session keeps the keys of the session stored under that key, and its side. -/
-theorem answerIn_keys (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
+theorem answerIn_keys (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeState)
     (key : SessionCacheKey) (session : Session) (plaintext : ByteArray)
     (stored : state.session? key = some session) :
     ((answerIn node rand now state key session plaintext).1.session? key).map
@@ -362,7 +362,7 @@ theorem decode_sealHandshake {e a : Fn} {challengeData : ByteArray} {nodeIdA nod
       exact ⟨_, _, message, hdec⟩
 
 /-- A message sealed in a session decodes back to a header with the nonce of its counter. -/
-theorem decode_sealInSession {node : Local} {rand : Randoms} {peer : NodeId}
+theorem decode_sealInSession {node : LocalNode} {rand : Randoms} {peer : NodeId}
     {session next : Session} {plaintext bytes : ByteArray}
     (h : sealInSession node rand peer session plaintext = .ok (bytes, next)) :
     ∃ message, Packet.decode peer bytes = .ok ⟨rand.maskingIv,
@@ -388,7 +388,7 @@ def NoOpen (state : NodeState) (key : SessionCacheKey) (packet : Packet) : Prop 
       none
 
 /-- While a challenge is pending and no session opens a message, it gets that WHOAREYOU again. -/
-theorem receiveMessage_pending {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+theorem receiveMessage_pending {node : LocalNode} {rand : Randoms} {now : Nat} {state : NodeState}
     {key : SessionCacheKey} {nonce : Vector UInt8 12} {packet : Packet} {challenge : SentChallenge}
     (noOpen : NoOpen state key packet)
     (pending : state.challenge? now key = some challenge) :
@@ -398,7 +398,7 @@ theorem receiveMessage_pending {node : Local} {rand : Randoms} {now : Nat} {stat
   | some session => simp [receiveMessage, hs, noOpen session hs, pending]
 
 /-- A message that no session opens, with no pending challenge, gets a new WHOAREYOU. -/
-theorem receiveMessage_new {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+theorem receiveMessage_new {node : LocalNode} {rand : Randoms} {now : Nat} {state : NodeState}
     -- The peer at an endpoint, the nonce and the packet of the message.
     {key : SessionCacheKey} {nonce : Vector UInt8 12} {packet : Packet}
     -- The new WHOAREYOU and its challenge data.
@@ -421,7 +421,7 @@ theorem receiveMessage_new {node : Local} {rand : Randoms} {now : Nat} {state : 
   | some session => simp [receiveMessage, hs, noOpen session hs, noChallenge, made]
 
 /-- A second message that does not open, before the challenge expires, gets the same WHOAREYOU. -/
-theorem receiveMessage_resend {node : Local} {rand rand' : Randoms} {now later : Nat}
+theorem receiveMessage_resend {node : LocalNode} {rand rand' : Randoms} {now later : Nat}
     -- The states before and after the first step, the peer at an endpoint, and two nonces.
     {state state' : NodeState} {key : SessionCacheKey} {nonce nonce' : Vector UInt8 12}
     -- The two packets, and the WHOAREYOU of the first step.
@@ -458,14 +458,14 @@ theorem receiveMessage_resend {node : Local} {rand rand' : Randoms} {now later :
         ⟨getElem?_putChallenge_self _ _ _, by simpa [SentChallenge.live] using soon⟩)
 
 /-- A WHOAREYOU from an endpoint with no pending request changes nothing and gets no answer. -/
-theorem receiveWhoareyou_unsolicited {node : Local} {rand : Randoms} {now : Nat}
+theorem receiveWhoareyou_unsolicited {node : LocalNode} {rand : Randoms} {now : Nat}
     {state : NodeState} {endpoint : Endpoint} {bytes : ByteArray}
     (noRequest : state.requests[endpoint]? = none) :
     receiveWhoareyou node rand now state endpoint bytes = (state, []) := by
   simp [receiveWhoareyou, noRequest]
 
 /-- A WHOAREYOU that mirrors another nonce than that of the pending request changes nothing. -/
-theorem receiveWhoareyou_other_nonce {node : Local} {rand : Randoms} {now : Nat}
+theorem receiveWhoareyou_other_nonce {node : LocalNode} {rand : Randoms} {now : Nat}
     {state : NodeState} {endpoint : Endpoint} {bytes : ByteArray} {request : Request}
     {challenge : Challenge}
     (pending : state.requests[endpoint]? = some request)
@@ -477,14 +477,14 @@ theorem receiveWhoareyou_other_nonce {node : Local} {rand : Randoms} {now : Nat}
 /-- A handshake packet from a peer with no pending challenge changes nothing and gets no answer.
 
 So a handshake packet sent again, while no new challenge is stored, opens nothing. -/
-theorem receiveHandshake_unchallenged {node : Local} {rand : Randoms} {now : Nat}
+theorem receiveHandshake_unchallenged {node : LocalNode} {rand : Randoms} {now : Nat}
     {state : NodeState} {key : SessionCacheKey} {record bytes : ByteArray}
     (noChallenge : state.challenge? now key = none) :
     receiveHandshake node rand now state key record bytes = (state, []) := by
   simp [receiveHandshake, noChallenge]
 
 /-- A handshake packet that comes once the challenge of its endpoint has expired is ignored. -/
-theorem receiveHandshake_expired {node : Local} {rand : Randoms} {now : Nat}
+theorem receiveHandshake_expired {node : LocalNode} {rand : Randoms} {now : Nat}
     {state : NodeState} {key : SessionCacheKey} {record bytes : ByteArray}
     {challenge : SentChallenge}
     (stored : state.challenges[key]? = some challenge)
@@ -493,14 +493,14 @@ theorem receiveHandshake_expired {node : Local} {rand : Randoms} {now : Nat}
   receiveHandshake_unchallenged (challenge?_expired stored expired)
 
 /-- Answering in a session keeps the stored challenges. -/
-theorem answerIn_challenges (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
+theorem answerIn_challenges (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeState)
     (key : SessionCacheKey) (session : Session) (plaintext : ByteArray) :
     (answerIn node rand now state key session plaintext).1.challenges = state.challenges := by
   simp only [answerIn]
   split <;> (try split) <;> rfl
 
 /-- A handshake that opens removes the challenge it answers from the store. -/
-theorem getElem?_challenges_receiveHandshake {node : Local} {rand : Randoms} {now : Nat}
+theorem getElem?_challenges_receiveHandshake {node : LocalNode} {rand : Randoms} {now : Nat}
     -- The state, the peer at an endpoint, and the record and bytes of the handshake packet.
     {state : NodeState} {key : SessionCacheKey} {record bytes : ByteArray}
     -- The pending challenge, the peer's public key, and what the node reads from the packet.
@@ -519,7 +519,7 @@ theorem getElem?_challenges_receiveHandshake {node : Local} {rand : Randoms} {no
   exact Std.TreeMap.getElem?_erase_self
 
 /-- Right after a handshake opens, any handshake packet under its key changes nothing. -/
-theorem receiveHandshake_replay {node : Local} {rand rand' : Randoms} {now later : Nat}
+theorem receiveHandshake_replay {node : LocalNode} {rand rand' : Randoms} {now later : Nat}
     -- The state, the peer at an endpoint, and the records and bytes of two handshake packets.
     {state : NodeState} {key : SessionCacheKey} {record bytes record' bytes' : ByteArray}
     -- The pending challenge, the peer's public key, and what the node reads from the first packet.
@@ -542,7 +542,7 @@ theorem receiveHandshake_replay {node : Local} {rand rand' : Randoms} {now later
 /-! ## Steps -/
 
 /-- While a challenge is pending, a message packet that no session opens gets that WHOAREYOU. -/
-theorem receivePacket_resend {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+theorem receivePacket_resend {node : LocalNode} {rand : Randoms} {now : Nat} {state : NodeState}
     -- The endpoint, the bytes, the packet that they decode to, and its source ID.
     {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet} {srcId : NodeId}
     -- The pending challenge.
@@ -561,7 +561,7 @@ theorem receivePacket_resend {node : Local} {rand : Randoms} {now : Nat} {state 
   exact receiveMessage_pending noOpen pending
 
 /-- A message packet from an endpoint where the peer has no session gets a new WHOAREYOU. -/
-theorem receivePacket_endpoint {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+theorem receivePacket_endpoint {node : LocalNode} {rand : Randoms} {now : Nat} {state : NodeState}
     -- The endpoint, the bytes, the packet that they decode to, and its source ID.
     {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet} {srcId : NodeId}
     -- The new WHOAREYOU and its challenge data.
@@ -589,7 +589,7 @@ theorem receivePacket_endpoint {node : Local} {rand : Randoms} {now : Nat} {stat
   simp [noSession] at h
 
 /-- A WHOAREYOU packet from an endpoint with no pending request changes nothing. -/
-theorem receivePacket_whoareyou_unsolicited {node : Local} {rand : Randoms} {now : Nat}
+theorem receivePacket_whoareyou_unsolicited {node : LocalNode} {rand : Randoms} {now : Nat}
     {state : NodeState} {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet}
     {idNonce : Vector UInt8 16} {enrSeq : UInt64}
     (decoded : Packet.decode node.nodeId bytes = .ok packet)
@@ -602,7 +602,7 @@ theorem receivePacket_whoareyou_unsolicited {node : Local} {rand : Randoms} {now
 /-! ## Bounds -/
 
 /-- Answering in a session keeps the session cache within `MAX_SESSIONS`. -/
-theorem size_answerIn_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+theorem size_answerIn_le {node : LocalNode} {rand : Randoms} {now : Nat} {state : NodeState}
     {key : SessionCacheKey} {session : Session} {plaintext : ByteArray}
     (bounded : state.sessions.size ≤ MAX_SESSIONS) :
     (answerIn node rand now state key session plaintext).1.sessions.size ≤ MAX_SESSIONS := by
@@ -614,7 +614,7 @@ theorem size_answerIn_le {node : Local} {rand : Randoms} {now : Nat} {state : No
     · exact bounded
 
 /-- A received packet keeps the session cache and the store of challenges within their bounds. -/
-theorem size_receivePacket_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+theorem size_receivePacket_le {node : LocalNode} {rand : Randoms} {now : Nat} {state : NodeState}
     {endpoint : Endpoint} {bytes : ByteArray}
     (sessions : state.sessions.size ≤ MAX_SESSIONS)
     (challenges : state.challenges.size ≤ MAX_CHALLENGES) :
@@ -635,7 +635,7 @@ theorem size_receivePacket_le {node : Local} {rand : Randoms} {now : Nat} {state
 
 /-- A request keeps the session cache within `MAX_SESSIONS` and leaves the challenges as they are.
 -/
-theorem size_sendRequest_le {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+theorem size_sendRequest_le {node : LocalNode} {rand : Randoms} {now : Nat} {state : NodeState}
     {key : SessionCacheKey} {unknownKey : Cryptography.Aes.Key .aes128} {plaintext : ByteArray}
     (sessions : state.sessions.size ≤ MAX_SESSIONS) :
     (sendRequest node rand now state key unknownKey plaintext).1.sessions.size ≤ MAX_SESSIONS ∧
@@ -651,7 +651,7 @@ theorem size_sendRequest_le {node : Local} {rand : Randoms} {now : Nat} {state :
 /-! ## The handshake -/
 
 /-- After a handshake run by both nodes, node B opens what node A seals, and the other way. -/
-theorem handshake_agree {nodeA nodeB : Local} {randA randB : Randoms} {nowA nowB sentAt : Nat}
+theorem handshake_agree {nodeA nodeB : LocalNode} {randA randB : Randoms} {nowA nowB sentAt : Nat}
     -- The states of both nodes before and after their steps, and the endpoints of the nodes.
     {stateA stateA' stateB stateB' : NodeState} {endpointA endpointB : Endpoint}
     -- The pending request, and the masking IV, ID nonce and sequence number of the WHOAREYOU.
@@ -737,7 +737,7 @@ theorem counterNonce_ne {c1 c2 : UInt32} (differ : c1 ≠ c2) (t1 t2 : Vector UI
   omega
 
 /-- Sealing a message raises the counter of the session by one. -/
-theorem counter_sealInSession {node : Local} {rand : Randoms} {peer : NodeId}
+theorem counter_sealInSession {node : LocalNode} {rand : Randoms} {peer : NodeId}
     {session next : Session} {plaintext bytes : ByteArray}
     (h : sealInSession node rand peer session plaintext = .ok (bytes, next)) :
     next.counter = session.counter + 1 := by
@@ -758,7 +758,7 @@ theorem counter_add_ne {c : UInt32} {i j : Nat} (hi : i < 2 ^ 32) (hj : j < 2 ^ 
 The counters of messages sealed one after another differ for `2^32` messages.
 
 So the nonces of those messages differ too. -/
-theorem seal_nonce_distinct {node : Local} {rand1 rand2 : Randoms} {peer : NodeId}
+theorem seal_nonce_distinct {node : LocalNode} {rand1 rand2 : Randoms} {peer : NodeId}
     {session1 session2 next1 next2 : Session} {plaintext1 plaintext2 bytes1 bytes2 : ByteArray}
     (sealed1 : sealInSession node rand1 peer session1 plaintext1 = .ok (bytes1, next1))
     (sealed2 : sealInSession node rand2 peer session2 plaintext2 = .ok (bytes2, next2))
