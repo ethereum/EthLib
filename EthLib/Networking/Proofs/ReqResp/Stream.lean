@@ -277,8 +277,7 @@ private def Stopped (lift : ReqRespError → ε) (maxPayloadSize : UInt64) (cont
     readSuccessChunk lift maxPayloadSize contextBytes bounds rest = .error e
   | .errorCode code message => count < left ∧ code ≠ .success ∧ ∃ b rest, tail = b :: rest ∧
     ResponseCode.ofByte b = code ∧
-    message = (readPayload maxPayloadSize { minLength := 0, maxLength := MAX_ERROR_MESSAGE_SIZE }
-      rest).map (·.1)
+    message = (readPayload maxPayloadSize errorMessageBounds rest).map (·.1)
 
 /-- One more chunk read, with one more left, keeps the reason. -/
 private theorem stopped_succ {left count : Nat} {tail : List UInt8} {s : StreamEnd ε}
@@ -502,8 +501,7 @@ theorem readResponseStream_eq_errorCode_iff {maxChunks : Nat} {bs : ByteArray}
         -- The code byte reads as the code.
         ResponseCode.ofByte b = code ∧
         -- The message is the error message read from the rest, or why it fails validation.
-        message = (readPayload maxPayloadSize
-          { minLength := 0, maxLength := MAX_ERROR_MESSAGE_SIZE } rest).map (·.1) := by
+        message = (readPayload maxPayloadSize errorMessageBounds rest).map (·.1) := by
   constructor
   · intro h
     obtain ⟨parts, tail, hl, hf, hs⟩ := go_spec (lift := lift) (maxPayloadSize := maxPayloadSize)
@@ -570,7 +568,8 @@ theorem readResponseStream_encodeResponseChunk_invalidRequestChunk {ε : Type}
       { chunks := [], stop := .errorCode .invalidRequest (.ok ByteArray.empty) } := by
   obtain ⟨k, rfl⟩ : ∃ k, maxChunks = k + 1 := ⟨maxChunks - 1, by omega⟩
   simp [readResponseStream, readResponseStream.go, encodeResponseChunk, invalidRequestChunk,
-    readPayload, readPayloadHeader, encodePayload, ByteArray.data_append, split_encode,
+    readPayload, readPayloadHeader, errorMessageBounds, encodePayload, ByteArray.data_append,
+    split_encode,
     decode_encode, ResponseCode.toByte, ResponseCode.ofByte]
   -- The empty message declares length 0, which no upper bound refuses.
   have hn : ¬ (min MAX_ERROR_MESSAGE_SIZE maxPayloadSize < 0) := UInt64.not_lt_zero

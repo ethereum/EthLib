@@ -55,8 +55,8 @@ theorem readPayloadHeader_eq_ok_iff {maxPayloadSize declared b : UInt64} {typeBo
     readPayloadHeader maxPayloadSize typeBounds bs =
         .ok { declaredLength := declared, maxCompressedLength := b, afterPrefix := rest } ↔
       decode (split bs).1 = .ok declared ∧ declared ≤ min typeBounds.maxLength maxPayloadSize ∧
-        typeBounds.minLength ≤ declared ∧ maxCompressedLen declared = .ok b ∧ rest = (split
-          bs).2 := by
+        typeBounds.minLength ≤ declared ∧ maxCompressedLen declared = .ok b ∧
+        rest = (split bs).2 := by
   unfold readPayloadHeader
   generalize split bs = sp
   obtain ⟨header, R⟩ := sp
@@ -281,7 +281,7 @@ theorem decodePayload_lengthBelowMinimum
     {maxPayloadSize declared : UInt64} {typeBounds : LengthBounds}
     {bs : ByteArray} (hv : decode (split bs.data.toList).1 = .ok declared)
     (hle : declared ≤ min typeBounds.maxLength maxPayloadSize)
-      (hlt : declared < typeBounds.minLength) :
+    (hlt : declared < typeBounds.minLength) :
     decodePayload maxPayloadSize typeBounds bs =
       .error (.lengthBelowMinimum declared typeBounds.minLength) := by
   simp only [decodePayload, readPayloadHeader]
@@ -319,8 +319,7 @@ theorem size_encodeFramesUncompressed_le (d : ByteArray) :
 
 /-- A payload of the uncompressed encoder decodes back, when it fits the bounds. -/
 theorem decodePayload_encodePayloadUncompressed {maxPayloadSize : UInt64}
-    {typeBounds : LengthBounds}
-    {d : ByteArray}
+    {typeBounds : LengthBounds} {d : ByteArray}
     (hcap : maxPayloadSize.toNat < 2 ^ 63) (hp : d.size ≤ maxPayloadSize.toNat)
     (ht : d.size ≤ typeBounds.maxLength.toNat)
     (hm : typeBounds.minLength.toNat ≤ d.size) :
@@ -397,9 +396,7 @@ private theorem decodeResponseChunk_append
     (hctx : c.context.size = if c.code = .success then contextBytes else 0)
     -- `p` decodes to the payload, at the type bounds on a success, else at the error bounds.
     (hd : decodePayload maxPayloadSize
-      { minLength := if c.code = .success then typeBounds.minLength else 0
-        maxLength := if c.code = .success then typeBounds.maxLength else MAX_ERROR_MESSAGE_SIZE }
-      p = .ok c.payload) :
+      (if c.code = .success then typeBounds else errorMessageBounds) p = .ok c.payload) :
     -- The code byte, the context bytes and the payload bytes decode to the chunk.
     decodeResponseChunk maxPayloadSize contextBytes typeBounds
       (⟨#[c.code.toByte]⟩ ++ c.context ++ p) = .ok c := by
@@ -452,10 +449,14 @@ theorem decodeResponseChunk_encodeResponseChunkUncompressed
     -- The encoded chunk decodes to the chunk.
     decodeResponseChunk maxPayloadSize contextBytes typeBounds
       (encodeResponseChunkUncompressed c) = .ok c := by
-  refine decodeResponseChunk_append hc hctx (decodePayload_encodePayloadUncompressed hcap hp ht ?_)
+  refine decodeResponseChunk_append hc hctx ?_
   split
-  · exact hm ‹_›
-  · exact Nat.zero_le _
+  · rename_i hs
+    rw [ite_eq_left hs] at ht
+    exact decodePayload_encodePayloadUncompressed hcap hp ht (hm hs)
+  · rename_i hs
+    rw [ite_eq_right hs] at ht
+    exact decodePayload_encodePayloadUncompressed hcap hp ht (Nat.zero_le _)
 
 /-- A response chunk of the encoder that compresses decodes back. -/
 theorem decodeResponseChunk_encodeResponseChunk
@@ -479,10 +480,14 @@ theorem decodeResponseChunk_encodeResponseChunk
     -- The encoded chunk decodes to the chunk.
     decodeResponseChunk maxPayloadSize contextBytes typeBounds (encodeResponseChunk c) =
       .ok c := by
-  refine decodeResponseChunk_append hc hctx (decodePayload_encodePayload hcap hp ht ?_)
+  refine decodeResponseChunk_append hc hctx ?_
   split
-  · exact hm ‹_›
-  · exact Nat.zero_le _
+  · rename_i hs
+    rw [ite_eq_left hs] at ht
+    exact decodePayload_encodePayload hcap hp ht (hm hs)
+  · rename_i hs
+    rw [ite_eq_right hs] at ht
+    exact decodePayload_encodePayload hcap hp ht (Nat.zero_le _)
 
 /-- The bytes that decode to a chunk are its code byte, its context bytes and a payload. -/
 theorem decodeResponseChunk_eq_ok_iff
@@ -502,10 +507,7 @@ theorem decodeResponseChunk_eq_ok_iff
         ∃ p : ByteArray, bs = ⟨#[c.code.toByte]⟩ ++ c.context ++ p ∧
           -- `p` decodes to the payload, at the type bounds on a success, else at the error bounds.
           decodePayload maxPayloadSize
-            { minLength := if c.code = .success then typeBounds.minLength else 0
-              maxLength :=
-                if c.code = .success then typeBounds.maxLength else MAX_ERROR_MESSAGE_SIZE }
-            p = .ok c.payload := by
+            (if c.code = .success then typeBounds else errorMessageBounds) p = .ok c.payload := by
   constructor
   · intro h
     obtain ⟨⟨l⟩⟩ := bs
@@ -534,8 +536,7 @@ theorem decodeResponseChunk_eq_ok_iff
               apply ByteArray.ext
               simp
       · rename_i _ hne
-        cases hp : decodePayload maxPayloadSize
-            { minLength := 0, maxLength := MAX_ERROR_MESSAGE_SIZE } ⟨rest.toArray⟩ with
+        cases hp : decodePayload maxPayloadSize errorMessageBounds ⟨rest.toArray⟩ with
         | error e => simp [hp, bind, Except.bind] at h
         | ok payload =>
           simp only [hp, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h

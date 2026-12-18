@@ -38,10 +38,10 @@ attribute [local instance high] Snappy.decideLeLength Snappy.decideLengthLt
 The payload has the bounds of its SSZ type and the payload cap.
 
 Bytes may follow the payload, and the reader reads none past the bound on compressed bytes. -/
-def readPayload (maxPayloadSize : UInt64) (bounds : LengthBounds) (bs : List UInt8) :
+def readPayload (maxPayloadSize : UInt64) (typeBounds : LengthBounds) (bs : List UInt8) :
     Except ReqRespError (ByteArray × List UInt8) := do
   -- The header, within the bounds, and the bound `32 + n + n / 6` on the bytes read after it.
-  let header ← readPayloadHeader maxPayloadSize bounds bs
+  let header ← readPayloadHeader maxPayloadSize typeBounds bs
   let declared := header.declaredLength
   let compressedBound := header.maxCompressedLength
   let rest := header.afterPrefix
@@ -141,10 +141,7 @@ where
       -- The code alone ends the stream, so the reason has the code even if the message is invalid.
       else
         { chunks := read.reverse
-          stop :=
-            .errorCode code
-              ((readPayload maxPayloadSize { minLength := 0, maxLength := MAX_ERROR_MESSAGE_SIZE }
-                  bs).map (·.1)) }
+          stop := .errorCode code ((readPayload maxPayloadSize errorMessageBounds bs).map (·.1)) }
 
 /-! ## The responding side -/
 

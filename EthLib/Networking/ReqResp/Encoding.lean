@@ -151,6 +151,9 @@ structure LengthBounds where
   maxLength : UInt64
 deriving DecidableEq, Repr
 
+/-- The bounds of an error message: none below, and at most the largest error message. -/
+def errorMessageBounds : LengthBounds := { minLength := 0, maxLength := MAX_ERROR_MESSAGE_SIZE }
+
 /-- A length prefix that was read: its declared length, the bound that it sets, and what follows. -/
 structure PayloadHeader where
   /-- The length of the SSZ bytes that the prefix declares. -/
@@ -164,7 +167,7 @@ structure PayloadHeader where
 /-- A payload's declared length, the bound on its compressed bytes, and the bytes after its header.
 
 The declared length is within the payload cap and the encoding bounds of the SSZ type. -/
-def readPayloadHeader (maxPayloadSize : UInt64) (bounds : LengthBounds) (bs : List UInt8) :
+def readPayloadHeader (maxPayloadSize : UInt64) (typeBounds : LengthBounds) (bs : List UInt8) :
     Except ReqRespError PayloadHeader := do
   -- The header is the length `n` of the SSZ bytes, an unsigned varint of at most ten bytes.
   --
@@ -174,10 +177,10 @@ def readPayloadHeader (maxPayloadSize : UInt64) (bounds : LengthBounds) (bs : Li
   let (header, rest) := Varint.split bs
   let declared ← (Varint.decode header).mapError .varint
   -- `n` is at most the smaller of the largest encoding of the type and the payload cap.
-  let bound := min bounds.maxLength maxPayloadSize
+  let bound := min typeBounds.maxLength maxPayloadSize
   if bound < declared then throw (.lengthOutOfBounds declared bound)
   -- `n` is at least the smallest encoding, since a shorter payload cannot be of that type.
-  if declared < bounds.minLength then throw (.lengthBelowMinimum declared bounds.minLength)
+  if declared < typeBounds.minLength then throw (.lengthBelowMinimum declared typeBounds.minLength)
   -- At most `32 + n + n / 6` bytes may follow the header.
   let compressedBound ← (maxCompressedLen declared).mapError .arith
   return {
@@ -192,10 +195,10 @@ The caller deserializes the bytes, since it knows their SSZ type.
 The reader of a payload stops at the chunk that completes the declared length.
 
 Any byte after that chunk makes the payload invalid. -/
-def decodePayload (maxPayloadSize : UInt64) (bounds : LengthBounds) (bs : ByteArray) :
+def decodePayload (maxPayloadSize : UInt64) (typeBounds : LengthBounds) (bs : ByteArray) :
     Except ReqRespError ByteArray := do
   -- The header, within the bounds, and the bound `32 + n + n / 6` on the bytes after it.
-  let header ← readPayloadHeader maxPayloadSize bounds bs.data.toList
+  let header ← readPayloadHeader maxPayloadSize typeBounds bs.data.toList
   let declared := header.declaredLength
   let compressedBound := header.maxCompressedLength
   let rest := header.afterPrefix
@@ -244,7 +247,7 @@ Both payloads are also at most the payload cap.
 An error carries no context bytes, and its payload is an error message of at most 256 bytes.
 
 A chunk is a response code, then context bytes, then a payload. -/
-def decodeResponseChunk (maxPayloadSize : UInt64) (contextBytes : Nat) (bounds : LengthBounds)
+def decodeResponseChunk (maxPayloadSize : UInt64) (contextBytes : Nat) (typeBounds : LengthBounds)
     (bs : ByteArray) : Except ReqRespError ResponseChunk :=
   match bs.data.toList with
   -- A chunk starts with its response code, one byte.
@@ -255,13 +258,12 @@ def decodeResponseChunk (maxPayloadSize : UInt64) (contextBytes : Nat) (bounds :
     | .success => do
       if rest.length < contextBytes then throw (.contextTruncated contextBytes rest.length)
       let payload ←
-        decodePayload maxPayloadSize bounds ⟨(rest.drop contextBytes).toArray⟩
+        decodePayload maxPayloadSize typeBounds ⟨(rest.drop contextBytes).toArray⟩
       return { code := .success, context := ⟨(rest.take contextBytes).toArray⟩, payload }
     -- An error code: no context bytes, then an error message of at most 256 bytes.
     | code => do
       let payload ←
-        decodePayload maxPayloadSize { minLength := 0, maxLength := MAX_ERROR_MESSAGE_SIZE }
-          ⟨rest.toArray⟩
+        decodePayload maxPayloadSize errorMessageBounds ⟨rest.toArray⟩
       return { code, context := ByteArray.empty, payload }
 
 /-- A response chunk that decodes to `chunk`, with its payload in uncompressed Snappy frames.

@@ -35,18 +35,14 @@ theorem requestBounds_eq {shape : Desc} (h : requestDesc preset config fork id =
   simp [requestBounds, h]
 
 /-- A request payload that decodes at the bounds of its protocol is within its type's bounds. -/
-theorem withinBounds_of_decodePayload_request {shape : Desc} {lo hi : UInt64}
+theorem withinBounds_of_decodePayload_request {shape : Desc} {typeBounds : LengthBounds}
     {bs data : ByteArray} (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
     (h : requestDesc preset config fork id = some shape)
-    (hb : requestBounds preset config fork id = some { minLength := lo, maxLength := hi })
-    (hd : decodePayload config.MAX_PAYLOAD_SIZE { minLength := lo, maxLength := hi }
-      bs = .ok data) :
+    (hb : requestBounds preset config fork id = some typeBounds)
+    (hd : decodePayload config.MAX_PAYLOAD_SIZE typeBounds bs = .ok data) :
     shape.minSize ≤ data.size ∧ ∀ bound, shape.maxSize = some bound → data.size ≤ bound := by
   rw [requestBounds_eq h, Option.some.injEq] at hb
-  obtain ⟨rfl, rfl⟩ : (payloadBounds config.MAX_PAYLOAD_SIZE shape).minLength = lo ∧
-      (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength = hi := by
-    rw [hb]
-    exact ⟨rfl, rfl⟩
+  subst hb
   exact withinBounds_of_decodePayload hcap hd
 
 /-- A request that a client serializes, within the payload cap, decodes at its bounds.
@@ -62,16 +58,14 @@ theorem decodePayload_request {α : Type} [SszType α] [LawfulSszType α] {a : �
     (wrote : SszType.serialize a = .ok data)
     -- The serialized request is within the payload cap.
     (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat) :
-    -- The protocol has bounds `lo` and `hi` on a request,
-    ∃ lo hi, requestBounds preset config fork id = some { minLength := lo, maxLength := hi } ∧
+    -- The protocol has bounds `typeBounds` on a request,
+    ∃ typeBounds, requestBounds preset config fork id = some typeBounds ∧
       -- the encoded payload decodes at those bounds back to `data`,
-      decodePayload config.MAX_PAYLOAD_SIZE { minLength := lo, maxLength := hi }
-        (encodePayload data) = .ok data ∧
+      decodePayload config.MAX_PAYLOAD_SIZE typeBounds (encodePayload data) = .ok data ∧
       -- and `data` deserializes to the request.
       SszType.deserialize α data = .ok a := by
-  refine ⟨(payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).minLength,
-    (payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).maxLength,
-    requestBounds_eq h, ?_, SszType.deserialize_serialize wrote⟩
+  refine ⟨payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α), requestBounds_eq h, ?_,
+    SszType.deserialize_serialize wrote⟩
   have untyped := SszType.serialize_ok_iff.mp wrote
   have := decodePayload_encodePayload_of_serialize hcap (LawfulSszType.fits a) untyped within
   simpa using this
