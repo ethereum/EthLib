@@ -556,7 +556,7 @@ theorem receiveHandshake_replay {node : LocalNode} {rand rand' : Randoms} {now l
 
 /-- While a challenge is pending, a handshake packet changes nothing exactly when it fails to open.
 
-So a replay that comes after a new challenge is ignored unless it opens under that challenge. -/
+So a replay after a new challenge is ignored exactly when it fails to open under that challenge. -/
 theorem receiveHandshake_eq_self_iff {node : LocalNode} {rand : Randoms} {now : Nat}
     -- The state, the peer at an endpoint, and the record and bytes of the handshake packet.
     {state : NodeState} {key : SessionCacheKey} {record bytes : ByteArray}
@@ -577,11 +577,8 @@ theorem receiveHandshake_eq_self_iff {node : LocalNode} {rand : Randoms} {now : 
     | ok received =>
       -- An opened packet removes the challenge, which the state still holds.
       have gone := getElem?_challenges_receiveHandshake (rand := rand) stored known opens
-      have held : (state.challenges[key]?).isSome := by
-        unfold NodeState.challenge? at stored
-        split at stored <;> simp_all
-      simp only [same] at gone
-      simp [gone] at held
+      rw [same, (challenge?_eq_some.mp stored).1] at gone
+      cases gone
   · rintro ⟨error, fails⟩
     simp only [receiveHandshake, stored, known, fails]
 
