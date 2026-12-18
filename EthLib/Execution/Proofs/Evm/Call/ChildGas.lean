@@ -148,10 +148,7 @@ private theorem payCall_subCall_le
     have := LawfulGasMeter.gasLeft_le_gasHeld evm.gas
     have enough : extraGas + memoryCost ≤ GasMeter.gasLeft evm.gas := by
       have : extraGas ≤ (messageCallGas fork call.value call.gas.toNat (GasMeter.gasLeft evm.gas)
-          memoryCost extraGas).cost := by
-        unfold messageCallGas messageCallGasUsing
-        dsimp only
-        omega
+          memoryCost extraGas).cost := extraGas_le_cost
       omega
     refine ⟨GasMeter.gasLeft evm.gas - memoryCost - extraGas, by omega, ?_⟩
     rw [messageCallGas_of_le hfork enough]

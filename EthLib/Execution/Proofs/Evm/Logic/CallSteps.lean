@@ -74,8 +74,8 @@ theorem callStep_fails_of_routes
     simp only [hG, c1, c2, and_self, and_false, ↓reduceIte]
     exact .inr ⟨_, rfl, rfl, nofun⟩
   -- Up to BPO5, the charge of the call fails and the frame halts.
-  have hle : cb + dc ≤ (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost := by
-    simp [messageCallGas, messageCallGasUsing]
+  have hle : cb + dc ≤ (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost :=
+    extraGas_le_cost
   have c3 : evm.gas <
       (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost + growth.cost := by omega
   simp only [hG, c3, false_and, ↓reduceIte]

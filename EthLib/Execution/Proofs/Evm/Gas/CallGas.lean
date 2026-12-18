@@ -20,6 +20,14 @@ namespace EthLib.Execution.Evm
 open EthLib.Base (Fork U256)
 open GasCosts
 
+/-- A call pays at least its extra price. -/
+theorem extraGas_le_cost {fork : Fork} {value : U256} {gas gasLeft memoryCost extraGas : Nat}
+    {stipend : Nat} :
+    extraGas ≤ (messageCallGas fork value gas gasLeft memoryCost extraGas stipend).cost := by
+  unfold messageCallGas messageCallGasUsing
+  dsimp only
+  split <;> omega
+
 /-- A callee gets less gas than its caller had before a call that it could pay. -/
 theorem subCall_lt_gasLeft {fork : Fork} {value : U256} {gas gasLeft memoryCost extraGas : Nat}
     {stipend : Nat} (pos : 0 < extraGas) (above : value ≠ 0 → stipend < extraGas)

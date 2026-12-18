@@ -5187,6 +5187,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rules for CALL and CALLCODE with a value that the depth limit stops or that the gas does not cover ([#6654](https://github.com/ethereum/EthLib/pull/6654)).
+  `callValueSkip`, `callcodeValueSkip`, `callStep_value_skip` and `callStep_callcode_value_skip` (`Execution/Proofs/Evm/Logic/Call.lean`) replace `callValueLow`, `callcodeValueLow`, `callStep_value_low` and `callStep_callcode_value_low`.
+  Each takes a balance below the value or a depth at the limit; a caller of the old theorem passes `.inl` of its balance hypothesis.
+  `callStep_value_fails` and `callStep_callcode_value_fails` (new, same file) state that the step fails, or halts the frame with an error, when the gas is below the price before the gas the call passes on.
+  `finishCall_eq_skip` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) states that both cases end the call in the same frame, and `extraGas_le_cost` (new, `Execution/Proofs/Evm/Gas/CallGas.lean`) that a call pays at least its extra price.
 - In Lean and Python, the gossipsub router runs the partial message extension beside full messages (fixes [#6542](https://github.com/ethereum/EthLib/issues/6542)).
   `PartialMode` and `RouterState.peerPartial` (new, `Networking/Gossip/Router.lean`) record what the last subscription change of a peer says of partial messages on a topic.
   It asks for them, it can send them, or neither (`PartialMode.neither`).
