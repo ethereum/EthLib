@@ -5,6 +5,7 @@ public import EthLib.Base.Proofs.Bytes
 public import EthLib.Serialization.E2store
 import EthLib.Serialization.Proofs.Ssz.Codec.CanonicalTable
 import EthLib.Serialization.Proofs.Ssz.Codec.DecodeFits
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: the e2store records read back
@@ -862,5 +863,11 @@ theorem readIndex_encodeIndex {index : Index} (start : index.start < 2 ^ 64)
     (range : ∀ offset ∈ index.offsets, -2 ^ 63 ≤ offset ∧ offset < 2 ^ 63) :
     readIndex (encodeIndex index) = .ok index :=
   readIndex_eq_ok_iff.mpr ⟨start, count, range, rfl⟩
+
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Serialization.E2store.E2storeError.code_injective
+    (e₁ e₂ : EthLib.Serialization.E2store.E2storeError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective EthLib.Serialization.E2store.E2storeError.code
 
 end EthLib.Serialization.E2store

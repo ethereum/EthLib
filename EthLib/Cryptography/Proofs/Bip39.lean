@@ -8,6 +8,7 @@ public import EthLib.Cryptography.Bip39
 public import EthLib.Cryptography.Proofs.Hash.Pbkdf2
 public import EthLib.Cryptography.Proofs.Hash.Sha256
 public import EthLib.Cryptography.Proofs.Unicode
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: BIP-39 mnemonics and seeds
@@ -521,5 +522,11 @@ theorem seed_eq_of_nfkd_eq {mnemonic mnemonic' passphrase passphrase' : String}
     seed mnemonic passphrase = seed mnemonic' passphrase' := by
   unfold seed password
   rw [salt_eq, salt_eq, sentences, passphrases]
+
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Cryptography.Bip39.MnemonicError.code_injective
+    (e₁ e₂ : EthLib.Cryptography.Bip39.MnemonicError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective EthLib.Cryptography.Bip39.MnemonicError.code
 
 end EthLib.Cryptography.Bip39

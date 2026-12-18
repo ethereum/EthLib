@@ -5,6 +5,7 @@ public import EthLib.Networking.Proofs.Encoding.IpAddress
 public import EthLib.Base.Proofs.Bytes
 public import EthLib.Base.Proofs.Digits
 import EthLib.Base.Proofs.List
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: the default data of a builder from its URL
@@ -281,5 +282,11 @@ theorem urlHost_eq_of_defaultAuthData_eq {url url' : String} {data : ByteArray}
       simp only [hostText, List.cons_append, List.cons.injEq, true_and,
         List.append_cancel_right_eq] at htext
       rw [compressIpv6_injective false (String.toList_inj.1 htext)]
+
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Consensus.BuilderApi.AuthDataError.code_injective
+    (e₁ e₂ : EthLib.Consensus.BuilderApi.AuthDataError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective EthLib.Consensus.BuilderApi.AuthDataError.code
 
 end EthLib.Consensus.BuilderApi

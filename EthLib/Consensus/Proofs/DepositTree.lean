@@ -7,6 +7,7 @@ public import EthLib.Serialization.Proofs.Ssz.Merkle.Tree
 public import EthLib.Serialization.Proofs.Ssz.Typed.RootedList
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
 import EthLib.Serialization.Proofs.Ssz.Merkle.Branch
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: the deposit tree computes the SSZ deposit root
@@ -1432,6 +1433,12 @@ theorem getSnapshot_fromSnapshot {snapshot : DepositTreeSnapshot} {rebuilt : Dep
     subst same
     simp [bind, Except.bind, pure, Except.pure, bound]
   · cases built
+
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Consensus.DepositTreeError.code_injective
+    (e₁ e₂ : EthLib.Consensus.DepositTreeError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective EthLib.Consensus.DepositTreeError.code
 
 end DepositTree
 

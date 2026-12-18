@@ -538,4 +538,10 @@ theorem code_injective (e₁ e₂ : ReqRespError) (h : e₁.code = e₂.code) :
 theorem code_ne_zero (e : ReqRespError) : e.code ≠ 0 := by
   cases e <;> simp only [ReqRespError.code] <;> decide
 
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Networking.ReqResp.ReqRespError.code_injective
+    (e₁ e₂ : EthLib.Networking.ReqResp.ReqRespError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective EthLib.Networking.ReqResp.ReqRespError.code
+
 end EthLib.Networking.Proofs.ReqResp.Encoding

@@ -7,6 +7,7 @@ public import EthLib.Networking.Proofs.Libp2p.PeerId
 public import EthLib.Serialization.Proofs.Der
 import EthLib.Cryptography.Proofs.Secp256r1.Encoding
 public import EthLib.Base.Except
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Certificate authentication checks
@@ -1259,5 +1260,11 @@ theorem size_of_readP256_eq_ok {spki : ByteArray} {point : Cryptography.Secp256r
   obtain ⟨key, hdec, hspki⟩ := readP256_eq_ok_iff.mp h
   rw [size_eq_length, hspki, List.length_append, length_of_decodeUncompressed hdec]
   rfl
+
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Networking.Libp2p.Tls.TlsCertError.code_injective
+    (e₁ e₂ : EthLib.Networking.Libp2p.Tls.TlsCertError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective EthLib.Networking.Libp2p.Tls.TlsCertError.code
 
 end EthLib.Networking.Proofs.Libp2p.Tls

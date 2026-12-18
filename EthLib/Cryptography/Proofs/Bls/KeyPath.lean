@@ -9,6 +9,7 @@ import EthLib.Base.Except
 import EthLib.Base.Proofs.Forall2
 import Init.Data.Nat.ToString
 import Init.Data.String.Lemmas.Pattern.Split.Char
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: ERC-2334 key paths
@@ -294,5 +295,11 @@ theorem parsePath_toString (path : Path) : parsePath path.toString = .ok path :=
     parseIndex_toString PURPOSE, ?_⟩
   exact List.forall₂_map_left_iff.mpr
     (List.forall₂_same.mpr fun index _ => parseIndex_toString index)
+
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Cryptography.Bls.KeyPath.KeyPathError.code_injective
+    (e₁ e₂ : EthLib.Cryptography.Bls.KeyPath.KeyPathError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective EthLib.Cryptography.Bls.KeyPath.KeyPathError.code
 
 end EthLib.Cryptography.Bls.KeyPath

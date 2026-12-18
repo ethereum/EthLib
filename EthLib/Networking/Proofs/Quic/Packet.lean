@@ -3,6 +3,7 @@ module
 public import EthLib.Networking.Quic.Packet
 public import EthLib.Networking.Proofs.Quic.Wire
 public import Mathlib.Tactic.SplitIfs
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: QUIC packet headers
@@ -566,5 +567,11 @@ theorem decodePacketNumber_encodePacketNumber_of_packetNumberWidth (number : Var
   simpa [encodePacketNumber] using
     decodePacketNumber_encodePacketNumberList_of_packetNumberWidth number largestAcked width
       selected expected afterAcknowledged atMost
+
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Networking.Quic.Packet.WidthError.code_injective
+    (e₁ e₂ : EthLib.Networking.Quic.Packet.WidthError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective EthLib.Networking.Quic.Packet.WidthError.code
 
 end EthLib.Networking.Quic.Packet
