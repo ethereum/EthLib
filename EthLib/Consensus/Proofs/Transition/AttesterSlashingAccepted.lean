@@ -70,34 +70,21 @@ private theorem isValidIndexedAttestation_single {config : Config} {checks : Sig
     Except.mapError, bind, Except.bind, pure, Except.pure, List.mapM_cons, Functor.map,
     Except.map]
 
-/-- An attester slashing of one validator by its two signatures does what slashing it does.
-
-The conditions are these:
-
-- Each attestation names the validator alone, and the two data are a double or surround vote.
-- Each signature verifies in the attester domain that the state reads at its target epoch.
-- The validator is slashable at the epoch of the state.
-  It is active, not slashed and not yet withdrawable.
-- From Gloas, the limit of attesters of an indexed attestation is at least one.
-
-Then the state accepts the slashing exactly when it can slash the validator.
-
-Both then give the same result. -/
+/-- An attester slashing of one validator by its two signatures does what slashing it does. -/
 theorem processAttesterSlashing_eq_slashValidator_of_single {config : Config}
     {checks : SignatureChecks}
     {state : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
     {index : ValidatorIndex} {validator : Validator}
     -- The first attestation names the validator alone, so it carries the signature of that key.
     (first : slashing.attestation1.attestingIndices.data.toList = [index])
-    -- The second attestation names the validator alone too.
+    -- The second names the validator alone too, so from Gloas the attester limit is at least one.
     (second : slashing.attestation2.attestingIndices.data.toList = [index])
     -- The two data are a double or surround vote.
     (conflict :
       isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true)
+    -- The validator at `index` is `validator`.
     (found : getValidator state index = .ok validator)
-    -- The validator is slashable at the epoch of the state.
-    --
-    -- So it is not slashed, it is activated, and it is not yet withdrawable.
+    -- The validator is slashable at the current epoch: not slashed, activated, not withdrawable.
     (slashable : isSlashableValidator validator (getCurrentEpoch state) = true)
     -- The first signature verifies in the attester domain that the state reads at its target epoch.
     (signedFirst : SignsAttestationAt config checks state validator.pubkey
@@ -105,6 +92,7 @@ theorem processAttesterSlashing_eq_slashValidator_of_single {config : Config}
     -- The second signature verifies in the same way, at the target epoch of its own data.
     (signedSecond : SignsAttestationAt config checks state validator.pubkey
       slashing.attestation2.data slashing.attestation2.signature) :
+    -- The step accepts the slashing exactly when it can slash the validator, with the same result.
     processAttesterSlashing config checks state slashing =
       liftAccessor (slashValidator config state index) := by
   have valid1 := isValidIndexedAttestation_single first found signedFirst
@@ -334,8 +322,9 @@ theorem processAttesterSlashing_eq_noneSlashed_iff {config : Config} {checks : S
     -- The two data are a double or surround vote.
     (conflict :
       isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true)
-    -- Both indexed attestations are valid in the state.
+    -- The first indexed attestation is valid in the state.
     (valid1 : isValidIndexedAttestation config checks state slashing.attestation1 = .ok true)
+    -- The second indexed attestation is valid in the state.
     (valid2 : isValidIndexedAttestation config checks state slashing.attestation2 = .ok true) :
     -- The step fails with the error that no validator is slashed, which counts the ones in both.
     processAttesterSlashing config checks state slashing =

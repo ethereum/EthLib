@@ -97,10 +97,14 @@ private theorem DepartureCoverage.of_accessor {f h : Fork} {s : BeaconState pres
 private theorem DepartureCoverage.append {f h k : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} {u : BeaconState preset k}
     {first second : List (IndexedDepartureCall preset config)}
-    -- The calls `first` cover the new exits from `s` to `t`, and `second` those from `t` to `u`.
-    (one : DepartureCoverage s t first) (two : DepartureCoverage t u second)
-    -- Each step keeps each validator at its position, with its assigned epochs.
-    (lifeOne : RegistryLifecycle s t) (lifeTwo : RegistryLifecycle t u)
+    -- The calls `first` cover the new exits from `s` to `t`.
+    (one : DepartureCoverage s t first)
+    -- The calls `second` cover the new exits from `t` to `u`.
+    (two : DepartureCoverage t u second)
+    -- From `s` to `t`, each validator stays at its position, with its assigned epochs.
+    (lifeOne : RegistryLifecycle s t)
+    -- From `t` to `u`, each validator stays at its position, with its assigned epochs.
+    (lifeTwo : RegistryLifecycle t u)
     -- From `s` to `t`, each validator of `s` keeps its effective balance.
     (balances : ∀ (i : Nat) (old next : Validator), s.validators.data[i]? = some old →
       t.validators.data[i]? = some next → next.effectiveBalance = old.effectiveBalance) :
@@ -125,10 +129,14 @@ private theorem DepartureCoverage.append {f h k : Fork} {s : BeaconState preset 
 private theorem DepartureCoverage.append_of_effectiveKept {f h k : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h} {u : BeaconState preset k}
     {first second : List (IndexedDepartureCall preset config)}
-    -- The calls `first` cover the new exits from `s` to `t`, and `second` those from `t` to `u`.
-    (one : DepartureCoverage s t first) (two : DepartureCoverage t u second)
-    -- Each step keeps each validator at its position, with its assigned epochs.
-    (lifeOne : RegistryLifecycle s t) (lifeTwo : RegistryLifecycle t u)
+    -- The calls `first` cover the new exits from `s` to `t`.
+    (one : DepartureCoverage s t first)
+    -- The calls `second` cover the new exits from `t` to `u`.
+    (two : DepartureCoverage t u second)
+    -- From `s` to `t`, each validator stays at its position, with its assigned epochs.
+    (lifeOne : RegistryLifecycle s t)
+    -- From `t` to `u`, each validator stays at its position, with its assigned epochs.
+    (lifeTwo : RegistryLifecycle t u)
     -- From `s` to `t`, each position of the registry of `s` keeps its effective balance.
     (balances : ∀ i, i < s.validators.data.size →
       effectiveAt ⟨h, t⟩ i = effectiveAt ⟨f, s⟩ i) :
@@ -586,8 +594,10 @@ private theorem ExitRateBelow.of_validators {fork : Fork} {s t : BeaconState pre
 private theorem upgrades_departureQueues {s t : ForkedBeaconState preset}
     -- The fork of `s` is Electra or later.
     (electra : .pectra ≤ s.fork)
-    -- The upgrades due take `s` to `t`, whose fork is Electra or later.
-    (ok : processUpgrades config checks s = .ok t) (targetElectra : .pectra ≤ t.fork) :
+    -- The upgrades due take `s` to `t`.
+    (ok : processUpgrades config checks s = .ok t)
+    -- The fork of `t` is Electra or later.
+    (targetElectra : .pectra ≤ t.fork) :
     -- The departure queues and the partial withdrawals stay.
     departureQueues targetElectra t.state = departureQueues electra s.state ∧
       -- The registry stays.
@@ -848,8 +858,10 @@ theorem processUpgrades_retained_data {preset : Preset} {config : Config}
     {checks : SignatureChecks} {s t : ForkedBeaconState preset}
     -- The fork of `s` is Electra or later.
     (electra : .pectra ≤ s.fork)
-    -- The upgrades due take `s` to `t`, whose fork is Electra or later.
-    (ok : processUpgrades config checks s = .ok t) (targetElectra : .pectra ≤ t.fork) :
+    -- The upgrades due take `s` to `t`.
+    (ok : processUpgrades config checks s = .ok t)
+    -- The fork of `t` is Electra or later.
+    (targetElectra : .pectra ≤ t.fork) :
     -- The registry stays.
     t.state.validators.data = s.state.validators.data ∧
       -- The balances stay.

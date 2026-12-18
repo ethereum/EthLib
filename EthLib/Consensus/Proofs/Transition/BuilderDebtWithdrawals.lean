@@ -50,7 +50,9 @@ private theorem paidUnder_eq_owedBy {index : BuilderIndex} :
       · simp [same, named]
 
 /-- A queued withdrawal whose index aliases that of a builder is its own or pays nothing. -/
-private theorem BuilderDebtSettled.alias {gloas : .glamsterdam ≤ fork}
+private theorem BuilderDebtSettled.alias
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The form inside a block holds at `state`.
     (holds : BuilderDebtSettled state gloas)
     -- The registry of builders holds at most 2^40 entries.
@@ -195,7 +197,9 @@ private theorem getBuilderBalanceAfterWithdrawals_ok {gloas : .glamsterdam ≤ f
 /-! ## The sweep of builders -/
 
 /-- The sweep of builders pays nothing to a builder that has not started to exit. -/
-private theorem getBuildersSweepWithdrawals_withdrawnFrom_zero {gloas : .glamsterdam ≤ fork}
+private theorem getBuildersSweepWithdrawals_withdrawnFrom_zero
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {start : WithdrawalIndex} {prior swept : Array Withdrawal} {next : WithdrawalIndex}
     {processed : Nat}
     -- The sweep of builders, after the withdrawals `prior`, gives the withdrawals `swept`.
@@ -229,7 +233,9 @@ private theorem getBuildersSweepWithdrawals_withdrawnFrom_zero {gloas : .glamste
   exact early (Uint64.eq_of_le_max ready)
 
 /-- The sweep of builders keeps the total of a builder within its balance. -/
-private theorem getBuildersSweepWithdrawals_withdrawnFrom_le {gloas : .glamsterdam ≤ fork}
+private theorem getBuildersSweepWithdrawals_withdrawnFrom_le
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {start : WithdrawalIndex} {prior swept : Array Withdrawal} {next : WithdrawalIndex}
     {processed : Nat}
     -- The sweep of builders, after the withdrawals `prior`, gives the withdrawals `swept`.
@@ -275,8 +281,12 @@ private theorem getBuildersSweepWithdrawals_withdrawnFrom_le {gloas : .glamsterd
 /-! ## What the expected withdrawals take from a builder -/
 
 /-- From Gloas, what the expected withdrawals take from a builder of the registry. -/
-private theorem getExpectedWithdrawals_builder (gloas : .glamsterdam ≤ fork)
-    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+private theorem getExpectedWithdrawals_builder
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    {expected : ExpectedWithdrawals}
     -- The form inside a block holds at `state`.
     (holds : BuilderDebtSettled state gloas)
     -- The registry of validators holds at most 2^40 entries.
@@ -393,24 +403,24 @@ private theorem applyExpectedWithdrawals_kept (gloas : .glamsterdam ≤ fork)
     BuildersKept.trans (fun _ _ _ ok => applyWithdrawal_kept gloas ok) appliedOk).trans
     (BuildersKept.of_eq builders)
 
-/-- From Gloas, the withdrawals of a block keep each builder's debt covered.
-
-This assumes that each registry holds at most 2^40 entries.
-
-It also assumes that the epoch is before the far future one. -/
-theorem BuilderDebtSettled.processWithdrawals {gloas : .glamsterdam ≤ fork}
-    {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+/-- From Gloas, the withdrawals of a block keep each builder's debt covered. -/
+theorem BuilderDebtSettled.processWithdrawals
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- The form inside a block holds at `state`.
     (holds : BuilderDebtSettled state gloas)
-    -- Nothing in the state transition bounds the registries.
-    --
-    -- So the theorems on the debt assume both bounds.
+    -- The registry of validators holds at most 2^40 entries, a bound no transition step enforces.
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders holds at most 2^40 entries, which is assumed for the same reason.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
-    -- The epoch is before the far future one.
-    --
-    -- It holds when an epoch has two slots or more.
+    -- The epoch is not the far future one, which holds when an epoch has two slots or more.
     (early : getCurrentEpoch state ≠ FAR_FUTURE_EPOCH)
+    -- The withdrawals take `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after) :
+    -- The form inside a block holds at `after`.
     BuilderDebtSettled after gloas := by
   cases full : isParentBlockFull state gloas
   · rw [processWithdrawals_of_parentEmpty payload gloas full, Except.ok.injEq] at computed
@@ -507,8 +517,12 @@ theorem processWithdrawals_builderKeys {gloas : .glamsterdam ≤ fork}
     rfl (fun _ applied => (applyExpectedWithdrawals_kept gloas applied).2.2 i) computed
 
 /-- From Gloas, the expected withdrawals take from each registered builder at most its balance. -/
-theorem BuilderDebtSettled.withdrawnFrom_le {gloas : .glamsterdam ≤ fork}
-    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+theorem BuilderDebtSettled.withdrawnFrom_le
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    {expected : ExpectedWithdrawals}
     -- The debt of each builder is covered, in the form inside a block.
     (holds : BuilderDebtSettled state gloas)
     -- The registry of validators holds at most 2^40 entries.
@@ -543,8 +557,12 @@ theorem BuilderDebtSettled.withdrawnFrom_le {gloas : .glamsterdam ≤ fork}
   omega
 
 /-- From Gloas, after a full parent, the withdrawals lower a builder's balance by what they take. -/
-theorem BuilderDebtSettled.processWithdrawals_builderBalance {gloas : .glamsterdam ≤ fork}
-    {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+theorem BuilderDebtSettled.processWithdrawals_builderBalance
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     {expected : ExpectedWithdrawals}
     -- The debt of each builder is covered, in the form inside a block.
     (holds : BuilderDebtSettled state gloas)

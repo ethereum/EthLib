@@ -461,7 +461,9 @@ private theorem consolidationEpoch_lt {electra : .pectra ≤ fork} {balance : Gw
   omega
 
 /-- The source of a consolidation had not started to exit, and exits after the fixed epoch. -/
-private theorem blockKeeps_queueConsolidation {electra : .pectra ≤ fork}
+private theorem blockKeeps_queueConsolidation
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {sourceIndex : ValidatorIndex} {source : Validator} {targetIndex : ValidatorIndex}
     -- The source is the validator at its index.
     (found : state.validators.data[sourceIndex.toNat]? = some source)
@@ -1200,8 +1202,10 @@ private theorem beforeVotes_processEth1Data {before : fork < .hegota}
 theorem getAttestingIndices_eq_of_foldlM {first last : BeaconState preset fork}
     -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The start `first` has the slot of `state`, and keeps its activity up to its current epoch.
-    (slotEq : first.slot = state.slot) (active : ActiveKept (getCurrentEpoch state) state first)
+    -- The start `first` has the slot of `state`.
+    (slotEq : first.slot = state.slot)
+    -- The start `first` keeps the activity of `state` up to the current epoch of `state`.
+    (active : ActiveKept (getCurrentEpoch state) state first)
     -- Of the RANDAO mixes, `first` differs from `state` at most at the one of its current epoch.
     (mixes : MixesKeptBut (getCurrentEpoch state) state first)
     {parentSlot : Slot} {attestations : List (Attestation preset fork)}
@@ -1281,8 +1285,8 @@ theorem getAttestingIndices_attestationsStart
     -- The attestations of the block, processed in order from `first`, give `last`.
     (attested : block.body.attestations.data.toList.foldlM
       (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok last)
-    -- The attestation is one of the block.
     {attestation : Attestation preset fork}
+    -- The attestation is one of the block.
     (member : attestation ∈ block.body.attestations.data.toList) :
     -- At `first`, its attesters are those of `state`.
     getAttestingIndices first attestation = getAttestingIndices state attestation :=

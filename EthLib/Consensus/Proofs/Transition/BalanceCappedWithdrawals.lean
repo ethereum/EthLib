@@ -122,7 +122,9 @@ theorem getPendingPartialWithdrawals_loop_unnamed {state : BeaconState preset fo
 
 /-- From Electra: the queued partial withdrawals read only entries withdrawable by the epoch. -/
 theorem getPendingPartialWithdrawals_taken {state : BeaconState preset fork}
-    {electra : .pectra ≤ fork} {start next : WithdrawalIndex}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    {start next : WithdrawalIndex}
     {prior partials : Array Withdrawal} {count : Nat}
     -- The pass over the queue pays `partials` and reads `count` entries.
     (computed : getPendingPartialWithdrawals state electra start prior =
@@ -144,8 +146,9 @@ theorem getPendingPartialWithdrawals_taken {state : BeaconState preset fork}
 private theorem getValidatorsSweepWithdrawals_loop_floor {state : BeaconState preset fork}
     {prior : Array Withdrawal} {epoch : Epoch} {count limit : Nat} {index : ValidatorIndex}
     {validator : Validator} {balance : Gwei} {floor : Nat}
-    -- The validator at `index` has the balance `balance`.
+    -- The validator at `index` is `validator`.
     (found : state.validators.data[index.toNat]? = some validator)
+    -- Its balance is `balance`.
     (held : state.balances.data[index.toNat]? = some balance)
     -- It is not yet withdrawable at `epoch`.
     (unwithdrawable : epoch < validator.withdrawableEpoch)
@@ -226,8 +229,9 @@ private theorem getValidatorsSweepWithdrawals_loop_floor {state : BeaconState pr
 theorem getValidatorsSweepWithdrawals_loop_capped {state : BeaconState preset fork}
     {prior : Array Withdrawal} {count limit : Nat} {index : ValidatorIndex}
     {validator : Validator} {balance : Gwei}
-    -- The validator at `index` has the balance `balance`.
+    -- The validator at `index` is `validator`.
     (found : state.validators.data[index.toNat]? = some validator)
+    -- Its balance is `balance`.
     (held : state.balances.data[index.toNat]? = some balance)
     -- It is not yet withdrawable.
     (unwithdrawable : getCurrentEpoch state < validator.withdrawableEpoch) :
@@ -250,8 +254,10 @@ theorem getValidatorsSweepWithdrawals_loop_capped {state : BeaconState preset fo
 
 /-- Before Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor. -/
 theorem getExpectedWithdrawals_sweep_floor {state : BeaconState preset fork}
-    -- The fork is Capella or later and before Gloas.
-    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} (before : fork < .glamsterdam)
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
     -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected) {index : ValidatorIndex}
     -- The validator at `index` is `validator`.
@@ -293,7 +299,9 @@ theorem getExpectedWithdrawals_sweep_floor {state : BeaconState preset fork}
 
 /-- The expected withdrawals leave a validator that may not yet withdraw its capped balance. -/
 theorem getExpectedWithdrawals_capped {state : BeaconState preset fork}
-    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} {index : ValidatorIndex}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    {expected : ExpectedWithdrawals} {index : ValidatorIndex}
     -- The fork is before Gloas, or the index names no builder.
     (named : fork < .glamsterdam ∨ isBuilderIndex index = false)
     -- The state expects the withdrawals `expected`.
@@ -395,11 +403,14 @@ theorem applyWithdrawals_unnamed {index : Nat} :
 
 /-- The withdrawals of a block keep the capped balance of a validator that may not yet withdraw. -/
 theorem processWithdrawals_capped {state after : BeaconState preset fork}
-    {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawals of the block take `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after) {index : Nat}
-    -- The validator at `index` is not yet withdrawable.
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- It is not yet withdrawable.
     (unwithdrawable : getCurrentEpoch state < validator.withdrawableEpoch)
     -- From Electra, no queued partial withdrawal names it.
     (unqueued : ∀ electra : .pectra ≤ fork,
@@ -546,8 +557,10 @@ private theorem getPendingPartialWithdrawals_loop_mirror {state : BeaconState pr
     {target : ValidatorIndex}
     -- The balances and the registry have one length.
     (matched : state.balances.data.size = state.validators.data.size)
-    -- The registry holds at most `2^40` entries, and `first` are withdrawals of builders.
-    (small : state.validators.data.size ≤ 2 ^ 40) (builders : AllBuilders first)
+    -- The registry holds at most `2^40` entries.
+    (small : state.validators.data.size ≤ 2 ^ 40)
+    -- Each withdrawal of `first` names a builder.
+    (builders : AllBuilders first)
     -- The run after `first` has the limit `first.size + most`, capped at `room`.
     (limitAEq : limitA = min (first.size + most) room)
     -- The run with none before has the limit `most`, capped at `room`.
@@ -655,8 +668,10 @@ private theorem getPendingPartialWithdrawals_loop_mirror {state : BeaconState pr
 
 /-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor. -/
 theorem getExpectedWithdrawals_sweep_floor_gloas {state : BeaconState preset fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
     -- The fork is Gloas or later.
-    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} (gloas : .glamsterdam ≤ fork)
+    (gloas : .glamsterdam ≤ fork)
     -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected)
     -- The balances and the registry have one length.
@@ -738,8 +753,10 @@ theorem getExpectedWithdrawals_sweep_floor_gloas {state : BeaconState preset for
 
 /-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor. -/
 theorem getExpectedWithdrawals_sweep_floor_builders {state : BeaconState preset fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
     -- The fork is Gloas or later.
-    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} (gloas : .glamsterdam ≤ fork)
+    (gloas : .glamsterdam ≤ fork)
     -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected)
     -- The registry holds at most `2^40` entries.

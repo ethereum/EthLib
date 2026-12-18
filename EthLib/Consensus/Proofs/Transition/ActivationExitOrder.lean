@@ -248,13 +248,17 @@ private theorem setValidator {i : ValidatorIndex} {old v : Validator}
 private theorem append {v : Validator}
     -- The registry of `after` is that of `state` with `v` appended.
     (added : after.validators.data = state.validators.data.push v)
-    -- The new validator has no assigned exit and no assigned activation.
-    (pending : v.exitEpoch = FAR_FUTURE_EPOCH) (unassigned : v.activationEpoch = FAR_FUTURE_EPOCH)
-    -- The finalized checkpoint and the slot stay.
+    -- The new validator has no assigned exit.
+    (pending : v.exitEpoch = FAR_FUTURE_EPOCH)
+    -- The new validator has no assigned activation.
+    (unassigned : v.activationEpoch = FAR_FUTURE_EPOCH)
+    -- The finalized checkpoint stays.
     (finalized : after.finalizedCheckpoint = state.finalizedCheckpoint)
+    -- The slot stays.
     (slot : after.slot = state.slot)
-    -- The new validator has no withdrawable epoch and is not slashed.
+    -- The new validator has no withdrawable epoch.
     (unwithdrawable : v.withdrawableEpoch = FAR_FUTURE_EPOCH := by rfl)
+    -- The new validator is not slashed.
     (unslashed : v.slashed = false := by rfl) :
     -- The step from `state` to `after` keeps the six properties.
     Kept config state after := by

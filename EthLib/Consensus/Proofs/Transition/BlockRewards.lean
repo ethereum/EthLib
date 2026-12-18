@@ -45,26 +45,27 @@ variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset 
 
 /-! ## The sync aggregate -/
 
-/-- The steps of the sync rewards, in committee order, read at one balance.
-
-No addition overflows.
-
-The proposer is read only when a member signed. -/
+/-- The steps of the sync rewards, in committee order, read at one balance. -/
 theorem foldlM_applySyncReward_balance {reward proposerReward : Gwei}
     {proposer : Except AccessorError ValidatorIndex} {chosen : ValidatorIndex}
+    -- Any proposer index that the read gives is `chosen`.
     (read : ∀ index, proposer = .ok index → index = chosen) :
+    -- For each list of members with their bits, and each pair of states:
     ∀ {members : List (ValidatorIndex × Bool)} {state after : BeaconState preset fork},
+      -- The steps of the members, in order, take `state` to `after`.
       members.foldlM (applySyncReward reward proposerReward proposer) state = .ok after →
+      -- The proposer is read only when a member signed, and then the read gives `chosen`.
       ((∃ member ∈ members, member.2 = true) → proposer = .ok chosen) ∧
-      -- A member that signed adds the reward to its balance.
-      --
-      -- The proposer then adds its share to its own balance.
-      --
-      -- A member that did not sign subtracts the reward from its balance, stopping at zero.
+      -- Each balance at an index `j` of `state` has a balance `final` at `j` after the steps.
       ∀ j balance, state.balances.data[j]? = some balance → ∃ final,
-        after.balances.data[j]? = some final ∧ final.toNat = members.foldl (fun balance member =>
+        after.balances.data[j]? = some final ∧
+        -- That balance is the fold of the steps over natural numbers, so no addition overflows.
+        final.toNat = members.foldl (fun balance member =>
+          -- A member that signed adds the reward to its balance.
           if member.2 then balance + (if member.1.toNat = j then reward.toNat else 0) +
+            -- The proposer then adds its share to its own balance.
             (if chosen.toNat = j then proposerReward.toNat else 0)
+          -- A member that did not sign subtracts the reward from its balance, stopping at zero.
           else if member.1.toNat = j then balance - reward.toNat else balance) balance.toNat
   | [], state, after, computed => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
@@ -155,23 +156,20 @@ theorem syncParticipantReward_mul_lt {reward : Gwei}
   simp only [UInt64.size] at wide
   omega
 
-/-- The sync aggregate step, from Altair, at each balance.
-
-No addition overflows. -/
+/-- The sync aggregate step, from Altair, at each balance. -/
 theorem processSyncAggregate_balance {config : Config} {checks : SignatureChecks}
-    {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    {aggregate : SyncAggregate preset}
+    -- The sync aggregate step takes `state` to `after`.
     (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
+    -- Some rewards, list of members and proposer index describe the step.
     ∃ (reward proposerReward : Gwei) (members : Array ValidatorIndex) (chosen : ValidatorIndex),
-      -- The participant reward is the total base reward of a slot, weighted.
-      --
-      -- It is split among the members.
+      -- The participant reward is the weighted total base reward of a slot, split among members.
       syncParticipantReward state = .ok reward ∧
       -- The proposer share is the reward times its weight, over the denominator less that weight.
-      --
-      -- It rounds down.
-      --
-      -- That is the reward times 8, over 64 - 8 = 56.
       proposerReward.toNat =
+        -- It rounds down, and it is the reward times 8, over 64 - 8 = 56.
         reward.toNat * PROPOSER_WEIGHT.toNat / (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) ∧
       -- The members are the first validators that hold the keys of the committee, in its order.
       (state.currentSyncCommittee altair).value.pubkeys.toArray.mapM
@@ -179,17 +177,18 @@ theorem processSyncAggregate_balance {config : Config} {checks : SignatureChecks
       -- The proposer is the one of the state before the step, read only when a member signed.
       ((∃ member ∈ (members.zip aggregate.syncCommitteeBits.bits.toArray).toList,
         member.2 = true) → getBeaconProposerIndex state = .ok chosen) ∧
-      -- Each member that signed earns the participant reward, and the proposer earns its share.
-      --
-      -- Each member that did not sign pays the participant reward, stopping at zero.
-      --
-      -- The steps run in committee order, so a member listed twice is paid twice.
+      -- Each balance at an index `j` of `state` has a balance `final` at `j` after the step.
       ∀ j balance, state.balances.data[j]? = some balance → ∃ final,
         after.balances.data[j]? = some final ∧
+        -- That balance is a fold over natural numbers, so no addition overflows.
         final.toNat = (members.zip aggregate.syncCommitteeBits.bits.toArray).toList.foldl
+          -- The steps run in committee order, so a member listed twice is paid twice.
           (fun balance member =>
+            -- Each member that signed earns the participant reward.
             if member.2 then balance + (if member.1.toNat = j then reward.toNat else 0) +
+              -- The proposer then earns its share.
               (if chosen.toNat = j then proposerReward.toNat else 0)
+            -- Each member that did not sign pays the participant reward, stopping at zero.
             else if member.1.toNat = j then balance - reward.toNat else balance) balance.toNat := by
   obtain ⟨run, rfl⟩ := processSyncAggregate_ok computed
   have shareOk := run.proposerRewardOk
@@ -317,6 +316,7 @@ def newFlagsNumerator (earned : List UInt64) (flags : ParticipationFlags) (base 
 /-- Setting the flags of one attester in turn, with no flag twice in the list. -/
 private theorem foldlM_addFlagReward {total : Gwei} {earned : List UInt64}
     {index : ValidatorIndex} :
+    -- It holds for each list of flags, and for the flags and numerators before and after.
     ∀ {flagList : List (Fin PARTICIPATION_FLAG_WEIGHTS.length)} {flags flags' : ParticipationFlags}
       -- No flag is twice in the list.
       {numerator numerator' : Gwei}, flagList.Nodup →
@@ -440,32 +440,36 @@ private theorem foldlM_addFlagReward {total : Gwei} {earned : List UInt64}
         simp only [old, ↓reduceIte]
         omega
 
-/-- The flags of some attesters, each named once, set in turn.
-
-The flags of the other validators stay.
-
-Each attester holds its flags before the attestation, and every earned flag. -/
+/-- The flags of some attesters, each named once, set in turn. -/
 private theorem foldlM_addAttesterFlags_full {total : Gwei} {earned : List UInt64} :
+    -- It holds for each list of attesters, participation, numerator and result.
     ∀ {attesters : List ValidatorIndex} {participation : EpochParticipation preset fork}
       {numerator : Gwei} {result : EpochParticipation preset fork × Gwei},
+      -- Each attester is named once.
       (attesters.map UInt64.toNat).Nodup →
+      -- Setting the flags of the attesters in turn gives `result`.
       attesters.foldlM (addAttesterFlags state total earned) (participation, numerator) =
         .ok result →
+      -- The flags of the other validators stay.
       (∀ i, (∀ attester ∈ attesters, attester.toNat ≠ i) →
         result.1.data[i]? = participation.data[i]?) ∧
-      -- The numerator gains, for each attester, the weighted base reward of each flag newly set.
-      --
-      -- Whether a flag is newly set is read from the attester's flags before the attestation.
+      -- Each attester has a share: its flags before the attestation and a base reward.
       ∃ shares : List (ValidatorIndex × ParticipationFlags × Gwei),
+        -- The shares name the attesters, in order.
         shares.map (·.1) = attesters ∧
+        -- The flags of each share are those of its attester before the attestation.
         (∀ share ∈ shares, participation.data[share.1.toNat]? = some share.2.1 ∧
+          -- If the attester earns a flag it lacks, its base reward is the one of the share.
           ∀ flag : Fin PARTICIPATION_FLAG_WEIGHTS.length, flag.val.toUInt64 ∈ earned →
             hasFlag share.2.1 flag.val.toUInt64 = false →
               getBaseReward state total share.1 = .ok share.2.2) ∧
+        -- Each attester then holds its flags before the attestation, and every earned flag.
         (∀ share ∈ shares, ∃ flags', result.1.data[share.1.toNat]? = some flags' ∧
           ∀ flag : Fin PARTICIPATION_FLAG_WEIGHTS.length, hasFlag flags' flag.val.toUInt64 =
             (hasFlag share.2.1 flag.val.toUInt64 || decide (flag.val.toUInt64 ∈ earned))) ∧
+        -- The numerator gains, for each share, the weighted base reward of each new flag.
         result.2.toNat = numerator.toNat +
+          -- A flag is new when it is earned and the share's flags before the attestation lack it.
           (shares.map fun share => newFlagsNumerator earned share.2.1 share.2.2).sum
   | [], participation, numerator, result, _, computed => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
@@ -518,6 +522,7 @@ private theorem foldlM_addAttesterFlags_full {total : Gwei} {earned : List UInt6
 
 /-- The flags of some attesters, each named once, set in turn. -/
 theorem foldlM_addAttesterFlags {total : Gwei} {earned : List UInt64} :
+    -- It holds for each list of attesters, participation, numerator and result.
     ∀ {attesters : List ValidatorIndex} {participation : EpochParticipation preset fork}
       {numerator : Gwei} {result : EpochParticipation preset fork × Gwei},
       -- Each attester is named once.
@@ -576,41 +581,46 @@ theorem getAttestingIndices_nodup {attestation : Attestation preset fork}
   List.pairwise_map.mpr ((getAttestingIndices_sorted computed).imp fun less same =>
     UInt64.ne_of_lt less (UInt64.toNat_inj.mp same))
 
-/-- The balances after an attestation, from Altair, at every fork.
-
-The proposer of the slot earns one reward, and every other balance stays.
-
-No addition overflows. -/
+/-- The balances after an attestation, from Altair, at every fork. -/
 theorem processAttestationAltair_balance {config : Config} {checks : SignatureChecks}
-    {attestation : Attestation preset fork} {altair : .altair ≤ fork} {parentSlot : Slot}
+    {attestation : Attestation preset fork}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    {parentSlot : Slot}
+    -- The attestation step takes `state` to `after`.
     (computed : processAttestationAltair config checks state attestation altair parentSlot =
       .ok after) :
-    ∃ earned total attesters proposer, getAttestationParticipationFlagIndices state
+    -- Some earned flags, total active balance, attesters and proposer describe the step.
+    ∃ earned total attesters proposer,
+      -- The attestation earns the flags `earned`, read at its inclusion delay.
+      getAttestationParticipationFlagIndices state
         attestation.data (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
+      -- The total active balance is `total`.
       getTotalActiveBalance state = .ok total ∧
-      -- From Electra the attesters may come from several committees, as [EIP-7549] specifies.
-      --
-      -- [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
+      -- From Electra the attesters may come from several committees, as EIP-7549 specifies.
       getAttestingIndices state attestation = .ok attesters ∧
+      -- The proposer of the slot is `proposer`.
       getBeaconProposerIndex state = .ok proposer ∧
-      -- A flag is newly set when the attestation earns it and the attester's flags did not have it.
-      --
-      -- Those flags are the attester's flags in the epoch of the target, before the attestation.
+      -- Each attester has a share: its flags before the attestation and a base reward.
       ∃ shares : List (ValidatorIndex × ParticipationFlags × Gwei),
+        -- The shares name the attesters, in order.
         shares.map (·.1) = attesters ∧
+        -- The flags of each share are its attester's flags in the epoch of the target, before.
         (∀ share ∈ shares, (if attestation.data.target.epoch == getCurrentEpoch state then
             state.currentEpochParticipation altair
           else state.previousEpochParticipation altair).data[share.1.toNat]? = some share.2.1 ∧
+          -- If the attester earns a flag it lacks, its base reward is the one of the share.
           ∀ flag : Fin PARTICIPATION_FLAG_WEIGHTS.length, flag.val.toUInt64 ∈ earned →
             hasFlag share.2.1 flag.val.toUInt64 = false →
               getBaseReward state total share.1 = .ok share.2.2) ∧
-        -- The reward sums, over the attesters, the weighted base reward of each flag newly set.
-        --
-        -- The sum is divided by `(64 - 8) * 64 / 8 = 448`, rounding down.
+        -- Each balance at an index `j` of `state` has a balance `final` at `j` after the step.
         ∀ j balance, state.balances.data[j]? = some balance → ∃ final,
           after.balances.data[j]? = some final ∧
+          -- The proposer earns one reward, every other balance stays, and nothing overflows.
           final.toNat = balance.toNat + if proposer.toNat = j then
+            -- The reward sums the weighted base reward of each earned flag that a share lacked.
             (shares.map fun share => newFlagsNumerator earned share.2.1 share.2.2).sum /
+              -- The sum is divided by `(64 - 8) * 64 / 8 = 448`, rounding down.
               ((WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) * WEIGHT_DENOMINATOR.toNat /
                 PROPOSER_WEIGHT.toNat)
           else 0 := by

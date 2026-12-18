@@ -177,10 +177,14 @@ private theorem initiateExit_charge {fork : Fork} {s t : BeaconState preset fork
     (electra : .pectra ≤ fork) {index other : ValidatorIndex} {old next : Validator}
     -- Initiating the exit of the validator at `index` takes `s` to `t`.
     (ok : initiateValidatorExit config s index = .ok t)
-    -- The validator at `other` is `old` in `s` and `next` in `t`.
-    (before : getValidator s other = .ok old) (after : getValidator t other = .ok next)
-    -- The exit epoch of `old` is unset, and that of `next` is assigned.
-    (unset : old.exitEpoch = FAR_FUTURE_EPOCH) (assigned : next.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The validator at `other` is `old` in `s`.
+    (before : getValidator s other = .ok old)
+    -- The validator at `other` is `next` in `t`.
+    (after : getValidator t other = .ok next)
+    -- The exit epoch of `old` is unset.
+    (unset : old.exitEpoch = FAR_FUTURE_EPOCH)
+    -- The exit epoch of `next` is assigned.
+    (assigned : next.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     -- The validator index `other` is `index`.
     other = index ∧
       -- Some call of the balance queue matches the step.
@@ -321,10 +325,14 @@ private theorem queueConsolidation_charge {fork : Fork} {s t : BeaconState prese
     (sourceFound : getValidator s sourceIndex = .ok source)
     -- Queueing the consolidation of `source` into the target takes `s` to `t`.
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t)
-    -- The validator at `other` is `old` in `s` and `next` in `t`.
-    (before : getValidator s other = .ok old) (after : getValidator t other = .ok next)
-    -- The exit epoch of `old` is unset, and that of `next` is assigned.
-    (unset : old.exitEpoch = FAR_FUTURE_EPOCH) (assigned : next.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The validator at `other` is `old` in `s`.
+    (before : getValidator s other = .ok old)
+    -- The validator at `other` is `next` in `t`.
+    (after : getValidator t other = .ok next)
+    -- The exit epoch of `old` is unset.
+    (unset : old.exitEpoch = FAR_FUTURE_EPOCH)
+    -- The exit epoch of `next` is assigned.
+    (assigned : next.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     -- The validator index `other` is `sourceIndex`.
     other = sourceIndex ∧
       -- Some call of the balance queue matches the step.
@@ -620,8 +628,10 @@ private theorem exit_sites_fold {fork : Fork} {α ε : Type}
         -- The state after the operation has the property.
         invariant t)
     {items : List α} {s t : BeaconState preset fork}
-    -- The fold of the operation over `items` takes `s` to `t`, and `s` has the property.
-    (ok : items.foldlM operation s = .ok t) (initial : invariant s) :
+    -- The fold of the operation over `items` takes `s` to `t`.
+    (ok : items.foldlM operation s = .ok t)
+    -- The state `s` has the property.
+    (initial : invariant s) :
     -- Some list of indexed calls matches the fold.
     ∃ calls : List (IndexedDepartureCall preset config),
       -- The calls take the exit queue of `s` to that of `t`.
@@ -1284,7 +1294,9 @@ private theorem executionRequests_queueFrames {fork : Fork}
         Prod.ext frame.1 frame.2.1) consolidatedOk
     exact ⟨congrArg Prod.fst kept, congrArg Prod.snd kept⟩
 
-private theorem executionRequests_sites {fork : Fork} (electra : .pectra ≤ fork)
+private theorem executionRequests_sites {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     -- The states `s`, `deposited`, `withdrawn` and `t` around the folds.
     {s deposited withdrawn t : BeaconState preset fork}
     -- Each position of the registry of `s` fits a 64-bit validator index.
@@ -1557,8 +1569,10 @@ private def blockConsolidationSites {fork : Fork} (config : Config) (checks : Si
   else return []
 
 private theorem blockConsolidationSites_ok {fork : Fork}
-    -- The fork is Electra or later, and before Gloas.
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
     {engine : ExecutionEngine preset fork} {s : BeaconState preset fork}
     -- The block, the fork before Heze, and the expected count of deposits.
     {block : BeaconBlock preset fork} {before : fork < .hegota} {expected : Nat}
@@ -1937,7 +1951,9 @@ private structure BlockDepartureSites {fork : Fork} (electra : .pectra ≤ fork)
       = .ok called.call.rate ∧
     computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first
 
-private theorem BlockDepartureSites.consolidationSources {fork : Fork} {electra : .pectra ≤ fork}
+private theorem BlockDepartureSites.consolidationSources {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {engine : ExecutionEngine preset fork} {s t : BeaconState preset fork}
     {block : BeaconBlock preset fork} {sites : List (ForkedBeaconState preset)}
     {exits consolidations : List (IndexedDepartureCall preset config)}
@@ -2543,9 +2559,11 @@ theorem Step.consolidationSites_of_request {fork : Fork}
     (electra : .pectra ≤ fork)
     -- The fork is before Gloas.
     (early : fork < .glamsterdam) {s t : BeaconState preset fork}
-    -- A block step from `s` to `t`, with no upgrade due and its result validated.
+    -- The engine and the signed block of a block step from `s` to `t`.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- The block takes `s` to `t`, with its result validated.
     {ok : applySignedBlock config checks engine s signed true = .ok t}
     -- The fork is before Heze, and `expected` counts deposits.
     {before : fork < .hegota} {expected : Nat}
@@ -2610,39 +2628,50 @@ theorem Step.consolidationSites_of_request {fork : Fork}
   rw [split] at replayed
   exact consolidationRequestsSites_mem electra replayed reached stepped grows
 
-/-- From Gloas, a parent request that grows the pending consolidations runs at a site of its block.
--/
-theorem Step.consolidationSites_of_parent_request {fork : Fork} (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, a parent request growing the pending consolidations runs at a site of its block. -/
+theorem Step.consolidationSites_of_parent_request {fork : Fork}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {s t : BeaconState preset fork}
+    -- The engine and the signed block of a block step from `s` to `t`.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- The block takes `s` to `t`, with its result validated.
     {ok : applySignedBlock config checks engine s signed true = .ok t}
     {settled deposited withdrawn consolidated mid next : BeaconState preset fork}
     {pre rest : List ConsolidationRequest} {request : ConsolidationRequest}
     -- The parent is full.
     (full : (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
       (s.latestExecutionPayloadBid gloas).blockHash)
-    -- The settlement, then the deposit and withdrawal requests, run from the block input.
+    -- The payment of the builder of the parent payload takes `s` to `settled`.
     (settledOk : settleParentPayment s gloas = .ok settled)
+    -- The deposit requests of the parent take `settled` to `deposited`.
     (depositedOk : (signed.message.body.parentExecutionRequests gloas).deposits.data.toList.foldlM
       (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited)
+    -- The withdrawal requests of the parent take `deposited` to `withdrawn`.
     (withdrawnOk :
       (signed.message.body.parentExecutionRequests gloas).withdrawals.data.toList.foldlM
         (processWithdrawalRequest config · (Nat.le_trans (by decide) gloas) ·) deposited =
         .ok withdrawn)
-    -- The consolidation requests of the parent succeed, and the next premises locate this one.
+    -- The consolidation requests of the parent take `withdrawn` to `consolidated`.
     (consolidatedOk :
       (signed.message.body.parentExecutionRequests gloas).consolidations.data.toList.foldlM
         (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) ·) withdrawn =
         .ok consolidated)
+    -- The consolidation requests of the parent are `pre`, then `request`, then `rest`.
     (split : (signed.message.body.parentExecutionRequests gloas).consolidations.data.toList =
       pre ++ request :: rest)
+    -- The requests `pre` take `withdrawn` to `mid`.
     (reached : pre.foldlM (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) ·)
       withdrawn = .ok mid)
+    -- The request `request` takes `mid` to `next`.
     (stepped : processConsolidationRequest config mid (Nat.le_trans (by decide) gloas) request =
       .ok next)
+    -- The request changes the number of pending consolidations.
     (grows : (next.pendingConsolidations (Nat.le_trans (by decide) gloas)).data.size ≠
       (mid.pendingConsolidations (Nat.le_trans (by decide) gloas)).data.size) :
+    -- The state `mid` is a consolidation site of the block step.
     (⟨fork, mid⟩ : ForkedBeaconState preset) ∈
       (Step.block (checks := checks) engine signed due ok).consolidationSites := by
   obtain ⟨sites, replayed⟩ := consolidationRequestsSites_result consolidatedOk
@@ -2660,8 +2689,10 @@ theorem Step.consolidationSites_of_parent_request {fork : Fork} (gloas : .glamst
 
 /-- One step's indexed calls trace both departure queues with exit churn at most `exitCap`. -/
 private theorem step_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
-    -- A step from `x` to `y`, and the fork of `x` is Electra or later.
-    (step : Step config checks x y) (electra : .pectra ≤ x.fork)
+    -- A step from `x` to `y`.
+    (step : Step config checks x y)
+    -- The fork of `x` is Electra or later.
+    (electra : .pectra ≤ x.fork)
     -- Each position of the registry of `x` fits a 64-bit validator index.
     (indexable : x.state.RegistryIndexable)
     -- The fork of `y` is Electra or later, and `cap` and `exitCap` are two bounds on rates.
@@ -2753,8 +2784,10 @@ private theorem step_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
       Option.getD_some] using traced
 
 private theorem step_indexedTrace_sites {x y : ForkedBeaconState preset}
-    -- A step from `x` to `y`, and the fork of `x` is Electra or later.
-    (step : Step config checks x y) (electra : .pectra ≤ x.fork)
+    -- A step from `x` to `y`.
+    (step : Step config checks x y)
+    -- The fork of `x` is Electra or later.
+    (electra : .pectra ≤ x.fork)
     -- The fork of `y` is before Gloas.
     (early : y.fork < .glamsterdam)
     -- The fork of `y` is Electra or later, and `cap` bounds the consolidation rates.

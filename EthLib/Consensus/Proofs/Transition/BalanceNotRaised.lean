@@ -449,7 +449,9 @@ private theorem Credited.mono {weak strong : Prop} {index : Nat}
 
 /-- From Altair, a new validator at the end keeps each validator and the consolidations. -/
 theorem addValidatorToRegistry_keeps {pubkey : Cryptography.Bls.BLSPubkey}
-    {withdrawalCredentials : Bytes32} {amount : Gwei} (altair : .altair ≤ fork)
+    {withdrawalCredentials : Bytes32} {amount : Gwei}
+    -- The fork is Altair or later, so the state holds inactivity scores.
+    (altair : .altair ≤ fork)
     -- Adding the validator takes `state` to `after`.
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
     -- Each validator keeps its position, key, effective balance, credentials and slashed flag.
@@ -573,6 +575,7 @@ theorem balanceNotRaised_processPendingDeposits {electra : .pectra ≤ fork}
 
 /-- A pass over consolidations keeps the registry and the scores. -/
 private theorem kept_passPendingConsolidations {nextEpoch : Epoch} {index : Nat} :
+    -- For each list of consolidations, starting state and result of the pass:
     ∀ {consolidations : List PendingConsolidation} {state : BeaconState preset fork}
       {result : BeaconState preset fork × Nat},
       -- The pass over the consolidations gives `result`.
@@ -742,18 +745,13 @@ private theorem scoresKeptOrZero_processPendingDeposits {electra : .pectra ≤ f
     (fun _ _ found => .inl found) run.applies
   exact each i v found
 
-/-- From Altair, a successful epoch runs its steps in order, each with its effect on a validator.
-
-Justification comes first, then the update of the inactivity scores, then the rewards.
-
-The steps up to the update of the effective balances follow, then that update, then the rest.
-
-Up to that update, a validator of the registry before the epoch keeps its effective balance.
-
-Its balance there does not rise from the rewards on, if no deposit or consolidation credits it.
--/
-private theorem processEpochAltair_walk {altair : .altair ≤ fork}
+/-- From Altair, a successful epoch runs its steps in order, each with its effect on a validator. -/
+private theorem processEpochAltair_walk
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    -- The epoch processing takes `state` to `after`.
     (computed : processEpochAltair config checks state altair = .ok after) :
+    -- Some intermediate states of the epoch exist, each named after the step that reaches it.
     ∃ justified scored rewarded settled updated,
       -- Justification comes first.
       processJustificationAndFinalization state = .ok justified ∧
@@ -768,28 +766,28 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
       -- The later steps keep the balances and the registry.
       after.balances = updated.balances ∧ after.validators = updated.validators ∧
       -- Every score after the epoch was there after the update of the scores, or is zero.
-      --
-      -- Only the pending deposits write a score, and each such score is zero.
       (∀ (i : Nat) (v : UInt64), (after.inactivityScores altair).data[i]? = some v →
-        (scored.inactivityScores altair).data[i]? = some v ∨ v = 0) ∧
+        (scored.inactivityScores altair).data[i]? = some v ∨
+          -- Only the pending deposits write a score, and each such score is zero.
+          v = 0) ∧
       -- At the position of a validator of the registry before the epoch, the rest follows.
       ∀ {index : Nat} {validator : Validator},
         state.validators.data[index]? = some validator →
         ∃ kept,
-          -- Uncredited: no pending deposit has its key, and no pending consolidation targets it.
-          --
-          -- Its balance then does not rise from the rewards up to the effective-balance update.
+          -- From Electra, no pending deposit before the epoch carries the key of the validator.
           ((∀ electra : .pectra ≤ fork, ∀ deposit ∈ (state.pendingDeposits electra).data,
               deposit.pubkey ≠ validator.pubkey) →
+            -- From Electra, no pending consolidation before the epoch targets the position.
             (∀ electra : .pectra ≤ fork,
               ∀ consolidation ∈ (state.pendingConsolidations electra).data,
                 consolidation.targetIndex.toNat ≠ index) →
+            -- Then the balance does not rise from the rewards to the effective-balance update.
             BalanceNotRaised index rewarded settled) ∧
-          -- It keeps its effective balance up to the effective-balance update.
-          --
-          -- It also keeps its withdrawal credentials up to the same update.
+          -- Just before the effective-balance update, the position holds the validator `kept`.
           settled.validators.data[index]? = some kept ∧
+          -- The validator `kept` has the effective balance of `validator`.
           kept.effectiveBalance = validator.effectiveBalance ∧
+          -- The validator `kept` has the withdrawal credentials of `validator`.
           kept.withdrawalCredentials = validator.withdrawalCredentials ∧
           -- Every step after the rewards keeps the inactivity score at the position.
           ScoreKept index rewarded after := by
@@ -948,23 +946,22 @@ private theorem processEpochAltair_walk {altair : .altair ≤ fork}
         (ScoreKept.of_scores tail.2.2 index)
   exact ⟨kept, raised, atKept, sameKept.2.1, sameKept.2.2.1, scoreKept⟩
 
-/-- From Altair, an epoch raises no balance of an uncredited validator after its rewards.
-
-This holds when the epoch succeeds.
-
-Uncredited means that no pending deposit carries its key, and no pending consolidation targets it.
-
-The queues are those of the state before the epoch.
-
-There are none before Electra. -/
-theorem balanceNotRaised_processEpochAltair {altair : .altair ≤ fork}
+/-- From Altair, an epoch raises no balance of an uncredited validator after its rewards. -/
+theorem balanceNotRaised_processEpochAltair
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    -- The epoch processing succeeds and takes `state` to `after`.
     (computed : processEpochAltair config checks state altair = .ok after) {index : Nat}
+    -- The registry before the epoch holds `validator` at the position `index`.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- From Electra, no pending deposit before the epoch carries the key of the validator.
     (unnamed : ∀ electra : .pectra ≤ fork, ∀ deposit ∈ (state.pendingDeposits electra).data,
       deposit.pubkey ≠ validator.pubkey)
+    -- From Electra, no pending consolidation before the epoch targets the position.
     (untargeted : ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ (state.pendingConsolidations electra).data,
         consolidation.targetIndex.toNat ≠ index) :
+    -- Some intermediate states of the epoch exist, with the validator `kept` in one of them.
     ∃ justified scored rewarded settled updated kept,
       -- Justification comes first.
       processJustificationAndFinalization state = .ok justified ∧
@@ -976,11 +973,13 @@ theorem balanceNotRaised_processEpochAltair {altair : .altair ≤ fork}
       processRewardsAndPenalties config scored = .ok rewarded ∧
       -- From the rewards up to the update of the effective balances, the balance does not rise.
       BalanceNotRaised index rewarded settled ∧
-      -- At that point the validator keeps its effective balance and its withdrawal credentials.
+      -- Just before the effective-balance update, the position holds the validator `kept`.
       settled.validators.data[index]? = some kept ∧
+      -- The validator `kept` has the effective balance of `validator`.
       kept.effectiveBalance = validator.effectiveBalance ∧
+      -- The validator `kept` has the withdrawal credentials of `validator`.
       kept.withdrawalCredentials = validator.withdrawalCredentials ∧
-      -- That update then runs.
+      -- The update of the effective balances then runs.
       processEffectiveBalanceUpdates settled = .ok updated ∧
       -- The later steps keep the balances and the registry.
       after.balances = updated.balances ∧ after.validators = updated.validators ∧
@@ -1009,7 +1008,9 @@ theorem processEpochAltair_credentials {altair : .altair ≤ fork}
   exact ⟨{ kept with effectiveBalance := new }, by rw [afterValidators]; exact read, credentials⟩
 
 /-- From Altair, the steps of an epoch after the update of the inactivity scores keep a score. -/
-theorem scoresKept_processEpochAltair {altair : .altair ≤ fork}
+theorem scoresKept_processEpochAltair
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     -- The epoch succeeds, from `state` to `after`, with no premise on deposits or consolidations.
     (computed : processEpochAltair config checks state altair = .ok after) :
     -- Justification and finalization give `justified`.

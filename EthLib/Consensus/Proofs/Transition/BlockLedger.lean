@@ -581,7 +581,9 @@ private theorem lives_processConsolidationRequest {electra : .pectra ≤ fork}
   · exact lives_queueConsolidation accepted.sourceAt accepted.sourceStays queued
 
 /-- Deposit, withdrawal and consolidation requests, in turn, keep each old validator later. -/
-private theorem lives_requests {electra : .pectra ≤ fork} {deposits : List DepositRequest}
+private theorem lives_requests
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork} {deposits : List DepositRequest}
     {withdrawals : List WithdrawalRequest} {consolidations : List ConsolidationRequest}
     {deposited withdrawn : BeaconState preset fork}
     -- The deposit requests take `s` to `deposited`.
@@ -1040,6 +1042,7 @@ private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index :
 theorem ledger_processProposerSlashing {slashing : ProposerSlashing}
     -- The proposer slashing takes `s` to `t`.
     (computed : processProposerSlashing config checks s slashing = .ok t) :
+    -- Some proposer, slashed index and validator `validator` exist.
     ∃ (proposer slashed : ValidatorIndex) (validator : Validator),
       -- The proposer of the slot is read.
       getBeaconProposerIndex s = .ok proposer ∧
@@ -1078,9 +1081,10 @@ theorem ledger_processProposerSlashing {slashing : ProposerSlashing}
 
 /-- Slashing each slashable index in turn debits the slashed and credits an earlier proposer. -/
 private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
-    -- The proposer that `r` reads, if any, is `chosen`.
     (chosen : ValidatorIndex)
+    -- The proposer that `r` reads, if any, is `chosen`.
     (choice : ∀ p, getBeaconProposerIndex r = .ok p → p = chosen) :
+    -- For each list of indices, states `u` and `w`, and flags `flag` and `flag'`:
     ∀ (indices : List ValidatorIndex) {u w : BeaconState preset fork} {flag flag' : Bool},
       -- The step from `r` to `u` keeps the slot and activity, and does not shrink the registry.
       StepKeeps r u →
@@ -1539,7 +1543,9 @@ theorem ledger_depositWithdrawalRequests {electra : .pectra ≤ fork}
   simpa only [Finset.empty_union, add_zero] using one.trans two
 
 /-- Deposit, withdrawal and consolidation requests, run in turn, move no balance but conversions. -/
-private theorem ledger_requests {electra : .pectra ≤ fork} {deposits : List DepositRequest}
+private theorem ledger_requests
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork} {deposits : List DepositRequest}
     {withdrawals : List WithdrawalRequest} {consolidations : List ConsolidationRequest}
     {deposited withdrawn : BeaconState preset fork}
     -- The deposit requests take `s` to `deposited`.
@@ -1717,10 +1723,13 @@ private theorem foldl_syncReward_bounds (r p : ℕ) (chosen : ValidatorIndex) (j
       omega
 
 /-- The sync aggregate pays each member for each seat it signed, and charges it for the others. -/
-theorem ledger_processSyncAggregate {altair : .altair ≤ fork}
+theorem ledger_processSyncAggregate
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset}
     -- The sync aggregate takes `s` to `t`.
     (computed : processSyncAggregate config checks s altair aggregate = .ok t) :
+    -- Some proposer, participant reward, proposer share and participant amounts exist.
     ∃ (proposer : ValidatorIndex) (reward : Gwei) (share : ℕ) (sync : ValidatorIndex → ℕ),
       -- The participant reward of a seat is `reward`.
       syncParticipantReward s = .ok reward ∧

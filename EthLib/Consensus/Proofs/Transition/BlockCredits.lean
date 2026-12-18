@@ -177,7 +177,9 @@ private theorem growsLaws : EpochFrameLaws (@FlagKeeps preset fork) where
 
 /-- From Altair an attestation credits the proposer of the slot its reward, and nothing else. -/
 private theorem attestation_credit {attestation : Attestation preset fork}
-    {parent : Slot} (altair : .altair ≤ fork)
+    {parent : Slot}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
     -- The attestation takes `s` to `t`.
     (computed : processAttestation config checks s parent attestation = .ok t) :
     -- The proposer of the slot is read.
@@ -859,6 +861,7 @@ private theorem credited_foldlM_deposits {before : fork < .hegota} :
 
 /-- Before Heze, the operations before the requests credit like operations. -/
 private theorem credited_operationsPrefix {body : BeaconBlockBody preset fork} {parent : Slot}
+    -- The fork is before Heze.
     {before : fork < .hegota}
     {proposed attested voted deposited exited changed : BeaconState preset fork}
     -- The balances of `s` match its registry.
@@ -979,11 +982,15 @@ private theorem credited_processOperations {body : BeaconBlockBody preset fork} 
 
 /-- From Electra and before Gloas, the operations before the consolidations keep compounding. -/
 theorem compoundingKept_beforeConsolidations {body : BeaconBlockBody preset fork}
-    {parent : Slot} {before : fork < .hegota}
+    {parent : Slot}
+    -- The fork is before Heze.
+    {before : fork < .hegota}
     {proposed attested voted deposited exited changed requested withdrawn :
       BeaconState preset fork}
-    -- The fork is Electra or later, and before Gloas.
-    (early : fork < .glamsterdam) (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     -- The balances of `s` match its registry.
     (matched : BalancesMatch s)
     -- The proposer slashings of the block take `s` to `proposed`.
@@ -1029,8 +1036,10 @@ end CreditedSteps
 theorem _root_.EthLib.Consensus.processOperations_floor {fork : Fork}
     {s t : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    -- The fork is Electra or later, and the balances of `s` match its registry.
-    (electra : .pectra ≤ fork) (matched : BalancesMatch s)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The balances of `s` match its registry.
+    (matched : BalancesMatch s)
     -- The operations take `s` to `t`.
     (computed : processOperations config checks s body parentSlot = .ok t)
     -- The validator at `v` is `val`.
@@ -1115,44 +1124,34 @@ private theorem kept_processSyncAggregate {altair : .altair ≤ fork}
     .of_data (by rw [(processSyncAggregate_kept computed).1]),
     Lives.of_data (by rw [(processSyncAggregate_kept computed).1])⟩
 
-/-- The balances of a block, read at each validator.
-
-- From Capella, withdrawals pay at most the preset's `MAX_WITHDRAWALS_PER_PAYLOAD` validators.
-- From Electra, consolidation requests convert at most the preset's per-payload count.
-- From Altair, the sync committee pays or charges a member at most its seats times the reward.
-- Before Altair, no sync committee moves a balance and attestations credit no proposer.
-- The other credits go to the proposer of the slot.
-- Before Electra, deposits credit at most `MAX_DEPOSITS` recipients, each with its own index.
-- From Electra, deposits credit no balance in the block.
-- The slashed validators were not slashed before, and pay their initial penalty.
-
-The other credits are the proposer rewards of attestations and the whistleblower rewards.
-
-They also include the proposer share of the sync aggregate, which no participant amount counts.
-
-From Gloas the consolidation requests run in the payload of the parent, before the header. -/
+/-- The balances of a block, read at each validator. -/
 theorem block_balances {engine : ExecutionEngine preset fork}
     {block : BeaconBlock preset fork}
-    (matched : BalancesMatch s) (computed : processBlock config checks engine s block = .ok t) :
+    -- The balances of `s` match its registry.
+    (matched : BalancesMatch s)
+    -- The block takes `s` to `t`.
+    (computed : processBlock config checks engine s block = .ok t) :
+    -- Some sets of validators, amounts per validator, a proposer and two credits exist.
     ∃ (paid conv slashed keys : Finset ValidatorIndex)
       (sync other slash deposit : ValidatorIndex → ℕ) (proposer : ValidatorIndex)
       (credit share : ℕ),
+      -- The balances move by the ledger of these sets and amounts, with credits `other + deposit`.
       Ledger s t paid conv sync (other + deposit) slash ∧
       -- From Capella, withdrawals pay at most `MAX_WITHDRAWALS_PER_PAYLOAD` validators.
       paid.card ≤ (if .shapella ≤ fork then preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat else 0) ∧
       -- From Electra, consolidation requests convert at most a payload's limit of validators.
-      conv.card ≤ (if .pectra ≤ fork then preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat
-        else 0) ∧
-      -- The other credits go to the proposer of the slot.
-      --
-      -- They are the proposer rewards of attestations and the whistleblower rewards of slashings.
-      --
-      -- They also include the proposer share of the sync aggregate.
-      --
-      -- No participant amount counts that share.
-      (∀ v, other v ≤ if v = proposer then credit + share +
-        ∑ x ∈ slashed, effectiveAt ⟨fork, t⟩ x.toNat /
-          (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else 0) ∧
+      conv.card ≤
+        -- From Gloas these requests run in the payload of the parent, before the header.
+        (if .pectra ≤ fork then preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat else 0) ∧
+      -- The other credits go only to the proposer of the slot, at most the three amounts below.
+      (∀ v, other v ≤ if v = proposer then
+        -- The first amount, `credit`, is the proposer rewards of the attestations.
+        credit +
+          -- The second, `share`, is the proposer share of the sync aggregate.
+          share +
+          -- The third is the whistleblower rewards of the slashings.
+          ∑ x ∈ slashed, effectiveAt ⟨fork, t⟩ x.toNat /
+            (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else 0) ∧
       -- Deposits credit only their recipients.
       (∀ v, v ∉ keys → deposit v = 0) ∧
       -- Before Electra they credit at most `MAX_DEPOSITS` recipients, and from Electra none.
@@ -1165,22 +1164,33 @@ theorem block_balances {engine : ExecutionEngine preset fork}
       -- The slashed validators were not slashed before.
       (∀ v ∈ slashed, (∀ validator, s.validators.data[v.toNat]? = some validator →
           validator.slashed = false) ∧
+        -- Each of them is slashed in `t`.
         ∃ later, t.validators.data[v.toNat]? = some later ∧ later.slashed = true) ∧
-      -- The sync committee pays and charges each member a bounded amount.
-      --
-      -- That amount is at most its seats times the participant reward.
+      -- From Altair, a sync amount is at most the member's seats in `t` times the reward at `s`.
       (∀ altair : .altair ≤ fork, (∀ v, sync v ≤ syncSeats t altair v.toNat * syncRewardAt s) ∧
+        -- The share, which no participant amount counts, is at most a proposer reward per seat.
         share ≤ preset.SYNC_COMMITTEE_SIZE.toNat * (syncRewardAt s * PROPOSER_WEIGHT.toNat /
           (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat))) ∧
-      -- Before Altair no sync committee moves a balance, and no attestation credits the proposer.
+      -- Before Altair, no sync committee moves a balance and the proposer gets no share or credit.
       (¬.altair ≤ fork → sync = 0 ∧ share = 0 ∧ credit = 0) ∧
+      -- From Altair, the participant reward of the sync committee reads successfully at `s`.
       (.altair ≤ fork → SyncRewardRead s) ∧
-      (∀ (altair : .altair ≤ fork) (base : ℕ → ℕ) (count : ℕ), 2 ^ 64 ≤ count → Reads s base →
+      -- From Altair, take weights `base` and a count of positions of at least `2^64`.
+      (∀ (altair : .altair ≤ fork) (base : ℕ → ℕ) (count : ℕ), 2 ^ 64 ≤ count →
+        -- At `s`, each validator active in the previous or current epoch has base reward `base`.
+        Reads s base →
+        -- The weight `base` is zero past the registry of `s`.
         (∀ i, s.validators.data.size ≤ i → base i = 0) →
+        -- Then `448 * credit`, plus the flag sums of `s`, is at most the flag sums of `t`.
         credit * proposerDenominator + recentFlagSum s altair base count ≤
           recentFlagSum t altair base count) ∧
-      Lives s t ∧ RegistryLifecycle s t ∧
+      -- The registry of `t` is later inside the epoch, and its new validators are not activated.
+      Lives s t ∧
+      -- The registry of `t` is no shorter, and keeps each validator at its index and set epochs.
+      RegistryLifecycle s t ∧
+      -- Each slashed validator was in the registry of `s`.
       (∀ v ∈ slashed, ∃ old, s.validators.data[v.toNat]? = some old ∧
+        -- It was eligible at the current epoch of `s`: unslashed, activated, not yet withdrawable.
         Eligible (getCurrentEpoch s) old) := by
   obtain ⟨run, processed⟩ := processBlock_ok computed
   have started := OperationsInput.of_run run.input
