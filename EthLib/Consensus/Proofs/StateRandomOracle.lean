@@ -6,9 +6,11 @@ public import EthLib.Serialization.Proofs.Ssz.RandomOracle
 /-!
 # Proofs: two beacon states of one root at mainnet, in the random oracle model
 
-An adversary wins with two different states of one root, and the bound counts every hash.
+An adversary wins with two different beacon states of one root, at a fork before Gloas.
 
-Source: Bellare and Rogaway, "Random Oracles are Practical", CCS 1993, section 2, "Oracles".
+The bound counts every hash of both roots and of their rehash.
+
+Source: Bellare and Rogaway, "Random Oracles are Practical", CCS 1993, section 2.
 
 <https://cseweb.ucsd.edu/~mihir/papers/ro.pdf>
 -/
@@ -24,7 +26,7 @@ open OracleComp OracleSpec ENNReal
 
 That is the count at Fulu, 15 more than at Electra for the proposer lookahead.
 
-The registry, of at most `2^40` validators, makes `9 * 2^40` of them with its tree.
+The registry, of at most `2^40` validators, takes `9 * 2^40` of these hashes.
 
 From Gloas the state holds progressive lists with no limit, so it has no count. -/
 private theorem hashBound_beaconState_mainnet_le (beforeGloas : fork < .glamsterdam) :
@@ -37,9 +39,11 @@ private theorem hashBound_beaconState_mainnet_le (beforeGloas : fork < .glamster
   · simp [counted] at bounded
   · exact ⟨calls, rfl, by simpa [counted] using bounded⟩
 
-/-- Before Gloas, two states of one root at mainnet have probability at most `(q + 4 n)^2 / 2^256`.
+/-- Before Gloas, a win with two different states of one root at mainnet has a bounded probability.
 
-Here `n` is 10516278374531, a bound on the count of hashes of the root of such a state.
+The bound is `(q + 4 * n)^2 / 2^256`, with `n` the count 10516278374531 at Fulu.
+
+That count bounds the hashes of the root of a state at every fork before Gloas.
 
 The node hash is the random oracle, and the adversary makes at most `q` calls to it. -/
 theorem prEvent_wins_beaconState_le_mainnet
@@ -54,7 +58,8 @@ theorem prEvent_wins_beaconState_le_mainnet
         (experiment (SszType.desc (BeaconState .mainnet fork)) adversary)).run ∅}[
       -- A win has probability at most `(q + 4 * 10516278374531)^2 / 2^256`.
       Wins (SszType.desc (BeaconState .mainnet fork)) z.1] ≤
-      (q + 4 * 10516278374531 : Nat) * (((q + 4 * 10516278374531 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+      (q + 4 * 10516278374531 : Nat) *
+        (((q + 4 * 10516278374531 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
   obtain ⟨calls, counted, le⟩ := hashBound_beaconState_mainnet_le beforeGloas
   refine (prEvent_wins_le_of_adversary counted adversary hq).trans ?_
   gcongr
