@@ -94,6 +94,13 @@ class Reading(unittest.TestCase):
             [item.files for item in found], [("A.lean",), ("A.lean",), ("C.lean",), ()]
         )
 
+    def test_a_digit_before_a_capital_is_camel_case(self) -> None:
+        self.assertEqual([item.name for item in cited("`bls12Pairing_ok`\n")], ["bls12Pairing_ok"])
+
+    def test_lower_case_names_with_a_theorem_part(self) -> None:
+        text = "`sum_map_le`, `foldl_congr`, `compute_cells`, `get_head` and `apply_deposit`\n"
+        self.assertEqual([item.name for item in cited(text)], ["sum_map_le", "foldl_congr"])
+
     def test_what_the_check_reads(self) -> None:
         text = (
             "`Base.Json.read`, `read_eq_someIff`, `anchorEpoch`, `compute_cells`, `state.slot`,"

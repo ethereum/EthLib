@@ -554,6 +554,7 @@ uv run --no-project --python 3.12 python scripts/check_doc_names.py
 It reads the names in backticks of `README.md`, `ARCHITECTURE.md`, `SOUNDNESS.md` and the READMEs under `EthLib/`.
 It reads each name whose file the text gives, and each name with a dot whose first part is capitalized.
 It also reads each name shaped like a theorem: parts joined by underscores, one of them in camel case.
+A name in lower case with underscores is read when one of its parts is a word that the script lists, such as `eq`, `of`, `iff`, `le` or `mem`.
 Each name must end the full name of a declaration, a namespace or a module of the compiled code, part by part.
 When the text gives the file of a name, as in "`name` (`Proofs/A.lean`)" or "(`name`, `Proofs/A.lean`)", that file must declare it.
 Lists of names and of files pair up in order, as in "`a` and `b` (`A.lean` and `B.lean`)".

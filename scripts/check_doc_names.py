@@ -79,13 +79,22 @@ def read(name: str, files: tuple[str, ...]) -> bool:
     if "." in name:
         return name[0].isupper()
     # A name shaped like a theorem: parts joined by underscores, one of them in camel case.
-    # Other code spans are often variables, fields or functions of other specifications.
-    # Examples are `anchorEpoch`, `fromBlock` and `compute_cells`.
-    return "_" in name and not name.startswith("_") and CAMEL.search(name) is not None
+    if "_" not in name or name.startswith("_"):
+        return False
+    if CAMEL.search(name) is not None:
+        return True
+    # Otherwise it is read when a part is in `THEOREM_PARTS`, as in `sum_map_le`.
+    # So `compute_cells`, a function of the Python specifications, is not read.
+    return any(part in THEOREM_PARTS for part in name.split("_"))
 
 
-# A lower-case letter followed by a capital: the hump of a name in camel case.
-CAMEL = re.compile(r"[a-z][A-Z]")
+# A lower-case letter or a digit followed by a capital: the hump of a name in camel case.
+CAMEL = re.compile(r"[a-z0-9][A-Z]")
+# The words that Lean's theorem names use for a relation or a step of a proof.
+THEOREM_PARTS = frozenset(
+    {"eq", "of", "iff", "ok", "le", "lt", "mem", "ne", "spec", "comm", "congr", "ext", "inj"}
+    | {"mono", "trans", "symm"}
+)
 
 # What the check skips, each with its reason.
 EXCEPTIONS = (
