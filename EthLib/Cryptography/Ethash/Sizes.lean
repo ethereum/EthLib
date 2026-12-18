@@ -7,7 +7,9 @@ The parameters of Ethash, and the sizes of its cache and dataset at each epoch.
 
 Source: Appendix J.2 of the Yellow Paper, Berlin version: [`Paper.tex`][yp].
 
-The Ethash specification of the Ethereum Foundation gives the same rule: [Ethash][ethash].
+The search for a prime count of items follows the Ethash specification: [Ethash][ethash].
+
+The function `E_prime` of J.2 has no primality test, so it never lowers a size.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
 [ethash]: https://github.com/ethereum/ethereum-org-website/blob/f4c156194260dc4c7cf5545a7bde16e99e9701d4/public/content/developers/docs/consensus-mechanisms/pow/mining/mining-algorithms/ethash/index.md
@@ -82,7 +84,7 @@ where
     --
     -- The unit is one hash, 64 bytes, for the cache, and one mix, 128 bytes, for the dataset.
     --
-    -- It is the `E_prime` of J.2.
+    -- The Ethash specification tests the quotient for primality; `E_prime` of J.2 omits the test.
     --
     -- Each step lowers the quotient by 2, so it keeps its parity.
     | fuel + 1, x => if isPrime (x / unit) then x else go fuel (x - 2 * unit)
