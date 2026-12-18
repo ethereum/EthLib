@@ -7649,7 +7649,7 @@ Not yet released.
 - An observer of the interpreter, `RunObserver` (`Execution/Evm/Interpreter.lean`), was `StepObserver`, a function of a step.
   It is now a function of a `RunEvent`: a step as before, or the frame that ends a message that a step ran.
   An observer that ignores the new event, such as `fun _ => pure ()`, runs as before, and the opcode logger ignores it.
-  `BodyObserver.ofSteps` is now `BodyObserver.ofRun`.
+  `BodyObserver.ofSteps` is gone: a body observer is built with its fields, as an entry above says.
   In Lean, the observed-run theorems, such as `processTransactionWith_modify` and the `_map` theorems, take a record of events.
   The invariant theorems of the depth, such as `processTransactionWith_inv_of_depth_le`, take a hypothesis `ends` for the new event.
 

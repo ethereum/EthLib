@@ -75,7 +75,7 @@ def namedBlock (hash : Hash32) : Option Hash32 :=
   -- Engine API of Paris: the safe and finalized hashes may be zero until the transition is final.
   if hash = Vector.replicate 32 0 then none else some hash
 
-/-- The body observer that stops a transaction when BLOCKHASH reads a hash that its block lacks.
+/-- The body observer that stops a frame when BLOCKHASH reads a hash that its block lacks.
 
 The run then aborts with an unknown block hash. -/
 def hashGuardedBody {fork : Fork} :
