@@ -154,63 +154,104 @@ private theorem epochSuffix_effective {fork : Fork} {consolidated z : BeaconStat
   exact ⟨_, resultOk, late.1,
     late.2.trans ((processEffectiveBalanceUpdates_balances updatedOk).trans balances)⟩
 
-/-- The whole-epoch reserved replay, followed by the lowering at its end state `z`.
-
-It takes the same hypotheses as the whole-epoch reserved replay. -/
+/-- The whole-epoch reserved replay on the same hypotheses, then the lowering at its end `z`. -/
 theorem reservedReplay_epochNext_lowered {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) (matched : BalancesMatch s)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The registry of `s` has at most 2 ^ 64 entries.
+    (indexable : s.RegistryIndexable)
+    -- The registry and the balances of `s` have one entry for each validator.
+    (matched : BalancesMatch s)
+    -- The stages before the pending deposits take `s` to `reset`, with the rewards replayed.
     (epoch : ReplayedPrefix config checks s reset)
+    -- The pending deposits take `reset` to `deposited`.
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
+    -- The pending consolidations take `deposited` to `consolidated`.
     (consolidationsOk : EpochStage.Edge config checks .pendingConsolidations deposited consolidated)
+    -- The stages after the pending consolidations take `consolidated` to `z`.
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.middleStages ++ EpochStage.tailStages) consolidated z)
+    -- The reserve cut holds at `s` for its current epoch, the queued entries and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) (queue.map (·.entry)) owned)
+    -- The assignment cut holds for the tagged queue and `owned`.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue erases to the actual queue of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩))
+    -- Each token of `owned` was issued before the event and the payment the replay starts at.
     (prior : OwnershipBefore eventPosition paymentPosition owned)
+    -- Each retired source of `owned` has an assigned activation epoch at `s`.
     (retired : RetiredActivated s owned.retired)
+    -- The endpoint cover holds at `s` for `owned`.
     (startCover : EndpointCoverAll x ⟨fork, s⟩ owned)
+    -- The future cover holds at `s` for `owned`.
     (startFuture : FutureEffectiveCover x ⟨fork, s⟩ owned)
+    -- The registry of `s` extends that of `x`, with each assigned epoch kept.
     (startLife : RegistryLifecycle x.state s)
+    -- The current epoch of `x` is before the far future.
     (startFinite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
+    -- The current epoch of `x` is at most that of `s`.
     (startCurrent : getCurrentEpoch x.state ≤ getCurrentEpoch s)
+    -- The consolidation queue of `s` is ordered, and no source can withdraw by its current epoch.
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
-    (exits : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each validator of `s` can withdraw no earlier than it exits.
+    (exits : ExitsOrdered s)
+    -- The current epoch of `s` is before the far future.
+    (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each assigned exit of `s` is at least the withdrawal delay before its withdrawal.
     (delayed : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
           v.withdrawableEpoch.toNat)
+    -- The withdrawal delay is at least two epochs.
     (delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- Each validator of `s` activates no later than it exits.
     (activationOrder : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each effective balance of `s` is at most the validator's largest effective balance.
     (caps : ∀ v ∈ s.validators.data,
       v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v)
+    -- The sources of the tagged queue are distinct.
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
+    -- Each queued source differs from its target.
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
+    -- Each queued source is in the registry of `s`, with an assigned activation epoch.
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The source of each initial tag has no original stake in `owned`.
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
       owned.original tag.entry.sourceIndex.toNat = 0)
+    -- A key slashed at `x` with an assigned exit stays so at `deposited`.
     (slashedSpan : ∀ (i : Nat) (v w : Validator), x.state.validators.data[i]? = some v →
       deposited.validators.data[i]? = some w → v.slashed = true →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         w.slashed = true ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+          -- Its withdrawable epoch does not decrease.
           v.withdrawableEpoch ≤ w.withdrawableEpoch)
+    -- The next epoch is within the window.
     (horizon : next.toNat ≤ horizonEnd x high)
+    -- The consolidation queue of `x` is ordered, and no source can withdraw by its current epoch.
     (orderedX : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state)
+    -- Each slashed key of `x` has an assigned exit.
     (slashedExit : ∀ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v →
       v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    -- Each queued entry was queued at `x`, or its source is absent or has no exit at `x`.
     (provenance : ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH)) :
+        -- The tagged pass at `next` takes `deposited` to `u` and leaves the queue `suffix`.
         ∃ u suffix consumed payments allocations final,
           TaggedPass next deposited queue u suffix consumed payments ∧
+          -- After the pending consolidations, the registry and the balances are those of `u`.
           consolidated.validators = u.validators ∧ consolidated.balances = u.balances ∧
+          -- The reserved replay runs from `s` to `z`, from `owned` to the lowered `final`.
           ReservedReplay (config := config) (checks := checks) x high rounding
             ⟨fork, s⟩ (getCurrentEpoch s) ⟨fork, z⟩ next eventPosition paymentPosition
             callPosition
+            -- Its events are the rewards, the slashings, the deposits and the consolidations.
             (epoch.recorded ++
               [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩] ++
               if electra : .pectra ≤ fork then
@@ -222,27 +263,31 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
               else [])
             queue suffix payments allocations [] owned
               (lowerOriginal final ⟨fork, z⟩) ∧
+          -- The rest of the epoch is a reserved frame at `next`, from `final` to its lowered form.
           ReservedFrame (config := config) (checks := checks) x high rounding
             ⟨fork, consolidated⟩ ⟨fork, z⟩ next next suffix final
               (lowerOriginal final ⟨fork, z⟩) ∧
+          -- Each token of the lowered `final` was issued before the event and payment it ends at.
           OwnershipBefore (eventPosition + (epoch.recorded.length + 3))
             (paymentPosition + payments.length) (lowerOriginal final ⟨fork, z⟩) ∧
+          -- Each retired source of the lowered `final` has an assigned activation epoch at `z`.
           RetiredActivated z (lowerOriginal final ⟨fork, z⟩).retired ∧
+          -- The endpoint cover holds at `z` for the lowered `final`.
           EndpointCoverAll x ⟨fork, z⟩ (lowerOriginal final ⟨fork, z⟩) ∧
+          -- The future cover holds at `z` for the lowered `final`.
           FutureEffectiveCover x ⟨fork, z⟩ (lowerOriginal final ⟨fork, z⟩) ∧
-          -- This conjunct is the effective bound read by the carried bound on original baselines.
-          --
-          -- Without a drop, the lowered value is at most the old one.
-          --
-          -- A drop rounds the balance down.
-          --
-          -- So the lowered value is below the new effective balance plus one increment.
+          -- With a positive increment, the bound on original baselines carries over for any `down`.
           (0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat → ∀ down : Nat → Prop,
+            -- Each baseline of `owned` is at most the effective balance at `s` plus the term below.
             (∀ i, owned.original i ≤ effectiveAt ⟨fork, s⟩ i +
+              -- One increment is added when `down` holds.
               (if down i then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) →
+            -- Each lowered baseline is at most the effective balance at `z` plus the term below.
             ∀ i, (lowerOriginal final ⟨fork, z⟩).original i ≤ effectiveAt ⟨fork, z⟩ i +
+              -- One increment is added when `down` holds or the effective balance dropped.
               (if down i ∨ effectiveAt ⟨fork, z⟩ i < effectiveAt ⟨fork, s⟩ i then
                 preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
+  -- A lowered value is at most the old one, or after a drop below the new one plus an increment.
   obtain ⟨u, suffix, consumed, payments, allocations, final, pass, validators, balances, history,
       frame, counted, retiredZ, coverZ, futureZ⟩ :=
     reservedReplay_epochNext (callPosition := callPosition) electra indexable matched epoch
@@ -448,12 +493,17 @@ theorem RoundLedgerWith.sourceFalling_of_firstDown {gloas : Bool}
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The branch splits into a run `pre` to `m`, a step to `n` and a run `rest` to `y`.
     (pre : Run config checks x m) (step : Step config checks m n)
-    (rest : Run config checks n y) (split : (pre.snoc step).append rest = tail)
-    -- The key `i` is the validator `v` at `m` and `w` at `n`.
+    (rest : Run config checks n y)
+    -- The run `pre`, the step and the run `rest` in turn make up the branch `tail`.
+    (split : (pre.snoc step).append rest = tail)
+    -- The key `i` is the validator `v` at `m`.
     (i : Nat) (v w : Validator) (before : m.state.validators.data[i]? = some v)
+    -- The key `i` is the validator `w` at `n`.
     (after : n.state.validators.data[i]? = some w)
-    -- The step assigns its exit epoch, which was the far future epoch.
-    (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    -- Before the step, the exit epoch of the key is the far future epoch.
+    (unset : v.exitEpoch = FAR_FUTURE_EPOCH)
+    -- After the step, the key has an exit epoch assigned.
+    (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH)
     -- At `x` the key is active and unslashed, with no exit epoch assigned.
     (reference : NewReference x i)
     -- Its effective balance drops somewhere along `pre`.
@@ -522,12 +572,17 @@ theorem RoundLedger.sourceFalling_of_firstDown
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The branch splits into a run `pre` to `m`, a step to `n` and a run `rest` to `y`.
     (pre : Run config checks x m) (step : Step config checks m n)
-    (rest : Run config checks n y) (split : (pre.snoc step).append rest = tail)
-    -- The key `i` is the validator `v` at `m` and `w` at `n`.
+    (rest : Run config checks n y)
+    -- The run `pre`, the step and the run `rest` in turn make up the branch `tail`.
+    (split : (pre.snoc step).append rest = tail)
+    -- The key `i` is the validator `v` at `m`.
     (i : Nat) (v w : Validator) (before : m.state.validators.data[i]? = some v)
+    -- The key `i` is the validator `w` at `n`.
     (after : n.state.validators.data[i]? = some w)
-    -- The step assigns its exit epoch, which was the far future epoch.
-    (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    -- Before the step, the exit epoch of the key is the far future epoch.
+    (unset : v.exitEpoch = FAR_FUTURE_EPOCH)
+    -- After the step, the key has an exit epoch assigned.
+    (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH)
     -- At `x` the key is active and unslashed, with no exit epoch assigned.
     (reference : NewReference x i)
     -- Its effective balance drops somewhere along `pre`.
@@ -592,8 +647,10 @@ theorem requestAssigned_of_block {x : ForkedBeaconState preset} {high : Nat}
     {suffix : List PendingConsolidation} {ownedM owned : Ownership}
     -- The block assignment bound holds from `m` to `n` for the ownership `ownedM`.
     (block : BlockAssigned rounding m n ownedM)
-    -- From `m` to `s` each validator keeps its index, its assigned epochs and effective balance.
-    (lifeMS : RegistryLifecycle m s) (kept : EffectiveKept m s)
+    -- From `m` to `s` each validator keeps its index and its assigned epochs.
+    (lifeMS : RegistryLifecycle m s)
+    -- From `m` to `s` each validator keeps its effective balance.
+    (kept : EffectiveKept m s)
     -- From `t` to `n` each validator keeps its index and its assigned epochs.
     (lifeTN : RegistryLifecycle t n)
     -- Each original of `owned` is at most that of `ownedM`.

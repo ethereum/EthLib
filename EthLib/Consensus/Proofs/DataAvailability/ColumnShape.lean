@@ -16,13 +16,11 @@ open Base Serialization.Ssz
 
 /-- The shape check of a sidecar passes exactly when the following hold. -/
 theorem verifyDataColumnSidecar_eq_true_iff {preset : Preset} {config : Config} {fork : Fork}
-    -- A sidecar.
+    -- A sidecar, whose commitments are those it carries before Gloas and those given from Gloas.
     {sidecar : DataColumnSidecar preset fork}
     -- From Gloas, the commitments given with it, which gossip takes from the bid of its block.
     {bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)} :
     -- The check passes exactly when the facts below hold.
-    --
-    -- Its commitments are those it carries before Gloas, and those given with it from Gloas.
     verifyDataColumnSidecar preset config sidecar bidCommitments = true ↔
       -- Its index names a column.
       sidecar.index < preset.NUMBER_OF_COLUMNS ∧
@@ -33,8 +31,9 @@ theorem verifyDataColumnSidecar_eq_true_iff {preset : Preset} {config : Config} 
           (sidecar.commitments bidCommitments).data.size ≤
             (config.getBlobParameters (computeEpochAtSlot preset
               (sidecar.signedBlockHeader beforeGloas).message.slot)).maxBlobsPerBlock.toNat) ∧
-        -- It has one cell and one proof for each commitment.
+        -- It has one cell for each commitment.
         sidecar.column.data.size = (sidecar.commitments bidCommitments).data.size ∧
+        -- It has one proof for each commitment.
         sidecar.kzgProofs.data.size = (sidecar.commitments bidCommitments).data.size := by
   by_cases beforeGloas : fork < .glamsterdam
   · simp only [verifyDataColumnSidecar, dite_eq_left beforeGloas, Bool.and_eq_true,

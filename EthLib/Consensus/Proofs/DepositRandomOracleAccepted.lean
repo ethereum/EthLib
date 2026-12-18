@@ -22,9 +22,11 @@ open Base
 
 /-- Two deposits with different data that one state accepts give a win, with SHA-256. -/
 theorem depositWins_of_processDeposit
-    -- It holds for every preset, fork before Heze, configuration and choice of signature checks.
+    -- It holds for every preset, fork, configuration and choice of signature checks.
     {preset : Preset} {fork : Fork} {config : Config}
-    {checks : SignatureChecks} {before : fork < .hegota}
+    {checks : SignatureChecks}
+    -- The fork is before Heze.
+    {before : fork < .hegota}
     -- A state, the two states after the deposits, and the two deposits.
     {state firstAfter secondAfter : BeaconState preset fork} {first second : Deposit}
     -- The state accepts the first deposit.

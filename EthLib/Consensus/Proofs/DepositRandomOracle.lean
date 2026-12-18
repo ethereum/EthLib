@@ -282,9 +282,7 @@ theorem extractDeposits_sha256 (claim : DepositClaim) :
 
 /-- With SHA-256 as the node hash, a win is two deposits that the deposit check accepts. -/
 theorem depositWins_sha256_iff {claim : DepositClaim} :
-    -- The extraction run with SHA-256, not the oracle, wins exactly when the facts below hold.
-    --
-    -- Taking SHA-256 for the oracle is the idealisation of the model, not a theorem.
+    -- With SHA-256 as the idealised oracle, the extraction wins exactly when the facts below hold.
     DepositWins (extractDeposits (m := Id) Cryptography.Hash.Sha256.hash claim).run ↔
       -- The two deposits have different data.
       claim.first.data ≠ claim.second.data ∧

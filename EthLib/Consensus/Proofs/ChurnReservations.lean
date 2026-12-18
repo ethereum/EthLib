@@ -54,7 +54,9 @@ private theorem foldlM_queue {σ : Type} {step : σ → Gwei → Except Accessor
     exact ih kept restOk
 
 -- When exits run in turn on a state, its exit queue moves as the arithmetic queue fold does.
-private theorem exitReservations_queue {config : Config} {electra : .pectra ≤ fork}
+private theorem exitReservations_queue {config : Config}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- The states, the amounts, the first permitted epoch and the churn per epoch.
     {state after : BeaconState preset fork} {amounts : List Gwei} {first churn : UInt64}
     -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.
@@ -130,13 +132,20 @@ theorem computeExitEpochAndUpdateChurn_foldlM_le {config : Config}
   omega
 
 -- Exits in turn whose queue succeeds end with the state that records the queue.
-private theorem exitReservations_foldlM_of_queue {config : Config} {electra : .pectra ≤ fork}
+private theorem exitReservations_foldlM_of_queue {config : Config}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {first churn : UInt64} :
+    -- The claim holds for any amounts, any state and any end `queue` of the queue.
     ∀ {amounts : List Gwei} {state : BeaconState preset fork} {queue : Epoch × Gwei},
+      -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.
       computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first →
+      -- The churn of exits per epoch at this fork is `churn`.
       exitChurnLimitAtFork config state = .ok churn →
+      -- The queue fold over the amounts goes from the exit queue of `state` to `queue`.
       amounts.foldlM (fun q amount => placeInChurnQueue q.1 first churn q.2 amount)
           (state.earliestExitEpoch electra, state.exitBalanceToConsume electra) = .ok queue →
+      -- The exits of the amounts, run in turn, end at `state` with its exit queue set to `queue`.
       amounts.foldlM (fun s amount =>
           Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state =
         .ok { state with exitBalanceToConsume := fun _ => queue.2
@@ -406,7 +415,9 @@ theorem computeExitEpochAndUpdateChurn_split_ok {config : Config}
   rfl
 
 -- When consolidations run in turn on a state, its queue moves as the arithmetic queue fold does.
-private theorem consolidationReservations_queue {config : Config} {electra : .pectra ≤ fork}
+private theorem consolidationReservations_queue {config : Config}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- The states, the amounts, the first permitted epoch and the churn per epoch.
     {state after : BeaconState preset fork} {amounts : List Gwei} {first churn : UInt64}
     -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.

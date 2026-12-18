@@ -67,8 +67,9 @@ theorem verifyBlobSidecarInclusionProof_binding {preset : Preset} {fork : Fork}
     (firstValid : verifyBlobSidecarInclusionProof preset fork first = true)
     -- The inclusion check accepts the second sidecar.
     (secondValid : verifyBlobSidecarInclusionProof preset fork second = true) :
-    -- The commitments have the roots `leaf` and `other`, and both climbs follow `index`.
+    -- Both climbs follow one `index`, and the commitment of the first sidecar has the root `leaf`.
     ∃ leaf other index, SszType.hashTreeRoot first.kzgCommitment = .ok leaf ∧
+      -- That of the second sidecar has the root `other`.
       SszType.hashTreeRoot second.kzgCommitment = .ok other ∧
       -- The two commitment roots are equal.
       (leaf = other ∨
@@ -78,8 +79,10 @@ theorem verifyBlobSidecarInclusionProof_binding {preset : Preset} {fork : Fork}
         -- And the second climb hashes some message `b`.
         ∃ b ∈ branchMessages index 0 ⟨other.toArray⟩
           (second.kzgCommitmentInclusionProof.toList.map fun node => ⟨node.toArray⟩),
-          -- The two messages are of 64 bytes and differ.
-          a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+          -- The two messages are of 64 bytes each.
+          a.size = 64 ∧ b.size = 64 ∧
+          -- The two messages differ.
+          a ≠ b ∧
           -- They have one SHA-256 output.
           Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   unfold verifyBlobSidecarInclusionProof at firstValid secondValid
@@ -676,32 +679,41 @@ theorem blobKzgCommitments_branch
     SszType.buildProof_isValidMerkleBranch body bodySized (by decide) read
   exact ⟨leaf, root, nodes, rooted, bodyRoot, built, valid⟩
 
-/-- A sidecar whose inclusion check passes carries the root of the commitment at its index.
-
-This holds from Deneb to the forks before Gloas; the full node builds the branch at both presets. -/
-theorem verifyBlobSidecarInclusionProof_body (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
+/-- A sidecar whose inclusion check passes carries the root of the commitment at its index. -/
+theorem verifyBlobSidecarInclusionProof_body
+    -- The fork is Deneb or later, and before Gloas.
+    (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
     {sidecar : BlobSidecar preset}
+    -- The inclusion check accepts the sidecar.
     (valid : verifyBlobSidecarInclusionProof preset fork sidecar = true)
     {body : BeaconBlockBody preset fork}
     -- Take a body whose root is the body root of the header.
     (rooted : SszType.hashTreeRoot body = .ok sidecar.signedBlockHeader.message.bodyRoot)
-    -- It has a commitment at the sidecar's index.
     {commitment : KZGCommitment}
+    -- The body has the commitment `commitment` at the sidecar's index.
     (chosen : (body.blobKzgCommitments deneb).data[sidecar.index.toNat]? = some commitment)
-    -- Take the branch that the full node builds for that commitment.
     {branch : Vector Bytes32 preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat}
+    -- The full node builds the branch `branch` for that commitment, at either preset.
     (built : blobKzgCommitmentInclusionProof body sidecar.index.toNat = .ok branch) :
+    -- Some generalized index and two commitment roots exist.
     ∃ (gindex : Nat) (leaf other : Bytes32),
+      -- The commitment at the sidecar's index has the generalized index `gindex` in the body.
       blobKzgCommitmentGindex preset fork sidecar.index.toNat = .ok gindex ∧
+      -- The commitment of the sidecar has the root `leaf`.
       SszType.hashTreeRoot sidecar.kzgCommitment = .ok leaf ∧
+      -- The commitment of the body has the root `other`.
       SszType.hashTreeRoot commitment = .ok other ∧
       -- That commitment has the root of the sidecar's commitment.
-      --
-      -- Otherwise the search over both climbs names two different 64-byte messages with one hash.
-      (leaf = other ∨ ∃ a b, findBranchCollision gindex 0 ⟨leaf.toArray⟩ ⟨other.toArray⟩
+      (leaf = other ∨
+        -- Otherwise the search over both climbs names two messages `a` and `b`.
+        ∃ a b, findBranchCollision gindex 0 ⟨leaf.toArray⟩ ⟨other.toArray⟩
           (sidecar.kzgCommitmentInclusionProof.toList.map fun node => ⟨node.toArray⟩)
           (branch.toList.map fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- The two messages are of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- The two messages differ.
+        a ≠ b ∧
+        -- They have one SHA-256 output.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   obtain ⟨gindex, other, root, located, otherRooted, bodyRoot, depth, honest⟩ :=
     blobKzgCommitmentInclusionProof_valid deneb chosen built

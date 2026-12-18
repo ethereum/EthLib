@@ -408,6 +408,7 @@ private theorem NewCohortCuts.selected_of_terminal {g x y : ForkedBeaconState pr
     (cohort : NewCohortCuts tail high ledger)
     -- The state `x` is reached by a run from a genesis state `g`.
     (shared : Run config checks g x)
+    -- The state `g` is a genesis built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The tokens `tokens` give each recent key at `y` that is not previous-only its gain.
     (terminal : TerminalAllocation x y o tokens) :
@@ -477,8 +478,8 @@ theorem newCohortAllocation_electraWith {g x y : ForkedBeaconState preset}
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The state `x` is at Electra or later.
     (electra : .pectra ≤ x.fork)
-    -- The steps of the tail that start by epoch `high + 1` record the balance events `events`.
     (events : List (BalanceEvent preset))
+    -- The steps of the tail that start by epoch `high + 1` record the balance events `events`.
     (replayed : tail.balanceEvents high = .ok events)
     -- The tail has a round ledger, with the budgets of the flag.
     (ledger : RoundLedgerWith gloas tail high)
@@ -516,8 +517,8 @@ theorem newCohortAllocation_electra {g x y : ForkedBeaconState preset}
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The state `x` is at Electra or later.
     (electra : .pectra ≤ x.fork)
-    -- The steps of the tail that start by epoch `high + 1` record the balance events `events`.
     (events : List (BalanceEvent preset))
+    -- The steps of the tail that start by epoch `high + 1` record the balance events `events`.
     (replayed : tail.balanceEvents high = .ok events)
     -- The tail has a round ledger, with the budgets read without Gloas.
     (ledger : RoundLedger tail high)
@@ -742,8 +743,10 @@ private theorem unslashed_sum_indices {fork : Fork} {s : BeaconState preset fork
 private theorem unslashedIndex_reads {x y : ForkedBeaconState preset}
     -- Keys stay at their positions along the tail: the keys at `x` are a prefix of those at `y`.
     (kept : validatorKeys x.state <+: validatorKeys y.state)
-    -- The keys are distinct at `x` and at `y`.
-    (uniqueX : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
+    -- The keys are distinct at `x`.
+    (uniqueX : PubkeysDistinct x.state)
+    -- The keys are distinct at `y`.
+    (uniqueY : PubkeysDistinct y.state)
     -- The position `i` holds an unslashed validator active at `x`.
     {i : Nat} (member : i ∈ unslashedIndices x.state) :
     -- The position holds a validator `v` at `x` and a validator `w` at `y`.
@@ -819,8 +822,10 @@ private theorem boundary_exit {fork : Fork} {y : BeaconState preset fork}
 /-- The a priori ledger's core: the state drift plus twice the scheduled reserve fits the drift. -/
 private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {high : Nat} {ledger : LedgerCuts tail}
-    -- The keys are distinct at `x` and at `y`.
-    (uniqueX : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
+    -- The keys are distinct at `x`.
+    (uniqueX : PubkeysDistinct x.state)
+    -- The keys are distinct at `y`.
+    (uniqueY : PubkeysDistinct y.state)
     -- The registry at `y` fits 64-bit indices.
     (indexable : y.state.RegistryIndexable)
     -- The flag says whether the churns of Gloas apply.
@@ -1622,7 +1627,9 @@ theorem reservedReplay_upgrades {x u v : ForkedBeaconState preset} {high : Nat}
     reservedFrame_refl reserveV assignment erasureV, retiredV, coverV, futureV⟩
 
 /-- The deposit requests of a block change only the pending deposits and their start index. -/
-theorem depositRequests_kept {fork : Fork} {electra : .pectra ≤ fork}
+theorem depositRequests_kept {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {s t : BeaconState preset fork}
     -- The deposit requests of a block.
     (requests : List DepositRequest)
@@ -2346,8 +2353,8 @@ theorem foldlM_step {α : Type} {fork : Fork}
     -- From ordered exits at an epoch below the far future, each step satisfies `P`.
     (step : ∀ item a b, action a item = .ok b → ExitsOrdered a →
       getCurrentEpoch a < FAR_FUTURE_EPOCH → P a b)
-    -- The fold of the step over `items` takes `s` to `t`.
     (items : List α) {s t : BeaconState preset fork}
+    -- The fold of the step over `items` takes `s` to `t`.
     (ok : items.foldlM action s = .ok t)
     -- The exits are ordered at `s`.
     (ordered : ExitsOrdered s)
@@ -2531,7 +2538,9 @@ private theorem SlashStep.slashValidator {fork : Fork} {electra : .pectra ≤ fo
 
 /-- A slashing whose registry part is a slashing step is an operation that records one event. -/
 private theorem operationReplay_slashing {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} {electra : .pectra ≤ fork}
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {s t : BeaconState preset fork} {credit debit : Nat}
     -- From ordered exits at an epoch below the far future, its registry part is a slashing step.
     (step : ExitsOrdered s → getCurrentEpoch s < FAR_FUTURE_EPOCH → SlashStep electra s t)

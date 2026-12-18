@@ -217,29 +217,31 @@ private theorem activeSetChange_le_exitingBy {x y : ForkedBeaconState preset}
   change _ + 2 * stake _ (V₀ \ A) ≤ _
   omega
 
-/-- **Before Gloas, the change of the active set along a run is bounded by four terms.**
-
-These are the pending stake, the exits at `x`, the charges and the drop.
-
-The joins plus twice the leaves since the active set of `x` are weighed at the first state `x`.
-
-They are at most the pending stake plus twice the other three terms, each by the epoch `e`.
-
-When `e` is the epoch of `x`, the exits at `x` count up to the next epoch. -/
+/-- **Before Gloas, the change of the active set along a run is bounded by four terms.** -/
 theorem _root_.EthLib.Consensus.Run.activeSetChange_le {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam) {e : Epoch}
+    -- A run leads from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The run ends before Gloas.
+    (early : y.fork < .glamsterdam) {e : Epoch}
+    -- The epoch `e` is at or after the epoch of `x`.
     (after : getCurrentEpoch x.state ≤ e)
     -- The epoch is before the far future, where an unassigned exit would count as an exit.
     (notFar : e < FAR_FUTURE_EPOCH) :
+    -- The joins, active at `e` in `y` and not at the epoch of `x`, are weighed at the first state.
     stake (fun i => balanceAt x.state i.toNat)
         ((getActiveValidatorIndices y.state e).toFinset \
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset) +
+      -- Twice the leaves, active at the epoch of `x` and not at `e` in `y`, are added.
       2 * stake (fun i => balanceAt x.state i.toNat)
         ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset \
           (getActiveValidatorIndices y.state e).toFinset) ≤
+      -- The sum is at most the pending stake of `x` plus twice the three terms below.
       Apriori.preActiveStake x +
+        -- The exits at `x` count up to `e`, or up to the next epoch when `e` is that of `x`.
         2 * (Apriori.scheduledExitStake x (e.toNat - (getCurrentEpoch x.state).toNat - 1) +
+          -- The departure charges of the run count at exit epochs at most `e`.
           ((tail.departureCharges.filter fun c => c.epoch ≤ e.toNat).map (·.amount)).sum +
+          -- The drop of the run counts at exit epochs at most `e`.
           tail.departureDrop (· ≤ e.toNat)) := by
   have change := activeSetChange_le_exitingBy tail early after notFar
   have scheduled := stake_exitingBy_le x e
@@ -247,53 +249,58 @@ theorem _root_.EthLib.Consensus.Run.activeSetChange_le {x y : ForkedBeaconState 
   omega
 
 open scoped Classical in
-/-- **Before Gloas, runs from a trusted state `x` give accountable safety with a change term.**
-
-Each justified set between two conflicting finalized ones must be an active set of a run from `x`.
-
-Then two justified checkpoints in that range have slashable validators of both sets, of stake `s`.
-
-The active stake of `x` is at most `3 s` plus twice the bound below, all weighed at `x`.
-
-The bound is the pending stake, plus twice the scheduled exits by `E`, the charges and the drop.
-
-It is informative only when that bound is small beside the active stake of `x`. -/
+/-- **Before Gloas, runs from a trusted state `x` give accountable safety with a change term.** -/
 theorem accountable_safety_of_activeSetRuns {β : Type*} [Preorder β]
     {x : ForkedBeaconState preset} {V : Models.Ffg.Checkpoint β → Finset ValidatorIndex}
     {genesis : β} {votes : Set (Vote ValidatorIndex β)} {c₁ c₂ : Models.Ffg.Checkpoint β}
-    -- Take two finalized checkpoints whose blocks conflict, weighed at `x`.
+    -- The checkpoint `c₁` is finalized, with the stake weighed at `x`.
     (h₁ : Finalized V (fun i => balanceAt x.state i.toNat) genesis votes c₁)
+    -- The checkpoint `c₂` is finalized, with the stake weighed at `x`.
     (h₂ : Finalized V (fun i => balanceAt x.state i.toNat) genesis votes c₂)
-    (hc : Conflicting c₁.block c₂.block) {E : Epoch} (notFar : E < FAR_FUTURE_EPOCH)
+    -- The blocks of the two checkpoints conflict.
+    (hc : Conflicting c₁.block c₂.block) {E : Epoch}
+    -- The bound `E` on the epochs of the sets is before the far future.
+    (notFar : E < FAR_FUTURE_EPOCH)
     {charges drop : ℕ}
-    -- Each justified set between them is an active set of the last state of a run from `x`.
-    --
-    -- The run ends before Gloas, and the epoch of the set is from that of `x` to `E`.
-    --
-    -- That epoch is chosen per checkpoint and need not be the epoch of the checkpoint.
-    --
-    -- The run's charges by that epoch are at most `charges`, and its drop at most `drop`.
+    -- Each justified checkpoint between them has a run from `x` as below.
     (runs : ∀ c : Models.Ffg.Checkpoint β, min c₁.epoch c₂.epoch ≤ c.epoch →
       c.epoch ≤ max c₁.epoch c₂.epoch →
       Justified V (fun i => balanceAt x.state i.toNat) genesis votes c →
+      -- The epoch `e` is chosen per checkpoint and need not be the epoch of the checkpoint.
       ∃ (y : ForkedBeaconState preset) (tail : Run config checks x y) (e : Epoch),
-        y.fork < .glamsterdam ∧ getCurrentEpoch x.state ≤ e ∧ e ≤ E ∧
+        -- The run ends before Gloas.
+        y.fork < .glamsterdam ∧
+        -- The epoch `e` is from that of `x` to `E`.
+        getCurrentEpoch x.state ≤ e ∧ e ≤ E ∧
+        -- The set of the checkpoint is the active set of the last state `y` at `e`.
         V c = (getActiveValidatorIndices y.state e).toFinset ∧
+        -- The run's departure charges at exit epochs at most `e` sum to at most `charges`.
         ((tail.departureCharges.filter fun c => c.epoch ≤ e.toNat).map (·.amount)).sum ≤
           charges ∧
+        -- The run's drop at exit epochs at most `e` is at most `drop`.
         tail.departureDrop (· ≤ e.toNat) ≤ drop) :
+    -- Two checkpoints `l` and `r` exist with the facts below.
     ∃ l r : Models.Ffg.Checkpoint β,
+      -- The epoch of `l` is between the epochs of `c₁` and `c₂`.
       min c₁.epoch c₂.epoch ≤ l.epoch ∧ l.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The epoch of `r` is between the epochs of `c₁` and `c₂`.
       min c₁.epoch c₂.epoch ≤ r.epoch ∧ r.epoch ≤ max c₁.epoch c₂.epoch ∧
+      -- The checkpoint `l` is justified, with the stake weighed at `x`.
       Justified V (fun i => balanceAt x.state i.toNat) genesis votes l ∧
+      -- The checkpoint `r` is justified, with the stake weighed at `x`.
       Justified V (fun i => balanceAt x.state i.toNat) genesis votes r ∧
+      -- The active stake of `x`, weighed at `x`, is at most the sum below.
       stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset ≤
+        -- The first summand is three times the stake of the slashable validators of both sets.
         3 * stake (fun i => balanceAt x.state i.toNat)
             {v ∈ V l ∩ V r | Models.Ffg.Slashable votes v} +
+          -- The second is twice the change term: the pending stake of `x` plus twice the rest.
           2 * (Apriori.preActiveStake x +
+            -- The rest is the exits of `x` scheduled by `E`, plus `charges` and `drop`.
             2 * (Apriori.scheduledExitStake x (E.toNat - (getCurrentEpoch x.state).toNat - 1) +
               charges + drop)) := by
+  -- The bound is informative only when the change term is small beside the active stake of `x`.
   refine accountable_safety_of_change h₁ h₂ hc _ _ fun c low high justified => ?_
   obtain ⟨y, tail, e, early, after, atMost, setEq, chargesLe, dropLe⟩ :=
     runs c low high justified

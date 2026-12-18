@@ -509,8 +509,10 @@ theorem short_window_of_guard
 private theorem prefix_account_regime
     -- A run `shared` reaches `x` from `g`, and a prefix `pre` of a branch reaches `outer`.
     (shared : Run config checks g x) (pre : Run config checks x outer)
-    -- The state `g` is a genesis state, and the preset orders its caps of effective balance.
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps of effective balance.
+    (caps : CapOrder preset)
     -- The guard of the window holds at `x`, with a Gloas flag `gloas`.
     {gloas : Bool} (guard : aprioriGuardAtWith config gloas x high)
     -- The branch starts at Electra or later, or `outer` is before Electra.
@@ -645,16 +647,16 @@ private theorem firstUpdate_of_guarded_slot_regime
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
     -- The exit epoch of the key at `after` is after `localHigh + 1`.
     (retained : localHigh + 1 < w.exitEpoch.toNat)
-    -- The slot alone, before the upgrades, takes `outer` to `advanced`.
     {advanced : BeaconState preset outer.fork}
+    -- The slot alone, before the upgrades, takes `outer` to `advanced`.
     (advanceOk : advanceSlot config checks outer.state = .ok advanced)
     -- The slot lowers the effective balance of the key.
     (decreases : effectiveAt ⟨outer.fork, advanced⟩ i.toNat < effectiveAt outer i.toNat)
     -- Along the balance path of the prefix, the effective balance of the key never falls.
     (ordered : ∀ j a b, pre.balancePath[j]? = some a →
       pre.balancePath[j + 1]? = some b → effectiveAt a i.toNat ≤ effectiveAt b i.toNat)
-    -- The prefix replays the events of each step that starts at an epoch of at most `high + 1`.
     {prefixEvents : List (BalanceEvent preset)}
+    -- The prefix replays the events of each step that starts at an epoch of at most `high + 1`.
     (prefixReplay : pre.balanceEvents high = .ok prefixEvents) :
     -- The branch holds the first update that lowers the effective balance of the key.
     Nonempty (FirstUpdate tail high i.toNat) := by
@@ -2011,8 +2013,10 @@ private theorem NewCohortCuts.stopped_loss_of_replay
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
     -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
-    -- The state `g` is a genesis state, and the preset orders its caps of effective balance.
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps of effective balance.
+    (caps : CapOrder preset)
     -- The keys at `y` are distinct.
     (unique : PubkeysDistinct y.state)
     -- The registry at `y` fits 64-bit indices.
@@ -2080,8 +2084,10 @@ private theorem NewCohortCuts.stopped_debit_of_replay {gloas : Bool}
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
     -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
-    -- The state `g` is a genesis state, and the preset orders its caps of effective balance.
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps of effective balance.
+    (caps : CapOrder preset)
     -- The keys at `y` are distinct.
     (unique : PubkeysDistinct y.state)
     -- The registry at `y` fits 64-bit indices.

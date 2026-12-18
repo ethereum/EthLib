@@ -336,6 +336,7 @@ theorem placeInChurnQueue_normalize
 
 /-- Amounts queued in turn never move the queue back and spend one full churn per added epoch. -/
 private theorem placeInChurnQueue_foldlM {firstEpoch perEpochChurn : UInt64} :
+    -- The claim holds for any amounts, any start of the queue and any end of it.
     ∀ {amounts : List UInt64} {earliestEpoch churnLeft epoch left : UInt64},
       -- The open epoch at the start is no earlier than the first epoch allowed.
       firstEpoch ≤ earliestEpoch →
@@ -645,14 +646,16 @@ theorem placeInChurnQueue_split_of_add {earliest first churn left x y out rest :
   have sameLeft : l2 = rest' := UInt64.toNat_inj.mp (by omega)
   rw [sameEpoch, sameLeft]
 
-/-- If the queue places a sum of amounts and one more, placing them in turn gives that result.
-
-The sum must stay below `2^64`. -/
+/-- If the queue places a sum of amounts and one more, placing them in turn gives that result. -/
 theorem placeInChurnQueue_foldlM_of_add {first churn : UInt64} :
+    -- The claim holds for any amounts, any start of the queue and any result `placed`.
     ∀ {amounts : List UInt64} {earliest left amount : UInt64} {placed : UInt64 × UInt64},
+      -- The sum of the amounts and `amount` is less than `2^64`.
       (amounts.map UInt64.toNat).sum + amount.toNat < 2 ^ 64 →
+      -- Placing that sum at once, from `earliest` with the churn `left`, gives `placed`.
       placeInChurnQueue earliest first churn left
           (UInt64.ofNat ((amounts.map UInt64.toNat).sum + amount.toNat)) = .ok placed →
+      -- Placing the amounts in turn from the same start, then `amount`, also gives `placed`.
       (amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
           placeInChurnQueue queue.1 first churn queue.2 amount) (earliest, left) >>= fun queue =>
         placeInChurnQueue queue.1 first churn queue.2 amount) = .ok placed
@@ -984,7 +987,9 @@ theorem computeExitEpochAndUpdateChurn_steps {config : Config}
 
 /-- From Electra: once the first epoch and the churn are read, an exit follows its queue. -/
 theorem computeExitEpochAndUpdateChurn_eq_queue {config : Config}
-    {state : BeaconState preset fork} {electra : .pectra ≤ fork}
+    {state : BeaconState preset fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {amount churn : Gwei} {first : Epoch}
     -- The first epoch `first` is the current epoch plus one plus the seed lookahead.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
@@ -1064,7 +1069,9 @@ theorem computeConsolidationEpochAndUpdateChurn_steps {config : Config}
 
 /-- From Electra: once the first epoch and the churn are read, a consolidation follows its queue. -/
 theorem computeConsolidationEpochAndUpdateChurn_eq_queue {config : Config}
-    {state : BeaconState preset fork} {electra : .pectra ≤ fork}
+    {state : BeaconState preset fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {amount churn : Gwei} {first : Epoch}
     -- The first epoch `first` is the current epoch plus one plus the seed lookahead.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
@@ -1181,9 +1188,7 @@ theorem exitChurnLimitAtFork_le_of_total {config : Config} {s : BeaconState pres
     -- The rate is at most the exit churn of EIP-8061 at `wide`, first raised to the least churn.
     rate.toNat ≤ max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
         (wide / config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat) -
-      -- Less its remainder modulo the increment, so it stays at most the Gloas envelope at `wide`.
-      --
-      -- The pin needs that tighter form.
+      -- The bound is that churn less its remainder modulo the increment, so within the envelope.
       max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
         (wide / config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat) %
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by

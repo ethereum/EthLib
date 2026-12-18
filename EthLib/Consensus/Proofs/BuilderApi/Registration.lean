@@ -29,6 +29,7 @@ theorem Registry.find?_insert_self (registry : Registry) (signed : SignedValidat
 theorem processRegistration_ok_iff {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {registry : Registry}
     {signed : SignedValidatorRegistrationV1} {now : UInt64} :
+    -- The registration passes exactly when the rules below hold.
     processRegistration config checks state registry signed now = .ok () ↔
       -- The key of the registration names a validator of the state that is eligible.
       (∃ validator, validatorOfPubkey? state signed.message.pubkey = some validator ∧
@@ -96,8 +97,8 @@ theorem processRegistration_monotone {config : Config} {checks : SignatureChecks
     {signed : SignedValidatorRegistrationV1} {now : UInt64}
     -- The registration passes.
     (kept : processRegistration config checks state registry signed now = .ok ())
-    -- The registry kept the registration `previous` for the key before.
     {previous : SignedValidatorRegistrationV1}
+    -- The registry kept the registration `previous` for the key before.
     (before : registry.find? signed.message.pubkey = some previous) :
     -- Once kept, the registration is the one that the registry finds for its key.
     (registry.insert signed).find? signed.message.pubkey = some signed ∧
