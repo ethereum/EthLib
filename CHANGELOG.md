@@ -5235,6 +5235,7 @@ Not yet released.
   `signWith_spec` (`Cryptography/Proofs/Ecdsa/Curve.lean`) states the result as that structure; its meaning does not change.
 
 - In Lean, the fields and constructors of the readers of DER, e2store and SSZ get names that say which position or number they hold ([#6722](https://github.com/ethereum/EthLib/pull/6722)).
+  The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `Der.Header.offset`, `start` and `stop` → `encodingStart`, `contentStart` and `contentEnd` (`Serialization/Der.lean`): where the encoding of the value starts, where its contents start, and where they end.
   - `E2store.Index.start` → `startingNumber` (`Serialization/E2store.lean`): the number of the first entry, the `starting-number` of the format.
   - `Ere.DynamicIndex.start` → `startingNumber` (`Execution/History/Ere.lean`): the number of the first block.
