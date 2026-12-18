@@ -196,9 +196,12 @@ theorem logStep_moves {n : Nat} {evm after : Evm fork Meter} (h : logStep n evm 
 
 /-- SELFDESTRUCT takes a word and pays at least its price, or halts once it has read the state. -/
 theorem selfdestructStep_follows {evm after : Evm fork Meter}
+    -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
+    (plain : evm.message.txEnv.frame = none)
     (h : selfdestructStep fork evm = .ok after) :
     FollowsTables 1 0 (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE evm after := by
   unfold selfdestructStep at h
+  simp only [plain, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h

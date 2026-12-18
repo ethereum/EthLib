@@ -335,7 +335,6 @@ theorem processFrameTransaction_stateGas_le_sum
   split at h
   · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     exact hcap.sum_le
   · cases h
@@ -358,7 +357,6 @@ theorem processFrameTransaction_stateGas
   split at h
   · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     rfl
   · cases h
@@ -374,7 +372,6 @@ theorem processFrameTransaction_settlement
   split at h
   · obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     exact ⟨_, _, rfl⟩
   · cases h
@@ -457,7 +454,6 @@ theorem processFrameTransaction_receipts_le_limits
     dsimp only at h
     obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     exact hcap
 
@@ -488,7 +484,6 @@ theorem processFrameTransaction_executionGas
     dsimp only at h
     obtain ⟨paid, -, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
     cases h
     simp only [settleFrameGas]
     unfold executionLimits stateLimits at hStd

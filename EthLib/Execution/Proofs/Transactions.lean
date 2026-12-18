@@ -23,9 +23,9 @@ public import EthLib.Execution.Proofs.Transactions.FrameGas
 public import EthLib.Execution.Proofs.Transactions.FrameGasBound
 public import EthLib.Execution.Proofs.Transactions.FrameHashBinding
 public import EthLib.Execution.Proofs.Transactions.FrameInclusion
-public import EthLib.Execution.Proofs.Transactions.FrameMarks
 public import EthLib.Execution.Proofs.Transactions.FrameNoAccount
 public import EthLib.Execution.Proofs.Transactions.FrameOverflow
+public import EthLib.Execution.Proofs.Transactions.FramePaid
 public import EthLib.Execution.Proofs.Transactions.FrameNonceLe
 public import EthLib.Execution.Proofs.Transactions.FrameNoncesFit
 public import EthLib.Execution.Proofs.Transactions.FrameNoninterference

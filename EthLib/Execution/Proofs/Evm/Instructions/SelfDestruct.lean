@@ -14,6 +14,8 @@ This file proves what SELFDESTRUCT deletes, where its ether goes and what it cos
 It also proves what SELFDESTRUCT reads and what it logs.
 
 Its rules change at Tangerine Whistle, Spurious Dragon, London, Paris, Cancun and Glamsterdam.
+
+In a frame transaction of EIP-8141, it reverts the current call before any of them.
 -/
 
 @[expose] public section
@@ -154,39 +156,54 @@ theorem refund_selfdestruct_of_london (london : fork ≥ .london) :
 
 /-! ## The order of the errors -/
 
-/-- From Glamsterdam, a static frame fails before SELFDESTRUCT reads the stack. -/
+/-- In a frame transaction, SELFDESTRUCT reverts the current call with no output.
+
+It reverts at any depth, before the static check, the pop and any charge.
+
+It keeps the state, the substate, the stack and the gas, so no ether moves. -/
+theorem selfdestructStep_of_frame (evm : Evm fork Meter)
+    (framed : evm.message.txEnv.frame.isSome = true) :
+    selfdestructStep fork evm = .ok (revertWithoutOutput evm) := by
+  simp [selfdestructStep, framed, pure, Except.pure]
+
+/-- From Glamsterdam, outside a frame transaction, a static frame fails before the pop. -/
 theorem selfdestructStep_eq_error_of_isStatic (evm : Evm fork Meter)
-    (late : fork ≥ .glamsterdam) (static : evm.message.isStatic = true) :
+    (plain : evm.message.txEnv.frame = none) (late : fork ≥ .glamsterdam)
+    (static : evm.message.isStatic = true) :
     selfdestructStep fork evm = .error .writeInStaticContext := by
-  simp [selfdestructStep, late, static, throw, throwThe, MonadExceptOf.throw, bind,
+  simp [selfdestructStep, plain, late, static, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind]
 
-/-- An empty stack fails once the static check of Glamsterdam has passed. -/
+/-- Outside a frame transaction, an empty stack fails once the static check has passed. -/
 theorem selfdestructStep_eq_error_of_stack_eq_nil (evm : Evm fork Meter)
-    (empty : evm.stack.val = [])
+    (plain : evm.message.txEnv.frame = none) (empty : evm.stack.val = [])
     (allowed : ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic = true)) :
     selfdestructStep fork evm = .error .stackUnderflow := by
-  simp [selfdestructStep, allowed, popWord_of_nil empty, bind, Except.bind]
+  simp [selfdestructStep, plain, allowed, popWord_of_nil empty, bind, Except.bind]
 
 /-- From Glamsterdam, a frame without the price for a beneficiary with an account fails.
 
-It fails before the read of the beneficiary. -/
+It fails before the read of the beneficiary, outside a frame transaction. -/
 theorem selfdestructStep_eq_error_of_gasLeft_lt (evm : Evm fork Meter) (word : U256)
-    (rest : Stack) (stack : evm.stack.val = word :: rest.val)
+    (rest : Stack) (plain : evm.message.txEnv.frame = none)
+    (stack : evm.stack.val = word :: rest.val)
     (late : fork ≥ .glamsterdam) (dynamic : evm.message.isStatic = false)
     (short : let access := accessAddress { evm with stack := rest } (toAddressMasked word)
       GasMeter.gasLeft access.2.gas < selfdestructCost fork access.1 false) :
     selfdestructStep fork evm = .error .outOfGas := by
   simp only at short
   have pop : popWord evm = .ok (word, { evm with stack := rest }) := popWord_of_cons stack
-  simp [selfdestructStep, dynamic, pop, bind, Except.bind, checkGas, late, short, throw,
+  simp [selfdestructStep, plain, dynamic, pop, bind, Except.bind, checkGas, late, short, throw,
     throwThe, MonadExceptOf.throw]
 
 /-- Once the gas check has passed, a failed charge halts the frame that read the beneficiary.
 
-The charge is of the execution gas, then of the state gas, and its error must not abort the run. -/
+The charge is of the execution gas, then of the state gas, and its error must not abort the run.
+
+The frame is outside a frame transaction. -/
 theorem selfdestructStep_eq_exceptionalHalt_of_charge_error (evm : Evm fork Meter)
-    (word : U256) (rest : Stack) (stack : evm.stack.val = word :: rest.val)
+    (word : U256) (rest : Stack) (plain : evm.message.txEnv.frame = none)
+    (stack : evm.stack.val = word :: rest.val)
     (allowed : ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic = true)) {e : EvmError}
     (aborts : e.aborts = false) :
     let beneficiary := toAddressMasked word
@@ -201,7 +218,8 @@ theorem selfdestructStep_eq_exceptionalHalt_of_charge_error (evm : Evm fork Mete
   intro beneficiary access readFrame creates checked failed
   have pop : popWord evm = .ok (word, { evm with stack := rest }) := popWord_of_cons stack
   simp only [beneficiary, access, readFrame, creates] at checked failed ⊢
-  simp only [selfdestructStep, allowed, ite_false, bind, Except.bind, pop, checked]
+  simp only [selfdestructStep, plain, Option.isSome_none, Bool.false_eq_true, allowed, ite_false,
+    bind, Except.bind, pop, checked]
   simp only [bind, Except.bind] at failed
   split at failed
   · cases failed
@@ -594,6 +612,9 @@ theorem memory_selfdestructOpStep {op : Op}
   cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
   unfold selfdestructStep at h
+  split at h
+  · cases h
+    rfl
   split at h
   · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h

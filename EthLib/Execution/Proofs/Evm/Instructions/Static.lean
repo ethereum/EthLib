@@ -353,6 +353,12 @@ theorem staticStep_exceptionalHalt (evm : Evm fork Meter) (e : EvmError) :
     StaticStep evm (exceptionalHalt evm e) :=
   ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
 
+omit [GasMeter Meter] in
+/-- A revert with no output is a static step. -/
+theorem staticStep_revertWithoutOutput (evm : Evm fork Meter) :
+    StaticStep evm (revertWithoutOutput evm) :=
+  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+
 /-- BALANCE is a static step. -/
 theorem staticStep_balanceStep {evm after : Evm fork Meter} (h : balanceStep evm = .ok after) :
     StaticStep evm after := by
@@ -480,7 +486,9 @@ theorem staticStep_storageStep_of_isStatic {op : Op}
   case sload => subst hstep; exact staticStep_sloadStep h
   case sstore => subst hstep; exact staticStep_sstoreStep_of_isStatic static h
 
-/-- A successful step of SELFDESTRUCT reads its beneficiary at the top of the stack.
+/-- A successful step of SELFDESTRUCT reverts with no output in a frame transaction.
+
+Otherwise it reads its beneficiary at the top of the stack.
 
 It then reaches a frame whose state is that of the step's start with the beneficiary read.
 
@@ -489,12 +497,18 @@ That frame keeps the error of the start.
 From that frame, it either ends SELFDESTRUCT with some refund, or halts with an error. -/
 theorem selfdestructStep_eq_ok {evm after : Evm fork Meter}
     (h : selfdestructStep fork evm = .ok after) :
+    (evm.message.txEnv.frame.isSome = true ∧ after = revertWithoutOutput evm) ∨
     ∃ word rest paid, evm.stack.val = word :: rest ∧ StaticStep evm paid ∧
       paid.state = evm.state.recordAccountRead (toAddressMasked word) ∧
       paid.error = evm.error ∧
       ((∃ refund, finishSelfdestruct fork (toAddressMasked word) refund paid = .ok after) ∨
         ∃ error, after = exceptionalHalt paid error) := by
   unfold Evm.selfdestructStep at h
+  by_cases hframe : evm.message.txEnv.frame.isSome = true
+  · simp only [hframe, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+    exact .inl ⟨hframe, h.symm⟩
+  simp only [hframe, Bool.false_eq_true, ↓reduceIte] at h
+  refine .inr ?_
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h
@@ -536,14 +550,17 @@ theorem selfdestructStep_eq_ok {evm after : Evm fork Meter}
 
 /-- SELFDESTRUCT in a static frame is a static step.
 
+In a frame transaction it reverts with no output.
+
 Before Glamsterdam it halts the frame with its reads.
 
 From Glamsterdam it fails before any read. -/
 theorem staticStep_selfdestructStep_of_isStatic {evm after : Evm fork Meter}
     (static : evm.message.isStatic = true) (h : selfdestructStep fork evm = .ok after) :
     StaticStep evm after := by
-  obtain ⟨word, rest, paid, stack, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
+  obtain ⟨-, rfl⟩ | ⟨word, rest, paid, stack, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
     selfdestructStep_eq_ok h
+  · exact staticStep_revertWithoutOutput evm
   · have dynamic := isStatic_eq_false_of_finishSelfdestruct finished
     simp [hpaid.message, static] at dynamic
   · obtain ⟨error, rfl⟩ := halted

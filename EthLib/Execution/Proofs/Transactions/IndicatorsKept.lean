@@ -408,8 +408,6 @@ private theorem frameSteps_holdsIndicator (parent : BlockState) (address : Addre
 
 /-- A frame transaction that passes its checks keeps each account that holds an indicator.
 
-Such an account is never created, so its frames never mark it for deletion.
-
 No indicator of EIP-7851 may have the hash of the empty code. -/
 theorem processFrameTransaction_holdsIndicator
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
@@ -439,21 +437,14 @@ theorem processFrameTransaction_holdsIndicator
         rw [checkFrameInclusion_createdAccounts hcheck]
         simp [TransactionState.ofBlock]⟩,
       holdsIndicator_of_eq (by rw [hw.getAccount hp]) (hw.getCode hp) holds⟩
-  obtain ⟨run, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨run, hrun, -, hpaid⟩ := processFrameTransaction_eq_ok h
   -- The frames keep the indicator, and never create the account.
   have vrun := (frameSteps_holdsIndicator block address nonempty hfork).runFrames _ _ _ run
     hrun (FrameSteps.loopHas_start vin)
   -- The two credits change only balances.
-  have vpaid : HoldsIndicator paid address := by
-    obtain ⟨mid, hmid, hpaid⟩ := hpaid
-    exact holdsIndicator_modifyState hpaid (fun _ _ hc => by rw [Account.credit_frame hc])
-      (holdsIndicator_modifyState hmid (fun _ _ hc => by rw [Account.credit_frame hc]) vrun.2)
-  -- The frames mark only created accounts, so the deletion keeps the account.
-  have created := (markSteps_created (Nat.le_trans (by decide) hfork)).runFrames
-    (Nat.le_trans (by decide) hfork) _ _ _ run hrun (loopMarks_start (fun _ h => nomatch h))
-  have hacc := (sameOutside_deleteMarkedAccounts hdel).getAccount_eq
-    (address := address) (by simpa using fun mem => vrun.1.2 (created address mem))
-  exact holdsIndicator_of_eq (by rw [hacc]) (getCode_deleteMarkedAccounts hdel) vpaid
+  obtain ⟨mid, hmid, hpaid⟩ := hpaid
+  exact holdsIndicator_modifyState hpaid (fun _ _ hc => by rw [Account.credit_frame hc])
+    (holdsIndicator_modifyState hmid (fun _ _ hc => by rw [Account.credit_frame hc]) vrun.2)
 
 /-! ## The codes under the hashes of indicators -/
 
@@ -936,16 +927,14 @@ theorem processFrameTransaction_indicatorsStored {blockEnv : BlockEnvironment fo
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
     IndicatorsStored out.state := by
-  obtain ⟨run, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨run, hrun, -, hpaid⟩ := processFrameTransaction_eq_ok h
   -- The loop starts with no batch and no prefix end.
   have vrun := runFrames_frameStored (parent := state.parent) _ _ _ run apart
     ⟨⟨stored, rfl⟩, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩ hrun
-  -- The two credits and the deletion keep every code.
+  -- The two credits keep every code.
   obtain ⟨mid, hmid, hpaid⟩ := hpaid
-  exact indicatorsStored_of_getCode (getCode_deleteMarkedAccounts hdel)
-    (indicatorsStored_of_getCode (congrFun (TransactionState.getCode_modifyState hpaid))
-      (indicatorsStored_of_getCode (congrFun (TransactionState.getCode_modifyState hmid))
-        vrun.1))
+  exact indicatorsStored_of_getCode (congrFun (TransactionState.getCode_modifyState hpaid))
+    (indicatorsStored_of_getCode (congrFun (TransactionState.getCode_modifyState hmid)) vrun.1)
 
 /-! ## The default code of a frame -/
 

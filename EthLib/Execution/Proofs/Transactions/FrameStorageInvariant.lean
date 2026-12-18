@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Transactions.FrameMarks
+public import EthLib.Execution.Proofs.Transactions.FramePaid
 public import EthLib.Execution.Proofs.Transactions.FrameRebuild
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.StorageInvariant
@@ -465,12 +465,12 @@ No frame of the transaction may output a code that collides with `code`.
 
 From Hegotá, no indicator of EIP-7851 may collide with `code`.
 
-From Cancun the account is never deleted at the end, since the transaction must not have created it.
+The transaction must not have created the account.
 
 No code hash may be pending at `address` where the frames start. -/
 theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
     (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
-    (frames : FramesKeepCode address code fork FrameGasMeter Inv) (hfork : .dencun ≤ fork)
+    (frames : FramesKeepCode address code fork FrameGasMeter Inv)
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
     {precompiles : Address → Option Address} {out : FrameTxOutput}
@@ -486,28 +486,13 @@ theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
   -- The loop starts with no batch and no prefix end.
   have grun := runFrames_goodAt (parent := state.parent) hyp indicators frames safe _ _ _ run apart
     ⟨⟨good, rfl, fresh, pending⟩, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩ hrun
-  -- The frames mark only accounts that the transaction created, which the account is not.
-  have created := (markSteps_created hfork).runFrames hfork _ _ _ run hrun
-    (loopMarks_start (fun _ h => nomatch h))
-  have unmarked : address ∉ run.journal.marked := fun mem => grun.2.2.1 (created address mem)
   split at h
   · -- The payer gets the rest of the escrow, then the coinbase gets the tip.
     obtain ⟨paid, hpaid, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, htipped, h⟩ := bind_ok_iff.mp h
-    obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
     cases h
-    have gtipped :=
-      (grun.1.of_keepsAt (keepsAt_createEther hyp (mapError_ok_iff.mp hpaid))).of_keepsAt
-        (keepsAt_createEther hyp (mapError_ok_iff.mp htipped))
-    -- Then the marked accounts are deleted, which leaves the account.
-    have hd := mapError_ok_iff.mp hdeleted
-    have same := sameOutside_deleteMarkedAccounts hd address (by simpa using unmarked)
-    have hacc : deleted.getAccount address = tipped.getAccount address := by
-      simp only [TransactionState.getAccount, same.1]
-    obtain ⟨⟨hhash, hcode⟩, hinv⟩ := gtipped
-    refine ⟨⟨by rw [hacc]; exact hhash, (getCode_deleteMarkedAccounts hd _).trans hcode⟩, ?_⟩
-    rw [show deleted.getStorage address = tipped.getStorage address from funext same.2.1]
-    exact hinv
+    exact (grun.1.of_keepsAt (keepsAt_createEther hyp (mapError_ok_iff.mp hpaid))).of_keepsAt
+      (keepsAt_createEther hyp (mapError_ok_iff.mp htipped))
   · cases h
 
 end EthLib.Execution.Transactions

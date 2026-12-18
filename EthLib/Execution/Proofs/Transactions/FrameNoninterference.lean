@@ -1205,8 +1205,7 @@ theorem readsLe_processFrameTransaction {state : TransactionState} {out : FrameT
       precompiles = .ok out) :
     state.ReadsLe out.state :=
   (FrameSteps.readsLe state).processFrameTransaction
-    (fun valid h => valid.trans (readsLe_modifyState h))
-    (fun valid h => valid.trans (readsLe_deleteMarkedAccounts h)) h (.refl state)
+    (fun valid h => valid.trans (readsLe_modifyState h)) h (.refl state)
 
 /-- A frame transaction run on two agreeing states gives the same output.
 
@@ -1245,23 +1244,17 @@ theorem processFrameTransaction_agrees {block : BlockState}
   · rename_i payer hpayer
     obtain ⟨paid, hpaid, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, htipped, h⟩ := bind_ok_iff.mp h
-    obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
     cases h
     have hpaid := mapError_ok_iff.mp hpaid
     have htipped := mapError_ok_iff.mp htipped
-    have hdeleted := mapError_ok_iff.mp hdeleted
-    -- The deletion of the marked accounts reads each one, from Glamsterdam.
-    have hleD := readsLe_deleteMarkedAccounts hdeleted
-    have hmarked : fork ≥ .glamsterdam → ∀ address ∈ run.journal.marked, account address :=
-      fun hg address mem => hreads.account _ (mem_accountReads_deleteMarkedAccounts hg hdeleted mem)
     -- The credits read the payer and the coinbase.
-    have hleT := (readsLe_modifyState htipped).trans hleD
+    have hleT := readsLe_modifyState htipped
     have hreadsRun : ReadsIn account slot run.state :=
       ReadsIn.of_readsLe ((readsLe_modifyState hpaid).trans hleT) hreads
     have hp : account payer :=
       hreads.account _ (hleT.accountReads _ (TransactionState.mem_accountReads_modifyState hpaid))
     have hc : account blockEnv.coinbase :=
-      hreads.account _ (hleD.accountReads _ (TransactionState.mem_accountReads_modifyState htipped))
+      hreads.account _ (TransactionState.mem_accountReads_modifyState htipped)
     obtain ⟨run', hrun', hsame, hagR⟩ := runFrames_agrees covers hsender hslots hnm env.tx.frames 0
       (.start env.tx state) (.start env.tx other) run (List.drop_zero)
       (FrameSteps.loopHas_start hkeeps)
@@ -1272,7 +1265,6 @@ theorem processFrameTransaction_agrees {block : BlockState}
       (hagR.createEther fork (.inr hp) _) hpaid
     obtain ⟨tipped', htipped', hagT⟩ := exists_ok_of_exceptRel
       (hagP.createEther fork (.inr hc) _) htipped
-    obtain ⟨deleted', hdeleted', hagD⟩ := deleteMarkedAccounts_agrees hagT hmarked hdeleted
     rw [hrun']
     dsimp only [bind, Except.bind]
     generalize run'.state = r' at hsame hpaid' hagR
@@ -1283,9 +1275,7 @@ theorem processFrameTransaction_agrees {block : BlockState}
     rw [hpaid']
     dsimp only [Except.mapError, bind, Except.bind]
     rw [htipped']
-    dsimp only [Except.mapError, bind, Except.bind]
-    rw [hdeleted']
-    exact ⟨_, rfl, rfl, hagD⟩
+    exact ⟨_, rfl, rfl, hagT⟩
   · cases h
 
 /-- A frame transaction accepted and run on a block state runs alike on an agreeing block state.

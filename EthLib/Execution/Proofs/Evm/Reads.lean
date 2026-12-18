@@ -280,7 +280,10 @@ theorem accountReads_finishSelfdestruct {beneficiary : Address} {refund : Nat}
 
 /-- SELFDESTRUCT adds its beneficiary to the account reads, even when it then halts. -/
 theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
-    {rest : List U256} (hs : evm.stack.val = word :: rest)
+    {rest : List U256}
+    -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
+    (plain : evm.message.txEnv.frame = none)
+    (hs : evm.stack.val = word :: rest)
     (h : selfdestructStep fork evm = .ok after) :
     -- When it halts after reading the beneficiary, it keeps every storage read.
     (after.state.accountReads = evm.state.accountReads.insert (Base.toAddressMasked word) ∧
@@ -303,7 +306,8 @@ theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
             (evm.state.destroyStorage address).storageReads[address]?
           else evm.state.storageReads[address]?) ∧
         after.error = evm.error) := by
-  obtain ⟨w, _, paid, hw, hpaid, hstate, herr, hrest⟩ := selfdestructStep_eq_ok h
+  obtain ⟨framed, -⟩ | ⟨w, _, paid, hw, hpaid, hstate, herr, hrest⟩ := selfdestructStep_eq_ok h
+  · simp [plain] at framed
   obtain rfl : w = word := (List.cons.inj (hw.symm.trans hs)).1
   rcases hrest with ⟨refund, finished⟩ | ⟨e, rfl⟩
   · right
@@ -321,14 +325,17 @@ theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
 
 When it completes, it also adds the current account. -/
 theorem accountReads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
-    {rest : List U256} (hs : evm.stack.val = word :: rest)
+    {rest : List U256}
+    -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
+    (plain : evm.message.txEnv.frame = none)
+    (hs : evm.stack.val = word :: rest)
     (h : selfdestructStep fork evm = .ok after) :
     (after.state.accountReads = evm.state.accountReads.insert (Base.toAddressMasked word) ∧
         ∃ e, after.error = some e) ∨
       after.state.accountReads =
         (evm.state.accountReads.insert evm.message.currentTarget).insert
           (Base.toAddressMasked word) := by
-  rcases reads_selfdestructStep hs h with ⟨ha, -, he⟩ | ⟨ha, -⟩
+  rcases reads_selfdestructStep plain hs h with ⟨ha, -, he⟩ | ⟨ha, -⟩
   · exact .inl ⟨ha, he⟩
   · exact .inr ha
 

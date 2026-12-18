@@ -700,13 +700,10 @@ variable {validation : FrameValidation} {fees : FrameFees} {baseFee blobBaseFee 
 
 /-- The frames and the fees of a frame transaction keep the property.
 
-The two credits of ether at the end must keep it too, and so must the deletion of marked accounts.
--/
+The two credits of ether at the end must keep it too. -/
 theorem processFrameTransaction (steps : FrameSteps fork blockEnv env fees.gasPrice precompiles P)
     (credit : ∀ {s s' : TransactionState} {address : Address} {amount : U256}, P s →
       s.createEther fork address amount = .ok s' → P s')
-    (delete : ∀ {s s' : TransactionState} {marked : Std.ExtTreeSet Address}, P s →
-      deleteMarkedAccounts fork s marked = .ok s' → P s')
     {out : FrameTxOutput}
     (h : Transactions.processFrameTransaction fork blockEnv validation env fees baseFee
       blobBaseFee state precompiles = .ok out)
@@ -717,13 +714,9 @@ theorem processFrameTransaction (steps : FrameSteps fork blockEnv env fees.gasPr
   split at h
   · obtain ⟨paid, hpaid, h⟩ := bind_ok_iff.mp h
     obtain ⟨tipped, htipped, h⟩ := bind_ok_iff.mp h
-    obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
     cases h
     -- The payer gets the rest of the escrow, then the coinbase gets the tip.
-    --
-    -- Then the marked accounts are deleted.
-    exact delete (credit (credit vrun (mapError_ok_iff.mp hpaid)) (mapError_ok_iff.mp htipped))
-      (mapError_ok_iff.mp hdeleted)
+    exact credit (credit vrun (mapError_ok_iff.mp hpaid)) (mapError_ok_iff.mp htipped)
   · cases h
 
 /-- An abort of a frame transaction is an abort of a frame, or of a credit of its fees.
@@ -754,10 +747,6 @@ theorem processFrameTransaction_error
     · obtain ⟨e', he', hee⟩ := mapError_eq_error h
       cases hee
       exact .inr ⟨_, _, _, e', .inr ⟨_, _, _, vrun, mapError_ok_iff.mp hpaid⟩, he', rfl⟩
-    -- The deletion of the marked accounts never fails.
-    rcases bind_eq_error h with h | ⟨_, -, h⟩
-    · obtain ⟨e', he', -⟩ := mapError_eq_error h
-      exact absurd he' (deleteMarkedAccounts_ne_error _ _ _)
     · cases h
   · cases h
 

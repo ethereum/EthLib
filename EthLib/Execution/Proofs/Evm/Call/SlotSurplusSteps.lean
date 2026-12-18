@@ -267,6 +267,12 @@ private theorem paysSlots_selfdestructStep {evm after : Evm fork StateGasMeter}
     (running : evm.running = true) (h : selfdestructStep fork evm = .ok after) :
     PaysSlots evm after := by
   unfold selfdestructStep at h
+  by_cases hframe : evm.message.txEnv.frame.isSome = true
+  · -- In a frame transaction, SELFDESTRUCT reverts with no output.
+    simp only [hframe, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    exact .inl ⟨rfl, by simp [revertWithoutOutput], .inl rfl⟩
+  simp only [hframe, Bool.false_eq_true, ↓reduceIte] at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h

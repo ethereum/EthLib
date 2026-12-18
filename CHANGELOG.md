@@ -5421,6 +5421,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Hegotá on the PQ branch, SELFDESTRUCT in a frame transaction reverts the current call with no output, at any depth, by [EIP-8141](https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#selfdestruct) ([#6698](https://github.com/ethereum/EthLib/pull/6698), closes [#6683](https://github.com/ethereum/EthLib/issues/6683)).
+  It reverts before it reads the stack or charges gas, and before the static check, so no ether moves.
+  A frame transaction deletes no account at its end, and other transactions are unaffected.
+  In Lean, `revertWithoutOutput` (`Execution/Evm/Step.lean`) is the new revert, and `selfdestructStep_of_frame` states the rule.
+  `FrameJournal.marked` is gone, and `FrameSteps.processFrameTransaction` no longer takes `delete`.
+  `Execution/Proofs/Transactions/FrameMarks.lean` is now `FramePaid.lean`, and `processFrameTransaction_eq_ok` states the end state without a deletion.
+  `processFrameTransaction_feeBalances` no longer takes Glamsterdam, `processFrameTransaction_goodAt` no longer takes Cancun, and `processFrameTransaction_rebuildState` takes Spurious Dragon.
+  `executeFrame_marked`, `frameSteps_createdLe`, `executeFrame_createdLe`, `MarkSteps`, `LoopMarks`, `createdLe_rollback`, `markSteps_created`, `markSteps_none`, `loopMarks_start`, `processFrameTransaction_deletesMarked`, `processFrameTransaction_deletesNone`, `FrameCreatedFresh` and `frameSteps_createdFresh` are gone with the deletion.
+  `selfdestructStep_eq_ok` has a first case for the revert.
+  These take that the message is outside a frame transaction: `instruction_follows`, `instruction_covers`, `selfdestructStep_follows`, `selfdestructStep_covers`, `step_followsTables`, `step_eq_error_of_length_lt`, `step_halts_of_gasHeld_lt`, `step_halts_of_gasLeft_lt`, `reads_selfdestructStep`, `accountReads_selfdestructStep`, and the four error theorems of SELFDESTRUCT.
 - From Hegotá on the PQ branch, the ECRECOVER precompile costs 2800 gas instead of 3000, by [EIP-8151 at aa898f9d](https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#gas-cost) ([#6696](https://github.com/ethereum/EthLib/pull/6696), closes [#6682](https://github.com/ethereum/EthLib/issues/6682)).
   With the check of the signer's code, a successful recovery costs 5900 gas for a cold signer and 3000 for a warm one, and a failed recovery costs 2800.
   The recovery that EIP-8037 prices into each authorization stays at 3000, so an authorization still costs 7816.

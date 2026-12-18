@@ -595,8 +595,9 @@ theorem selfdestructStep (rules : FrameStepRules fork R)
     (finish : ∀ {evm after : Evm fork Meter} (beneficiary : Address) (refund : Nat),
       finishSelfdestruct fork beneficiary refund evm = .ok after → R evm after)
     {evm after : Evm fork Meter} (h : selfdestructStep fork evm = .ok after) : R evm after := by
-  obtain ⟨word, -, paid, -, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
+  obtain ⟨-, rfl⟩ | ⟨word, -, paid, -, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
     selfdestructStep_eq_ok h
+  · exact rules.static (staticStep_revertWithoutOutput evm)
   · exact rules.trans (rules.static hpaid) (finish _ refund finished)
   · obtain ⟨error, rfl⟩ := halted
     exact rules.static (hpaid.trans (staticStep_exceptionalHalt _ _))

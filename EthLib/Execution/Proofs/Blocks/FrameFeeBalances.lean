@@ -3,17 +3,14 @@ module
 public import EthLib.Execution.Proofs.Blocks.Transition
 import EthLib.Execution.Proofs.Transactions.FrameFees
 import EthLib.Execution.Proofs.Transactions.FrameGasBound
-import EthLib.Execution.Proofs.Transactions.FrameMarks
+import EthLib.Execution.Proofs.Transactions.FramePaid
 
 /-!
 # Proofs: the balances of a frame transaction after fee settlement
 
 At settlement, the payer gets the refund and the coinbase gets the tip under [EIP-8141][eip-8141].
 
-The deletion of marked accounts preserves these balances under [EIP-8246][eip-8246].
-
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#transaction-settlement
-[eip-8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification
 -/
 
 @[expose] public section
@@ -50,14 +47,13 @@ theorem applyFrameTransaction_feeBalances {fork : Fork} {env : BlockEnvironment 
             (if payer = address then split.payerRefund else 0) +
             (if env.coinbase = address then split.priorityFee else 0) := by
   obtain ⟨included, out, hi, ho, hj, _, hc, _⟩ := applyFrameTransaction_eq_ok h
-  have hfork : .glamsterdam ≤ fork := Nat.le_trans (by decide) included.since
   have hcap : included.fees.maxCost < 2 ^ 256 :=
     Nat.lt_of_le_of_lt (maxCost_le_maxFee (checkFrameInclusion_frameFees hi))
       (checkFrameTransaction_maxFee_lt (checkFrameInclusion_ok hi).1)
   have hcharged : after.cumulativeGasUsed - before.cumulativeGasUsed = out.settlement.gasUsed := by
     rw [hc]
     omega
-  obtain ⟨run, hrun, hpayer, hbalances⟩ := processFrameTransaction_feeBalances hfork ho hcap
+  obtain ⟨run, hrun, hpayer, hbalances⟩ := processFrameTransaction_feeBalances ho hcap
   refine ⟨included, run, out.payer, hi, hrun, hpayer, fun address => ?_⟩
   have joined :
       (TransactionState.ofBlock after.block).getAccount address = out.state.getAccount address :=

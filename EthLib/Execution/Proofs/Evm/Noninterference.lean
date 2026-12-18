@@ -1077,13 +1077,15 @@ private def selfdestructWrite (beneficiary : Address) (cold : Bool) (evm : Evm f
   let evm ← chargeStateGas evm (selfdestructStateGas fork createsAccount)
   finishSelfdestruct fork beneficiary refund evm
 
-private theorem selfdestructStep_eq (evm : Evm fork Meter) : selfdestructStep fork evm = (do
+private theorem selfdestructStep_eq (evm : Evm fork Meter)
+    (plain : evm.message.txEnv.frame.isSome = false) : selfdestructStep fork evm = (do
     if fork ≥ .glamsterdam ∧ evm.message.isStatic then throw .writeInStaticContext
     let (word, evm) ← popWord evm
     let (cold, evm) := accessAddress evm (toAddressMasked word)
     checkGas evm (selfdestructCost fork cold false)
     let evm := recordAccountRead evm (toAddressMasked word)
-    keepReads evm id (selfdestructWrite (toAddressMasked word) cold evm)) := rfl
+    keepReads evm id (selfdestructWrite (toAddressMasked word) cold evm)) := by
+  simp [selfdestructStep, plain, selfdestructWrite]
 
 private theorem selfdestructWrite_keeps {beneficiary : Address} {cold : Bool}
     {evm : Evm fork Meter} {other : State.TransactionState}
@@ -1127,13 +1129,22 @@ private theorem selfdestructStep_keeps :
     KeepsAgreement account slot code (selfdestructStep (Meter := Meter) fork) := by
   intro e1 e2 hrel _ hcurrent
   obtain ⟨s, rfl⟩ : ∃ s, e2 = { e1 with state := s } := ⟨_, hrel.rest⟩
+  -- In a frame transaction, both frames revert with no output.
+  by_cases framed : e1.message.txEnv.frame.isSome = true
+  · rw [selfdestructStep_of_frame _ framed, selfdestructStep_of_frame { e1 with state := s } framed]
+    refine ⟨fun _ h _ => ?_, fun _ h _ => ?_⟩
+    · cases h
+    · cases h
+      exact ⟨_, rfl, ⟨rfl, hrel.state⟩⟩
+  have plain : e1.message.txEnv.frame.isSome = false := by simpa using framed
   by_cases static : fork ≥ .glamsterdam ∧ e1.message.isStatic = true
   · exact keeps_of_error (error := .writeInStaticContext) fun s' => by
-      simp [selfdestructStep, static, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+      simp [selfdestructStep, plain, static, throw, throwThe, MonadExceptOf.throw, bind,
+        Except.bind]
   rcases hs : e1.stack.val with _ | ⟨word, rest⟩
   · exact keeps_of_error (error := .stackUnderflow) fun s' => by
-      simp [selfdestructStep_eq, static, popWord_of_nil (evm := { e1 with state := s' }) hs,
-        bind, Except.bind]
+      simp [selfdestructStep_eq { e1 with state := s' } plain, static,
+        popWord_of_nil (evm := { e1 with state := s' }) hs, bind, Except.bind]
   obtain ⟨f1, hp1, -, -⟩ := popWord_cons hs
   rcases hacc : accessAddress f1 (toAddressMasked word) with ⟨cold, g⟩
   have sg : g.state = e1.state ∧ g.message = e1.message := by
@@ -1149,7 +1160,7 @@ private theorem selfdestructStep_keeps :
   · exact keeps_of_error (error := e) fun s' => by
       have hcheck2 : checkGas { g with state := s' } (selfdestructCost fork cold false) =
           .error e := hcheck
-      rw [selfdestructStep_eq]
+      rw [selfdestructStep_eq { e1 with state := s' } plain]
       simp only [static, ↓reduceIte, popWord_withState, hp1, Base.map_ok, Base.ok_bind,
         accessAddress_withState, hacc, hcheck2]
       rfl
@@ -1158,7 +1169,7 @@ private theorem selfdestructStep_keeps :
   have k1 : selfdestructStep fork e1 = keepReads (recordAccountRead g (toAddressMasked word)) id
       (selfdestructWrite (toAddressMasked word) cold
         (recordAccountRead g (toAddressMasked word))) := by
-    rw [selfdestructStep_eq]
+    rw [selfdestructStep_eq e1 plain]
     simp only [static, ↓reduceIte, hp1, Base.ok_bind, hacc, hcheck]
   have k2 : selfdestructStep fork { e1 with state := s } =
       keepReads { recordAccountRead g (toAddressMasked word) with
@@ -1166,7 +1177,7 @@ private theorem selfdestructStep_keeps :
         (selfdestructWrite (toAddressMasked word) cold
           { recordAccountRead g (toAddressMasked word) with
             state := s.recordAccountRead (toAddressMasked word) }) := by
-    rw [selfdestructStep_eq]
+    rw [selfdestructStep_eq { e1 with state := s } plain]
     simp only [static, ↓reduceIte, popWord_withState, hp1, Base.map_ok, Base.ok_bind,
       accessAddress_withState, hacc, hcheck2]
     rfl
@@ -1176,8 +1187,8 @@ private theorem selfdestructStep_keeps :
     cases nab
   · have hb : account (toAddressMasked word) := by
       refine reads.account _ ?_
-      rcases accountReads_selfdestructStep hs h with ⟨ha, -⟩ | ha <;> rw [ha] <;>
-        simp [Std.ExtTreeSet.mem_insert]
+      rcases accountReads_selfdestructStep (by simpa using plain) hs h with ⟨ha, -⟩ | ha <;>
+        rw [ha] <;> simp [Std.ExtTreeSet.mem_insert]
     rw [k1] at h
     rw [k2]
     have hag : AgreesOn account slot code

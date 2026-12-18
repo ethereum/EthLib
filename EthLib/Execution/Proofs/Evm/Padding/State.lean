@@ -61,7 +61,7 @@ theorem selfdestructOpStep_swapsCode {op : Op}
   cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hstep
   subst hstep
   intro evm code jumps _ _
-  simp only [selfdestructStep, finishSelfdestruct, selfdestructTransfer]
+  simp only [selfdestructStep, finishSelfdestruct, selfdestructTransfer, revertWithoutOutput]
   swap_code
 
 /-- Each instruction of a frame transaction runs the same on code with the same bytes. -/
