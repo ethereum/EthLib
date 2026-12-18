@@ -410,7 +410,7 @@ The rest read the call, other accounts, the chain, the block or the transaction,
 
 [EIP-8141][eip-8141] lists them, and bans every opcode that a later EIP adds unless it says so.
 
-The writes are admitted: they halt anyway, as in any static call.
+The writes are admitted: they halt as in any static call, and SELFDESTRUCT reverts.
 
 STATICCALL is admitted, and its step checks that it calls an allowed precompile.
 
@@ -429,7 +429,7 @@ def pureAdmitted : Op → Bool
   | .mcopy | .push _ | .dup _ | .swap _ | .dupn | .swapn | .exchange | .«return» | .revert => true
   -- A call to a precompile.
   | .staticcall => true
-  -- The writes, which halt in a static call.
+  -- The writes, which halt in a static call; SELFDESTRUCT reverts.
   | .sstore | .tstore | .log _ | .create | .create2 | .selfdestruct => true
   | _ => false
 

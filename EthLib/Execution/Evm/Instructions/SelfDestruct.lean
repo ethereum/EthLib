@@ -25,6 +25,7 @@ The EIPs that change the instruction define it:
 - [EIP-8038][eip8038], the write of the new account, in Last Call
 - [EIP-8246][eip8246], no ether gone, in Last Call
 - [EIP-4758][eip4758], SENDALL from the provisional fork, Stagnant: no account is deleted
+- [EIP-8141][eip8141], a revert in a frame transaction, from Hegotá
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
@@ -38,6 +39,7 @@ The EIPs that change the instruction define it:
 [eip8038]: https://eips.ethereum.org/EIPS/eip-8038#selfdestruct
 [eip8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification
 [eip4758]: https://github.com/ethereum/EIPs/blob/3dd83967d8cda1310c450fd65c48c119ab2da323/EIPS/eip-4758.md#specification
+[eip8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#selfdestruct
 -/
 
 @[expose] public section
@@ -158,8 +160,14 @@ def finishSelfdestruct (fork : Fork) (beneficiary : Address) (refund : Nat)
         refundCounter := evm.substate.refundCounter + refund
         touchedAccounts := if touchesBeneficiary then touched.insert beneficiary else touched } }
 
-/-- SELFDESTRUCT at fork `fork`: pop the beneficiary, pay, move the balance and stop. -/
+/-- SELFDESTRUCT at fork `fork`: pop the beneficiary, pay, move the balance and stop.
+
+In a frame transaction it reverts the current call instead. -/
 def selfdestructStep (fork : Fork) (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
+  -- EIP-8141: in a frame transaction, SELFDESTRUCT reverts the current call with no output.
+  --
+  -- It reverts at any depth, before the pop, the gas and the static check, so no ether moves.
+  if evm.message.txEnv.frame.isSome then return revertWithoutOutput evm
   -- From Glamsterdam, a static frame fails first, before the pop.
   --
   -- So a static frame records no read for EIP-7928.
@@ -213,6 +221,11 @@ theorem selfdestructOpStep_measure_lt [LawfulGasMeter Meter] {op : Op}
   cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
   subst hf
   unfold selfdestructStep at h
+  by_cases hframe : evm.message.txEnv.frame.isSome = true
+  · simp only [hframe, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    exact measure_lt_of_stop (Nat.le_refl _) rfl running
+  simp only [hframe, Bool.false_eq_true, ↓reduceIte] at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h

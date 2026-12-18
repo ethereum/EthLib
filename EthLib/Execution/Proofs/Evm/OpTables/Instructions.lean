@@ -22,6 +22,8 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
 theorem instruction_follows {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter} {takes leaves : Nat} (hrun : instruction fork op = some run)
     (hw : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
+    -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
+    (plain : op = .selfdestruct → evm.message.txEnv.frame = none)
     (h : run evm = .ok after) : FollowsTables takes leaves (op.constantGas fork) evm after := by
   unfold instruction at hrun
   rcases orElse_eq_some hrun with hf | hrun
@@ -60,7 +62,7 @@ theorem instruction_follows {op : Op} {run : Evm fork Meter → Except EvmError 
     subst hf
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
-    exact selfdestructStep_follows h
+    exact selfdestructStep_follows (plain rfl) h
   rcases orElse_eq_some hrun with hf | hf
   · exact (frameStep_moves hf hw h).toFollows
   · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf

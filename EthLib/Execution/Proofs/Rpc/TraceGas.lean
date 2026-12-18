@@ -261,6 +261,12 @@ theorem gasHeld_selfdestructStep {evm after : Evm fork StateGasMeter} {word : U2
           (toAddressMasked word)) =
       GasMeter.gasHeld evm.gas := by
   unfold selfdestructStep at h
+  -- In a frame transaction, SELFDESTRUCT reverts, which sets an error.
+  by_cases hframe : evm.message.txEnv.frame.isSome = true
+  · simp only [hframe, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    simp [revertWithoutOutput] at ok
+  simp only [hframe, Bool.false_eq_true, ↓reduceIte] at h
   by_cases hs : fork ≥ .glamsterdam ∧ evm.message.isStatic = true
   · simp only [hs, and_self, ↓reduceIte] at h
     cases h

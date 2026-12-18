@@ -120,6 +120,10 @@ def exceptionalHalt (evm : Evm fork Meter) (error : EvmError) : Evm fork Meter :
     output := .empty
     error := some error }
 
+/-- The frame reverted with no output: it keeps its gas left, and its changes roll back. -/
+def revertWithoutOutput (evm : Evm fork Meter) : Evm fork Meter :=
+  { evm with running := false, output := .empty, error := some .revert }
+
 /-! ## Reads of the state
 
 From Glamsterdam, the block access list of EIP-7928 names what each instruction reads.

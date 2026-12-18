@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Transactions.FrameMarks
+public import EthLib.Execution.Proofs.Transactions.FramePaid
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Proofs.Transactions.NoAccount
 public import EthLib.Execution.Proofs.Evm.Call.Codes
@@ -178,8 +178,6 @@ theorem frameSteps_hasNonceOrCode_fresh (hfork : .spuriousDragon ≤ fork) (pare
 
 That holds at every address that has one in the block state.
 
-Such an account is never created, so its frames never mark it for deletion.
-
 No indicator of EIP-7851 may have the hash of the empty code. -/
 theorem processFrameTransaction_hasNonceOrCode
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
@@ -202,24 +200,15 @@ theorem processFrameTransaction_hasNonceOrCode
       .inr ((hw.keepsNonceOrCode hp).2 address hnc)⟩, by
         rw [checkFrameInclusion_createdAccounts hcheck]
         simp [TransactionState.ofBlock]⟩
-  obtain ⟨run, paid, hrun, -, hpaid, hdel⟩ := processFrameTransaction_eq_ok h
+  obtain ⟨run, hrun, -, hpaid⟩ := processFrameTransaction_eq_ok h
   obtain ⟨-, keeps, -⟩ := hpaid.facts
   -- The frames keep the nonce or code, and never create the account.
   have vrun := (frameSteps_hasNonceOrCode_fresh (Nat.le_trans (by decide) hfork) block
     address fun _ => nonempty).runFrames _ _ _ run hrun (FrameSteps.loopHas_start vin)
   -- The credits keep every nonce and code.
-  have vpaid : HasNonceOrCode paid address := by
-    unfold HasNonceOrCode
-    rw [(keeps address).1, (keeps address).2]
-    exact vrun.1.2.2.resolve_left id
-  -- The frames mark only created accounts, so the deletion keeps the account.
-  have created := (markSteps_created (Nat.le_trans (by decide) hfork)).runFrames
-    (Nat.le_trans (by decide) hfork) _ _ _ run hrun (loopMarks_start (fun _ h => nomatch h))
-  have hacc := (sameOutside_deleteMarkedAccounts hdel).getAccount_eq
-    (address := address) (by simpa using fun mem => vrun.2 (created address mem))
   unfold HasNonceOrCode
-  rw [hacc]
-  exact vpaid
+  rw [(keeps address).1, (keeps address).2]
+  exact vrun.1.2.2.resolve_left id
 
 /-- A frame transaction that passes its checks never fails for a storage write with no account.
 

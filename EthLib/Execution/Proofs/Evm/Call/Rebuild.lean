@@ -1355,7 +1355,9 @@ private theorem rebuildStep_tstoreStep {block : BlockState} {evm after : Evm for
 
 private theorem rebuildStep_selfdestructStep {block : BlockState} {evm after : Evm fork Meter}
     (h : selfdestructStep fork evm = .ok after) : RebuildStep block evm after := by
-  obtain ⟨word, -, paid, -, hpaid_static, hpaid_state, -, hend⟩ := selfdestructStep_eq_ok h
+  obtain ⟨-, rfl⟩ | ⟨word, -, paid, -, hpaid_static, hpaid_state, -, hend⟩ :=
+    selfdestructStep_eq_ok h
+  · exact ⟨id, rfl, rfl⟩
   -- The paid frame only adds a read.
   have sw : SameWrites paid.state evm.state :=
     hpaid_state ▸ SameWrites.recordAccountRead evm.state (toAddressMasked word)

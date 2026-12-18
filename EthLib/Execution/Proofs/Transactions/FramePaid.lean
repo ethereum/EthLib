@@ -1,0 +1,137 @@
+module
+
+public import EthLib.Execution.Proofs.Transactions.FrameSteps
+
+/-!
+# Proofs: the state at the end of a frame transaction
+
+Once the frames have run, the payer gets the rest of the escrow and the coinbase gets the tip.
+
+Nothing else changes the state.
+
+SELFDESTRUCT reverts in a frame transaction, so no account is deleted.
+
+The two credits change only the balances of the payer and the coinbase.
+-/
+
+@[expose] public section
+
+namespace EthLib.Execution.Transactions
+
+open EthLib.Base
+open EthLib.Execution.Evm
+open EthLib.Execution.FrameTransactions
+open EthLib.Execution.State
+open EthLib.Execution.State.TransactionState (SameOutside)
+
+variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
+  {precompiles : Address → Option Address}
+
+/-! ## The transaction -/
+
+variable {validation : FrameValidation} {fees : FrameFees} {baseFee blobBaseFee : Nat}
+
+variable (fork blockEnv env baseFee blobBaseFee) in
+/-- The two credits of the fees of a frame transaction with output `out`, from `state` to `paid`.
+
+The payer `payer` gets the rest of the escrow, then the coinbase gets the tip. -/
+def FramePaid (out : FrameTxOutput) (payer : Address) (state paid : TransactionState) : Prop :=
+  ∃ mid, state.createEther fork payer (BitVec.ofNat 256 (frameDisbursement env.tx env.maxCost
+      out.settlement.gasUsed baseFee blobBaseFee).payerRefund) = .ok mid ∧
+    mid.createEther fork blockEnv.coinbase (BitVec.ofNat 256 (frameDisbursement env.tx env.maxCost
+      out.settlement.gasUsed baseFee blobBaseFee).priorityFee) = .ok paid
+
+/-- The two credits change only the payer and the coinbase, and only their balances.
+
+They keep the created accounts. -/
+theorem FramePaid.facts {out : FrameTxOutput} {payer : Address} {state paid : TransactionState}
+    (h : FramePaid fork blockEnv env baseFee blobBaseFee out payer state paid) :
+    SameOutside [payer, blockEnv.coinbase] state paid ∧
+      (∀ address, (paid.getAccount address).nonce = (state.getAccount address).nonce ∧
+        (paid.getAccount address).codeHash = (state.getAccount address).codeHash) ∧
+      paid.createdAccounts = state.createdAccounts := by
+  obtain ⟨mid, hmid, hpaid⟩ := h
+  refine ⟨((TransactionState.sameOutside_createEther hmid).trans
+    (TransactionState.sameOutside_createEther hpaid)).mono (by simp), fun address => ?_, ?_⟩
+  · -- A credit changes only a balance.
+    obtain ⟨-, n1, c1⟩ := TransactionState.getAccount_createEther hmid address
+    obtain ⟨-, n2, c2⟩ := TransactionState.getAccount_createEther hpaid address
+    exact ⟨n2.trans n1, c2.trans c1⟩
+  · rw [TransactionState.createdAccounts_modifyState hpaid,
+      TransactionState.createdAccounts_modifyState hmid]
+
+/-- The two credits add the refund to the payer and the tip to the coinbase in wei.
+
+When the payer is the coinbase, its account gets both credits.
+
+It assumes that the escrow fits in a 256-bit word. -/
+theorem FramePaid.balance {out : FrameTxOutput} {payer : Address} {state paid : TransactionState}
+    (h : FramePaid fork blockEnv env baseFee blobBaseFee out payer state paid)
+    (hcap : env.maxCost < 2 ^ 256) (address : Address) :
+    let split := frameDisbursement env.tx env.maxCost out.settlement.gasUsed baseFee blobBaseFee
+    (paid.getAccount address).balance.toNat = (state.getAccount address).balance.toNat +
+      (if payer = address then split.payerRefund else 0) +
+      (if blockEnv.coinbase = address then split.priorityFee else 0) := by
+  obtain ⟨mid, hmid, hpaid⟩ := h
+  have hrefund :
+      (frameDisbursement env.tx env.maxCost out.settlement.gasUsed baseFee
+        blobBaseFee).payerRefund < 2 ^ 256 := by
+    simp only [frameDisbursement]
+    omega
+  have htip :
+      (frameDisbursement env.tx env.maxCost out.settlement.gasUsed baseFee
+        blobBaseFee).priorityFee < 2 ^ 256 := by
+    simp only [frameDisbursement]
+    omega
+  have refund := (TransactionState.getAccount_createEther hmid address).1
+  have tip := (TransactionState.getAccount_createEther hpaid address).1
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hrefund] at refund
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt htip] at tip
+  dsimp only
+  rw [tip, refund]
+
+/-- A frame transaction that runs: its frames, then its two credits, and nothing else.
+
+The frames run to `run` and approve the payer that the output records.
+
+The credits of that payer and of the coinbase lead to the state at the end. -/
+theorem processFrameTransaction_eq_ok {state : TransactionState} {out : FrameTxOutput}
+    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .ok out) :
+    ∃ run : FrameRun,
+      Transactions.runFrames fork blockEnv env fees.gasPrice precompiles env.tx.frames 0
+          (.start env.tx state) = .ok run ∧
+      run.st.payer = some out.payer ∧
+      FramePaid fork blockEnv env baseFee blobBaseFee out out.payer run.state out.state := by
+  unfold processFrameTransaction at h
+  obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
+  split at h
+  · rename_i payer hpayer
+    obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
+    obtain ⟨paid, hpaid, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact ⟨run, hrun, hpayer, ⟨mid, mapError_ok_iff.mp hmid, mapError_ok_iff.mp hpaid⟩⟩
+  · cases h
+
+/-- A frame transaction that runs credits its payer and the coinbase.
+
+Each final balance is the balance after the frames plus the applicable credits in wei.
+
+It assumes that the escrow fits in a 256-bit word. -/
+theorem processFrameTransaction_feeBalances {state : TransactionState} {out : FrameTxOutput}
+    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .ok out) (hcap : env.maxCost < 2 ^ 256) :
+    ∃ run : FrameRun,
+      Transactions.runFrames fork blockEnv env fees.gasPrice precompiles env.tx.frames 0
+        (.start env.tx state) = .ok run ∧
+      run.st.payer = some out.payer ∧
+      ∀ address,
+        let split := frameDisbursement env.tx env.maxCost out.settlement.gasUsed baseFee blobBaseFee
+        (out.state.getAccount address).balance.toNat =
+          (run.state.getAccount address).balance.toNat +
+          (if out.payer = address then split.payerRefund else 0) +
+          (if blockEnv.coinbase = address then split.priorityFee else 0) := by
+  obtain ⟨run, hrun, hpayer, hpaid⟩ := processFrameTransaction_eq_ok h
+  exact ⟨run, hrun, hpayer, hpaid.balance hcap⟩
+
+end EthLib.Execution.Transactions

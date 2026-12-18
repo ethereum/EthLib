@@ -102,7 +102,9 @@ theorem selfdestructBurn_of_staticStep {evm paid : Evm fork Meter}
 
 It reads the beneficiary at the top of the stack of `evm`, and the burn in the state of `evm`.
 
-The log counts the burn only when the step leaves the account with balance 0, as a halt keeps it.
+The log counts the burn only when the step leaves the account with balance 0.
+
+A halt or a revert keeps the balance.
 
 A balance that starts at 0 burns nothing anyway. -/
 def selfdestructStepLog (evm after : Evm fork Meter) : BurnLog :=
@@ -117,8 +119,19 @@ def selfdestructStepLog (evm after : Evm fork Meter) : BurnLog :=
 theorem supply_selfdestructStep {evm after : Evm fork Meter}
     (h : selfdestructStep fork evm = .ok after) :
     after.state.supply + (selfdestructStepLog evm after).total = evm.state.supply := by
-  obtain ⟨word, rest, paid, stack, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
+  obtain ⟨-, rfl⟩ | ⟨word, rest, paid, stack, hpaid, -, -, ⟨refund, finished⟩ | halted⟩ :=
     selfdestructStep_eq_ok h
+  · -- In a frame transaction, the revert keeps the state, so it burns nothing.
+    simp only [selfdestructStepLog]
+    split
+    · rfl
+    · split
+      · rename_i word _ _ cleared
+        have zero := selfdestructBurn_eq_zero_of_balanceOf_eq_zero (fork := fork)
+          (state := evm.state) (beneficiary := toAddressMasked word) cleared
+        simp only [selfdestructLog, zero, ↓reduceIte, BurnLog.total, Nat.add_zero]
+        rfl
+      · rfl
   · obtain ⟨run, rfl⟩ := finishSelfdestruct_steps finished
     have hsum := supply_selfdestructTransfer run.stateOk
     rw [selfdestructBurn_of_staticStep hpaid] at hsum

@@ -357,7 +357,7 @@ theorem processFrameTransaction_transient_noninterference {fork : Fork}
   | some payer =>
     dsimp only
     let clear := fun tx : TransactionState => { tx with transientStorage := ∅ }
-    -- The two fee credits and the deletion keep the states equal once cleared.
+    -- The two fee credits keep the states equal once cleared.
     refine ExceptRel.bind (ExceptRel.mapError _ (exceptRel_of_map_eq (f := clear) ?_))
       fun {paid paid'} hpaid _ _ => ?_
     · unfold TransactionState.createEther
@@ -370,11 +370,7 @@ theorem processFrameTransaction_transient_noninterference {fork : Fork}
       rw [TransactionState.modifyState_clearTransient,
         TransactionState.modifyState_clearTransient]
       exact congrArg (fun tx => TransactionState.modifyState fork tx blockEnv.coinbase _) hpaid
-    refine ExceptRel.bind (ExceptRel.mapError _ (exceptRel_of_map_eq (f := clear) ?_))
-      fun {deleted deleted'} hdeleted _ _ => ?_
-    · rw [deleteMarkedAccounts_clearTransient, deleteMarkedAccounts_clearTransient]
-      exact congrArg (fun tx => deleteMarkedAccounts fork tx journal.marked) htipped
-    exact congrArg (fun tx => FrameTxOutput.mk tx payer receipts _ _) hdeleted
+    exact congrArg (fun tx => FrameTxOutput.mk tx payer receipts _ _) htipped
 
 end EthLib.Execution.Transactions
 

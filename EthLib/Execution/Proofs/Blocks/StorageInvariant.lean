@@ -330,7 +330,7 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
         rw [Transactions.checkFrameInclusion_createdAccounts hi]
         simp [TransactionState.ofBlock]
       exact goodAt_join (processFrameTransaction_goodAt hyp indicators
-        (framesFrame hf ⟨frame, hmem⟩) hfork
+        (framesFrame hf ⟨frame, hmem⟩)
         safe (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
         (hb.of_keepsAt (KeepsAt.of_sameWrites hw hp)) fresh
         (by rw [Transactions.checkFrameInclusion_pendingCode hi]; rfl) ho) hJoin
