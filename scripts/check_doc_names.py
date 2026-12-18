@@ -228,7 +228,11 @@ def module_file(module: str) -> str:
 
 def declares(module: str, given: str) -> bool:
     """Whether a file that the text gives, a path or the end of one, is the file of a module."""
-    return ("/" + module_file(module)).endswith("/" + given.lstrip("./"))
+    return ("/" + module_file(module)).endswith("/" + given.removeprefix("./"))
+
+
+# What `doc-names` says a name denotes in a module.
+KINDS = frozenset({"declaration", "namespace", "module"})
 
 
 @dataclass(frozen=True)
@@ -242,11 +246,14 @@ class Denoted:
 def evidence(found: set[Denoted], root: str = "EthLib") -> set[str] | None:
     """The modules under `root` that a file given for a name may be, or none to skip the check."""
     ours = {d for d in found if d.module == root or d.module.startswith(root + ".")}
+    # A declaration or a module of EthLib is in its own file.
+    # A file that only adds lemmas to its namespace, as `Foo.bar_eq` does to `Foo`, does not count.
+    named = {d.module for d in ours if d.kind != "namespace"}
+    if named:
+        return named
     # A name that Lean or a library declares, and EthLib does not, such as `UInt64`, is skipped.
     # EthLib may still extend its namespace, as with lemmas `UInt64.*`.
-    if not any(d.kind != "namespace" for d in ours) and any(
-        d.kind == "declaration" and d not in ours for d in found
-    ):
+    if any(d.kind == "declaration" for d in found - ours):
         return None
     # A namespace counts in each module that declares a name in it.
     return {d.module for d in ours} or None
@@ -270,22 +277,32 @@ def problems(
     return out
 
 
-def resolve(names: Iterable[str], command: list[str], root: Path) -> dict[str, set[Denoted]] | None:
-    """What each name denotes, from `doc-names`, or none if it fails."""
+class ResolverError(Exception):
+    """`doc-names` could not run, failed, or printed a line that is not a row."""
+
+
+def resolve(names: Iterable[str], command: list[str], root: Path) -> dict[str, set[Denoted]]:
+    """What each name denotes, from `doc-names`."""
     unique = sorted(set(names))
-    result = subprocess.run(
-        command,
-        cwd=root,
-        input="\n".join(unique) + "\n",
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            command,
+            cwd=root,
+            input="\n".join(unique) + "\n",
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+    except OSError as error:
+        raise ResolverError(str(error)) from error
     if result.returncode != 0:
-        return None
+        raise ResolverError(f"exit {result.returncode}\n{result.stderr.rstrip()}")
     denoted: dict[str, set[Denoted]] = {}
     for line in result.stdout.splitlines():
-        name, module, kind = line.split("\t")
+        row = line.split("\t")
+        if len(row) != 3 or row[2] not in KINDS:
+            raise ResolverError(f"not a row of a name, a module and a kind: {line!r}")
+        name, module, kind = row
         denoted.setdefault(name, set()).add(Denoted(module, kind))
     return denoted
 
@@ -308,9 +325,10 @@ def main(argv: list[str] | None = None) -> int:
     for document in documents(args.root):
         text = (args.root / document).read_text(encoding="utf-8")
         cited.extend(cited_in(document, text))
-    denoted = resolve((item.name for item in cited), args.resolver, args.root)
-    if denoted is None:
-        print(f"check_doc_names: `{' '.join(args.resolver)}` failed", file=sys.stderr)
+    try:
+        denoted = resolve((item.name for item in cited), args.resolver, args.root)
+    except ResolverError as error:
+        print(f"check_doc_names: `{' '.join(args.resolver)}` failed: {error}", file=sys.stderr)
         return 2
     found = problems(cited, denoted, args.modules)
     for message in found:
