@@ -33,7 +33,7 @@ namespace BlockRecord
 For an address with no account, the fixtures fix answers that no text states, and EthLib follows. -/
 def account (r : BlockRecord) (a : Address) : Account :=
   -- No account reads as the empty account: balance 0, nonce 0, no code, as the fixtures expect.
-  (r.state.getAccountOptional a).getD EMPTY_ACCOUNT
+  (r.postState.getAccountOptional a).getD EMPTY_ACCOUNT
 
 /-- The code of an address in the state after the block, empty for no account.
 
@@ -49,13 +49,13 @@ def code (r : BlockRecord) (a : Address) : Except RpcError ByteArray :=
   -- A fixture expects that designator.
   --
   -- EthLib's choice: a code hash with no code in the state gets code -32603.
-  (r.state.getCode (r.account a).codeHash).mapError fun _ =>
+  (r.postState.getCode (r.account a).codeHash).mapError fun _ =>
     internalError.toRpcError (some "code: missing from the state")
 
 /-- The word at a key of the storage of an address in the state after the block. -/
 def storage (r : BlockRecord) (a : Address) (key : Bytes32) : U256 :=
   -- An address with no account has empty storage, so each word is 0, as the fixtures expect.
-  r.state.getStorage a key
+  r.postState.getStorage a key
 
 end BlockRecord
 

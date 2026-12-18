@@ -278,7 +278,7 @@ theorem stateTransition_unfold {fork : Fork}
       -- The checks of the header against the output and its roots pass, in order.
       firstFailure (outputChecks block.header result.output result.roots)
       -- The result is the state after the block.
-      return result.post : Except BlockError State) := by
+      return result.postState : Except BlockError State) := by
   rw [stateTransition, stateTransitionWith]
   simp only [liftExcept_except]
   -- Each branch maps the result of the body to the state after it.

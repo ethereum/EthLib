@@ -291,7 +291,7 @@ theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transact
   obtain ⟨run, rfl⟩ := stateTransition_steps h
   obtain ⟨hashes, hhashes, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
   -- The state after the block is the state that the output of its body gives.
-  dsimp only [StateTransitionRun.result, BodyResult.post]
+  dsimp only [StateTransitionRun.result, BodyResult.postState]
   -- Name the output of the body, as the rest of the proof reads it.
   generalize run.body.output = output at hbody ⊢
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ :=

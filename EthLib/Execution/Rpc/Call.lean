@@ -367,7 +367,7 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
 The block is the one that `p` names, and `choices` are the choices of the node. -/
 def ChainView.prepareCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
     (choices : CallChoices) : Except RpcError CallSetup :=
-  v.ofBlock p fun r => prepareCallIn tx (choices.environment v r) r.state choices
+  v.ofBlock p fun r => prepareCallIn tx (choices.environment v r) r.postState choices
 
 /-- Run the message of a call as the state transition runs the message of a transaction.
 

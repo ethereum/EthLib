@@ -44,7 +44,7 @@ private theorem nextRecord_eq (config : ChainConfig) (checkSeal : Bool) (lowest 
       let ⟨_, block⟩ ← blockOf config block.1 block.2
       -- The chain has the state of the previous record and the recent blocks of all the records.
       let chain : BlockChain :=
-        { config, state := prev.state, recent := records.map BlockRecord.recent }
+        { config, state := prev.postState, recent := records.map BlockRecord.recent }
       -- The state transition runs the block on that chain.
       let state ← toResult s!"block {block.header.number}" (stateTransition chain block checkSeal)
       -- The hash of the header is computed.
@@ -59,7 +59,7 @@ private theorem nextRecord_eq (config : ChainConfig) (checkSeal : Bool) (lowest 
   · -- From Paris, the chain keeps the last 255 recent blocks, and the run reads only those.
     simp only [h, ite_true, toList_extract_recent, hrecent]
     let chain : BlockChain :=
-      ⟨config, (records.getLast?.getD lowest).state, records.map BlockRecord.recent⟩
+      ⟨config, (records.getLast?.getD lowest).postState, records.map BlockRecord.recent⟩
     have hst := Blocks.stateTransition_drop_recent chain block checkSeal h
     have hrun := fun o p => Blocks.runBody_drop_recent chain block o p
     dsimp only [chain] at hst hrun
@@ -115,7 +115,7 @@ theorem recordsOf_eq (config : ChainConfig) (checkSeal : Bool) (lowest : BlockRe
         let ⟨_, block⟩ ← blockOf config block.1 block.2
         -- The chain has the state of the previous record and the recent blocks of all the records.
         let chain : BlockChain :=
-          { config, state := prev.state, recent := records.map BlockRecord.recent }
+          { config, state := prev.postState, recent := records.map BlockRecord.recent }
         -- The state transition runs the block on that chain.
         let state ← toResult s!"block {block.header.number}" (stateTransition chain block checkSeal)
         -- The hash of the header is computed.

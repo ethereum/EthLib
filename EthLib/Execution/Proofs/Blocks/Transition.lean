@@ -1026,7 +1026,7 @@ structure StateTransitionRun (chain : BlockChain) (block : Block fork Transactio
 /-- The state after a block that passes the transition: the state that its body gives. -/
 abbrev StateTransitionRun.result {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} (run : StateTransitionRun chain block checkSeal) : State :=
-  run.body.post
+  run.body.postState
 
 /-- A successful transition of a block gives a run whose result is the state it returns. -/
 theorem stateTransition_steps {chain : BlockChain} {block : Block fork Transaction}
@@ -1093,7 +1093,7 @@ theorem stateTransition_of_runBody {chain : BlockChain} {block : Block fork Tran
     -- The roots of the output pass the checks against the header.
     (hChecks : firstFailure (outputChecks block.header result.output result.roots) = .ok ()) :
     -- The transition gives the state after the block that the body gives.
-    stateTransition chain block checkSeal = .ok result.post :=
+    stateTransition chain block checkSeal = .ok result.postState :=
   stateTransition_eq_result
     { beforeHegota := hFork, activeOk := hActive, checksOk := hCheck, body := result,
       bodyOk := hBody, outputChecksOk := hChecks }

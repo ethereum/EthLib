@@ -466,7 +466,7 @@ theorem stateTransition_codeRules
   obtain ⟨run, rfl⟩ := stateTransition_steps h
   obtain ⟨_, -, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
   -- The state after the block is the state that the output of its body gives.
-  dsimp only [StateTransitionRun.result, BodyResult.post] at hpost hcode
+  dsimp only [StateTransitionRun.result, BodyResult.postState] at hpost hcode
   have carried := (carried_start chain.state).applyBody hbody
   rw [State.BlockState.getAccountOptional_applyChanges] at hpost
   rw [State.BlockState.getCode_applyChanges] at hcode

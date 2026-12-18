@@ -60,7 +60,7 @@ private theorem buildPayload_spec
       built.block = ⟨fillHeader (buildHeader chain.config parent parentHash attributes choices)
         result.output result.roots, transactions, [], attributes.withdrawals⟩ ∧
       -- The state of the payload is the state after the body.
-      built.state = result.post ∧
+      built.postState = result.postState ∧
       -- The requests of the payload are those that the body gave.
       built.requests = result.output.requests ∧
       -- The value sums the priority fees of the receipts, at the base fee from London, else 0.
@@ -105,7 +105,7 @@ private theorem buildPayload_spec
 The state after it is the state that the build gives. -/
 theorem stateTransition_of_buildPayload
     (h : buildPayload chain attributes choices transactions = .ok built) :
-    stateTransition chain built.block false = .ok built.state := by
+    stateTransition chain built.block false = .ok built.postState := by
   obtain ⟨hH, parent, parentHash, result, -, hA, -, hR, hC, hF, hBlock, hState, -⟩ :=
     buildPayload_spec h
   rw [hState]
@@ -370,7 +370,7 @@ theorem newPayloadOnChain_of_buildPayload {transition : TransitionConfiguration}
     newPayloadOnChain transition totalDifficulty chain version params =
       .ok (⟨.valid, checked.block.header.hash.toOption⟩, none,
         -- The block becomes the last recent block, with the state of the build after it.
-        some (⟨checked.fork, checked.block.header, []⟩, built.state)) := by
+        some (⟨checked.fork, checked.block.header, []⟩, built.postState)) := by
   obtain ⟨-, -, -, -, -, -, -, -, parent, hP, hHash, -⟩ := buildPayload_fields h
   rw [hBlock] at hHash
   exact newPayloadOnChain_of_stateTransition_ok hCheck hP hHash (hTerminal parent hP)

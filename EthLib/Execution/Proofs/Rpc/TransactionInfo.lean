@@ -210,7 +210,7 @@ theorem Valid.applyTransaction_at
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
       -- The DAO Fork transfer, run only at its block, gives `state` from the block before.
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
-        { preState := v.canonical[i].state
+        { preState := v.canonical[i].postState
           accountWrites := ∅
           storageWrites := ∅
           codeWrites := ∅
@@ -260,7 +260,7 @@ theorem Valid.transactionInfo_inclusion
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
       -- The DAO Fork transfer, run only at its block, gives `state` from the block before.
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
-        { preState := v.canonical[i].state
+        { preState := v.canonical[i].postState
           accountWrites := ∅
           storageWrites := ∅
           codeWrites := ∅

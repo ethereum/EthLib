@@ -507,7 +507,11 @@ private theorem bought_ok {b : Bool} {fork fork' : Fork} {env : BlockEnvironment
 
 /-- A transaction with no write yet reads the accounts of the state after the block. -/
 private theorem getAccount_ofBlock {r : BlockRecord} {a : Address} :
-    (TransactionState.ofBlock ⟨r.state, ∅, ∅, ∅, ∅⟩).getAccount a = r.account a := by
+    (TransactionState.ofBlock { preState := r.postState
+                                accountWrites := ∅
+                                storageWrites := ∅
+                                codeWrites := ∅
+                                storageClears := ∅ }).getAccount a = r.account a := by
   simp [TransactionState.getAccount, TransactionState.getAccountOptional,
     TransactionState.ofBlock, BlockRecord.account]
 
@@ -618,7 +622,11 @@ private theorem prepareCall_ok {v : ChainView} {tx : GenericTransaction} {p : Bl
     -- The parameter resolves to a block `r`.
     ∃ r, v.resolve p = .ok (some r) ∧
       -- The prepared state sits on the state after `r`, with no writes.
-      s.state.blockState = ⟨r.state, ∅, ∅, ∅, ∅⟩ ∧
+      s.state.blockState = { preState := r.postState
+                             accountWrites := ∅
+                             storageWrites := ∅
+                             codeWrites := ∅
+                             storageClears := ∅ } ∧
       -- The sender is that of the request, or the chosen one.
       s.sender = tx.sender.getD c.sender ∧
       -- The message comes from the sender.
@@ -832,11 +840,24 @@ It starts at depth 0, from the sender to the recipient, with the value of the re
 
 A call to a recipient carries the input of the request as its data. -/
 theorem prepareCall_message {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
-    {c : CallChoices} {r : BlockRecord} {s : CallSetup} (hr : v.resolve p = .ok (some r))
+    {c : CallChoices} {r : BlockRecord} {s : CallSetup}
+    -- The block parameter resolves to the record `r`.
+    (hr : v.resolve p = .ok (some r))
+    -- Preparing the call gives the setup `s`.
     (h : v.prepareCall tx p c = .ok s) :
-    s.state.blockState = ⟨r.state, ∅, ∅, ∅, ∅⟩ ∧ s.sender = tx.sender.getD c.sender ∧
-      s.message.caller = s.sender ∧ s.message.target = tx.to ∧ s.message.depth = 0 ∧
+    -- The state of the call is the state after `r`, with no writes.
+    s.state.blockState = { preState := r.postState
+                           accountWrites := ∅
+                           storageWrites := ∅
+                           codeWrites := ∅
+                           storageClears := ∅ } ∧
+      -- The sender is that of the request, or the chosen one, and the message comes from it.
+      s.sender = tx.sender.getD c.sender ∧ s.message.caller = s.sender ∧
+      -- The message goes to the recipient of the request, at depth 0.
+      s.message.target = tx.to ∧ s.message.depth = 0 ∧
+      -- It carries the value of the request.
       s.message.value.toNat = tx.value.getD 0 ∧
+      -- A call to a recipient carries the input of the request as its calldata.
       (tx.to.isSome → s.message.calldata = tx.input.getD .empty) := by
   obtain ⟨r', hr', hblockState, hsender, hcaller, htarget, hdepth, hvalue, hdata, -⟩ :=
     prepareCall_ok h

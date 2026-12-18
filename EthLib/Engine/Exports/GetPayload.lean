@@ -59,7 +59,7 @@ def storedPayloadOf (entry : PayloadEntry) : Result (PayloadId × StoredPayload)
                  transactions
                  ommers := items.ommers
                  withdrawals := items.withdrawals }
-      state, requests, blockValue, blockAccessList }
+      postState := state, requests, blockValue, blockAccessList }
   return (id, { fork, built, bundle := .ofNetwork network, shouldOverrideBuilder })
 
 /-- The version of an `engine_getPayloadV1` through `engine_getPayloadV6` method name. -/

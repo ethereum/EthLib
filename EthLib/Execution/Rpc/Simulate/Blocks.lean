@@ -361,9 +361,9 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   let block := { block with header := fillHeader header result.output result.roots }
   let hash ← block.header.hash.mapError fun _ => BlockRecord.encodingError "block hash"
   let record : BlockRecord :=
-    { fork, block, hash, state := result.post, receipts := result.output.receipts
+    { fork, block, hash, postState := result.postState, receipts := result.output.receipts
       logs := result.output.logs }
-  return (chain.addBlock block result.post, budget,
+  return (chain.addBlock block result.postState, budget,
     { record, senders, results := result.output.transactionResults })
 
 /-- A simulated block with other transactions in place of its calls, with their root.

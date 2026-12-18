@@ -133,7 +133,7 @@ structure BuiltPayload (fork : Fork) where
   /-- The block of the payload. -/
   block : Block fork Transaction
   /-- The state after the block. -/
-  state : Execution.State.State
+  postState : Execution.State.State
   /-- The requests of the block, none before Pectra, each list with its type byte first. -/
   requests : List ByteArray
   /-- The value of the block, in wei.
@@ -208,7 +208,7 @@ def buildPayload (chain : BlockChain) (attributes : PayloadAttributes fork)
   -- `engine_getPayloadV2`: the sum of the priority fees of the block, or any other rule.
   --
   -- EthLib takes the sum.
-  return { block, state := result.post, requests := result.output.requests
+  return { block, postState := result.postState, requests := result.output.requests
            blockValue := priorityFees baseFee transactions result.output.receipts
            blockAccessList }
 

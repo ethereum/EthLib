@@ -98,7 +98,7 @@ def prepareTraceCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
   checkMoves ce.fork config.stateOverrides
   -- The overrides of the block, then those of the accounts, as a simulation applies them.
   let ce : CallEnvironment := { fork := ce.fork, env := config.blockOverrides.apply ce.env }
-  let state := overrideState ce.fork r.state config.stateOverrides
+  let state := overrideState ce.fork r.postState config.stateOverrides
   prepareCallIn tx ce state choices (simulatedPrecompiles config.stateOverrides)
 
 /-- The answer of `debug_traceCall`: the trace of the call, with the tracer of `config`.

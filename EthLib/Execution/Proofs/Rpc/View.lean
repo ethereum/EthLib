@@ -220,7 +220,7 @@ theorem Valid.resolve_number {v : ChainView} {checkSeal : Bool} (hv : v.Valid ch
 /-- In a valid view, the state of each canonical block has the state root of its header. -/
 theorem Valid.stateRoot_eq {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
     {r : BlockRecord} (hr : r ∈ v.canonical) :
-    stateRoot keccak256 r.state = .ok r.block.header.stateRoot := by
+    stateRoot keccak256 r.postState = .ok r.block.header.stateRoot := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hr
   cases i with
   | zero =>

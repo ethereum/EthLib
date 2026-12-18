@@ -72,7 +72,9 @@ private theorem exists_mem_of_mapM {α β : Type} {f : α → Option β} :
 /-- A record of a known valid block is that block, under its hash, with the state after it. -/
 theorem validRecord_some {hash : Hash32} {r : BlockRecord} (h : node.validRecord hash = some r) :
     r.hash = hash ∧
-      ∃ pow, node.blocks[hash]? = some ⟨⟨r.fork, r.block⟩, pow, .valid r.state⟩ := by
+      ∃ pow, node.blocks[hash]? = some
+        { full := ⟨r.fork, r.block⟩, powTotalDifficulty := pow
+          validity := .valid r.postState } := by
   unfold validRecord at h
   split at h
   · rename_i fork block pow post hb
@@ -136,7 +138,8 @@ theorem canonical_hashes_of_chainView (h : node.chainView networkId setup = some
 -/
 theorem lookup_of_mem_chainView (h : node.chainView networkId setup = some v) {r : BlockRecord}
     (hr : r ∈ v.canonical ++ v.side) :
-    ∃ pow, node.blocks[r.hash]? = some ⟨⟨r.fork, r.block⟩, pow, .valid r.state⟩ := by
+    ∃ pow, node.blocks[r.hash]? = some
+      { full := ⟨r.fork, r.block⟩, powTotalDifficulty := pow, validity := .valid r.postState } := by
   obtain ⟨hc, hs⟩ := mapM_of_chainView h
   obtain ⟨hash, hr⟩ : ∃ hash, node.validRecord hash = some r := by
     rcases List.mem_append.mp hr with hr | hr
@@ -217,7 +220,7 @@ theorem chainView_of_ofAnchor {config : ChainConfig} {transition : TransitionCon
     (h : Node.ofAnchor config transition anchor post total = some node)
     (hParent : anchor.header.hash ≠ .ok anchor.header.parentHash) :
     ∃ v r, node.chainView networkId setup = some v ∧ v.canonical = [r] ∧ v.side = [] ∧
-      anchor.header.hash = .ok r.hash ∧ r.state = post := by
+      anchor.header.hash = .ok r.hash ∧ r.postState = post := by
   unfold ofAnchor at h
   cases hh : anchor.header.hash with
   | error e => simp [hh, Except.toOption] at h
@@ -234,7 +237,7 @@ theorem chainView_of_ofAnchor {config : ChainConfig} {transition : TransitionCon
           ⟨⟨_, ⟨anchor.header, [], anchor.ommers, fun _ => []⟩⟩, pow, .valid post⟩ →
           n.forkchoice.headBlockHash = hash →
         ∃ v r, n.chainView networkId setup = some v ∧ v.canonical = [r] ∧ v.side = [] ∧
-          anchor.header.hash = .ok r.hash ∧ r.state = post := by
+          anchor.header.hash = .ok r.hash ∧ r.postState = post := by
       intro n pow hb hhead
       obtain ⟨v, hv, hcanon, hside⟩ := chainView_of_single hb hhead hparent rfl
       exact ⟨v, _, hv, hcanon, hside, hh, rfl⟩

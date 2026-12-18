@@ -612,7 +612,11 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
       -- The start state is the state after block `i`, after the DAO transfer if it runs there.
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
-        ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
+        { preState := v.canonical[i].postState
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ } = .ok state ∧
       -- The system calls at the start of the block lead from that state to `body`.
       startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧

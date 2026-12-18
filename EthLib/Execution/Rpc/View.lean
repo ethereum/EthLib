@@ -38,7 +38,7 @@ structure BlockRecord where
   /-- The hash of its header. -/
   hash : Hash32
   /-- The state after the block. -/
-  state : State
+  postState : State
   /-- The receipts of its transactions, in order, each with the type of its transaction. -/
   receipts : List (TxType × Receipt fork)
   /-- The logs of its transactions, in order. -/
@@ -149,7 +149,7 @@ def lowest (v : ChainView) : BlockRecord :=
 Its recent blocks are the blocks of the history, then the canonical blocks up to index `i`. -/
 def chainAt (v : ChainView) (i : Nat) (h : i < v.canonical.length) : BlockChain where
   config := v.config
-  state := v.canonical[i].state
+  state := v.canonical[i].postState
   recent := v.history ++ (v.canonical.take (i + 1)).map BlockRecord.recent
 
 /-- The view with a record appended to its canonical chain as the new head.
@@ -167,7 +167,7 @@ The body gives its receipts, its logs and any retained block access list.
 
 When the seal is not checked, the proof of work is left out. -/
 def Follows (chain : BlockChain) (checkSeal : Bool) (r : BlockRecord) : Prop :=
-  stateTransition chain r.block checkSeal = .ok r.state ∧
+  stateTransition chain r.block checkSeal = .ok r.postState ∧
     ∃ result, runBody chain r.block = .ok result ∧
       result.output.receipts = r.receipts ∧ result.output.logs = r.logs ∧
       ∀ bal, r.accessList = some bal → bal = result.output.body.accessListBuilder.build
@@ -186,7 +186,7 @@ structure Valid (v : ChainView) (checkSeal : Bool) : Prop where
   /-- The last block of the history is the parent of the lowest block. -/
   history : ∀ b ∈ v.history.getLast?, b.header.hash = .ok v.lowest.block.header.parentHash
   /-- The state of the lowest block has the state root of its header. -/
-  lowest : stateRoot keccak256 v.lowest.state = .ok v.lowest.block.header.stateRoot
+  lowest : stateRoot keccak256 v.lowest.postState = .ok v.lowest.block.header.stateRoot
   /-- Each other canonical block follows the block before it by the state transition.
 
   When the seal is not checked, the proof of work is left out. -/

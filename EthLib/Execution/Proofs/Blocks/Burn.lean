@@ -635,7 +635,7 @@ theorem stateTransition_supply_eq
   obtain ⟨losses, certificate⟩ := applyBody_bodyBurns houtput
   refine ⟨hashes, run.body.output, losses, hhashes, houtput, certificate, ?_⟩
   -- The state after the block is the state that the output of its body gives.
-  dsimp only [StateTransitionRun.result, BodyResult.post]
+  dsimp only [StateTransitionRun.result, BodyResult.postState]
   rw [← TransactionState.supply_ofBlock, ← TransactionState.supply_ofPreState]
   exact certificate.supply_eq fun hparis =>
     (validateOmmers_spec (checkBlock_validateOmmers hparis run.checksOk)).2.1

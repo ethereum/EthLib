@@ -43,7 +43,7 @@ theorem buildBlockAt_eq_ok {v : ChainView} {i : Fin v.canonical.length}
       -- The parent hash of the block is the header hash of the block at `i`.
       v.canonical[i].block.header.hash = .ok built.block.header.parentHash ∧
       -- The block passes the state transition on the chain up to it, without the proof of work.
-      stateTransition (v.chainAt i i.isLt) built.block false = .ok built.state ∧
+      stateTransition (v.chainAt i i.isLt) built.block false = .ok built.postState ∧
       -- The block holds exactly the given transactions, or none for `null`.
       decodeTransactions fork 0 (p.transactions.getD []) = .ok built.block.transactions ∧
       -- The block holds the given extra data, or none.
@@ -87,7 +87,7 @@ private theorem buildBlock_core {v : ChainView} {p : BuildBlockParams} {fork : F
       -- The parent hash of the block is the header hash of that block.
       v.canonical[i].block.header.hash = .ok built.block.header.parentHash ∧
       -- The block passes the state transition on the chain up to it, without the proof of work.
-      stateTransition (v.chainAt i i.isLt) built.block false = .ok built.state ∧
+      stateTransition (v.chainAt i i.isLt) built.block false = .ok built.postState ∧
       -- The block holds exactly the given transactions, or none for `null`.
       decodeTransactions fork 0 (p.transactions.getD []) = .ok built.block.transactions ∧
       -- The block holds the given extra data, or none.
@@ -130,7 +130,7 @@ theorem stateTransition_of_buildBlock {v : ChainView} {p : BuildBlockParams} {fo
     ∃ i : Fin v.canonical.length, v.canonical[i].hash = p.parentHash ∧
       (∀ j : Fin v.canonical.length, j < i → v.canonical[j].hash ≠ p.parentHash) ∧
       v.canonical[i].block.header.hash = .ok built.block.header.parentHash ∧
-      stateTransition (v.chainAt i i.isLt) built.block false = .ok built.state := by
+      stateTransition (v.chainAt i i.isLt) built.block false = .ok built.postState := by
   obtain ⟨i, hi, hParent, hState, -⟩ := buildBlock_core h
   obtain ⟨hHash, hFirst⟩ := hash_of_findFinIdx? hi
   exact ⟨i, hHash, hFirst, hParent, hState⟩
@@ -205,7 +205,7 @@ theorem commitBlock_eq_ok {v v' : ChainView} {p : BuildBlockParams}
       v' = v.pushHead r ∧
       -- Its block and its state are those of the build on the head.
       (∃ built : BuiltPayload r.fork, buildBlockAt v v.headIndex p = .ok ⟨r.fork, built⟩ ∧
-        built.block = r.block ∧ built.state = r.state) ∧
+        built.block = r.block ∧ built.postState = r.postState) ∧
       -- Its hash is the hash of its header.
       r.block.header.hash = .ok r.hash ∧
       -- It follows the old head by the state transition, with or without the seal.
@@ -219,7 +219,7 @@ theorem commitBlock_eq_ok {v v' : ChainView} {p : BuildBlockParams}
     | error e => simp [hb, hh, bind, Except.bind, Except.mapError] at h
     | ok hash =>
       cases hr : Execution.Rpc.BlockRecord.ofRun (v.chainAt _ v.headIndex.isLt) built.block hash
-          built.state with
+          built.postState with
       | error e => simp [hb, hh, hr, bind, Except.bind, Except.mapError] at h
       | ok r =>
         simp only [hb, hh, hr, bind, Except.bind, Except.mapError, pure, Except.pure,

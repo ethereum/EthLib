@@ -374,13 +374,13 @@ namespace ChainView
 private theorem accountProof_eq_ok {v : ChainView} {a : Address} {keys : List StorageKey}
     {p : BlockParam} {answer : AccountProof} (h : v.accountProof a keys p = .ok answer) :
     ∃ r, v.resolve p = .ok (some r) ∧
-      AccountProof.ofState keccak256 r.state a keys = .ok answer := by
+      AccountProof.ofState keccak256 r.postState a keys = .ok answer := by
   unfold accountProof at h
   split at h
   · cases h
   obtain ⟨r, hr, hf⟩ := ofBlock_eq_ok.mp h
   refine ⟨r, hr, ?_⟩
-  cases hx : AccountProof.ofState keccak256 r.state a keys with
+  cases hx : AccountProof.ofState keccak256 r.postState a keys with
   | error e => rw [hx] at hf; cases hf
   | ok x => rw [hx] at hf; exact congrArg Except.ok (Except.ok.inj hf)
 
@@ -395,7 +395,7 @@ theorem accountProof_tooManyKeys {v : ChainView} {a : Address} {keys : List Stor
 theorem accountProof_of_le {v : ChainView} {a : Address} {keys : List StorageKey}
     (p : BlockParam) (h : keys.length ≤ 1024) :
     v.accountProof a keys p = v.ofBlock p fun r =>
-      (AccountProof.ofState keccak256 r.state a keys).mapError fun _ =>
+      (AccountProof.ofState keccak256 r.postState a keys).mapError fun _ =>
         internalError.toRpcError (some "proof: the state has no proof") := by
   simp [accountProof, maxProofKeys, Nat.not_lt.mpr h]
 
@@ -412,7 +412,7 @@ theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey
       -- The parameter resolves to a block record `r`.
       ∃ r, v.resolve p = .ok (some r) ∧
         -- When the state after that block has an account at the address, the next fact holds.
-        (r.state.accounts[a]?.isSome = true →
+        (r.postState.accounts[a]?.isSome = true →
           -- The words of the answer are those of the one-key storage query, in order.
           keys.mapM (fun key => v.storageAt a key.slot p) =
             .ok (answer.storageProof.map (·.value))) := by
@@ -425,7 +425,8 @@ theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey
   · rw [h2]
     simp [BlockRecord.account, State.getAccountOptional]
   · rw [h5 hsome]
-    exact mapM_eq_ok_map (g := fun (key : StorageKey) => r.state.getStorage a key.slot) fun key _ =>
+    exact mapM_eq_ok_map (g := fun (key : StorageKey) => r.postState.getStorage a key.slot)
+      fun key _ =>
       ofBlock_eq_ok.mpr ⟨r, hr, rfl⟩
 
 /-- For an address with no account after the block, the answer has zero hashes.
@@ -433,7 +434,8 @@ theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey
 Each slot has the word zero and no proof node, whatever the storage of the state holds. -/
 theorem accountProof_absent {v : ChainView} {a : Address} {keys : List StorageKey}
     {p : BlockParam} {answer : AccountProof} (h : v.accountProof a keys p = .ok answer)
-    {r : BlockRecord} (hres : v.resolve p = .ok (some r)) (hnone : r.state.accounts[a]? = none) :
+    {r : BlockRecord} (hres : v.resolve p = .ok (some r))
+    (hnone : r.postState.accounts[a]? = none) :
     answer.codeHash = Vector.replicate 32 0 ∧ answer.storageHash = Vector.replicate 32 0 ∧
       ∀ s ∈ answer.storageProof, s.value = 0 ∧ s.proof = [] := by
   obtain ⟨r', hr', hp⟩ := accountProof_eq_ok h
@@ -458,9 +460,9 @@ theorem Valid.verify_accountProof {v : ChainView} {checkSeal : Bool}
     -- Against the header's state root, the check gives the outcome of the state after the block.
     answer.verify keccak256 r.block.header.stateRoot =
         -- That outcome has the account present exactly when the state after the block has it.
-        .ok (AccountProof.outcomeOfState r.state a keys) ∨
+        .ok (AccountProof.outcomeOfState r.postState a keys) ∨
       -- Or the search over the keys that the tries of the answer read returns a pair.
-      ∃ pair, AccountProof.findAnswerCollision keccak256 r.state a keys = some pair ∧
+      ∃ pair, AccountProof.findAnswerCollision keccak256 r.postState a keys = some pair ∧
         -- That pair is two different keys with one hash.
         IsCollision keccak256 pair := by
   obtain ⟨r', hr', hp⟩ := accountProof_eq_ok h
