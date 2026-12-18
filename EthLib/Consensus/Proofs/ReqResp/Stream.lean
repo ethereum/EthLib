@@ -104,8 +104,7 @@ theorem handleRequestAtFork_eq_ok_some_iff {bs : ByteArray} {value : Value} :
         -- These are the payload bounds of that type.
         payloadBounds config.MAX_PAYLOAD_SIZE desc = typeBounds ∧
         -- The bytes are one payload within those bounds, with these SSZ bytes.
-        decodePayload config.MAX_PAYLOAD_SIZE typeBounds.minLength typeBounds.maxLength bs =
-          .ok ssz ∧
+        decodePayload config.MAX_PAYLOAD_SIZE typeBounds bs = .ok ssz ∧
         -- Those SSZ bytes deserialize as the request type, to the value.
         deserialize desc ssz = .ok value := by
   unfold handleRequestAtFork
@@ -123,8 +122,7 @@ theorem handleRequestAtFork_eq_ok_some_iff {bs : ByteArray} {value : Value} :
           simp [mem, requestBounds, hd, hb, hh, hp, hs, bind, Except.bind, Except.mapError,
             pure, Except.pure]
       | respondInError e =>
-        have hn : ∀ ssz, decodePayload config.MAX_PAYLOAD_SIZE typeBounds.minLength
-            typeBounds.maxLength bs ≠ .ok ssz :=
+        have hn : ∀ ssz, decodePayload config.MAX_PAYLOAD_SIZE typeBounds bs ≠ .ok ssz :=
           fun ssz hp => by simp [handleRequest_some_eq_payload_iff.mpr hp] at hh
         simp [mem, requestBounds, hd, hb, hh, hn, throw, throwThe, MonadExceptOf.throw]
   · simp [mem, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]

@@ -65,7 +65,8 @@ theorem decodeChunkAtFork_eq_ok {bs : ByteArray} {chunkFork' : Fork} {chunk : Re
       ∃ low high,
         responseBounds preset config chunkFork' id = some { minLength := low, maxLength := high } ∧
         -- The chunk decoder accepts the bytes at those bounds, and gives the chunk.
-        decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes low high bs = .ok chunk := by
+        decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes
+          { minLength := low, maxLength := high } bs = .ok chunk := by
   unfold decodeChunkAtFork at h
   by_cases mem : (protocolIds fork).contains id
   · simp only [mem, ↓reduceIte, bind, Except.bind] at h
@@ -79,7 +80,8 @@ theorem decodeChunkAtFork_eq_ok {bs : ByteArray} {chunkFork' : Fork} {chunk : Re
       | ok bounds =>
         obtain ⟨low, high⟩ := bounds
         obtain ⟨first, hr⟩ := forkChunkBounds_eq_ok_iff.mp hb
-        cases hd : decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes low high bs with
+        cases hd : decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes
+            { minLength := low, maxLength := high } bs with
         | error e => simp [hb, hd, Except.mapError] at h
         | ok decoded =>
           simp only [hb, hd, Except.mapError, pure, Except.pure, Except.ok.injEq,

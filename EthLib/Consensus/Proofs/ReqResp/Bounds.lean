@@ -39,7 +39,8 @@ theorem withinBounds_of_decodePayload_request {shape : Desc} {lo hi : UInt64}
     {bs data : ByteArray} (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
     (h : requestDesc preset config fork id = some shape)
     (hb : requestBounds preset config fork id = some { minLength := lo, maxLength := hi })
-    (hd : decodePayload config.MAX_PAYLOAD_SIZE lo hi bs = .ok data) :
+    (hd : decodePayload config.MAX_PAYLOAD_SIZE { minLength := lo, maxLength := hi }
+      bs = .ok data) :
     shape.minSize ≤ data.size ∧ ∀ bound, shape.maxSize = some bound → data.size ≤ bound := by
   rw [requestBounds_eq h, Option.some.injEq] at hb
   obtain ⟨rfl, rfl⟩ : (payloadBounds config.MAX_PAYLOAD_SIZE shape).minLength = lo ∧
@@ -52,11 +53,21 @@ theorem withinBounds_of_decodePayload_request {shape : Desc} {lo hi : UInt64}
 
 The payload then reads back as the request. -/
 theorem decodePayload_request {α : Type} [SszType α] [LawfulSszType α] {a : α}
-    {data : ByteArray} (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
+    {data : ByteArray}
+    -- The payload cap of the network is below `2^63`.
+    (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
+    -- At the fork, the protocol requests values of the type `α`.
     (h : requestDesc preset config fork id = some (SszType.desc α))
-    (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat) :
+    -- The client serializes the request `a` to `data`.
+    (wrote : SszType.serialize a = .ok data)
+    -- The serialized request is within the payload cap.
+    (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat) :
+    -- The protocol has bounds `lo` and `hi` on a request,
     ∃ lo hi, requestBounds preset config fork id = some { minLength := lo, maxLength := hi } ∧
-      decodePayload config.MAX_PAYLOAD_SIZE lo hi (encodePayload data) = .ok data ∧
+      -- the encoded payload decodes at those bounds back to `data`,
+      decodePayload config.MAX_PAYLOAD_SIZE { minLength := lo, maxLength := hi }
+        (encodePayload data) = .ok data ∧
+      -- and `data` deserializes to the request.
       SszType.deserialize α data = .ok a := by
   refine ⟨(payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).minLength,
     (payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).maxLength,

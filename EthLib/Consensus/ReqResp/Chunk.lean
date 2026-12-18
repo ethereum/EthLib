@@ -123,8 +123,8 @@ def decodeChunkAtFork (preset : Preset) (config : Config) (genesisValidatorsRoot
   -- The bounds of the type of that fork.
   let bounds ← forkChunkBounds preset config id chunkFork
   -- The code, the context bytes of the protocol, then a payload within the bounds of the fork.
-  let chunk ← (decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes bounds.minLength
-    bounds.maxLength bs).mapError .chunk
+  let chunk ←
+    (decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes bounds bs).mapError .chunk
   return (chunkFork, chunk)
 
 end EthLib.Consensus

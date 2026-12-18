@@ -38,10 +38,10 @@ attribute [local instance high] Snappy.decideLeLength Snappy.decideLengthLt
 The payload has the bounds of its SSZ type and the payload cap.
 
 Bytes may follow the payload, and the reader reads none past the bound on compressed bytes. -/
-def readPayload (maxPayloadSize typeMin typeBound : UInt64) (bs : List UInt8) :
+def readPayload (maxPayloadSize : UInt64) (bounds : LengthBounds) (bs : List UInt8) :
     Except ReqRespError (ByteArray × List UInt8) := do
   -- The header, within the bounds, and the bound `32 + n + n / 6` on the bytes read after it.
-  let header ← readPayloadHeader maxPayloadSize typeMin typeBound bs
+  let header ← readPayloadHeader maxPayloadSize bounds bs
   let declared := header.declaredLength
   let compressedBound := header.maxCompressedLength
   let rest := header.afterPrefix
@@ -75,8 +75,7 @@ def readSuccessChunk {ε : Type} (lift : ReqRespError → ε) (maxPayloadSize : 
   let typeBounds ← bounds context
   -- Then the payload of the message type.
   let (payload, after) ←
-    (readPayload maxPayloadSize typeBounds.minLength typeBounds.maxLength
-      (afterCode.drop contextBytes)).mapError lift
+    (readPayload maxPayloadSize typeBounds (afterCode.drop contextBytes)).mapError lift
   return ({ code := .success, context, payload }, after)
 
 /-! ## The requesting side -/
@@ -142,8 +141,10 @@ where
       -- The code alone ends the stream, so the reason has the code even if the message is invalid.
       else
         { chunks := read.reverse
-          stop := .errorCode code
-              ((readPayload maxPayloadSize 0 MAX_ERROR_MESSAGE_SIZE bs).map (·.1)) }
+          stop :=
+            .errorCode code
+              ((readPayload maxPayloadSize { minLength := 0, maxLength := MAX_ERROR_MESSAGE_SIZE }
+                  bs).map (·.1)) }
 
 /-! ## The responding side -/
 
@@ -179,7 +180,7 @@ def handleRequest (maxPayloadSize : UInt64) (bounds : Option LengthBounds)
     else .respondInError (.unexpectedRequestBytes bs.size)
   -- The responder, steps 1 and 2: the header, exactly the declared length, then the end.
   | some typeBounds =>
-    match decodePayload maxPayloadSize typeBounds.minLength typeBounds.maxLength bs with
+    match decodePayload maxPayloadSize typeBounds bs with
     | .ok ssz => .payload ssz
     -- Invalid data in steps 1 and 2: the responder must respond in error, with InvalidRequest.
     | .error e => .respondInError e

@@ -50,23 +50,24 @@ theorem maxCompressedLen_eq {n : UInt64} (h : n.toNat < 2 ^ 63) :
 
 It returns that length, the bound on the compressed bytes for it, and the bytes after the prefix.
 -/
-theorem readPayloadHeader_eq_ok_iff {maxPayloadSize typeMin typeBound declared b : UInt64}
+theorem readPayloadHeader_eq_ok_iff {maxPayloadSize declared b : UInt64} {typeBounds : LengthBounds}
     {bs rest : List UInt8} :
-    readPayloadHeader maxPayloadSize typeMin typeBound bs =
+    readPayloadHeader maxPayloadSize typeBounds bs =
         .ok { declaredLength := declared, maxCompressedLength := b, afterPrefix := rest } ↔
-      decode (split bs).1 = .ok declared ∧ declared ≤ min typeBound maxPayloadSize ∧
-        typeMin ≤ declared ∧ maxCompressedLen declared = .ok b ∧ rest = (split bs).2 := by
+      decode (split bs).1 = .ok declared ∧ declared ≤ min typeBounds.maxLength maxPayloadSize ∧
+        typeBounds.minLength ≤ declared ∧ maxCompressedLen declared = .ok b ∧ rest = (split
+          bs).2 := by
   unfold readPayloadHeader
   generalize split bs = sp
   obtain ⟨header, R⟩ := sp
   cases hv : decode header with
   | error e => simp [hv, bind, Except.bind, Except.mapError]
   | ok v =>
-    by_cases h1 : min typeBound maxPayloadSize < v
+    by_cases h1 : min typeBounds.maxLength maxPayloadSize < v
     · simp [hv, h1, bind, Except.bind, Except.mapError, throw, throwThe, MonadExceptOf.throw]
       rintro rfl
       exact fun h => absurd h1 (UInt64.not_lt.mpr h)
-    by_cases h2 : v < typeMin
+    by_cases h2 : v < typeBounds.minLength
     · simp [hv, h1, h2, bind, Except.bind, Except.mapError, throw, throwThe, MonadExceptOf.throw]
       rintro rfl - h
       exact absurd h2 (UInt64.not_lt.mpr h)
@@ -96,11 +97,11 @@ It is also at least the smallest encoding of the type.
 The compressed bytes after the prefix are within the bound for that length.
 
 The reader reads all of them, its output is the payload, and no byte is left after it. -/
-theorem decodePayload_ok {maxPayloadSize typeMin typeBound : UInt64} {bs d : ByteArray}
-    (h : decodePayload maxPayloadSize typeMin typeBound bs = .ok d) :
+theorem decodePayload_ok {maxPayloadSize : UInt64} {typeBounds : LengthBounds} {bs d : ByteArray}
+    (h : decodePayload maxPayloadSize typeBounds bs = .ok d) :
     ∃ declared b, decode (split bs.data.toList).1 = .ok declared ∧
-      d.size = declared.toNat ∧ declared ≤ typeBound ∧ declared ≤ maxPayloadSize ∧
-      typeMin ≤ declared ∧ maxCompressedLen declared = .ok b ∧
+      d.size = declared.toNat ∧ declared ≤ typeBounds.maxLength ∧ declared ≤ maxPayloadSize ∧
+      typeBounds.minLength ≤ declared ∧ maxCompressedLen declared = .ok b ∧
       (split bs.data.toList).2.length ≤ b.toNat ∧
       Snappy.readFrames declared.toNat (split bs.data.toList).2 = .ok (d, []) := by
   simp only [decodePayload] at h
@@ -138,12 +139,21 @@ The reader reads all of them, its output is the payload, and no byte is left aft
 
 A cap below 2^63 keeps the bound on the compressed bytes within 64 bits.
 -/
-theorem decodePayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {bs d : ByteArray}
+theorem decodePayload_eq_ok_iff {maxPayloadSize : UInt64} {typeBounds : LengthBounds}
+    {bs d : ByteArray}
+    -- The payload cap is below `2^63`.
     (hcap : maxPayloadSize.toNat < 2 ^ 63) :
-    decodePayload maxPayloadSize typeMin typeBound bs = .ok d ↔
-      d.size ≤ (min typeBound maxPayloadSize).toNat ∧ typeMin.toNat ≤ d.size ∧
+    -- The decoder gives `d` exactly when:
+    decodePayload maxPayloadSize typeBounds bs = .ok d ↔
+      -- the size of `d` is at most the maximum length and the cap,
+      d.size ≤ (min typeBounds.maxLength maxPayloadSize).toNat ∧
+      -- the size of `d` is at least the minimum length,
+      typeBounds.minLength.toNat ≤ d.size ∧
+      -- and the bytes are the encoded size, then compressed bytes `rest`,
       ∃ rest, bs.data.toList = encode (UInt64.ofNat d.size) ++ rest ∧
+        -- within the bound on the compressed bytes for that size,
         rest.length ≤ 32 + d.size + d.size / 6 ∧
+        -- that the frame reader reads in full to `d`.
         Snappy.readFrames d.size rest = .ok (d, []) := by
   constructor
   · intro h
@@ -167,7 +177,7 @@ theorem decodePayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {bs 
       omega
   · rintro ⟨hbound, hmin, rest, hbs, hlen, hf⟩
     -- The length is within the cap, so 64 bits hold it and its bound on the compressed bytes.
-    have hle : (min typeBound maxPayloadSize).toNat ≤ maxPayloadSize.toNat := by
+    have hle : (min typeBounds.maxLength maxPayloadSize).toNat ≤ maxPayloadSize.toNat := by
       rw [UInt64.min_def]
       split
       · rename_i hle
@@ -177,16 +187,16 @@ theorem decodePayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {bs 
       UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega)
     obtain ⟨b, hb, hbv⟩ := maxCompressedLen_eq (n := UInt64.ofNat d.size) (by omega)
     rw [hs] at hbv
-    have hgt : UInt64.ofNat d.size ≤ min typeBound maxPayloadSize := by
+    have hgt : UInt64.ofNat d.size ≤ min typeBounds.maxLength maxPayloadSize := by
       rw [UInt64.le_iff_toNat_le, hs]
       omega
-    have hlt : typeMin ≤ UInt64.ofNat d.size := by
+    have hlt : typeBounds.minLength ≤ UInt64.ofNat d.size := by
       rw [UInt64.le_iff_toNat_le, hs]
       omega
     -- The header reads the length, its bound on the compressed bytes, and the bytes after it.
     have hh := readPayloadHeader_eq_ok_iff (bs := encode (UInt64.ofNat d.size) ++ rest)
-      (rest := rest) (maxPayloadSize := maxPayloadSize) (typeMin := typeMin)
-      (typeBound := typeBound) |>.mpr ⟨by rw [split_encode, decode_encode], hgt, hlt, hb,
+      (rest := rest) (maxPayloadSize := maxPayloadSize) (typeBounds := typeBounds) |>.mpr
+        ⟨by rw [split_encode, decode_encode], hgt, hlt, hb,
         by rw [split_encode]⟩
     have hc : ¬ b.toNat < rest.length := by omega
     have hsize : ¬ d.size ≠ (UInt64.ofNat d.size).toNat := by
@@ -201,10 +211,10 @@ theorem decodePayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {bs 
 /-- A payload that decodes stops at its last chunk, so any byte after it makes the message invalid.
 
 This holds even for chunks that add no bytes, such as padding or a second stream identifier. -/
-theorem decodePayload_append_ne_ok {maxPayloadSize typeMin typeBound : UInt64}
+theorem decodePayload_append_ne_ok {maxPayloadSize : UInt64} {typeBounds : LengthBounds}
     {bs extra d : ByteArray} (hcap : maxPayloadSize.toNat < 2 ^ 63)
-    (h : decodePayload maxPayloadSize typeMin typeBound bs = .ok d) (hextra : extra.size ≠ 0)
-    (d' : ByteArray) : decodePayload maxPayloadSize typeMin typeBound (bs ++ extra) ≠ .ok d' := by
+    (h : decodePayload maxPayloadSize typeBounds bs = .ok d) (hextra : extra.size ≠ 0)
+    (d' : ByteArray) : decodePayload maxPayloadSize typeBounds (bs ++ extra) ≠ .ok d' := by
   intro h'
   obtain ⟨hbound, -, rest, hbs, -, hf⟩ := (decodePayload_eq_ok_iff hcap).mp h
   obtain ⟨hbound', -, rest', hbs', -, hf'⟩ := (decodePayload_eq_ok_iff hcap).mp h'
@@ -217,7 +227,8 @@ theorem decodePayload_append_ne_ok {maxPayloadSize typeMin typeBound : UInt64}
   obtain ⟨henc, hrest⟩ := Prod.mk.inj hsplit
   have hof : UInt64.ofNat d.size = UInt64.ofNat d'.size := by
     simpa [decode_encode] using congrArg decode henc
-  have hmax : (min typeBound maxPayloadSize).toNat < 2 ^ 64 := (min typeBound _).toNat_lt
+  have hmax : (min typeBounds.maxLength maxPayloadSize).toNat < 2 ^ 64 :=
+      (min typeBounds.maxLength _).toNat_lt
   have hsize : d'.size = d.size := by
     have := congrArg UInt64.toNat hof
     rwa [UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega),
@@ -232,32 +243,32 @@ theorem decodePayload_append_ne_ok {maxPayloadSize typeMin typeBound : UInt64}
 /-- A payload with more compressed bytes than the bound for its declared length is rejected. -/
 theorem decodePayload_compressedTooLong
     -- The payload cap, the type bounds, the declared length and the bound `b` are any.
-    {maxPayloadSize typeMin typeBound declared b : UInt64}
+    {maxPayloadSize declared b : UInt64} {typeBounds : LengthBounds}
     -- `bs` is the encoded payload, a varint prefix and then the compressed bytes.
     {bs : ByteArray}
     -- The varint prefix of the bytes decodes to the declared length.
     (hv : decode (split bs.data.toList).1 = .ok declared)
     -- The declared length is at most the type bound and at most the payload cap.
-    (hle : declared ≤ min typeBound maxPayloadSize)
+    (hle : declared ≤ min typeBounds.maxLength maxPayloadSize)
     -- The declared length is at least the smallest encoding of the type.
-    (hmin : typeMin ≤ declared)
+    (hmin : typeBounds.minLength ≤ declared)
     -- The bound on the compressed size of the declared length is `b`.
     (hb : maxCompressedLen declared = .ok b)
     -- More than `b` bytes follow the prefix.
     (hlong : b.toNat < (split bs.data.toList).2.length) :
     -- The decoder rejects the payload as too long, with that count of bytes and the bound.
-    decodePayload maxPayloadSize typeMin typeBound bs =
+    decodePayload maxPayloadSize typeBounds bs =
       .error (.compressedTooLong (split bs.data.toList).2.length b.toNat) := by
   have hh := readPayloadHeader_eq_ok_iff.mpr ⟨hv, hle, hmin, hb, rfl⟩
   simp [decodePayload, hh, bind, Except.bind, hlong, throw, throwThe, MonadExceptOf.throw]
 
 /-- A payload whose declared length is above either bound is rejected. -/
 theorem decodePayload_lengthOutOfBounds
-    {maxPayloadSize typeMin typeBound declared : UInt64}
+    {maxPayloadSize declared : UInt64} {typeBounds : LengthBounds}
     {bs : ByteArray} (hv : decode (split bs.data.toList).1 = .ok declared)
-    (hgt : min typeBound maxPayloadSize < declared) :
-    decodePayload maxPayloadSize typeMin typeBound bs =
-      .error (.lengthOutOfBounds declared (min typeBound maxPayloadSize)) := by
+    (hgt : min typeBounds.maxLength maxPayloadSize < declared) :
+    decodePayload maxPayloadSize typeBounds bs =
+      .error (.lengthOutOfBounds declared (min typeBounds.maxLength maxPayloadSize)) := by
   simp only [decodePayload, readPayloadHeader]
   generalize split bs.data.toList = sp at hv ⊢
   obtain ⟨header, rest⟩ := sp
@@ -267,11 +278,12 @@ theorem decodePayload_lengthOutOfBounds
 
 The decoder checks the upper bounds first, so the length must pass them. -/
 theorem decodePayload_lengthBelowMinimum
-    {maxPayloadSize typeMin typeBound declared : UInt64}
+    {maxPayloadSize declared : UInt64} {typeBounds : LengthBounds}
     {bs : ByteArray} (hv : decode (split bs.data.toList).1 = .ok declared)
-    (hle : declared ≤ min typeBound maxPayloadSize) (hlt : declared < typeMin) :
-    decodePayload maxPayloadSize typeMin typeBound bs =
-      .error (.lengthBelowMinimum declared typeMin) := by
+    (hle : declared ≤ min typeBounds.maxLength maxPayloadSize)
+      (hlt : declared < typeBounds.minLength) :
+    decodePayload maxPayloadSize typeBounds bs =
+      .error (.lengthBelowMinimum declared typeBounds.minLength) := by
   simp only [decodePayload, readPayloadHeader]
   generalize split bs.data.toList = sp at hv ⊢
   obtain ⟨header, rest⟩ := sp
@@ -306,12 +318,13 @@ theorem size_encodeFramesUncompressed_le (d : ByteArray) :
   omega
 
 /-- A payload of the uncompressed encoder decodes back, when it fits the bounds. -/
-theorem decodePayload_encodePayloadUncompressed {maxPayloadSize typeMin typeBound : UInt64}
+theorem decodePayload_encodePayloadUncompressed {maxPayloadSize : UInt64}
+    {typeBounds : LengthBounds}
     {d : ByteArray}
     (hcap : maxPayloadSize.toNat < 2 ^ 63) (hp : d.size ≤ maxPayloadSize.toNat)
-    (ht : d.size ≤ typeBound.toNat)
-    (hm : typeMin.toNat ≤ d.size) :
-    decodePayload maxPayloadSize typeMin typeBound (encodePayloadUncompressed d) = .ok d := by
+    (ht : d.size ≤ typeBounds.maxLength.toNat)
+    (hm : typeBounds.minLength.toNat ≤ d.size) :
+    decodePayload maxPayloadSize typeBounds (encodePayloadUncompressed d) = .ok d := by
   refine (decodePayload_eq_ok_iff hcap).mpr
     ⟨?_, hm, (Snappy.encodeFramesUncompressed d).data.toList, ?_, ?_, ?_⟩
   · rw [UInt64.min_def]
@@ -322,11 +335,12 @@ theorem decodePayload_encodePayloadUncompressed {maxPayloadSize typeMin typeBoun
   · exact readFrames_encodeFramesUncompressed d
 
 /-- A payload of the encoder that compresses decodes back, when it fits the bounds. -/
-theorem decodePayload_encodePayload {maxPayloadSize typeMin typeBound : UInt64} {d : ByteArray}
+theorem decodePayload_encodePayload {maxPayloadSize : UInt64} {typeBounds : LengthBounds}
+    {d : ByteArray}
     (hcap : maxPayloadSize.toNat < 2 ^ 63) (hp : d.size ≤ maxPayloadSize.toNat)
-    (ht : d.size ≤ typeBound.toNat)
-    (hm : typeMin.toNat ≤ d.size) :
-    decodePayload maxPayloadSize typeMin typeBound (encodePayload d) = .ok d := by
+    (ht : d.size ≤ typeBounds.maxLength.toNat)
+    (hm : typeBounds.minLength.toNat ≤ d.size) :
+    decodePayload maxPayloadSize typeBounds (encodePayload d) = .ok d := by
   refine (decodePayload_eq_ok_iff hcap).mpr
     ⟨?_, hm, (Snappy.encodeFrames d).data.toList, ?_, ?_, ?_⟩
   · rw [UInt64.min_def]
@@ -373,8 +387,8 @@ theorem ofByte_toByte_eq_iff (c : ResponseCode) :
 private theorem decodeResponseChunk_append
     -- `contextBytes` is the count of context bytes of the method.
     {contextBytes : Nat}
-    -- `maxPayloadSize` is the payload cap, and `typeMin` and `typeBound` are the type bounds.
-    {maxPayloadSize typeMin typeBound : UInt64}
+    -- `maxPayloadSize` is the payload cap, and `typeBounds` holds the bounds of the type.
+    {maxPayloadSize : UInt64} {typeBounds : LengthBounds}
     -- `c` is the chunk, and `p` holds the payload bytes.
     {c : ResponseChunk} {p : ByteArray}
     -- The code reads back from its byte, so a reserved or request-specific code is in its range.
@@ -382,10 +396,12 @@ private theorem decodeResponseChunk_append
     -- A success carries the context bytes of the method, and an error carries none.
     (hctx : c.context.size = if c.code = .success then contextBytes else 0)
     -- `p` decodes to the payload, at the type bounds on a success, else at the error bounds.
-    (hd : decodePayload maxPayloadSize (if c.code = .success then typeMin else 0)
-      (if c.code = .success then typeBound else MAX_ERROR_MESSAGE_SIZE) p = .ok c.payload) :
+    (hd : decodePayload maxPayloadSize
+      { minLength := if c.code = .success then typeBounds.minLength else 0
+        maxLength := if c.code = .success then typeBounds.maxLength else MAX_ERROR_MESSAGE_SIZE }
+      p = .ok c.payload) :
     -- The code byte, the context bytes and the payload bytes decode to the chunk.
-    decodeResponseChunk maxPayloadSize contextBytes typeMin typeBound
+    decodeResponseChunk maxPayloadSize contextBytes typeBounds
       (⟨#[c.code.toByte]⟩ ++ c.context ++ p) = .ok c := by
   obtain ⟨code, context, payload⟩ := c
   simp only at hc hctx hd
@@ -419,7 +435,7 @@ theorem decodeResponseChunk_encodeResponseChunkUncompressed
     -- `contextBytes` is the count of context bytes of the method.
     {contextBytes : Nat}
     -- The payload cap, the bounds of the message type and the chunk `c` are any.
-    {maxPayloadSize typeMin typeBound : UInt64} {c : ResponseChunk}
+    {maxPayloadSize : UInt64} {typeBounds : LengthBounds} {c : ResponseChunk}
     -- The payload cap is less than 2^63.
     (hcap : maxPayloadSize.toNat < 2 ^ 63)
     -- The code reads back from its byte, so a reserved or request-specific code is in its range.
@@ -430,11 +446,11 @@ theorem decodeResponseChunk_encodeResponseChunkUncompressed
     (hp : c.payload.size ≤ maxPayloadSize.toNat)
     -- The payload is at most the type bound on a success, and at most 256 bytes on an error.
     (ht : c.payload.size ≤
-      (if c.code = .success then typeBound else MAX_ERROR_MESSAGE_SIZE).toNat)
+      (if c.code = .success then typeBounds.maxLength else MAX_ERROR_MESSAGE_SIZE).toNat)
     -- On a success, the payload is at least the smallest encoding of the type.
-    (hm : c.code = .success → typeMin.toNat ≤ c.payload.size) :
+    (hm : c.code = .success → typeBounds.minLength.toNat ≤ c.payload.size) :
     -- The encoded chunk decodes to the chunk.
-    decodeResponseChunk maxPayloadSize contextBytes typeMin typeBound
+    decodeResponseChunk maxPayloadSize contextBytes typeBounds
       (encodeResponseChunkUncompressed c) = .ok c := by
   refine decodeResponseChunk_append hc hctx (decodePayload_encodePayloadUncompressed hcap hp ht ?_)
   split
@@ -446,7 +462,7 @@ theorem decodeResponseChunk_encodeResponseChunk
     -- `contextBytes` is the count of context bytes of the method.
     {contextBytes : Nat}
     -- The payload cap, the bounds of the message type and the chunk `c` are any.
-    {maxPayloadSize typeMin typeBound : UInt64} {c : ResponseChunk}
+    {maxPayloadSize : UInt64} {typeBounds : LengthBounds} {c : ResponseChunk}
     -- The payload cap is less than 2^63.
     (hcap : maxPayloadSize.toNat < 2 ^ 63)
     -- The code reads back from its byte, so a reserved or request-specific code is in its range.
@@ -457,11 +473,11 @@ theorem decodeResponseChunk_encodeResponseChunk
     (hp : c.payload.size ≤ maxPayloadSize.toNat)
     -- The payload is at most the type bound on a success, and at most 256 bytes on an error.
     (ht : c.payload.size ≤
-      (if c.code = .success then typeBound else MAX_ERROR_MESSAGE_SIZE).toNat)
+      (if c.code = .success then typeBounds.maxLength else MAX_ERROR_MESSAGE_SIZE).toNat)
     -- On a success, the payload is at least the smallest encoding of the type.
-    (hm : c.code = .success → typeMin.toNat ≤ c.payload.size) :
+    (hm : c.code = .success → typeBounds.minLength.toNat ≤ c.payload.size) :
     -- The encoded chunk decodes to the chunk.
-    decodeResponseChunk maxPayloadSize contextBytes typeMin typeBound (encodeResponseChunk c) =
+    decodeResponseChunk maxPayloadSize contextBytes typeBounds (encodeResponseChunk c) =
       .ok c := by
   refine decodeResponseChunk_append hc hctx (decodePayload_encodePayload hcap hp ht ?_)
   split
@@ -472,12 +488,12 @@ theorem decodeResponseChunk_encodeResponseChunk
 theorem decodeResponseChunk_eq_ok_iff
     -- `contextBytes` is the count of context bytes of the method.
     {contextBytes : Nat}
-    -- `maxPayloadSize` is the payload cap, and `typeMin` and `typeBound` are the type bounds.
-    {maxPayloadSize typeMin typeBound : UInt64}
+    -- `maxPayloadSize` is the payload cap, and `typeBounds` holds the bounds of the type.
+    {maxPayloadSize : UInt64} {typeBounds : LengthBounds}
     -- The bytes `bs` and the chunk `c` are any.
     {bs : ByteArray} {c : ResponseChunk} :
     -- The bytes decode to the chunk exactly when the facts below hold.
-    decodeResponseChunk maxPayloadSize contextBytes typeMin typeBound bs = .ok c ↔
+    decodeResponseChunk maxPayloadSize contextBytes typeBounds bs = .ok c ↔
       -- The code reads back from its byte, so a reserved or request-specific code is in its range.
       ResponseCode.ofByte c.code.toByte = c.code ∧
         -- A success carries the context bytes of the method, and an error carries none.
@@ -485,9 +501,11 @@ theorem decodeResponseChunk_eq_ok_iff
         -- The bytes are the code byte, the context bytes and some payload bytes `p`.
         ∃ p : ByteArray, bs = ⟨#[c.code.toByte]⟩ ++ c.context ++ p ∧
           -- `p` decodes to the payload, at the type bounds on a success, else at the error bounds.
-          decodePayload maxPayloadSize (if c.code = .success then typeMin else 0)
-            (if c.code = .success then typeBound else MAX_ERROR_MESSAGE_SIZE) p =
-            .ok c.payload := by
+          decodePayload maxPayloadSize
+            { minLength := if c.code = .success then typeBounds.minLength else 0
+              maxLength :=
+                if c.code = .success then typeBounds.maxLength else MAX_ERROR_MESSAGE_SIZE }
+            p = .ok c.payload := by
   constructor
   · intro h
     obtain ⟨⟨l⟩⟩ := bs
@@ -503,7 +521,7 @@ theorem decodeResponseChunk_eq_ok_iff
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
         · rename_i long
-          cases hp : decodePayload maxPayloadSize typeMin typeBound
+          cases hp : decodePayload maxPayloadSize typeBounds
               ⟨(rest.drop contextBytes).toArray⟩ with
           | error e => simp [hp, bind, Except.bind] at h
           | ok payload =>
@@ -516,7 +534,8 @@ theorem decodeResponseChunk_eq_ok_iff
               apply ByteArray.ext
               simp
       · rename_i _ hne
-        cases hp : decodePayload maxPayloadSize 0 MAX_ERROR_MESSAGE_SIZE ⟨rest.toArray⟩ with
+        cases hp : decodePayload maxPayloadSize
+            { minLength := 0, maxLength := MAX_ERROR_MESSAGE_SIZE } ⟨rest.toArray⟩ with
         | error e => simp [hp, bind, Except.bind] at h
         | ok payload =>
           simp only [hp, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h

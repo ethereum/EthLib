@@ -30,17 +30,18 @@ open EthLib.Base (byteArray_mk_toArray_toList)
 /-! ## One payload at the front of a stream -/
 
 /-- A payload that decodes alone reads from the front of a stream, and leaves the bytes after it. -/
-private theorem readPayload_append_of_decodePayload {maxPayloadSize typeMin typeBound : UInt64}
-    {bs d : ByteArray} (h : decodePayload maxPayloadSize typeMin typeBound bs = .ok d)
+private theorem readPayload_append_of_decodePayload {maxPayloadSize : UInt64}
+    {typeBounds : LengthBounds}
+    {bs d : ByteArray} (h : decodePayload maxPayloadSize typeBounds bs = .ok d)
     (more : List UInt8) :
-    readPayload maxPayloadSize typeMin typeBound (bs.data.toList ++ more) = .ok (d, more) := by
+    readPayload maxPayloadSize typeBounds (bs.data.toList ++ more) = .ok (d, more) := by
   obtain ⟨declared, b, hv, hs, hty, hle, hmin, hb, hlen, hf⟩ := decodePayload_ok h
   have hL : bs.data.toList = encode declared ++ (split bs.data.toList).2 := by
     rw [encode_decode hv, split_append]
   generalize (split bs.data.toList).2 = R at hlen hf hL
   rw [hL, List.append_assoc]
   -- The header reads the declared length, and the bytes after it are the payload, then the rest.
-  have hh : readPayloadHeader maxPayloadSize typeMin typeBound (encode declared ++ (R ++ more)) =
+  have hh : readPayloadHeader maxPayloadSize typeBounds (encode declared ++ (R ++ more)) =
       .ok ⟨declared, b, R ++ more⟩ :=
     readPayloadHeader_eq_ok_iff.mpr ⟨by simp [split_encode, decode_encode],
       Std.le_min_iff.mpr ⟨hty, hle⟩, hmin, hb, by simp [split_encode]⟩
@@ -57,16 +58,17 @@ private theorem readPayload_append_of_decodePayload {maxPayloadSize typeMin type
 /-- The reader reads a payload at the front of a stream exactly when its bytes decode alone.
 
 The bytes after them are the rest of the stream. -/
-theorem readPayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {l rest : List UInt8}
+theorem readPayload_eq_ok_iff {maxPayloadSize : UInt64} {typeBounds : LengthBounds}
+    {l rest : List UInt8}
     {d : ByteArray} :
-    readPayload maxPayloadSize typeMin typeBound l = .ok (d, rest) ↔
-      ∃ p, l = p ++ rest ∧ decodePayload maxPayloadSize typeMin typeBound ⟨p.toArray⟩ = .ok d := by
+    readPayload maxPayloadSize typeBounds l = .ok (d, rest) ↔
+      ∃ p, l = p ++ rest ∧ decodePayload maxPayloadSize typeBounds ⟨p.toArray⟩ = .ok d := by
   constructor
   · intro h
     -- The header reads, since the reader succeeds.
     obtain ⟨⟨declared, b, R⟩, hh⟩ :
-        ∃ t, readPayloadHeader maxPayloadSize typeMin typeBound l = .ok t := by
-      cases hh : readPayloadHeader maxPayloadSize typeMin typeBound l with
+        ∃ t, readPayloadHeader maxPayloadSize typeBounds l = .ok t := by
+      cases hh : readPayloadHeader maxPayloadSize typeBounds l with
       | error e => simp [readPayload, hh, bind, Except.bind] at h
       | ok t => exact ⟨t, rfl⟩
     simp only [readPayload, hh, bind, Except.bind] at h
@@ -92,7 +94,7 @@ theorem readPayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {l res
             rw [← List.append_assoc, ← hc, List.take_append_drop]
           conv_lhs => rw [hR']
           simp
-        · have hh' : readPayloadHeader maxPayloadSize typeMin typeBound (encode declared ++ c) =
+        · have hh' : readPayloadHeader maxPayloadSize typeBounds (encode declared ++ c) =
               .ok ⟨declared, b, c⟩ :=
             readPayloadHeader_eq_ok_iff.mpr ⟨by simp [split_encode, decode_encode], hle, hmin, hb,
               by simp [split_encode]⟩
@@ -108,20 +110,20 @@ theorem readPayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {l res
 So its result depends only on the prefix and the first `32 + n + n / 6` bytes after it.
 
 The bytes past them are left unread, after the bytes that the reader leaves. -/
-theorem readPayload_encode_append {maxPayloadSize typeMin typeBound n bound : UInt64}
+theorem readPayload_encode_append {maxPayloadSize n bound : UInt64} {typeBounds : LengthBounds}
     (rest : List UInt8) (h : maxCompressedLen n = .ok bound) :
-    readPayload maxPayloadSize typeMin typeBound (encode n ++ rest) =
-      (readPayload maxPayloadSize typeMin typeBound (encode n ++ rest.take bound.toNat)).map
+    readPayload maxPayloadSize typeBounds (encode n ++ rest) =
+      (readPayload maxPayloadSize typeBounds (encode n ++ rest.take bound.toNat)).map
         fun r => (r.1, r.2 ++ rest.drop bound.toNat) := by
-  by_cases h1 : min typeBound maxPayloadSize < n
+  by_cases h1 : min typeBounds.maxLength maxPayloadSize < n
   · simp [readPayload, readPayloadHeader, split_encode, decode_encode, h1, bind, Except.bind,
       Except.mapError, throw, throwThe, MonadExceptOf.throw, Except.map]
-  by_cases h2 : n < typeMin
+  by_cases h2 : n < typeBounds.minLength
   · simp [readPayload, readPayloadHeader, split_encode, decode_encode, h1, h2, bind, Except.bind,
       Except.mapError, throw, throwThe, MonadExceptOf.throw, Except.map]
   -- The header reads the same length and bound, whatever bytes follow the prefix.
   have hh (more : List UInt8) :
-      readPayloadHeader maxPayloadSize typeMin typeBound (encode n ++ more) =
+      readPayloadHeader maxPayloadSize typeBounds (encode n ++ more) =
         .ok ⟨n, bound, more⟩ :=
     readPayloadHeader_eq_ok_iff.mpr ⟨by simp [split_encode, decode_encode],
       UInt64.not_lt.mp h1, UInt64.not_lt.mp h2, h, by simp [split_encode]⟩
@@ -147,7 +149,7 @@ def SuccessPart (maxPayloadSize : UInt64) (contextBytes : Nat)
     (bounds : ByteArray → Except ε LengthBounds) (p : List UInt8) (c : ResponseChunk) :
     Prop :=
   c.code = .success ∧ ∃ typeBounds, bounds c.context = .ok typeBounds ∧
-    decodeResponseChunk maxPayloadSize contextBytes typeBounds.minLength typeBounds.maxLength
+    decodeResponseChunk maxPayloadSize contextBytes typeBounds
       ⟨p.toArray⟩ = .ok c
 
 /-- The byte of a success reads as a success. -/
@@ -195,7 +197,7 @@ theorem readSuccessChunk_eq_ok_iff {l rest : List UInt8} {c : ResponseChunk} :
     cases hbd : bounds ⟨(l.take contextBytes).toArray⟩ with
     | error e => simp [hlt, hbd, bind, Except.bind] at h
     | ok typeBounds =>
-      cases hp : readPayload maxPayloadSize typeBounds.minLength typeBounds.maxLength
+      cases hp : readPayload maxPayloadSize typeBounds
           (l.drop contextBytes) with
       | error e => simp [hlt, hbd, hp, bind, Except.bind, Except.mapError] at h
       | ok r =>
@@ -275,7 +277,8 @@ private def Stopped (lift : ReqRespError → ε) (maxPayloadSize : UInt64) (cont
     readSuccessChunk lift maxPayloadSize contextBytes bounds rest = .error e
   | .errorCode code message => count < left ∧ code ≠ .success ∧ ∃ b rest, tail = b :: rest ∧
     ResponseCode.ofByte b = code ∧
-    message = (readPayload maxPayloadSize 0 MAX_ERROR_MESSAGE_SIZE rest).map (·.1)
+    message = (readPayload maxPayloadSize { minLength := 0, maxLength := MAX_ERROR_MESSAGE_SIZE }
+      rest).map (·.1)
 
 /-- One more chunk read, with one more left, keeps the reason. -/
 private theorem stopped_succ {left count : Nat} {tail : List UInt8} {s : StreamEnd ε}
@@ -499,7 +502,8 @@ theorem readResponseStream_eq_errorCode_iff {maxChunks : Nat} {bs : ByteArray}
         -- The code byte reads as the code.
         ResponseCode.ofByte b = code ∧
         -- The message is the error message read from the rest, or why it fails validation.
-        message = (readPayload maxPayloadSize 0 MAX_ERROR_MESSAGE_SIZE rest).map (·.1) := by
+        message = (readPayload maxPayloadSize
+          { minLength := 0, maxLength := MAX_ERROR_MESSAGE_SIZE } rest).map (·.1) := by
   constructor
   · intro h
     obtain ⟨parts, tail, hl, hf, hs⟩ := go_spec (lift := lift) (maxPayloadSize := maxPayloadSize)
@@ -579,8 +583,8 @@ theorem readResponseStream_encodeResponseChunk_invalidRequestChunk {ε : Type}
 theorem handleRequest_some_eq_payload_iff {maxPayloadSize : UInt64} {typeBounds : LengthBounds}
     {bs d : ByteArray} :
     handleRequest maxPayloadSize (some typeBounds) bs = .payload d ↔
-      decodePayload maxPayloadSize typeBounds.minLength typeBounds.maxLength bs = .ok d := by
-  cases h : decodePayload maxPayloadSize typeBounds.minLength typeBounds.maxLength bs <;>
+      decodePayload maxPayloadSize typeBounds bs = .ok d := by
+  cases h : decodePayload maxPayloadSize typeBounds bs <;>
     simp [handleRequest, h]
 
 /-- Without request content, only the empty request gives a payload, and that payload is empty.
