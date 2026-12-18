@@ -45,7 +45,12 @@ structure DepositForgery (preset : Preset) (fork : Fork) (D : Type) where
 
 /-- The forgery without its deposits, read as a forgery with no proofs. -/
 def DepositForgery.toForgery (f : DepositForgery preset fork D) : Forgery preset fork :=
-  ⟨f.config, f.store, f.update, f.currentSlot, f.genesisValidatorsRoot, []⟩
+  { config := f.config
+    store := f.store
+    update := f.update
+    currentSlot := f.currentSlot
+    genesisValidatorsRoot := f.genesisValidatorsRoot
+    proofs := [] }
 
 /-- The deposit of each signer, as a triple of its key bytes, extra data and signature. -/
 def DepositForgery.depositTriples (f : DepositForgery preset fork D) :

@@ -74,11 +74,14 @@ def extractExecution (claim : ExecutionClaim preset fork) :
     | .ok firstLeaf, .ok secondLeaf => do
       -- Node 25 is at depth 4 and has index 9 among the nodes of its depth.
       let climbs ← extractBranches queryHash (Nat.log2 EXECUTION_PAYLOAD_GINDEX)
-        ⟨EXECUTION_PAYLOAD_GINDEX % 2 ^ Nat.log2 EXECUTION_PAYLOAD_GINDEX, firstLeaf,
-          claim.firstBranch, secondLeaf, claim.secondBranch⟩
+        { index := EXECUTION_PAYLOAD_GINDEX % 2 ^ Nat.log2 EXECUTION_PAYLOAD_GINDEX
+          firstLeaf
+          firstBranch := claim.firstBranch
+          secondLeaf
+          secondBranch := claim.secondBranch }
       pure (some climbs)
     | _, _ => pure none)
-  return ⟨claim, roots, climbs⟩
+  return { claim, roots, climbs }
 
 /-- The adversary wins: two different execution headers whose branches climb to the body root.
 
@@ -340,9 +343,11 @@ theorem executionWins_of_isValidLightClientHeader [NeZero preset.BYTES_PER_LOGS_
     (differ : first.execution ⟨capella, beforeGloas⟩ ≠ second.execution ⟨capella, beforeGloas⟩) :
     -- With SHA-256 answers, the claim of the two headers and their branches wins.
     ExecutionWins (evalWithAnswerFn sha256Answers (extractExecution
-      ⟨first.beacon.bodyRoot, first.execution ⟨capella, beforeGloas⟩,
-        (first.executionBranch capella).toList, second.execution ⟨capella, beforeGloas⟩,
-        (second.executionBranch capella).toList⟩)) := by
+      { root := first.beacon.bodyRoot
+        first := first.execution ⟨capella, beforeGloas⟩
+        firstBranch := (first.executionBranch capella).toList
+        second := second.execution ⟨capella, beforeGloas⟩
+        secondBranch := (second.executionBranch capella).toList })) := by
   -- Each header climbs from its execution root, which is the root of its execution header.
   obtain ⟨firstLeaf, firstRead, firstClimbs⟩ :=
     isValidLightClientHeader_executionBranch capella beforeGloas firstValid firstStarted
@@ -368,13 +373,15 @@ Each cut comes with the branch of its header. -/
 def capellaClaim (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
     (headers : LightClientHeader preset fork × LightClientHeader preset fork) :
     ExecutionClaim preset .shapella :=
-  ⟨headers.1.beacon.bodyRoot,
-    (headers.1.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).toCapella
-      (Nat.le_trans (by decide) deneb),
-    (headers.1.executionBranch (Nat.le_trans (by decide) deneb)).toList,
-    (headers.2.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).toCapella
-      (Nat.le_trans (by decide) deneb),
-    (headers.2.executionBranch (Nat.le_trans (by decide) deneb)).toList⟩
+  { root := headers.1.beacon.bodyRoot
+    first :=
+      (headers.1.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).toCapella
+        (Nat.le_trans (by decide) deneb)
+    firstBranch := (headers.1.executionBranch (Nat.le_trans (by decide) deneb)).toList
+    second :=
+      (headers.2.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).toCapella
+        (Nat.le_trans (by decide) deneb)
+    secondBranch := (headers.2.executionBranch (Nat.le_trans (by decide) deneb)).toList }
 
 /-- Two valid headers before Deneb, of one body root and different execution headers, win. -/
 theorem executionWins_of_isValidLightClientHeader_capella

@@ -180,7 +180,8 @@ theorem decodeResponseChunk_response {α : Type} [SszType α] [LawfulSszType α]
     ∃ lo hi, responseBounds preset config chunkFork id = some { minLength := lo, maxLength := hi } ∧
       -- The chunk of the encoder, which may compress the payload, decodes at those bounds.
       decodeResponseChunk config.MAX_PAYLOAD_SIZE contextBytes lo hi
-        (encodeResponseChunk ⟨.success, context, data⟩) = .ok ⟨.success, context, data⟩ ∧
+        (encodeResponseChunk { code := .success, context, payload := data }) =
+        .ok { code := .success, context, payload := data } ∧
       -- The payload reads back as the value.
       SszType.deserialize α data = .ok a := by
   have untyped := SszType.serialize_ok_iff.mp wrote
@@ -282,8 +283,8 @@ theorem decodeResponseChunk_firstEpochOfDigest {α : Type} [SszType α] [LawfulS
         some { minLength := lo, maxLength := hi } ∧
       -- At those bounds, the chunk decodes with the same context bytes and payload.
       decodeResponseChunk config.MAX_PAYLOAD_SIZE 4 lo hi
-        (encodeResponseChunk ⟨.success, ⟨digest.toArray⟩, data⟩) =
-        .ok ⟨.success, ⟨digest.toArray⟩, data⟩ ∧
+        (encodeResponseChunk { code := .success, context := ⟨digest.toArray⟩, payload := data }) =
+        .ok { code := .success, context := ⟨digest.toArray⟩, payload := data } ∧
       -- The payload reads back as the value.
       SszType.deserialize α data = .ok a := by
   obtain ⟨start, found⟩ := Option.isSome_iff_exists.mp (firstEpochOfDigest_isSome computed)

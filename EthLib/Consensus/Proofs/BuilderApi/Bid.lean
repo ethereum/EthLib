@@ -129,9 +129,9 @@ theorem processBid_getBid {config : Config} {checks : SignatureChecks}
     -- The payload pays the fee recipient that the proposer registered last.
     (pays : payload.feeRecipient = feeRecipient)
     -- The signature of the bid verifies under the key of the builder.
-    (signs : verifyBuilderBidSignature config checks ⟨bid, signature⟩ = .ok true) :
+    (signs : verifyBuilderBidSignature config checks { message := bid, signature } = .ok true) :
     -- The proposer accepts the signed bid.
-    processBid config checks state range ⟨bid, signature⟩ feeRecipient = .ok () := by
+    processBid config checks state range { message := bid, signature } feeRecipient = .ok () := by
   cases built : payload.header with
   | error fault => simp [getBid, built, bind, Except.bind] at made
   | ok header =>

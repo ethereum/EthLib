@@ -67,7 +67,9 @@ theorem ResponseSidecar.ofColumn_eq_ok_iff {sidecar : DataColumnSidecar preset f
     ResponseSidecar.ofColumn sidecar = .ok response ↔
       -- From Gloas, `response` is the slot and the root that the sidecar carries, with its index.
       if gloas : .glamsterdam ≤ fork then
-        response = ⟨sidecar.slot gloas, sidecar.beaconBlockRoot gloas, sidecar.index⟩
+        response = { slot := sidecar.slot gloas
+                     blockRoot := sidecar.beaconBlockRoot gloas
+                     index := sidecar.index }
       -- Before Gloas, there is a root `blockRoot` with the two facts below.
       else ∃ blockRoot,
         -- The root of the header of the sidecar is `blockRoot`.
@@ -90,8 +92,10 @@ It is the slot of the payload, the root of the block, and the parent hash and ha
 theorem ResponseEnvelope.ofSigned_eq (gloas : .glamsterdam ≤ fork)
     (envelope : SignedExecutionPayloadEnvelope preset fork) :
     ResponseEnvelope.ofSigned gloas envelope =
-      ⟨envelope.message.payload.slotNumber gloas, envelope.message.beaconBlockRoot,
-        envelope.message.payload.parentHash, envelope.message.payload.blockHash⟩ := rfl
+      { slot := envelope.message.payload.slotNumber gloas
+        beaconBlockRoot := envelope.message.beaconBlockRoot
+        parentHash := envelope.message.payload.parentHash
+        blockHash := envelope.message.payload.blockHash } := rfl
 
 /-- Version 1 of the status protocol carries the status of Phase 0, and version 2 that of Fulu.
 

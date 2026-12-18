@@ -72,11 +72,14 @@ def extractSyncCommittees {m : Type → Type} [Monad m] (hash : ByteArray → m 
   let climbs ← (match getSubtreeIndex gindex, firstRoot >>= toChunk, secondRoot >>= toChunk with
     | .ok index, .ok firstLeaf, .ok secondLeaf => do
       let climbs ← extractBranches hash (Nat.log2 gindex)
-        ⟨index, firstLeaf, claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex),
-          secondLeaf, claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex)⟩
+        { index
+          firstLeaf
+          firstBranch := claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex)
+          secondLeaf
+          secondBranch := claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex) }
       pure (some climbs)
     | _, _, _ => pure none)
-  return ⟨claim, climbs⟩
+  return { claim, climbs }
 
 /-- The adversary wins: two different committees whose branches climb to the claimed state root.
 
@@ -346,17 +349,23 @@ theorem extractSyncCommittees_sha256
     (claim : SyncCommitteeClaim preset) :
     -- With SHA-256, the extraction keeps the claim and gives the outcome below.
     (extractSyncCommittees (m := Id) Cryptography.Hash.Sha256.hash preset gindex claim).run =
-      -- It reads the subtree index of `gindex` as the spec does, and roots each committee.
-      ⟨claim, match getSubtreeIndex gindex, SszType.hashTreeRoot claim.first,
-          SszType.hashTreeRoot claim.second with
-        -- When all three read, it climbs the last log2(gindex) nodes of each branch.
-        | .ok index, .ok firstLeaf, .ok secondLeaf =>
-          some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash (Nat.log2 gindex)
-            ⟨index, firstLeaf, claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex),
-              secondLeaf,
-              claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex)⟩).run
-        -- Otherwise it gives nothing.
-        | _, _, _ => none⟩ := by
+      { claim
+        -- It reads the subtree index of `gindex` as the spec does, and roots each committee.
+        climbs :=
+          match getSubtreeIndex gindex, SszType.hashTreeRoot claim.first,
+              SszType.hashTreeRoot claim.second with
+          -- When all three read, it climbs the last log2(gindex) nodes of each branch.
+          | .ok index, .ok firstLeaf, .ok secondLeaf =>
+            some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash (Nat.log2 gindex)
+              { index
+                firstLeaf
+                firstBranch :=
+                  claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex)
+                secondLeaf
+                secondBranch :=
+                  claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex) }).run
+          -- Otherwise it gives nothing.
+          | _, _, _ => none } := by
   simp only [extractSyncCommittees, ofHash_sha256, SszType.hashTreeRoot_eq]
   rfl
 
@@ -428,9 +437,12 @@ theorem syncCommitteeWins_of_initializeLightClientStore
         first.header.beacon.slot = .ok gindex ∧
       -- With SHA-256 as the node hash, the claim of the two bootstraps wins at that index.
       SyncCommitteeWins gindex (extractSyncCommittees (m := Id) Cryptography.Hash.Sha256.hash
-        preset gindex ⟨first.header.beacon.stateRoot, first.currentSyncCommittee,
-          first.currentSyncCommitteeBranch.toList, second.currentSyncCommittee,
-          second.currentSyncCommitteeBranch.toList⟩).run := by
+        preset gindex
+          { root := first.header.beacon.stateRoot
+            first := first.currentSyncCommittee
+            firstBranch := first.currentSyncCommitteeBranch.toList
+            second := second.currentSyncCommittee
+            secondBranch := second.currentSyncCommitteeBranch.toList }).run := by
   obtain ⟨-, -, gindex, firstLeaf, indexed, firstRooted, firstValid⟩ :=
     initializeLightClientStore_proves firstAccepted
   obtain ⟨-, -, other, secondLeaf, otherIndexed, secondRooted, secondValid⟩ :=
@@ -462,9 +474,12 @@ theorem syncCommitteeWins_of_validateNextSyncCommitteeBranch
         first.attestedHeader.beacon.slot = .ok gindex ∧
       -- With SHA-256 as the node hash, the claim of the two updates wins at that index.
       SyncCommitteeWins gindex (extractSyncCommittees (m := Id) Cryptography.Hash.Sha256.hash
-        preset gindex ⟨first.attestedHeader.beacon.stateRoot, first.nextSyncCommittee,
-          first.nextSyncCommitteeBranch.toList, second.nextSyncCommittee,
-          second.nextSyncCommitteeBranch.toList⟩).run := by
+        preset gindex
+          { root := first.attestedHeader.beacon.stateRoot
+            first := first.nextSyncCommittee
+            firstBranch := first.nextSyncCommitteeBranch.toList
+            second := second.nextSyncCommittee
+            secondBranch := second.nextSyncCommitteeBranch.toList }).run := by
   obtain ⟨gindex, firstLeaf, indexed, firstRooted, firstValid⟩ :=
     validateNextSyncCommitteeBranch_proves firstAccepted
   obtain ⟨other, secondLeaf, otherIndexed, secondRooted, secondValid⟩ :=

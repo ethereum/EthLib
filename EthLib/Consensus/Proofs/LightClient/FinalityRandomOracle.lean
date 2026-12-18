@@ -83,11 +83,14 @@ def extractFinality {m : Type → Type} [Monad m] (hash : ByteArray → m ByteAr
   let climbs ← (match getSubtreeIndex gindex, firstRoot >>= toChunk, secondRoot >>= toChunk with
     | .ok index, .ok firstLeaf, .ok secondLeaf => do
       let climbs ← extractBranches hash (Nat.log2 gindex)
-        ⟨index, firstLeaf, claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex),
-          secondLeaf, claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex)⟩
+        { index
+          firstLeaf
+          firstBranch := claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex)
+          secondLeaf
+          secondBranch := claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex) }
       pure (some climbs)
     | _, _, _ => pure none)
-  return ⟨claim, climbs⟩
+  return { claim, climbs }
 
 /-- The adversary wins: two different headers whose branches climb to the claimed state root.
 
@@ -354,20 +357,26 @@ theorem prEvent_finalityWins_le_of_adversary
 theorem extractFinality_sha256 (gindex : Nat) (claim : FinalityClaim) :
     -- With SHA-256, the extraction keeps the claim and gives the outcome below.
     (extractFinality (m := Id) Cryptography.Hash.Sha256.hash gindex claim).run =
-      -- It reads the subtree index of `gindex`, as the finality check does.
-      ⟨claim, match getSubtreeIndex gindex,
-          -- The first leaf is zero bytes for the empty header, and its root otherwise.
-          (if claim.firstEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.first),
-          -- The second leaf is read the same way.
-          (if claim.secondEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.second) with
-        -- When all three read, it climbs the last log2(gindex) nodes of each branch.
-        | .ok index, .ok firstLeaf, .ok secondLeaf =>
-          some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash (Nat.log2 gindex)
-            ⟨index, firstLeaf, claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex),
-              secondLeaf,
-              claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex)⟩).run
-        -- Otherwise it gives nothing.
-        | _, _, _ => none⟩ := by
+      { claim
+        -- It reads the subtree index of `gindex`, as the finality check does.
+        climbs :=
+          match getSubtreeIndex gindex,
+              -- The first leaf is zero bytes for the empty header, and its root otherwise.
+              (if claim.firstEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.first),
+              -- The second leaf is read the same way.
+              (if claim.secondEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.second) with
+          -- When all three read, it climbs the last log2(gindex) nodes of each branch.
+          | .ok index, .ok firstLeaf, .ok secondLeaf =>
+            some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash (Nat.log2 gindex)
+              { index
+                firstLeaf
+                firstBranch :=
+                  claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex)
+                secondLeaf
+                secondBranch :=
+                  claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex) }).run
+          -- Otherwise it gives nothing.
+          | _, _, _ => none } := by
   have read : ∀ (empty : Bool) (header : BeaconBlockHeader),
       (finalizedLeafM (m := Id) Cryptography.Hash.Sha256.hash empty header).run >>= toChunk =
         if empty then .ok ZERO_HASH else SszType.hashTreeRoot header := by
@@ -456,11 +465,13 @@ theorem finalityWins_of_validateFinality {fork : Fork} {config : Config}
         first.attestedHeader.beacon.slot = .ok gindex ∧
       -- With SHA-256 as the node hash, the claim of the two updates wins at that index.
       FinalityWins gindex (extractFinality (m := Id) Cryptography.Hash.Sha256.hash gindex
-        ⟨first.attestedHeader.beacon.stateRoot, first.finalizedHeader.beacon,
-          sameSszValue first.finalizedHeader (LightClientHeader.empty preset fork),
-          first.finalityBranch.toList, second.finalizedHeader.beacon,
-          sameSszValue second.finalizedHeader (LightClientHeader.empty preset fork),
-          second.finalityBranch.toList⟩).run := by
+        { root := first.attestedHeader.beacon.stateRoot
+          first := first.finalizedHeader.beacon
+          firstEmpty := sameSszValue first.finalizedHeader (LightClientHeader.empty preset fork)
+          firstBranch := first.finalityBranch.toList
+          second := second.finalizedHeader.beacon
+          secondEmpty := sameSszValue second.finalizedHeader (LightClientHeader.empty preset fork)
+          secondBranch := second.finalityBranch.toList }).run := by
   obtain ⟨gindex, firstLeaf, indexed, firstRead, firstValid⟩ :=
     validateFinality_proves firstAccepted firstFinality
   obtain ⟨other, secondLeaf, otherIndexed, secondRead, secondValid⟩ :=

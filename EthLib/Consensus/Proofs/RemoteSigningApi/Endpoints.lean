@@ -286,7 +286,7 @@ theorem sign_block {signature : BLSSignature} {pubkey : BLSPubkey} {slot : Slot}
     -- The block passed its check against the record before the call.
     state.slashingProtection.checkBlock pubkey slot root = .ok () ∧
       -- Its slot and root are in the record of the key after the call.
-      ⟨slot, some root⟩ ∈
+      { slot, signingRoot := some root } ∈
         (sign preset config eip3076Policy state identifier document).2.slashingProtection.blocksOf
           pubkey := by
   obtain ⟨request, pubkey', root', hr, hi, hroot, passed⟩ := sign_recorded signed
@@ -315,7 +315,9 @@ theorem sign_vote {signature : BLSSignature} {pubkey : BLSPubkey} {data : Attest
     state.slashingProtection.checkAttestation pubkey data.source.epoch data.target.epoch root =
         .ok () ∧
       -- Its source epoch, target epoch and root are in the record of the key after the call.
-      ⟨data.source.epoch, data.target.epoch, some root⟩ ∈
+      { sourceEpoch := data.source.epoch
+        targetEpoch := data.target.epoch
+        signingRoot := some root } ∈
         (sign preset config eip3076Policy state
           identifier document).2.slashingProtection.attestationsOf pubkey := by
   obtain ⟨request, pubkey', root', hr, hi, hroot, passed⟩ := sign_recorded signed
