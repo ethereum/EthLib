@@ -52,7 +52,7 @@ theorem signAtEpoch_eq_of_forkInfoDomain {α : Type} [SszType α] {domainType : 
 
 /-- From PQ a leanXMSS signature at an epoch signs the root that the state's fork info gives.
 
-It signs that root padded to 36 bytes, at the leaf given. -/
+It signs that root padded to 40 bytes, at the leaf given. -/
 theorem xmssSignAtEpoch_eq_of_forkInfoDomain {α : Type} [SszType α] {domainType : DomainType}
     {epoch : Epoch} {object : α} {info : ForkInfo} {prover : XMSSProver} {xmssKey : Bytes32}
     {leafIndex : UInt64} (forked : info = .ofState state)
@@ -102,7 +102,7 @@ theorem getAggregateAndProofSignature_eq_of_requestSigningRoot_v2 {version : Con
 
 /-- From PQ, the root of a versioned aggregate is the root that its leanXMSS signature signs.
 
-The signature is at the leaf given, on that root padded to 36 bytes. -/
+The signature is at the leaf given, on that root padded to 40 bytes. -/
 theorem getAggregateAndProofXmssSignature_eq_of_requestSigningRoot_v2
     {version : ConsensusVersion} {state : BeaconState preset version.fork}
     {body : AggregateAndProof preset version.fork} {prover : XMSSProver} {xmssKey : Bytes32}
@@ -115,7 +115,7 @@ theorem getAggregateAndProofXmssSignature_eq_of_requestSigningRoot_v2
 
 /-- From PQ, the root of attestation data is the root that its leanXMSS signature signs.
 
-The signature is at the leaf given, on that root padded to 36 bytes. -/
+The signature is at the leaf given, on that root padded to 40 bytes. -/
 theorem getAttestationXmssSignature_eq_of_requestSigningRoot {body : AttestationData}
     {prover : XMSSProver} {xmssKey : Bytes32} {leaf : UInt64}
     (forked : signing.forkInfo = .ofState state)
@@ -387,7 +387,7 @@ theorem getPayloadAttestationMessageSignature_eq_of_requestSigningRoot
 
 /-- From PQ, the root of the data of a payload attestation is the root its member signs.
 
-The signature is at the leaf given, on that root padded to 36 bytes. -/
+The signature is at the leaf given, on that root padded to 40 bytes. -/
 theorem getPayloadAttestationMessageXmssSignature_eq_of_requestSigningRoot
     {message : PayloadAttestationMessage fork} {prover : XMSSProver} {xmssKey : Bytes32}
     {leaf : UInt64} (forked : signing.forkInfo = .ofState state)

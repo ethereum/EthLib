@@ -271,11 +271,11 @@ def verifyCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
 
 Each call holds the leanXMSS key of the proposer, the signing root of a header, and its signature.
 
-The root is padded to 36 bytes, as leanXMSS signs it.
+The root is padded to 40 bytes, as leanXMSS signs it.
 
 Each proposer slashing from PQ gives two calls, one for each of its headers. -/
 def xmssVerifyCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
-    Set (XMSSPubkey × Bytes36 × XMSSSignature) :=
+    Set (XMSSPubkey × Bytes40 × XMSSSignature) :=
   {call | ∃ key, ∃ c : HeaderCheck run key,
     ∃ header ∈ [c.slashing.signedHeader1, c.slashing.signedHeader2], ∃ domain root,
       ∃ later : .pq ≤ c.fork,
@@ -297,7 +297,7 @@ theorem xmssVerifyCalls_eq_empty {g a : ForkedBeaconState preset}
 It holds for any check and any relation, since the runs make no such call. -/
 theorem xmssVerifySoundOn_of_lt_pq {g a b : ForkedBeaconState preset}
     (left : Run config checks g a) (right : Run config checks g b) (beforeA : a.fork < .pq)
-    (beforeB : b.fork < .pq) (xmssSigned : XMSSPubkey → Bytes36 → Prop) :
+    (beforeB : b.fork < .pq) (xmssSigned : XMSSPubkey → Bytes40 → Prop) :
     checks.xmss.VerifySoundOn (· ∈ xmssVerifyCalls left ∪ xmssVerifyCalls right) xmssSigned := by
   intro _ _ _ call
   simp [xmssVerifyCalls_eq_empty left beforeA, xmssVerifyCalls_eq_empty right beforeB] at call
@@ -308,7 +308,7 @@ Each call holds one statement and the bytes of the proof of the attestation.
 
 The statement holds the leanXMSS keys that the check read, and the signing root of the data.
 
-leanXMSS signs that root padded to 36 bytes.
+leanXMSS signs that root padded to 40 bytes.
 
 Each check from PQ gives one call, since only then does an attestation carry a proof. -/
 def xmssAggregateCalls {g a : ForkedBeaconState preset} (run : Run config checks g a) :
@@ -439,9 +439,9 @@ def SignedIn (config : Config) (genesisRoot : Root) (signed : BLSPubkey → Byte
 
 The domain is that of the given type, genesis validators root and fork version.
 
-The signed message is that root padded to 36 bytes. -/
+The signed message is that root padded to 40 bytes. -/
 def XmssSignedIn (config : Config) (genesisRoot : Root)
-    (xmssSigned : XMSSPubkey → Bytes36 → Prop) (key : XMSSPubkey) (domainType : DomainType)
+    (xmssSigned : XMSSPubkey → Bytes40 → Prop) (key : XMSSPubkey) (domainType : DomainType)
     (version : Version) {α : Type} [SszType α] (object : α) (root : Root) : Prop :=
   ∃ domain, computeDomain config domainType version genesisRoot = .ok domain ∧
     computeSigningRoot object domain = .ok root ∧ xmssSigned key (padToMessage root)
@@ -490,7 +490,7 @@ private theorem read_mem_of_mapM {β : Type} {fork : Fork} {state : BeaconState 
 
 The statement holds their leanXMSS keys, in order, and the signing root of its data.
 
-leanXMSS signs that root padded to 36 bytes. -/
+leanXMSS signs that root padded to 40 bytes. -/
 private theorem isValidIndexedAttestation_proof {fork : Fork} {state : BeaconState preset fork}
     {attestation : IndexedAttestation preset fork} (later : .pq ≤ fork)
     (valid : isValidIndexedAttestation config checks state attestation = .ok true) :
@@ -557,8 +557,11 @@ The signer is a validator with `key` in the checked state, and the key is its le
 
 This needs the assumption on the proof calls of the checks of indexed attestations of the run. -/
 theorem AttestationCheck.xmssSignedIn {g a : ForkedBeaconState preset}
+    -- A check in the run of an indexed attestation that names the BLS key `key`.
     {run : Run config checks g a} {key : BLSPubkey} (c : AttestationCheck run key)
-    (later : .pq ≤ c.fork) {xmssSigned : XMSSPubkey → Bytes36 → Prop}
+    -- The check is from PQ, and `xmssSigned` relates leanXMSS keys to messages.
+    (later : .pq ≤ c.fork) {xmssSigned : XMSSPubkey → Bytes40 → Prop}
+    -- The proof checks of the attestations of attester slashings meet the assumption.
     (sound : checks.xmss.AggregateSoundOn (· ∈ xmssAggregateCalls run) xmssSigned) :
     -- The data and domain of the check are a signing of the run, and the signed root is its root.
     ∃ domain root, (c.indexed.data, domain) ∈ attestationSignings run ∧
@@ -597,7 +600,7 @@ theorem AttestationCheck.xmssSignedIn {g a : ForkedBeaconState preset}
 /-- Both headers of a checked proposer slashing are signatures by `key`. -/
 theorem HeaderCheck.signedIn {g a : ForkedBeaconState preset} {run : Run config checks g a}
     {key : BLSPubkey} (c : HeaderCheck run key) {signed : BLSPubkey → ByteArray → Prop}
-    {xmssSigned : XMSSPubkey → Bytes36 → Prop}
+    {xmssSigned : XMSSPubkey → Bytes40 → Prop}
     -- No header call of the run accepted a forgery under `signed`.
     (sound : checks.VerifySoundOn (· ∈ verifyCalls run) signed)
     -- No leanXMSS header call of the run accepted a forgery under `xmssSigned`.

@@ -34,7 +34,9 @@ theorem padToMessage_injective : Function.Injective padToMessage :=
 
 If a call of the set accepts, each key of each statement signed the message of its statement.
 
-With the relation of leanVM's signatures, it says that no accepted call of the set is a forgery.
+To exclude forgeries, `signed` must record the messages each key actually signed.
+
+A relation that only asks for some signature that verifies also holds for a forged one.
 
 A set of calls without keys makes it hold for any check, so a use names calls with keys. -/
 def XMSSChecks.AggregateSoundOn (checks : XMSSChecks)
@@ -42,7 +44,7 @@ def XMSSChecks.AggregateSoundOn (checks : XMSSChecks)
     --
     -- The set can be the calls that a run made.
     (calls : Array XMSSAggregateStatement × ByteArray → Prop)
-    (signed : XMSSPubkey → Bytes36 → Prop) : Prop :=
+    (signed : XMSSPubkey → Bytes40 → Prop) : Prop :=
   ∀ statements proof, calls (statements, proof) →
     checks.verifyAggregates statements proof = true →
       ∀ statement ∈ statements, ∀ key ∈ statement.pubkeys, signed key statement.message
@@ -50,8 +52,8 @@ def XMSSChecks.AggregateSoundOn (checks : XMSSChecks)
 /-- The assumption has content: the checks that accept every proof fail it.
 
 This holds for every relation under which some key did not sign some message. -/
-theorem XMSSChecks.not_aggregateSoundOn_acceptAll (signed : XMSSPubkey → Bytes36 → Prop)
-    (key : XMSSPubkey) (message : Bytes36) (unsigned : ¬signed key message) :
+theorem XMSSChecks.not_aggregateSoundOn_acceptAll (signed : XMSSPubkey → Bytes40 → Prop)
+    (key : XMSSPubkey) (message : Bytes40) (unsigned : ¬signed key message) :
     ¬XMSSChecks.acceptAll.AggregateSoundOn (fun _ => True) signed :=
   -- The checks accept a proof of the one statement that this key signed this message.
   fun sound =>
@@ -71,24 +73,24 @@ A relation that some signature verifies holds for every accepted call, so it say
 An empty set of calls makes it hold for any check, so a use names the calls that a run made. -/
 def XMSSChecks.VerifySoundOn (checks : XMSSChecks)
     -- Each call holds the key, the message and the signature.
-    (calls : XMSSPubkey × Bytes36 × XMSSSignature → Prop)
-    (signed : XMSSPubkey → Bytes36 → Prop) : Prop :=
+    (calls : XMSSPubkey × Bytes40 × XMSSSignature → Prop)
+    (signed : XMSSPubkey → Bytes40 → Prop) : Prop :=
   ∀ key message signature, calls (key, message, signature) →
     checks.verify key message signature = true → signed key message
 
 /-- The assumption has content: the checks that accept every signature fail it.
 
 The set holds one call, and its key did not sign its message under the relation. -/
-theorem XMSSChecks.not_verifySoundOn_acceptAll (signed : XMSSPubkey → Bytes36 → Prop)
-    (key : XMSSPubkey) (message : Bytes36) (signature : XMSSSignature)
+theorem XMSSChecks.not_verifySoundOn_acceptAll (signed : XMSSPubkey → Bytes40 → Prop)
+    (key : XMSSPubkey) (message : Bytes40) (signature : XMSSSignature)
     (unsigned : ¬signed key message) :
     ¬XMSSChecks.acceptAll.VerifySoundOn (· = (key, message, signature)) signed :=
   fun sound => unsigned (sound key message signature rfl rfl)
 
 /-- The checks that reject every signature meet the assumption, for any calls and relation. -/
 theorem XMSSChecks.rejectAll_verifySoundOn
-    (calls : XMSSPubkey × Bytes36 × XMSSSignature → Prop)
-    (signed : XMSSPubkey → Bytes36 → Prop) : XMSSChecks.rejectAll.VerifySoundOn calls signed :=
+    (calls : XMSSPubkey × Bytes40 × XMSSSignature → Prop)
+    (signed : XMSSPubkey → Bytes40 → Prop) : XMSSChecks.rejectAll.VerifySoundOn calls signed :=
   fun _ _ _ _ accepted => absurd accepted Bool.false_ne_true
 
 /-! ## The assumption on a key pair -/
@@ -129,7 +131,7 @@ The signatures of each statement are one for each key, in order, that the checks
 The checks then accept the proof for the statements.
 
 The assumption is on the prover, not on the checks: it says the prover is complete. -/
-def XMSSProver.ProveCompleteWith (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
+def XMSSProver.ProveCompleteWith (verify : XMSSPubkey → Bytes40 → XMSSSignature → Bool)
     (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool)
     (prover : XMSSProver) : Prop :=
   ∀ statements signatures, statements ≠ #[] → (∀ statement ∈ statements, statement.pubkeys ≠ #[]) →

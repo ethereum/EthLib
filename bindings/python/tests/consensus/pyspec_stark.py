@@ -1,8 +1,8 @@
 """Four consensus exports with the stand-in for STARK proofs of the source of the PQ vectors."""
 
-# The PQ vectors come from the consensus-specs pq branch at ba67f6b0.
+# The PQ vectors come from the consensus-specs pq branch at 4aa9b2e5.
 # Its tests prove no signature with a STARK, but with a reference stand-in:
-# https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/tests/core/pyspec/eth_consensus_specs/utils/stark.py
+# https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/tests/core/pyspec/eth_consensus_specs/utils/stark.py
 #
 # There a proof is the leanXMSS signature of each key of each statement, end to end.
 # Its check verifies each signature in turn, and leaves no byte after the last one.

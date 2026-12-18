@@ -39,10 +39,10 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
   The specification passes the bytes of each leanXMSS key, message and signature to leanVM for verification.
   The caller supplies the check of aggregate STARK proofs and the prover.
   The Python bindings pass the Lean exports a verifier, a function from `PyValue` to `Bool`.
-  It calls the [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/bindings/python/README.md#aggregate) on the proof and the pairs of key and message.
+  It calls the [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/bindings/python/README.md#aggregate) on the proof and the pairs of key and message.
   Like the pinned reference, neither the individual signature check nor the aggregate check enforces the [leaf rule of draft EIP-8530](README.md#pq-signature-checks-in-python).
   The bindings run the leanSPHINCS verification of lean-sphincs for blocks and transactions, through one export.
-- The VRF tree of EIP-8530: a Keccak Merkle tree of secrets, with the check of a reveal against its root.
+- The PQ fork checks a VRF reveal against the root of a Merkle tree of secrets. Each hash takes 40 bytes from SHAKE256.
 
 ### Serialization
 
@@ -259,8 +259,8 @@ A pull request that breaks one says why in its description.
 - A property imports a model directly only if `coverage/kinds.toml` lists that property as a refinement module.
   A module that only gathers imports, an aggregator and a model are exempt.
 - A specification imports only EthLib and the Lean toolchain (`Init`, `Std` and `Lean`), with one exception.
-  `EthLib/Cryptography/Xmss/Verify.lean` imports `Statement.LeanXmss` from leanVM.
-  That module and its imports use only the statement package and the Lean toolchain.
+  `EthLib/Cryptography/Xmss/Verify.lean` imports `Spec.Schemes.LeanXmss` from leanVM.
+  That module and its imports use only the `spec` package and the Lean toolchain.
 - No export runs specification code while it is elaborated.
   No export, and no module that an export reaches through its imports, meta-imports a module that reaches a specification.
   A specification module whose own imports are all in the Lean toolchain does not count, since it runs no other specification code.
@@ -586,7 +586,7 @@ EthLib is one Lake package, and five libraries hold its code.
 - The library `EthLib` holds the specifications.
 - The library `Proofs` holds the properties and the models, in the `Proofs/` directory of each layer.
 - The library `Exports` holds the C exports that the Python bindings call, except those in `LeanVMExports`.
-  It precompiles its modules, so Lake builds shared libraries of the specification and leanVM's statement package.
+  It precompiles its modules, so Lake builds shared libraries of the specification and leanVM's `spec` package.
 - The library `LeanVMExports` holds the leanSPHINCS export and the two roots above.
   It precompiles nothing, so lean-sphincs requires no shared library of Mathlib or VCVio here.
 - The library `PythonConversions` holds the Python conversion core and its law proofs, which import only that core and the Lean toolchain.
@@ -623,13 +623,13 @@ Its test cases are in `scripts/NamedFieldsTest.lean`, which `scripts/test_named_
 Its test cases are in the library `ProofCoverageTest`, which `scripts/test_proof_coverage.sh` builds.
 
 The package requires Mathlib, VCVio, a library of probabilistic computations, and PolyFun, a library that VCVio requires.
-It also requires leanVM's statement package, for its definitions of the post-quantum signature schemes leanXMSS and leanSPHINCS.
+It also requires leanVM's `spec` package, for its definitions of the post-quantum signature schemes leanXMSS and leanSPHINCS.
 The `formal` package of lean-sphincs is required as well: its `Scheme/Spec.lean` defines the leanSPHINCS that EIP-8141 names in its section "Protocol Verifiers".
 Only the properties and the models may import these packages, or Batteries, with two exceptions.
 The export `EthLib/Execution/Exports/LeanSphincs.lean` imports lean-sphincs, so that the bindings run the leanSPHINCS verification of EIP-8141.
 The specification `EthLib/Cryptography/Xmss/Verify.lean` imports leanVM's leanXMSS verifier, so the bindings and Lean callers use the same verification.
-Only the proofs use leanVM's `lean-xmss-security` package, for the laws of its byte codecs.
-The two leanVM packages must come from the same commit.
+Only the proofs use leanVM's `common` package and the `fast` and `security` packages it brings, for codec laws and proofs about Keccak.
+The two direct leanVM dependencies must come from the same commit.
 Lake still downloads these packages for a project that requires EthLib, because a requirement holds for the whole package.
 Mathlib also runs a hook on `lake update`: it builds Mathlib's `cache` tool and downloads Mathlib's build files.
 The specification and the library `Exports` never use them, but `LeanVMExports` reaches them through lean-sphincs.

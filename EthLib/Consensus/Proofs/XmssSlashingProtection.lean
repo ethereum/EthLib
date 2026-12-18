@@ -40,7 +40,7 @@ theorem XmssDuty.eq_of_leaf_eq {signer last : XmssSigner} {released : List UInt6
 
 The two votes have one target epoch and one signature, which signs that root at the leaf.
 
-It signs the root padded to 36 bytes.
+It signs the root padded to 40 bytes.
 
 Each vote is signed once, on a state of its own.
 
@@ -96,7 +96,7 @@ theorem XmssDuty.voteSignature_eq_of_signAttestations {signer last : XmssSigner}
 
 The two blocks are of one slot and carry one signature, which signs that root at the leaf.
 
-It signs the root padded to 36 bytes.
+It signs the root padded to 40 bytes.
 
 Each block is signed once, on a state of its own.
 

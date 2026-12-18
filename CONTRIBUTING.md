@@ -121,7 +121,7 @@ These five libraries form one package, `EthLib`.
 A property or a model may import Mathlib, Batteries or VCVio, and it goes in `EthLib/<Domain>/Proofs/<Module>/` like any other property.
 Among the properties, only a refinement module imports a model directly, as [`ARCHITECTURE.md`](ARCHITECTURE.md#three-kinds-of-content) explains.
 The specification and the exports import only EthLib and the Lean toolchain, with two exceptions.
-Only `EthLib/Cryptography/Xmss/Verify.lean` in the specification may import `Statement.LeanXmss`.
+Only `EthLib/Cryptography/Xmss/Verify.lean` in the specification may import `Spec.Schemes.LeanXmss`.
 Only `EthLib/Execution/Exports/LeanSphincs.lean` among the exports may import `Scheme.Spec`.
 [`ARCHITECTURE.md`](ARCHITECTURE.md#packages) describes the package.
 
@@ -931,7 +931,7 @@ docs: add AGENTS.md
 CI builds `tests/downstream`, a separate Lake package that requires EthLib, as a downstream project does.
 Its file `Consumer.lean` states the declarations that such projects rely on, and unfolds the definitions whose bodies their proofs read.
 `XmssConsumer.lean` checks the public leanXMSS verifier and precompiles its imports.
-It checks that every import, including each private and transitive import, belongs to `EthLib`, `Statement`, `Init`, `Lean` or `Std`.
+It checks that every import, including each private and transitive import, belongs to `EthLib`, `Spec`, `Init`, `Lean` or `Std`.
 When a declaration, statement or exposed body breaks a downstream example, keep the old one or update the example and mark the change breaking as above.
 
 ### Bodies

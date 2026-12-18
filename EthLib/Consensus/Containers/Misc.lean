@@ -67,7 +67,7 @@ instance : SszType Checkpoint :=
 structure Validator where
   /-- Before PQ: the BLS public key that signs for the validator.
 
-  From PQ: the 48 bytes that requests name the validator by, 12 zero bytes then its leanXMSS key. -/
+  From PQ: the 48 bytes that requests name the validator by, 8 zero bytes then its leanXMSS key. -/
   pubkey : BLSPubkey
   /-- The commitment to the key or address that may withdraw the balance. -/
   withdrawalCredentials : Bytes32
@@ -96,7 +96,7 @@ namespace Validator
 def zeroXmssPubkey : XMSSPubkey := ⟨Vector.replicate XMSS_PUBKEY_SIZE 0⟩
 
 /-- The zero VRF root, which the layout of Phase 0 reads back. -/
-def zeroVrfRoot : Cryptography.Vrf.VRFRoot := Vector.replicate 36 0
+def zeroVrfRoot : Cryptography.Vrf.VRFRoot := Vector.replicate 40 0
 
 /-- Before PQ: the eight fields of Phase 0, with the BLS key; the PQ fields read back as zero. -/
 @[instance_reducible] def sszPhase0 : SszType Validator :=

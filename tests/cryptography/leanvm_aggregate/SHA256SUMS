@@ -1,5 +1,5 @@
-# Source: ethereum/consensus-specs, branch pq at ba67f6b06e2bfd082f0b70688c47b55c01b75a63
-# Source: leanEthereum/leanVM at 549c90a78fec7eb4a74efc0d5b986fc7f69eac06
-3b63f97c70ac5453bc1bc99ab7f938e671d606aeef64076675cf62533fb7ab2b  claims.txt
-4a38ec9dfc3df8504dc429c17a9f493e94efe1541d1b8fca8e04f9ac10d8b9d0  first.bin
-e705463676132617fab53dea97195dd5d285c80c6d7416962469e55e19c19b83  second.bin
+# Source: ethereum/consensus-specs, branch pq at 4aa9b2e5dcb4062f6314ec48a780c80ff5673287
+# Source: leanEthereum/leanVM at 9e2be15fa108cebd2b374f20e7e5955af6cacdbf
+f76e7152af71dc35129144cd2581a5e07878913a16d0944f7409e076a0397196  claims.txt
+ece52d41d8b01f135d2a5d0c8f138f348f04941dc67cf738e4b77c20e20a2ed3  first.bin
+9f85ff49c2705b1e1b5b09fa62e3844c3c470310da17e7136412ba0ed3e02b69  second.bin

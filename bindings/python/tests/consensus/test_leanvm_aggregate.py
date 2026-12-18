@@ -54,6 +54,11 @@ def test_claims_hold_four_keys_and_one_message_each() -> None:
     # Both votes are by the same four validators, on two different messages.
     keys = [[key for key, _ in pairs[name]] for name in NAMES]
     messages = [{message for _, message in pairs[name]} for name in NAMES]
+    for group in pairs.values():
+        assert len(group) == 4
+        for key, message in group:
+            assert len(key) == len(message) == 40
+            assert message[32:] == bytes(8)
     assert len(set(keys[0])) == 4
     assert keys[0] == keys[1]
     assert len(messages[0]) == len(messages[1]) == 1
@@ -68,16 +73,17 @@ def test_direct_and_recursive_proofs(name: str) -> None:
 
 
 @WITH_LEANVM
-def test_proofs_bind_the_keys_and_message() -> None:
+@pytest.mark.parametrize(("name", "other"), [("first", "second"), ("second", "first")])
+def test_proofs_bind_the_keys_and_message(name: str, other: str) -> None:
     pairs = claims()
-    # Each proof fails on the claims of the other, which hold another message.
-    assert _aggregate.verify(proof("first"), pairs["second"]) is False
-    assert _aggregate.verify(proof("second"), pairs["first"]) is False
-    # A changed byte of one key fails the proof.
-    (key, message), *rest = pairs["first"]
-    assert _aggregate.verify(proof("first"), [(flip(key, 0), message), *rest]) is False
-    # A claim fewer fails the proof.
-    assert _aggregate.verify(proof("first"), rest) is False
+    encoded = proof(name)
+    # The same four validators signed a different message in the other vote.
+    assert _aggregate.verify(encoded, pairs[other]) is False
+    # Change the last byte of each 40-byte field, including the padding of the message.
+    (key, message), *rest = pairs[name]
+    assert _aggregate.verify(encoded, [(flip(key, -1), message), *rest]) is False
+    assert _aggregate.verify(encoded, [(key, flip(message, -1)), *rest]) is False
+    assert _aggregate.verify(encoded, rest) is False
 
 
 @WITH_LEANVM
@@ -123,16 +129,18 @@ def test_missing_dependency_of_the_verifier() -> None:
         _aggregate.verify(proof("first"), claims()["first"])
 
 
-def test_wrong_protocol() -> None:
-    with patch.dict(sys.modules, py_lean_pq=SimpleNamespace(PROTOCOL_VERSION=5)):
-        with raises(RuntimeError, "PQ aggregate verification requires leanVM protocol 6"):
+@pytest.mark.parametrize("protocol", [5, 6, 9])
+def test_wrong_protocol(protocol: int) -> None:
+    # Even protocol 9, with the same key and message sizes, uses a different key order.
+    with patch.dict(sys.modules, py_lean_pq=SimpleNamespace(PROTOCOL_VERSION=protocol)):
+        with raises(RuntimeError, "PQ aggregate verification requires leanVM protocol 12"):
             _aggregate.verify(proof("first"), claims()["first"])
 
 
 def test_verifier_setup_error() -> None:
     # The verifier also uses its proof exception for backend failures.
     backend = SimpleNamespace(
-        PROTOCOL_VERSION=6,
+        PROTOCOL_VERSION=12,
         LeanPqError=RuntimeError,
         Aggregate=SimpleNamespace(from_bytes=Mock(side_effect=RuntimeError("setup failed"))),
     )

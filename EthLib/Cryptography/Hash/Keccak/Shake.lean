@@ -59,8 +59,8 @@ def shake256Vector (msg : ByteArray) (length : Nat) : Vector UInt8 length :=
   let out := shake256 msg length
   Vector.ofFn fun i => out.data.getD i.val 0
 
-/-- The first 36 bytes of SHAKE256 of a byte string, `SHAKE256(M, 288)`. -/
-def shake256To36 (msg : ByteArray) : Vector UInt8 36 :=
-  shake256Vector msg 36
+/-- The first 40 bytes of SHAKE256 of a byte string, `SHAKE256(M, 320)`. -/
+def shake256To40 (msg : ByteArray) : Vector UInt8 40 :=
+  shake256Vector msg 40
 
 end EthLib.Cryptography.Hash.Keccak

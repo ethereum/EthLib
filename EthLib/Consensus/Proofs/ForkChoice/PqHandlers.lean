@@ -71,7 +71,7 @@ It is for the current slot, and the validator at its index signed it with leanXM
 
 The signature is under `DOMAIN_PTC_ATTESTER` at the epoch of the slot of the vote.
 
-Its message is the signing root padded to 36 bytes. -/
+Its message is the signing root padded to 40 bytes. -/
 theorem validatePtcMessage_eq_ok_iff_of_pq (pq : .pq ≤ fork) {checks : SignatureChecks}
     {stateFork : Fork} {state : BeaconState preset stateFork}
     {message : PayloadAttestationMessage fork} {bound : 0 < (ptcSize preset stateFork).toNat} :

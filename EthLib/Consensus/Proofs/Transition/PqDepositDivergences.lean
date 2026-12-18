@@ -94,7 +94,7 @@ theorem applyPendingDeposit_requestPubkey_of_lt_pq (before : fork < .pq)
 
 It fails only as the addition does, when the registry is full.
 
-The validator takes the first 36 bytes of the signature field as its VRF root.
+The validator takes the first 40 bytes of the signature field as its VRF root.
 
 It neither exits nor withdraws, unlike the validator of a legacy deposit.
 

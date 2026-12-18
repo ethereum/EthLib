@@ -17,7 +17,7 @@ The keys stay distinct along a run from genesis at every fork.
 
 The only exception is two BLS keys that derive one legacy leanXMSS key.
 
-That is a collision of SHAKE256 at 36 bytes.
+That is a collision of SHAKE256 at 40 bytes.
 
 Heze keeps the PQ registrations free of two equal keys.
 
@@ -36,7 +36,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- Two different BLS keys of the list derive one legacy leanXMSS key.
 
-The legacy key is SHAKE256 at 36 bytes of the BLS key and one domain byte.
+The legacy key is SHAKE256 at 40 bytes of the BLS key and one domain byte.
 
 So this is a collision of it. -/
 def LegacyKeyCollision (keys : List BLSPubkey) : Prop :=
@@ -132,7 +132,7 @@ It also assumes that the registrations hold distinct keys; only that part of the
 
 Otherwise two different keys before it derive one legacy key.
 
-That is a collision of SHAKE256 at 36 bytes.
+That is a collision of SHAKE256 at 40 bytes.
 -/
 theorem upgradeToPq_pubkeysDistinct {pre : BeaconState preset .hegota}
     {after : BeaconState preset .pq} (computed : upgradeToPq config pre = .ok after)
@@ -339,7 +339,7 @@ theorem upgradeNext_pubkeysDistinct_of_pq {pre : ForkedBeaconState preset}
 
 Otherwise the upgrade to PQ derives one legacy key from two different keys of the registry.
 
-The legacy key is a SHAKE256 digest of 36 bytes, so this is a collision of SHAKE256. -/
+The legacy key is a SHAKE256 digest of 40 bytes, so this is a collision of SHAKE256. -/
 theorem Run.pubkeysDistinct_or_legacyKeyCollision {g a : ForkedBeaconState preset}
     (run : Run config checks g a) (genesis : Genesis config checks g) :
     PubkeysDistinct a.state ∨ LegacyKeyCollision run.legacyKeys := by

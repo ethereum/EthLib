@@ -30,7 +30,7 @@ TOOLCHAIN = {"Init", "Std", "Lean"}
 # The only direct imports of other packages by the specification and the exports.
 LEANSPHINCS_EXPORT = "EthLib.Execution.Exports.LeanSphincs"
 SIGNATURE_SCHEMES: Final[Mapping[str, str]] = {
-    "EthLib.Cryptography.Xmss.Verify": "Statement.LeanXmss",
+    "EthLib.Cryptography.Xmss.Verify": "Spec.Schemes.LeanXmss",
     LEANSPHINCS_EXPORT: "Scheme.Spec",
 }
 # The root of the Lake library that holds that export.

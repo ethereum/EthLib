@@ -6,11 +6,11 @@ public import EthLib.Cryptography.Proofs.Xmss.SignatureLeaves
 /-!
 # Proofs: leanXMSS duties after earlier signatures with the same key
 
-The [proof of possession][pop] in this revision of EIP-8483 uses leaf zero.
+A [proof of possession][pop] under EIP-8483 can use any leaf.
 
 A validator can account for it and any other leaves it used before signing for its duties.
 
-[pop]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#reusing-leaf-0-for-proofs-of-possession
+[pop]: https://github.com/ethereum/EIPs/blob/35150b7f2bd6bc6bb7291e2e370d09ddb7d24dc2/EIPS/eip-8483.md#reusing-a-leaf-for-proofs-of-possession
 -/
 
 @[expose] public section

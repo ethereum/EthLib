@@ -1196,7 +1196,7 @@ It assumes origin coverage, the reserved count, the pin and held states before t
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes.
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 40 bytes.
 
 It assumes that no upgrade falls within the horizon of the honest stores. -/
 theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint

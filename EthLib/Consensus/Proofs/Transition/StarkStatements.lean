@@ -72,7 +72,7 @@ private theorem exists_mem_of_array_mapM_ok {α β ε : Type} {f : α → Except
 
 The key is the leanXMSS key of the validator at its index.
 
-The message of the statement is the signing root of the data, padded to 36 bytes.
+The message of the statement is the signing root of the data, padded to 40 bytes.
 
 The domain is that of attesters at its target epoch. -/
 theorem exists_statement_of_attestingIndicesOf {state : BeaconState preset fork} (pq : .pq ≤ fork)
@@ -114,7 +114,7 @@ theorem exists_statement_of_attestingIndicesOf {state : BeaconState preset fork}
 
 /-- From PQ, each attester of an attestation has its leanXMSS key in a statement of it.
 
-The message of the statement is the signing root of the data, padded to 36 bytes.
+The message of the statement is the signing root of the data, padded to 40 bytes.
 
 The domain is that of attesters at its target epoch. -/
 theorem exists_statement_of_attester {state : BeaconState preset fork} (pq : .pq ≤ fork)

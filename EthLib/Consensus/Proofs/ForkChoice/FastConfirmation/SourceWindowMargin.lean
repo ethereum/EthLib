@@ -2923,7 +2923,7 @@ Bounded honest stores may instead collide, or historical direct-safety evidence 
 
 It assumes that no two different keys of the run to the anchor derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 40 bytes. -/
 public theorem Execution.source_surplus_or_historical_evidence_with [DecidablePred (· ∈ J)]
     {Δ : ℕ}
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)

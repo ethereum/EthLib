@@ -27,14 +27,16 @@ The directory `minimal/pq/ssz_static/` holds 360 cases.
   A case at the limit also keeps `roots.yaml`.
   The generator writes no `value.yaml` for this suite, because the elements are defaults.
 
-The generators also write cases that these vectors leave out:
+The selection omits these cases.
 
-- the static SSZ cases of `BeaconState`, `BeaconBlockBody`, `ExecutionRequests` and the four containers of those lists;
-- the cases whose Heze state or PQ execution requests hold PQ registrations.
-  The source gives that PQ data 72 bytes for a validator and 36 for a builder.
-  EthLib gives it the 80 and 40 bytes of EIP-8483, so it does not decode these cases;
-- every static SSZ case after the first of each of the 7 other suites;
-- the cases of `ssz_limit` for bare list types, such as `Attestations`, since the bindings decode only containers.
+- The state, block body and execution requests include the two lists that EthLib omits.
+  The selection also leaves out containers that include any of these types and the four types of records in the lists.
+- The selection omits both kinds of Heze registration request.
+  Both implementations give a validator 80 bytes of PQ data and a builder 40.
+  The [reference request](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/heze/beacon-chain.md#validatorpqregistrationrequest) takes 148 bytes for a validator.
+  EthLib includes the two-byte sweep threshold of [EIP-8483](../heze_pq_registration/README.md).
+- Each of the seven other static SSZ suites keeps only its first case for each container.
+- The bindings decode only containers, so the selection omits `ssz_limit` for bare list types such as `Attestations`.
 
 ## The mainnet preset
 
@@ -51,15 +53,23 @@ As for the other forks in `tests/consensus/ssz_static/`, it keeps no case of `ss
 
 ## How the cases were produced
 
-The cases come from the reference tests of `ethereum/consensus-specs`, branch `pq`, at commit `ba67f6b06e2bfd082f0b70688c47b55c01b75a63`.
-That commit signs with py-lean-pq 0.23.0b3, the 144-bit leanXMSS: 36-byte keys and 1,894-byte signatures.
+The cases come from the reference tests of `ethereum/consensus-specs`, branch `pq`, at commit `4aa9b2e5dcb4062f6314ec48a780c80ff5673287`.
+That commit pins py-lean-pq 0.24.0b1 and includes public keys in the order root then parameter.
+The [Hegotá devnet-1 profile](https://notes.ethereum.org/@ethpandaops/hegota-devnet-1) uses py-lean-pq 0.25.0.
+It puts the parameter before the root and writes the leaf index in big-endian order.
+The commands below regenerate the upstream test keys at the same seeds before the tests sign.
+The result is a local regeneration with that single dependency change, with 40-byte keys and 2,264-byte signatures.
 
-In a checkout of that commit, with `$OUT` an empty directory, the minimal cases come from every test:
+Use the reference generators under `test/` in a checkout of that commit, with `$OUT` an empty directory.
+Three utility tests outside this directory still use the earlier bytes in `utils/xmss_kat.json`.
+They fail with 0.25.0 and supply no cases to this suite.
 
 ```bash
+uv add "py-lean-pq==0.25.0"
 make build
+uv run python scripts/gen_xmss_pubkeys.py
 uv run pytest -n 8 --fork=pq --preset=minimal --reftests --reftests-output="$OUT" \
-  tests/core/pyspec/eth_consensus_specs
+  tests/core/pyspec/eth_consensus_specs/test
 ```
 
 The mainnet cases come from the static SSZ tests:
@@ -71,5 +81,4 @@ uv run pytest -n 6 --fork=pq --preset=mainnet --reftests --reftests-output="$OUT
 ```
 
 Then copy the cases that the two sections above keep, under the same paths.
-Two runs give the same bytes for these cases.
-Then rebuild `SHA256SUMS`: keep its `# Source:` line, and list the sha256 of every file under `minimal/` and `mainnet/`.
+Keep the `# Source:` line of `SHA256SUMS` and list the SHA-256 digest of every file under `minimal/` and `mainnet/` in path order.

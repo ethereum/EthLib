@@ -259,15 +259,15 @@ class Rules(unittest.TestCase):
 
     def test_leanxmss_verifier(self):
         verifier = "EthLib.Cryptography.Xmss.Verify"
-        tree = with_modules({verifier: ["EthLib.Cryptography.A", "Statement.LeanXmss"]})
+        tree = with_modules({verifier: ["EthLib.Cryptography.A", "Spec.Schemes.LeanXmss"]})
         # An ordinary export may use the specification's verifier.
         tree["EthLib.Execution.Exports.A"] = [verifier]
         self.assertEqual(Tree(tree).problems(), [])
         for other in (
-            "Statement",
-            "Statement.LeanSphincs",
-            "Statement.LeanXmss.Other",
-            "LeanXmss.Codec",
+            "Spec",
+            "Spec.Schemes.LeanSphincs",
+            "Spec.Schemes.LeanXmss.Other",
+            "Common.LeanXmss.Codec",
             "Scheme.Spec",
             "Mathlib.Tactic",
             "VCVio",
@@ -275,24 +275,24 @@ class Rules(unittest.TestCase):
             with self.subTest(other=other):
                 self.assert_fails(
                     tree | {verifier: [other]},
-                    "a specification imports only EthLib, Statement.LeanXmss and the toolchain",
+                    "a specification imports only EthLib, Spec.Schemes.LeanXmss and the toolchain",
                 )
         self.assert_fails(
-            with_imports("EthLib.Cryptography.A", "Statement.LeanXmss"),
+            with_imports("EthLib.Cryptography.A", "Spec.Schemes.LeanXmss"),
             "a specification imports only EthLib",
         )
         old_export = "EthLib.Cryptography.Exports.LeanXmss"
         self.assert_fails(
-            with_imports("EthLib.Exports", old_export) | {old_export: ["Statement.LeanXmss"]},
+            with_imports("EthLib.Exports", old_export) | {old_export: ["Spec.Schemes.LeanXmss"]},
             "a C export imports only EthLib",
         )
         self.assert_fails(
-            tree | {verifier: "module\nmeta import Statement.LeanXmss\n"},
+            tree | {verifier: "module\nmeta import Spec.Schemes.LeanXmss\n"},
             "a specification never uses `meta import`",
         )
         self.assert_fails(
-            tree | {verifier: "module\nimport all Statement.LeanXmss\n"},
-            "imports all of Statement.LeanXmss",
+            tree | {verifier: "module\nimport all Spec.Schemes.LeanXmss\n"},
+            "imports all of Spec.Schemes.LeanXmss",
         )
 
     def test_leanvm_exports(self):
@@ -309,19 +309,19 @@ class Rules(unittest.TestCase):
         tree["EthLib.Engine.Proofs.W"] = [root, stand_in]
         self.assertEqual(Tree(tree).problems(), [])
         self.assert_fails(
-            with_imports("EthLib.Execution.Exports.A", "Statement.LeanSphincs"),
+            with_imports("EthLib.Execution.Exports.A", "Spec.Schemes.LeanSphincs"),
             "a C export imports only EthLib",
         )
         self.assert_fails(
             with_imports("EthLib.Execution.Exports.A", "Scheme.Spec"),
             "a C export imports only EthLib",
         )
-        for module in ("Scheme.Keccak", "Statement.LeanSphincs"):
+        for module in ("Scheme.Keccak", "Spec.Schemes.LeanSphincs"):
             other = dict(tree)
             other[sphincs] = ["EthLib.Execution.A", module]
             self.assert_fails(other, "a C export imports only EthLib")
         statement = dict(tree)
-        statement[root] = [sphincs, "Statement.LeanXmss"]
+        statement[root] = [sphincs, "Spec.Schemes.LeanXmss"]
         self.assert_fails(statement, "a C export imports only EthLib")
         mathlib = dict(tree)
         mathlib[sphincs] = ["EthLib.Execution.A", "Mathlib.Tactic"]

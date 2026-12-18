@@ -74,7 +74,7 @@ theorem computeVrfNode_zero (vrfSeed : Bytes32) (index : UInt64) :
 /-- A node above height 0 hashes its children at twice its index and the next index.
 
 This needs every leaf below the node under `2^64`. -/
-theorem computeVrfNode_succ {vrfSeed : Bytes32} {height index : UInt64} {left right : Bytes36}
+theorem computeVrfNode_succ {vrfSeed : Bytes32} {height index : UInt64} {left right : Bytes40}
     (fits : (index.toNat + 1) * 2 ^ (height.toNat + 1) ≤ 2 ^ 64)
     (leftOk : computeVrfNode vrfSeed height (2 * index) = .ok left)
     (rightOk : computeVrfNode vrfSeed height (2 * index + 1) = .ok right) :

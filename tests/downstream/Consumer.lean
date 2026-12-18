@@ -11,6 +11,8 @@ public import EthLib.Networking.Proofs.Quic.Varint
 public import EthLib.Serialization.Proofs.Exports.Ssz
 public import EthLib.Serialization.Proofs.Rlp
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
+-- Loading the precompiled client also runs the initializer for Spec.Field.
+import XmssConsumer
 
 /-!
 # A downstream consumer of EthLib

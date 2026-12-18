@@ -89,7 +89,7 @@ def _heze_or_pq_state(fork: str) -> bytes:
     ("fork", "width", "kind"),
     [
         *(("hegota", 48, kind) for kind in ("attester", "proposer", "proposer_v2", "ptc")),
-        *(("pq", 36, kind) for kind in ("proposer", "proposer_v2", "ptc")),
+        *(("pq", 40, kind) for kind in ("proposer", "proposer_v2", "ptc")),
     ],
 )
 def test_duty_keys_match_the_registry(fork: str, width: int, kind: str) -> None:

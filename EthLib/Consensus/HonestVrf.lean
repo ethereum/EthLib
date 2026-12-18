@@ -11,7 +11,7 @@ From PQ, the tree of secrets that an honest validator derives from a secret 32-b
 
 Secrets come 1024 at a time: batch `b` is SHAKE256 of `VRF_SECRET`, the seed and `LE_8(b)`.
 
-The secret of leaf `j` is the 36 bytes of batch `j / 1024` at offset `36 (j mod 1024)`.
+The secret of leaf `j` is the 40 bytes of batch `j / 1024` at offset `40 (j mod 1024)`.
 
 The VRF root is the root of that tree, and the reveal of a slot is its secret with its branch.
 
@@ -20,7 +20,7 @@ The VRF root is the root of that tree, and the reveal of a slot is its secret wi
 leanVM's [leanVRF][leanvrf] draws the secrets in these batches.
 
 [eip-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#randao-reveals
-[leanvrf]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/doc/lean_vrf/main.tex
+[leanvrf]: https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/doc/lean_vrf/main.tex
 -/
 
 @[expose] public section
@@ -36,31 +36,31 @@ def VRF_SECRET_DOMAIN : ByteArray := "VRF_SECRET".toUTF8
 def VRF_SECRET_BATCH_SIZE : UInt64 := 1024
 
 /-- The secret at an index of the tree of a seed. -/
-def computeVrfSecret (vrfSeed : Bytes32) (index : UInt64) : Bytes36 :=
-  -- The batch `b = index / 1024`, and the offset `36 (index mod 1024)` of the secret in it.
+def computeVrfSecret (vrfSeed : Bytes32) (index : UInt64) : Bytes40 :=
+  -- The batch `b = index / 1024`, and the offset `40 (index mod 1024)` of the secret in it.
   let batch := index / VRF_SECRET_BATCH_SIZE
-  let offset := 36 * (index % VRF_SECRET_BATCH_SIZE).toNat
+  let offset := 40 * (index % VRF_SECRET_BATCH_SIZE).toNat
   -- `SHAKE256("VRF_SECRET" || seed || LE_8(b))`, read to the end of the secret.
   let secrets := Cryptography.Hash.Keccak.shake256Vector
     (VRF_SECRET_DOMAIN ++ ⟨vrfSeed.toArray⟩ ++ ⟨(ByteOrder.toLE 8 batch.toNat).toArray⟩)
-    (offset + 36)
-  -- The 36 bytes from the offset on.
-  (secrets.extract offset (offset + 36)).cast (by omega)
+    (offset + 40)
+  -- The 40 bytes from the offset on.
+  (secrets.extract offset (offset + 40)).cast (by omega)
 
 /-- The leaves of the tree of a seed: leaf `j` commits to the secret at `j`.
 
 An index from `2^64` wraps; the root and the reveals read no such leaf. -/
-def vrfLeaves (vrfSeed : Bytes32) (j : Nat) : Id Bytes36 :=
+def vrfLeaves (vrfSeed : Bytes32) (j : Nat) : Id Bytes40 :=
   computeVrfLeaf (computeVrfSecret vrfSeed (UInt64.ofNat j)) (UInt64.ofNat j)
 
 /-- The hash of a node of the tree of a seed, the same at every position. -/
-def vrfNodeHash (_ : Cryptography.Merkle.Position) (left right : Bytes36) : Id Bytes36 :=
+def vrfNodeHash (_ : Cryptography.Merkle.Position) (left right : Bytes40) : Id Bytes40 :=
   hashVrfChildren left right
 
 /-- The node at an index, some levels above the leaves of the tree of a seed.
 
 It fails when a leaf below the node has an index of `2^64` or more. -/
-def computeVrfNode (vrfSeed : Bytes32) (height index : UInt64) : Except ArithError Bytes36 :=
+def computeVrfNode (vrfSeed : Bytes32) (height index : UInt64) : Except ArithError Bytes40 :=
   -- The leaves below node `i` at height `h` run from `i * 2^h` to `(i + 1) * 2^h - 1`.
   --
   -- A height above 64 fails before its power is computed.

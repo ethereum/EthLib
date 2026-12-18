@@ -50,7 +50,7 @@ So the module sits among the Engine exports, which may import both layers.
 
 [leaves]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures
 
-[aggregate]: https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/doc/leanvm/body/10-ethereum.tex#L6-L10
+[aggregate]: https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/doc/leanvm/body/10-ethereum.tex#L6-L10
 -/
 
 @[expose] public section
@@ -60,7 +60,7 @@ namespace EthLib.Consensus
 open EthLib.Exports (PyValue toPy)
 open Cryptography.Xmss
 
-/-- The proof and the claims for leanVM protocol 6.
+/-- The proof and the claims for leanVM protocol 12.
 
 Each claim pairs a leanXMSS key with the full message, without the signing leaf index.
 

@@ -58,7 +58,7 @@ The step must not cross into PQ, whose upgrade rewrites the key of every validat
 
 It assumes that no two different keys of the run to the first state derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 40 bytes. -/
 theorem fresh_unslashed {g m n : ForkedBeaconState preset}
     (toM : Run config checks g m) (step : Step config checks m n)
     (genesis : Genesis config checks g) (keys : ¬ LegacyKeyCollision toM.legacyKeys)
@@ -101,7 +101,7 @@ theorem fresh_unslashed {g m n : ForkedBeaconState preset}
 
 It assumes that no two different keys of the run to the split derive one legacy key.
 
-Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
+Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 40 bytes. -/
 theorem slashed_waits {g : ForkedBeaconState preset}
     {split pulled counted : BeaconState preset fork}
     -- A run reaches the split state from the state `g`.

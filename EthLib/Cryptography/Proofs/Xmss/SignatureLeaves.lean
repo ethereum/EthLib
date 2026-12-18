@@ -6,11 +6,11 @@ public import EthLib.Cryptography.Proofs.Xmss.LeanVM
 /-!
 # Proofs: the leaf index in a leanXMSS signature
 
-The [signature][signature] starts with the leaf index as a little-endian 32-bit word.
+The [signature][signature] starts with the leaf index as a big-endian 32-bit word.
 
 A verifier reads this index without knowing which leaf the signer requested.
 
-[signature]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/doc/lean_xmss/main.tex#L172-L177
+[signature]: https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/Spec/Schemes/LeanXmss.lean
 -/
 
 @[expose] public section

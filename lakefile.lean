@@ -39,71 +39,67 @@ require VCVio from git "https://github.com/Verified-zkEVM/VCVio.git" @
 
 -- VCVio's own PolyFun, at the commit that this VCVio pins.
 --
--- The lean-xmss-security package below pins the same VCVio and PolyFun commits.
+-- The `common` package below pins the same VCVio and PolyFun commits.
 --
 -- Bump the three together, so that leanVM's sources build against the commits that they pin.
 require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
   "7f64d8b21a0e52d5f84b1a9477e9e65e44edf429"
 
--- leanXMSS and leanSPHINCS, two post-quantum signature schemes, from leanVM's statement package.
+-- The verifier and its codec proofs use the same release as the Python bindings.
 --
--- The pinned statement package uses Lean core and Std, without Mathlib or VCVio.
+-- The verifier imports only Lean and Std.
 --
--- Outside the proofs, only the leanXMSS verifier imports it, and only its leanXMSS module.
+-- Only proofs import Common and Fast.
+require spec from git "https://github.com/leanEthereum/leanVM" @
+  "9e2be15fa108cebd2b374f20e7e5955af6cacdbf" / "formal/Spec"
+
+-- leanVM's proofs of the codecs, for proofs only.
 --
--- The package turns warnings into errors, also as a dependency.
-require statement from git "https://github.com/leanEthereum/leanVM" @
-  "ae8153db6b1d4e1baa47e4921bbf64352d99e7f0" / "formal/Statement"
+-- It reaches `spec` by a path inside its own clone, and Lake keeps one copy of each package.
+--
+-- So the two pins must stay equal.
+--
+-- It turns warnings into errors, also as a dependency.
+--
+-- So a bump of Mathlib or of the Lean toolchain must also build the modules that proofs import.
+require common from git "https://github.com/leanEthereum/leanVM" @
+  "9e2be15fa108cebd2b374f20e7e5955af6cacdbf" / "formal/Proofs/common"
 
-/-- Build the shared library of leanVM's statement modules that have all their sources.
+/-- Link the modules of [Spec][spec] that have all their sources.
 
-Lake precompiles the imports of `Exports` and thus asks for the shared library of `Statement`.
+leanVM [generates][guest] the guest data outside Lake.
 
-leanVM [generates][guest] its guest data with Rust, outside the pinned sources.
-
-[guest]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/check-all.sh#L146-L152
+[spec]: https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/Spec/lakefile.toml
+[guest]: https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/check-all.sh#L5-L7
 -/
 def statementShared : LibraryFacetDecl :=
   ⟨LeanLib.sharedFacet, mkFacetJobConfig fun (lib : LeanLib) => do
-    if lib.pkg.baseName == `statement && lib.name == `Statement &&
-        lib.config.globs.contains (.submodules `Statement.Data) then
-      withRegisterJob "Statement:shared" <| withCurrPackage lib.pkg do
-        let data := lib.srcDir / "Statement" / "Data"
+    if lib.pkg.baseName == `spec && lib.name == `Spec &&
+        lib.config.globs.contains (.submodules `Spec.Data) then
+      withRegisterJob "Spec:shared" <| withCurrPackage lib.pkg do
+        let data := lib.srcDir / "Spec" / "Data"
         let bytecode ← (data / "Bytecode.lean").pathExists
         let advice ← (data / "AdviceHints.lean").pathExists
-        -- Only these modules import the guest data, directly or through another module.
-        let globs := lib.config.globs.filter fun
-          | .submodules `Statement.Data | .one `Statement.LeanVmGuest => bytecode
-          | .one `Statement.LeanVmGuestProver | .one `Statement.LeanVmGuestCompleteness
-          | .one `Statement.Theorems | .one `Statement.Corollaries => bytecode && advice
-          | _ => true
-        -- Leave the cached module list intact for other targets, such as `Statement:static`.
+        -- Lake cannot expand a glob over an absent directory.
+        let globs := if ← data.isDir then lib.config.globs
+          else lib.config.globs.erase (.submodules `Spec.Data)
         let modules ← LeanLib.getModuleArray { lib with config.globs := globs }
+        -- Guest.Batching needs neither input.
+        --
+        -- Guest.Prover imports Guest.Node, and Aggregate imports Guest.Prover.
+        let modules := modules.filter fun mod =>
+          match mod.name with
+          | `Spec.Guest.Node => bytecode
+          | `Spec.Guest.Prover | `Spec.Aggregate => bytecode && advice
+          | _ => true
         let objects ← modules.mapM (·.oExport.fetch)
-        -- Only Lean and Std are external, and there is no root module to initialize as a plugin.
         buildLeanSharedLib lib.libName lib.sharedLibFile objects #[]
     else
       LeanLib.sharedFacetConfig.run lib⟩
 
--- A downstream workspace can supply its own shared rule, including the case for Statement.
+-- Downstream projects may supply their own shared rule.
 meta if (get_config? disableStatementShared) != some "1" then
   attribute [«library_facet»] statementShared
-
--- leanVM's proofs of leanXMSS, for its proofs that the byte codecs are inverses only.
---
--- Only a module of the properties may import it, and only its module of the codecs.
---
--- It requires `statement` and `common` by paths inside its own clone of leanVM.
---
--- It turns warnings into errors, also as a dependency.
---
--- So a bump of Mathlib or of the Lean toolchain must also build its module of the codecs.
---
--- Lake keeps one copy of each package, which may come from either clone.
---
--- So the two pins must stay equal.
-require «lean-xmss-security» from git "https://github.com/leanEthereum/leanVM" @
-  "ae8153db6b1d4e1baa47e4921bbf64352d99e7f0" / "formal/lean_xmss"
 
 -- leanSPHINCS from the lean-sphincs repository, at the commit that EIP-8141 names.
 --

@@ -102,7 +102,7 @@ theorem isValidSignatureAtEpoch_of_signAtEpoch {α : Type} [SszType α]
 
 It is made at the leaf given, and fails only when the domain or the root does.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem xmssSignAtEpoch_eq_ok_iff {α : Type} [SszType α] {state : BeaconState preset fork}
     {prover : XMSSProver} {domainType : DomainType} {epoch : Epoch} {object : α}
     {leafIndex : UInt64} {key : Bytes32} {signature : XMSSSignature} :
@@ -120,7 +120,7 @@ theorem xmssSignAtEpoch_eq_ok_iff {α : Type} [SszType α] {state : BeaconState 
 
 /-- From PQ a leanXMSS signature at an epoch signs the signing root there, at the leaf given.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem xmssSignAtEpoch_ok {α : Type} [SszType α] {state : BeaconState preset fork}
     {prover : XMSSProver} {domainType : DomainType} {epoch : Epoch} {object : α}
     {leafIndex : UInt64} {key : Bytes32} {signature : XMSSSignature}

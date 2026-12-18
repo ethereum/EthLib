@@ -14,10 +14,10 @@ authors = [{ name = "ethereum" }]
 urls = { homepage = "https://github.com/ethereum/ethlib" }
 
 [project.optional-dependencies]
-# Protocol 6 uses the same 36-byte profile as the statement package in lake-manifest.json.
-pq = ["py-lean-pq==0.23.0; python_version >= '3.11'"]
+# Protocol 12 uses the same 40-byte profile as the spec package in lake-manifest.json.
+pq = ["py-lean-pq==0.25.0; python_version >= '3.11'"]
 test = [
-  "py-lean-pq==0.23.0; python_version >= '3.11'",
+  "py-lean-pq==0.25.0; python_version >= '3.11'",
   "pytest==9.2.0",
   "pytest-xdist==3.9.0",
   "ruamel.yaml==0.19.1",

@@ -227,7 +227,7 @@ def attestationStatementsOf (config : Config) (state : BeaconState preset fork)
   -- The message: the signing root of the data, under the domain of attesters at its target epoch.
   let domain ← liftAccessor
     (getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch))
-  -- leanXMSS signs the root padded to 36 bytes.
+  -- leanXMSS signs the root padded to 40 bytes.
   let message := padToMessage (← liftSsz (computeSigningRoot attestation.data domain))
   -- The attesters of each committee of the committee bits, in order, its bits after the others.
   let committees := getCommitteeIndices (attestation.committeeBits (Nat.le_trans (by decide) pq))

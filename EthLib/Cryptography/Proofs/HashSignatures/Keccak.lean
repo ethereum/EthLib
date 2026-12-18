@@ -1,5 +1,7 @@
 module
 
+public import Common.LeanSphincs.Bridge
+public import Common.LeanXmss.Bridge
 public import EthLib.Cryptography.Proofs.HashSignatures
 public import EthLib.Cryptography.Proofs.Hash.Keccak.LeanVM
 
@@ -21,9 +23,10 @@ open Hash.Keccak
 theorem Xmss.verify_eq_verify_keccakF (publicKey : Xmss.PublicKey) (message : Message)
     (signature : Xmss.Signature) :
     Xmss.verify publicKey message signature =
-      Id.run (LeanXmss.Verification.verify (m := Id)
+      Id.run (LeanXmss.Fields.verify (m := Id)
         (fun state => (keccakF (State.ofLeanVM state)).toLeanVM) publicKey message signature) := by
-  show Id.run (LeanXmss.Verification.verify (m := Id) LeanVM.Semantics.keccakF1600 publicKey
+  rw [Xmss.verify, LeanXmss.verify_eq_verifyWithKeccak]
+  show Id.run (LeanXmss.Fields.verify (m := Id) LeanVM.Semantics.keccakF1600 publicKey
     message signature) = _
   rw [show (LeanVM.Semantics.keccakF1600 : LeanVM.Semantics.KeccakState → Id _) =
     fun state => (keccakF (State.ofLeanVM state)).toLeanVM from funext keccakF1600_eq_toLeanVM]
@@ -32,10 +35,11 @@ theorem Xmss.verify_eq_verify_keccakF (publicKey : Xmss.PublicKey) (message : Me
 theorem Sphincs.verify_eq_verify_keccakF (publicKey : Sphincs.PublicKey) (message : Message)
     (signature : Sphincs.Signature) :
     Sphincs.verify publicKey message signature =
-      Id.run (_root_.Sphincs.verify (m := Id)
+      Id.run (_root_.Sphincs.OverPermutation.verify (m := Id)
         (fun state => (keccakF (State.ofLeanVM state)).toLeanVM) publicKey message signature) := by
-  show Id.run (_root_.Sphincs.verify (m := Id) LeanVM.Semantics.keccakF1600 publicKey
-    message signature) = _
+  rw [Sphincs.verify, _root_.Sphincs.verify_eq_verifyWithKeccak]
+  show Id.run (_root_.Sphincs.OverPermutation.verify (m := Id) LeanVM.Semantics.keccakF1600
+    publicKey message signature) = _
   rw [show (LeanVM.Semantics.keccakF1600 : LeanVM.Semantics.KeccakState → Id _) =
     fun state => (keccakF (State.ofLeanVM state)).toLeanVM from funext keccakF1600_eq_toLeanVM]
 
