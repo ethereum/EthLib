@@ -288,8 +288,8 @@ def test_valid_list(case: dict[str, JsonValue]) -> None:
 
 
 @pytest.mark.parametrize("case", [c for c in INVALID if _function(c) in FORM], ids=_id)
-@pytest.mark.parametrize("fork", [None, "hegota"])
-def test_form_rejected(case: dict[str, JsonValue], fork: str | None) -> None:
+@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+def test_form_rejected(case: dict[str, JsonValue], fork: str) -> None:
     with raises(blocks.BlockError, _message(case)) as error:
         blocks.check_block_access_list(
             bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit"), fork=fork
@@ -444,9 +444,9 @@ def test_size_boundary() -> None:
 # https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit
 @pytest.mark.parametrize(
     ("fork", "limit"),
-    [(None, 15_000), ("glamsterdam", 15_000), ("hegota", 27_000), ("provisional", 27_000)],
+    [("glamsterdam", 15_000), ("hegota", 27_000), ("provisional", 27_000)],
 )
-def test_system_item_allowance(fork: str | None, limit: int) -> None:
+def test_system_item_allowance(fork: str, limit: int) -> None:
     # One account and limit - 1 distinct reads fill the list.
     # Starting at 256 keeps every key a minimal two-byte integer.
     reads = [i.to_bytes(2, "big") for i in range(256, 256 + limit)]
