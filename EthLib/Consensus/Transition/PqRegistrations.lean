@@ -34,23 +34,71 @@ def pqVrfRoot (pqData : Vector UInt8 80) : Cryptography.Vrf.VRFRoot :=
   -- Byte `i` of the root is byte `40 + i` of the data.
   Vector.ofFn fun i => pqData[40 + i.val]
 
+/-- The target of a consolidation, if the first 32 bytes of the PQ data are zero.
+
+The target is the BLS key in the last 48 bytes of the data. -/
+def consolidationTarget (pqData : Vector UInt8 80) : Option Cryptography.Bls.BLSPubkey :=
+  if (Vector.ofFn fun i : Fin 32 => pqData[i.val]) == Vector.replicate 32 0 then
+    -- Byte `i` of the key is byte `32 + i` of the data.
+    some ⟨Vector.ofFn fun i => pqData[32 + i.val]⟩
+  else none
+
+/-- At Heze: the registration that a validator PQ registration request writes, if it writes one.
+
+A request that names no target registers its data, unless another validator has its key.
+
+A consolidation names another validator, active at the epoch, which has registered for itself.
+
+Its sweep threshold is zero, and it registers zero data with that validator as its target.
+
+Both record the slot. -/
+def validatorPqRegistration? (validators : Array Validator)
+    (registrations : Array ValidatorPQRegistration) (slot : Slot) (epoch : Epoch)
+    (validatorIndex : ValidatorIndex) (request : ValidatorPQRegistrationRequest) :
+    Except TransitionError (Option ValidatorPQRegistration) := do
+  match consolidationTarget request.pqData with
+  | none =>
+    -- No registration of another validator has the same first 36 bytes of PQ data.
+    --
+    -- EIP-8483 compares the 40-byte key slot; the leanXMSS key here has its first 36 bytes.
+    if registrations.any fun registration =>
+        registration.validatorIndex != validatorIndex &&
+          pqKey registration.pqData == pqKey request.pqData then
+      return none
+    -- The validator is its own target.
+    return some ⟨validatorIndex, request.pqData, validatorIndex, request.sweepThreshold, slot⟩
+  | some targetPubkey =>
+    -- The target is a validator.
+    let some position := validators.findFinIdx? (·.pubkey == targetPubkey) | return none
+    let targetIndex ← liftAccessor (liftArith (ofNatChecked position.val))
+    -- The target is another validator.
+    if targetIndex == validatorIndex then return none
+    -- The sweep threshold is zero.
+    unless request.sweepThreshold == 0 do return none
+    -- The target is active.
+    unless isActiveValidator validators[position] epoch do
+      return none
+    -- The target has registered for itself.
+    unless registrations.any (fun registration =>
+        registration.validatorIndex == targetIndex &&
+          registration.targetIndex == targetIndex) do
+      return none
+    -- The registration holds zero data and names the target.
+    return some ⟨validatorIndex, Vector.replicate 80 0, targetIndex, 0, slot⟩
+
 /-- At Heze: the state after a validator PQ registration request.
 
 The validator must not have started to exit.
 
-Its credentials must name an execution address: prefix `0x01` or `0x02`.
-
-[EIP-8483] accepts only `0x02`; EthLib follows the later consensus rule, which takes both.
+Its credentials must name an execution address: prefix `0x01` or `0x02`, as [EIP-8483] allows.
 
 The request comes from the address of those credentials.
 
-No other validator has registered the key of the request.
+Then the request writes the registration above, if any, over the one of the validator.
 
-So a validator can keep its key and change the rest of its data.
+So a validator can keep its key and change the rest of its data, or consolidate later.
 
-EthLib does not apply consolidations yet: it registers their data like any other data.
-
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#validators-without-execution-withdrawal-credentials
 -/
 def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
     (heze : .hegota ≤ fork ∧ fork < .pq) (request : ValidatorPQRegistrationRequest) :
@@ -67,17 +115,9 @@ def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
   unless credentialAddress validator.withdrawalCredentials == request.sourceAddress do
     return state
   let registrations := (state.validatorPqRegistrations heze).data
-  -- No registration of another validator has the same first 36 bytes of PQ data.
-  --
-  -- EIP-8483 compares the 40-byte key slot; the leanXMSS key here has its first 36 bytes.
-  if registrations.any fun registration =>
-      registration.validatorIndex != validatorIndex &&
-        pqKey registration.pqData == pqKey request.pqData then
-    return state
-  -- The validator is its own target, and the registration records the current slot.
-  let registration : ValidatorPQRegistration :=
-    ⟨validatorIndex, request.pqData, validatorIndex, request.sweepThreshold, state.slot⟩
-  -- A registration of the validator takes the new data, and otherwise a new one joins the end.
+  let some registration ← validatorPqRegistration? state.validators.data registrations state.slot
+    (getCurrentEpoch state) validatorIndex request | return state
+  -- A registration of the validator takes the new one, and otherwise a new one joins the end.
   let registrations :=
     match registrations.findFinIdx? (·.validatorIndex == validatorIndex) with
     | some found => registrations.set found registration

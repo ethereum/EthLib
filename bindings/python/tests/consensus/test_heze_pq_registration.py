@@ -33,12 +33,6 @@ def _consolidation(handler: str, case: Path) -> bool:
     return handler == VALIDATOR and _request(handler, case)[68:100] == bytes(32)
 
 
-def _param(handler: str, case: Path) -> pytest.ParameterSet:
-    # EthLib does not apply consolidation requests yet, so their cases are skipped.
-    marks = [pytest.mark.skip("consolidation requests")] if _consolidation(handler, case) else []
-    return pytest.param(handler, case, id=case.name, marks=marks)
-
-
 def test_digests() -> None:
     lines = (FILES / "SHA256SUMS").read_text().splitlines()
     entries = [line.split() for line in lines if line and not line.startswith("#")]
@@ -56,11 +50,11 @@ def test_case_count() -> None:
     # An empty directory would pass the cases below in silence.
     assert sum(handler == VALIDATOR for handler, _ in CASES) == 52
     assert sum(handler == BUILDER for handler, _ in CASES) == 12
-    # The skipped consolidation cases cannot grow in silence either.
+    # The consolidation cases cannot vanish in silence either.
     assert sum(_consolidation(handler, case) for handler, case in CASES) == 22
 
 
-@pytest.mark.parametrize(("handler", "case"), [_param(handler, case) for handler, case in CASES])
+@pytest.mark.parametrize(("handler", "case"), CASES, ids=[case.name for _, case in CASES])
 def test_case(handler: str, case: Path) -> None:
     # Every case has a post state: a request that fails a condition changes nothing.
     pre = snappy.decompress((case / "pre.ssz_snappy").read_bytes())

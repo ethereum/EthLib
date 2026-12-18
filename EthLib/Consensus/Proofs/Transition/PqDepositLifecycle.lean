@@ -17,7 +17,7 @@ Starting its exit removes exactly that registration.
 
 [EIP-8483][eip-8483] defines the registration request.
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
@@ -92,21 +92,32 @@ private theorem findFinIdx?_validatorIndex_eq_none {registrations : Array Valida
   have inside := absent r member
   omega
 
-/-- At Heze a registration request of an unregistered, authorized validator appends its entry. -/
+/-- At Heze the request of an unregistered, authorized validator, naming no target, appends it. -/
 theorem processValidatorPqRegistrationRequest_registrations_ok
     {state : BeaconState preset fork} (heze : .hegota ≤ fork ∧ fork < .pq)
     {request : ValidatorPQRegistrationRequest} {pos : Fin state.validators.data.size}
     {index : ValidatorIndex} {validator : Validator}
+    -- The key of the request finds the validator at `pos` first.
     (hit : findValidatorByPubkey state request.validatorPubkey = some pos)
+    -- The validator at `index` is `validator`.
     (hv : state.validators.data[index.toNat]? = some validator)
+    -- The position `pos` converts to `index`.
     (convert : ofNatChecked pos.val = .ok index)
+    -- The validator has not started to exit.
     (exiting : validator.exitEpoch = FAR_FUTURE_EPOCH)
+    -- Its credentials name an execution address.
     (execCred : hasExecutionWithdrawalCredential validator = true)
+    -- That address sent the request.
     (address : credentialAddress validator.withdrawalCredentials = request.sourceAddress)
+    -- The request names no target.
+    (target : consolidationTarget request.pqData = none)
+    -- No registration holds the key of the request.
     (fresh : (state.validatorPqRegistrations heze).data.any
       (fun r => pqKey r.pqData == pqKey request.pqData) = false)
+    -- The validator has no registration.
     (absent : (state.validatorPqRegistrations heze).data.findFinIdx?
       (·.validatorIndex == index) = none) :
+    -- The request appends the entry of the validator, with the slot of the state.
     processValidatorPqRegistrationRequest state heze request = .ok
       { state with validatorPqRegistrations := fun _ =>
         ⟨(state.validatorPqRegistrations heze).data.push
@@ -148,8 +159,16 @@ theorem processValidatorPqRegistrationRequest_registrations_ok
   simp only [↓reduceIte]
   rw [hitAddress]
   simp only [↓reduceIte]
-  rw [freshOther]
-  simp only [Bool.false_eq_true, ↓reduceIte]
+  -- The request names no target, and no other validator has its key.
+  have given : validatorPqRegistration? state.validators.data
+      (state.validatorPqRegistrations heze).data state.slot (getCurrentEpoch state) index request =
+        .ok (some ⟨index, request.pqData, index, request.sweepThreshold, state.slot⟩) := by
+    unfold validatorPqRegistration?
+    simp only [target]
+    rw [freshOther]
+    rfl
+  rw [given]
+  dsimp only
   rw [absent]
 
 /-- The exit queue changes no PQ registration. -/
@@ -225,7 +244,7 @@ theorem initiateValidatorExit_registrations {config : Config}
 
 /-- At Heze the exit of a new compounding validator undoes its PQ registration.
 
-Its deposit adds it with no registration, and its registration request appends one.
+Its deposit adds it with no registration, and its request, naming no target, appends one.
 
 Its exit, run right after with no step between, brings back the registrations before the deposit.
 
@@ -234,30 +253,46 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
     {state afterDeposit exited : BeaconState preset fork}
     (heze : .hegota ≤ fork ∧ fork < .pq)
     {deposit : PendingDeposit} {request : ValidatorPQRegistrationRequest} {index : ValidatorIndex}
+    -- No validator has the key of the deposit.
     (fresh : state.validators.data.findIdx?
       (·.pubkey == depositRegistryKey fork deposit.pubkey) = none)
+    -- The deposit has compounding credentials.
     (compound : isCompoundingWithdrawalCredential deposit.withdrawalCredentials = true)
+    -- Its signature is valid.
     (sigOk : isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
       deposit.amount deposit.signature = .ok true)
+    -- The request names the validator of the deposit.
     (named : request.validatorPubkey = depositRegistryKey fork deposit.pubkey)
+    -- The address of the credentials sent the request.
     (address : credentialAddress deposit.withdrawalCredentials = request.sourceAddress)
+    -- The request names no target.
+    (target : consolidationTarget request.pqData = none)
+    -- No registration holds the key of the request.
     (freshKey : (state.validatorPqRegistrations heze).data.any
       (fun r => pqKey r.pqData == pqKey request.pqData) = false)
+    -- Every registration names a validator of the registry.
     (bound : ∀ r ∈ (state.validatorPqRegistrations heze).data,
       r.validatorIndex.toNat < state.validators.data.size)
+    -- The size of the registry converts to `index`.
     (fits : ofNatChecked state.validators.data.size = .ok index)
+    -- The deposit gives `afterDeposit`.
     (computedDeposit : applyPendingDeposit config checks state deposit = .ok afterDeposit)
+    -- The exit of the new validator, after its registration, gives `exited`.
     (computedExit : initiateValidatorExit config
       { afterDeposit with validatorPqRegistrations := fun _ =>
           ⟨(afterDeposit.validatorPqRegistrations heze).data.push
             ⟨index, request.pqData, index, request.sweepThreshold, afterDeposit.slot⟩⟩ }
       index = .ok exited) :
+    -- The deposit keeps the registrations.
     afterDeposit.validatorPqRegistrations = state.validatorPqRegistrations ∧
+    -- The request appends the entry of the new validator.
     processValidatorPqRegistrationRequest afterDeposit heze request = .ok
       { afterDeposit with validatorPqRegistrations := fun _ =>
           ⟨(afterDeposit.validatorPqRegistrations heze).data.push
             ⟨index, request.pqData, index, request.sweepThreshold, afterDeposit.slot⟩⟩ } ∧
+    -- The new validator joins at the end of the registry.
     index.toNat = state.validators.data.size ∧
+    -- The exit brings back the registrations before the deposit.
     (exited.validatorPqRegistrations heze).data =
       (state.validatorPqRegistrations heze).data := by
   have early : fork < .pq := heze.2
@@ -333,7 +368,7 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
       (state := afterDeposit) heze (request := request) (pos := pos) (index := index)
       (validator := getValidatorFromDeposit preset fork deposit.pubkey
         deposit.withdrawalCredentials deposit.amount DepositExtras.none)
-      hpos hv (by rw [posNat]; exact fits) exitEpoch execCred addr
+      hpos hv (by rw [posNat]; exact fits) exitEpoch execCred addr target
       (by rw [keptDeposit]; exact freshKey) absentAfter
     refine ⟨keptDeposit, accepted, indexNat, ?_⟩
     -- The exit removes the entry that the registration appended.

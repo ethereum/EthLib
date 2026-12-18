@@ -8,11 +8,13 @@ import EthLib.Base.Proofs.Uint64
 
 At Heze, a PQ registration request changes only the registrations of its kind.
 
-It fails only when its BLS key is found at a position that no 64-bit index names.
+It fails only when its BLS key, or that of its target, is at a position no 64-bit index names.
 
 It changes nothing unless its holder has not started to exit and sent it from its address.
 
 The PQ key of a validator request must be new among the registrations of the other validators.
+
+A consolidation names an active validator registered for itself, with a zero sweep threshold.
 
 The data of a builder request must be new among all registrations of builders.
 
@@ -24,9 +26,7 @@ The requests of a payload then apply in order, validators first.
 
 It leaves the other checks to the consensus rules, which the theorems below state.
 
-The EIP accepts only credentials with prefix `0x02`; the consensus rule also takes `0x01`.
-
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-8483.md#replacing-instead-of-dropping-existing-registrations
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#replacing-instead-of-dropping-existing-registrations
 -/
 
 @[expose] public section
@@ -47,9 +47,108 @@ private theorem ofNatChecked_eq_ok_iff {n : Nat} {index : UInt64} :
   · rintro ⟨lt, rfl⟩
     exact ⟨lt, by simp [Nat.mod_eq_of_lt lt]⟩
 
-/-- At Heze, a validator PQ registration request succeeds exactly when its key fits.
+/-- At Heze, the registration that a validator request gives, exactly.
 
-The key fits when it has no validator, or the position of its first validator fits a 64-bit index.
+A request without a target gives its data for its validator, unless another validator has its key.
+
+A consolidation fails only when the position of its target does not fit a 64-bit index.
+
+It gives zero data with that target when the target is another validator, active at the epoch.
+
+The target must also have registered for itself, and the sweep threshold must be zero. -/
+theorem validatorPqRegistration?_eq_ok_iff {validators : Array Validator}
+    {registrations : Array ValidatorPQRegistration} {slot : Slot} {epoch : Epoch}
+    {index : ValidatorIndex} {request : ValidatorPQRegistrationRequest}
+    {written : Option ValidatorPQRegistration} :
+    -- The request gives `written` exactly when:
+    validatorPqRegistration? validators registrations slot epoch index request = .ok written ↔
+      -- A request without a target:
+      (consolidationTarget request.pqData = none →
+        -- its key is fresh when each registration names its validator or has another key;
+        let fresh := ∀ other ∈ registrations,
+          other.validatorIndex = index ∨ pqKey other.pqData ≠ pqKey request.pqData
+        -- a fresh key gives the data for the validator, with the slot;
+        (fresh → written = some ⟨index, request.pqData, index, request.sweepThreshold, slot⟩) ∧
+        -- a key already held gives nothing.
+        (¬fresh → written = none)) ∧
+      -- A consolidation, with the key of a target:
+      ∀ target, consolidationTarget request.pqData = some target →
+        -- a key of no validator gives nothing;
+        (validators.findFinIdx? (·.pubkey == target) = none → written = none) ∧
+        -- otherwise the position of the first validator with that key fits 64 bits;
+        ∀ position, validators.findFinIdx? (·.pubkey == target) = some position →
+          position.val < 2 ^ 64 ∧
+          let targetIndex := position.val.toUInt64
+          -- it counts for another, active validator, registered for itself, and a zero threshold;
+          let counts := targetIndex ≠ index ∧ request.sweepThreshold = 0 ∧
+            isActiveValidator validators[position] epoch = true ∧
+            ∃ other ∈ registrations,
+              other.validatorIndex = targetIndex ∧ other.targetIndex = targetIndex
+          -- then it gives zero data with that target and the slot;
+          (counts → written = some ⟨index, Vector.replicate 80 0, targetIndex, 0, slot⟩) ∧
+          -- otherwise it gives nothing.
+          (¬counts → written = none) := by
+  unfold validatorPqRegistration?
+  cases named : consolidationTarget request.pqData with
+  | none =>
+    have fresh : (∀ other ∈ registrations,
+        other.validatorIndex = index ∨ pqKey other.pqData ≠ pqKey request.pqData) ↔
+        ¬(registrations.any fun registration =>
+          registration.validatorIndex != index &&
+            pqKey registration.pqData == pqKey request.pqData) = true := by
+      rw [Array.any_eq_true']
+      simp only [not_exists, not_and, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, ne_eq]
+      exact forall₂_congr fun _ _ => Decidable.or_iff_not_imp_left
+    simp only [reduceCtorEq, false_implies, implies_true, and_true, true_implies, fresh, pure,
+      Except.pure]
+    by_cases clash : (registrations.any fun registration =>
+        registration.validatorIndex != index &&
+          pqKey registration.pqData == pqKey request.pqData) = true <;>
+      simp only [clash, ↓reduceIte, not_true_eq_false, not_false_eq_true, false_implies,
+        true_implies, and_true, true_and, Except.ok.injEq, Bool.false_eq_true] <;>
+      exact eq_comm
+  | some target =>
+    simp only [reduceCtorEq, false_implies, true_and, Option.some.injEq, forall_eq']
+    cases found : validators.findFinIdx? (·.pubkey == target) with
+    | none =>
+      simp only [pure, Except.pure, Except.ok.injEq, reduceCtorEq, false_implies, implies_true,
+        and_true, true_implies]
+      exact eq_comm
+    | some position =>
+      simp only [reduceCtorEq, false_implies, true_and, Option.some.injEq, forall_eq']
+      cases converted : Uint64.ofNatChecked position.val with
+      | error _ =>
+        have big : ¬position.val < 2 ^ 64 := fun lt => by
+          have := ofNatChecked_eq_ok_iff.mpr ⟨lt, rfl⟩
+          rw [converted] at this
+          cases this
+        simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, reduceCtorEq,
+          big, false_and]
+      | ok targetIndex =>
+        obtain ⟨lt, rfl⟩ := ofNatChecked_eq_ok_iff.mp converted
+        have registered : (∃ other ∈ registrations, other.validatorIndex = position.val.toUInt64 ∧
+            other.targetIndex = position.val.toUInt64) ↔
+            (registrations.any fun registration =>
+              registration.validatorIndex == position.val.toUInt64 &&
+                registration.targetIndex == position.val.toUInt64) = true := by
+          rw [Array.any_eq_true']
+          simp only [Bool.and_eq_true, beq_iff_eq]
+        simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure,
+          lt, true_and, registered]
+        by_cases other : position.val.toUInt64 = index <;>
+          by_cases zero : request.sweepThreshold = 0 <;>
+          by_cases active : isActiveValidator validators[position] epoch = true <;>
+          by_cases held : (registrations.any fun registration =>
+            registration.validatorIndex == position.val.toUInt64 &&
+              registration.targetIndex == position.val.toUInt64) = true <;>
+          simp only [other, zero, active, held, beq_self_eq_true, beq_iff_eq, ↓reduceIte,
+            not_true_eq_false, not_false_eq_true, true_and, false_and, and_false, ne_eq,
+            false_implies, true_implies, and_true, Except.ok.injEq, Bool.false_eq_true] <;>
+          exact eq_comm
+
+/-- At Heze, a validator PQ registration request succeeds exactly when its positions fit.
+
+Its key fits when it has no validator, or the position of its first validator fits a 64-bit index.
 
 The request changes only the registrations of validators, and only when it counts.
 
@@ -57,29 +156,34 @@ It counts when that validator has not started to exit.
 
 Its credentials must also name an execution address, and that address sent the request.
 
-No registration of another validator may have the PQ key of the request.
+Then the position of the first validator with the key of a target must fit too.
 
-The request then replaces the first registration of that validator, or joins the end. -/
+Its registration then replaces the first one of the validator, or joins the end. -/
 theorem processValidatorPqRegistrationRequest_eq_ok_iff {heze : .hegota ≤ fork ∧ fork < .pq}
     {state after : BeaconState preset fork} {request : ValidatorPQRegistrationRequest} :
     processValidatorPqRegistrationRequest state heze request = .ok after ↔
+      -- A key of no validator keeps the state.
       (findValidatorByPubkey state request.validatorPubkey = none → after = state) ∧
+      -- Otherwise the position of the first validator with the key fits 64 bits.
       ∀ position, findValidatorByPubkey state request.validatorPubkey = some position →
         position.val < 2 ^ 64 ∧
         let validator := state.validators.data[position]
         let index := position.val.toUInt64
         let registrations := (state.validatorPqRegistrations heze).data
-        let entry : ValidatorPQRegistration :=
-          ⟨index, request.pqData, index, request.sweepThreshold, state.slot⟩
+        -- The validator counts when it has not started to exit and its address sent the request.
         let counts := validator.exitEpoch = FAR_FUTURE_EPOCH ∧
           hasExecutionWithdrawalCredential validator = true ∧
-          credentialAddress validator.withdrawalCredentials = request.sourceAddress ∧
-          ∀ other ∈ registrations,
-            other.validatorIndex = index ∨ pqKey other.pqData ≠ pqKey request.pqData
-        (counts → after = { state with validatorPqRegistrations := fun _ =>
-          ⟨match registrations.findFinIdx? (·.validatorIndex == index) with
-            | some found => registrations.set found entry
-            | none => registrations.push entry⟩ }) ∧
+          credentialAddress validator.withdrawalCredentials = request.sourceAddress
+        -- Then the request gives a registration, if any, that replaces or joins the end.
+        (counts → ∃ written, validatorPqRegistration? state.validators.data registrations state.slot
+            (getCurrentEpoch state) index request = .ok written ∧
+          after = match written with
+            | none => state
+            | some entry => { state with validatorPqRegistrations := fun _ =>
+              ⟨match registrations.findFinIdx? (·.validatorIndex == index) with
+                | some found => registrations.set found entry
+                | none => registrations.push entry⟩ }) ∧
+        -- Otherwise the request keeps the state.
         (¬counts → after = state) := by
   unfold processValidatorPqRegistrationRequest
   cases hfind : findValidatorByPubkey state request.validatorPubkey with
@@ -99,30 +203,24 @@ theorem processValidatorPqRegistrationRequest_eq_ok_iff {heze : .hegota ≤ fork
         big, false_and]
     | ok index =>
       obtain ⟨lt, rfl⟩ := ofNatChecked_eq_ok_iff.mp hidx
-      -- The check of the key, as a statement on the registrations.
-      have fresh : (∀ other ∈ (state.validatorPqRegistrations heze).data,
-          other.validatorIndex = position.val.toUInt64 ∨
-            pqKey other.pqData ≠ pqKey request.pqData) ↔
-          ¬((state.validatorPqRegistrations heze).data.any fun registration =>
-            registration.validatorIndex != position.val.toUInt64 &&
-              pqKey registration.pqData == pqKey request.pqData) = true := by
-        rw [Array.any_eq_true']
-        simp only [not_exists, not_and, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, ne_eq]
-        exact forall₂_congr fun _ _ => Decidable.or_iff_not_imp_left
       simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure,
-        lt, true_and, fresh]
+        lt, true_and]
       simp only [beq_iff_eq]
       by_cases exit : state.validators.data[position].exitEpoch = FAR_FUTURE_EPOCH <;>
         by_cases owned : hasExecutionWithdrawalCredential state.validators.data[position] = true <;>
         by_cases sent : credentialAddress state.validators.data[position].withdrawalCredentials =
           request.sourceAddress <;>
-        by_cases clash : ((state.validatorPqRegistrations heze).data.any fun registration =>
-          registration.validatorIndex != position.val.toUInt64 &&
-            pqKey registration.pqData == pqKey request.pqData) = true <;>
-        simp only [exit, owned, sent, clash, true_and, false_and, not_true_eq_false,
+        simp only [exit, owned, sent, true_and, false_and, not_true_eq_false,
           not_false_eq_true, ↓reduceIte, true_implies, false_implies, and_true, Except.ok.injEq,
           Bool.false_eq_true] <;>
-        exact eq_comm
+        try exact eq_comm
+      -- The checks on the validator pass, so the registration of the request decides.
+      cases given : validatorPqRegistration? state.validators.data
+          (state.validatorPqRegistrations heze).data state.slot (getCurrentEpoch state)
+          position.val.toUInt64 request with
+      | error _ => simp
+      | ok written =>
+        cases written <;> simp only [Except.ok.injEq, exists_eq_left'] <;> exact eq_comm
 
 /-- At Heze, a builder PQ registration request succeeds exactly when its key fits.
 
@@ -193,24 +291,101 @@ theorem processBuilderPqRegistrationRequest_eq_ok_iff {heze : .hegota ≤ fork �
           Bool.false_eq_true] <;>
         exact eq_comm
 
-/-- At Heze, a validator request on a state succeeds exactly when its key fits. -/
+/-- The positions that a validator request converts to 64-bit indices fit.
+
+The position of the first validator with its key fits.
+
+That validator counts if it has not started to exit and its credentials name the source address.
+
+If it counts, the position of the first validator with the key of a target fits too. -/
+def ValidatorPqRequestFits (state : BeaconState preset fork)
+    (request : ValidatorPQRegistrationRequest) : Prop :=
+  -- The position of the first validator with the key of the request fits 64 bits.
+  ∀ position, findValidatorByPubkey state request.validatorPubkey = some position →
+    position.val < 2 ^ 64 ∧
+    -- If that validator counts, the position of the first one with the key of a target fits.
+    (state.validators.data[position].exitEpoch = FAR_FUTURE_EPOCH →
+      hasExecutionWithdrawalCredential state.validators.data[position] = true →
+      credentialAddress state.validators.data[position].withdrawalCredentials =
+        request.sourceAddress →
+      ∀ target targetPosition, consolidationTarget request.pqData = some target →
+        findValidatorByPubkey state target = some targetPosition →
+        targetPosition.val < 2 ^ 64)
+
+/-- The registration that a request gives exists when the position of its target fits. -/
+private theorem validatorPqRegistration?_ok {validators : Array Validator}
+    {registrations : Array ValidatorPQRegistration} {slot : Slot} {epoch : Epoch}
+    {index : ValidatorIndex} {request : ValidatorPQRegistrationRequest}
+    -- The position of the first validator with the key of any target fits 64 bits.
+    (fits : ∀ target (position : Fin validators.size),
+      consolidationTarget request.pqData = some target →
+        validators.findFinIdx? (·.pubkey == target) = some position → position.val < 2 ^ 64) :
+    -- The request gives a registration, or none.
+    ∃ written, validatorPqRegistration? validators registrations slot epoch index request =
+      .ok written := by
+  unfold validatorPqRegistration?
+  cases named : consolidationTarget request.pqData with
+  | none =>
+    dsimp only
+    split <;> exact ⟨_, rfl⟩
+  | some target =>
+    dsimp only
+    cases found : validators.findFinIdx? (·.pubkey == target) with
+    | none => exact ⟨_, rfl⟩
+    | some position =>
+      dsimp only
+      rw [(ofNatChecked_eq_ok_iff.mpr ⟨fits target position named found, rfl⟩ :
+          Uint64.ofNatChecked position.val = .ok position.val.toUInt64)]
+      simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure]
+      repeat' split
+      all_goals exact ⟨_, rfl⟩
+
+/-- At Heze, a validator request on a state succeeds exactly when its positions fit. -/
 private theorem processValidatorPqRegistrationRequest_succeeds
     {heze : .hegota ≤ fork ∧ fork < .pq} {state : BeaconState preset fork}
     {request : ValidatorPQRegistrationRequest} :
     (∃ after, processValidatorPqRegistrationRequest state heze request = .ok after) ↔
-      ∀ position, findValidatorByPubkey state request.validatorPubkey = some position →
-        position.val < 2 ^ 64 := by
-  refine ⟨fun ⟨_, step⟩ position found =>
-    ((processValidatorPqRegistrationRequest_eq_ok_iff.mp step).2 position found).1, fun fits => ?_⟩
-  unfold processValidatorPqRegistrationRequest
-  cases hfind : findValidatorByPubkey state request.validatorPubkey with
-  | none => exact ⟨_, rfl⟩
-  | some position =>
-    simp only [(ofNatChecked_eq_ok_iff.mpr ⟨fits position hfind, rfl⟩ :
-        Uint64.ofNatChecked position.val = .ok position.val.toUInt64),
-      liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure]
-    repeat' split
-    all_goals exact ⟨_, rfl⟩
+      ValidatorPqRequestFits state request := by
+  constructor
+  · rintro ⟨_, step⟩ position found
+    obtain ⟨fits, written, -⟩ := (processValidatorPqRegistrationRequest_eq_ok_iff.mp step).2
+      position found
+    refine ⟨fits, fun exit owned sent target targetPosition named targetFound => ?_⟩
+    obtain ⟨_, given, -⟩ := written ⟨exit, owned, sent⟩
+    exact ((validatorPqRegistration?_eq_ok_iff.mp given).2 target named).2 targetPosition
+      targetFound |>.1
+  · intro fits
+    unfold processValidatorPqRegistrationRequest
+    cases hfind : findValidatorByPubkey state request.validatorPubkey with
+    | none => exact ⟨_, rfl⟩
+    | some position =>
+      obtain ⟨small, targetFits⟩ := fits position hfind
+      simp only [(ofNatChecked_eq_ok_iff.mpr ⟨small, rfl⟩ :
+          Uint64.ofNatChecked position.val = .ok position.val.toUInt64),
+        liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure]
+      by_cases counts : state.validators.data[position].exitEpoch = FAR_FUTURE_EPOCH ∧
+          hasExecutionWithdrawalCredential state.validators.data[position] = true ∧
+          credentialAddress state.validators.data[position].withdrawalCredentials =
+            request.sourceAddress
+      rotate_left
+      · simp only [not_and] at counts
+        by_cases exit : state.validators.data[position].exitEpoch = FAR_FUTURE_EPOCH
+        · by_cases owned : hasExecutionWithdrawalCredential state.validators.data[position] = true
+          · simp only [exit, owned, counts exit owned, beq_iff_eq, ↓reduceIte]
+            exact ⟨_, rfl⟩
+          · simp only [exit, owned, beq_iff_eq, ↓reduceIte, Bool.false_eq_true]
+            exact ⟨_, rfl⟩
+        · simp only [exit, beq_iff_eq, ↓reduceIte]
+          exact ⟨_, rfl⟩
+      obtain ⟨exit, owned, sent⟩ := counts
+      simp only [exit, owned, sent, beq_iff_eq, ↓reduceIte]
+      -- The checks on the validator pass, so the target fits.
+      obtain ⟨written, given⟩ := validatorPqRegistration?_ok
+        (registrations := (state.validatorPqRegistrations heze).data) (slot := state.slot)
+        (epoch := getCurrentEpoch state) (index := position.val.toUInt64)
+        (targetFits exit owned sent)
+      rw [given]
+      cases written <;> exact ⟨_, rfl⟩
 
 /-- At Heze, a builder request on a state succeeds exactly when its key fits. -/
 private theorem processBuilderPqRegistrationRequest_succeeds
@@ -277,18 +452,20 @@ private theorem foldl_holds {σ α ε : Type} {holds : σ → Prop} {step : σ �
 
 /-- At Heze, the PQ registration requests of a payload, as a whole.
 
-They succeed exactly when the key of each request fits, as for one request.
+They succeed exactly when the positions of each request fit, as for one request.
 
 The validator requests then apply in order, each by its rule, and the builder requests after. -/
 theorem processParentPqRegistrations_eq_ok_iff (heze : .hegota ≤ fork ∧ fork < .pq)
     {state after : BeaconState preset fork} {requests : ExecutionRequests preset fork} :
     processParentPqRegistrations state requests = .ok after ↔
-      (∀ request ∈ (requests.validatorPqRegistrations heze.1).data, ∀ position,
-        findValidatorByPubkey state request.validatorPubkey = some position →
-          position.val < 2 ^ 64) ∧
+      -- The positions of each validator request fit.
+      (∀ request ∈ (requests.validatorPqRegistrations heze.1).data,
+        ValidatorPqRequestFits state request) ∧
+        -- The position of the first builder with the key of each builder request fits.
         (∀ request ∈ (requests.builderPqRegistrations heze.1).data, ∀ position,
           findBuilderByPubkey state (Nat.le_trans (by decide) heze.1) request.builderPubkey =
             some position → Fin.val position < 2 ^ 64) ∧
+        -- The validator requests apply in order, then the builder requests.
         after = (requests.builderPqRegistrations heze.1).data.foldl
           (fun current request =>
             ((processBuilderPqRegistrationRequest current heze request).toOption).getD current)
@@ -316,8 +493,12 @@ theorem processParentPqRegistrations_eq_ok_iff (heze : .hegota ≤ fork ∧ fork
     | none => exact ⟨validators, builders, spec.1 found⟩
     | some position =>
       obtain ⟨written, unchanged⟩ := (spec.2 position found).2
-      exact (Classical.em _).elim (fun counts => ⟨_, builders, written counts⟩)
+      refine (Classical.em _).elim (fun counts => ?_)
         fun counts => ⟨validators, builders, unchanged counts⟩
+      obtain ⟨given, -, rfl⟩ := written counts
+      cases given
+      · exact ⟨validators, builders, rfl⟩
+      · exact ⟨_, builders, rfl⟩
   have buildersKeep : ∀ current request next, holds current →
       processBuilderPqRegistrationRequest current heze request = .ok next → holds next := by
     rintro _ request next ⟨validators, builders, rfl⟩ step
@@ -330,8 +511,7 @@ theorem processParentPqRegistrations_eq_ok_iff (heze : .hegota ≤ fork ∧ fork
       exact (Classical.em _).elim (fun counts => ⟨validators, _, written counts⟩)
         fun counts => ⟨validators, builders, unchanged counts⟩
   have validators := foldlM_eq_ok_iff (step := (processValidatorPqRegistrationRequest · heze ·))
-    (fits := fun request => ∀ position,
-      findValidatorByPubkey state request.validatorPubkey = some position → position.val < 2 ^ 64)
+    (fits := fun request => ValidatorPqRequestFits state request)
     (fun _ _ ⟨_, _, same⟩ => by subst same; exact processValidatorPqRegistrationRequest_succeeds)
     validatorsKeep (requests.validatorPqRegistrations heze.1).data.toList start
   have middle := foldl_holds validatorsKeep (requests.validatorPqRegistrations heze.1).data.toList

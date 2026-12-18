@@ -17,7 +17,7 @@ A registration counts unless its key is the legacy key of a validator of the sta
 A validator without one takes the keys derived from its BLS key, and exits by the current epoch.
 
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#key-migration
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
@@ -49,12 +49,16 @@ private theorem lookup_eq_last_eligible (rs : Array ValidatorPQRegistration)
 
 /-- The PQ data of an index is that of the last eligible registration that names it.
 
-A registration is eligible unless its key is the legacy key of a validator of the state. -/
+A registration is eligible if it names its own validator as target.
+
+Its key must also not be the legacy key of a validator of the state. -/
 theorem validatorPqData_getElem? (pre : BeaconState preset .hegota) (k : ValidatorIndex) :
     (validatorPqData pre)[k]? =
       ((pre.validatorPqRegistrations (by decide)).data.findRev? fun r =>
-        r.validatorIndex == k && !(pre.validators.data.any fun v =>
-          (computeLegacyXmssPubkey v.pubkey.bytes).bytes == pqKey r.pqData)).map (·.pqData) := by
+        r.validatorIndex == k && (r.targetIndex == r.validatorIndex &&
+          !(pre.validators.data.any fun v =>
+            (computeLegacyXmssPubkey v.pubkey.bytes).bytes == pqKey r.pqData))).map
+        (·.pqData) := by
   unfold validatorPqData getValidatorPqRegistrations
   rw [lookup_eq_last_eligible]
   have eqKeys (r : ValidatorPQRegistration) :

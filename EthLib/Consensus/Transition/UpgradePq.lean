@@ -29,12 +29,18 @@ variable {preset : Preset}
 
 /-- The validator registrations of a Heze state, without those of a legacy key of a validator.
 
-Anyone can compute a legacy key, so its registration would give two validators one key. -/
+Anyone can compute a legacy key, so its registration would give two validators one key.
+
+A consolidation holds no key, so its validator counts as one without a registration.
+
+It exits by the fork epoch, and its balance does not move to the target. -/
 def getValidatorPqRegistrations (pre : BeaconState preset .hegota) :
     Array ValidatorPQRegistration :=
   let legacy := pre.validators.data.map (computeLegacyXmssPubkey ·.pubkey.bytes)
   (pre.validatorPqRegistrations (by decide)).data.filter fun registration =>
-    !legacy.contains ⟨pqKey registration.pqData⟩
+    -- The registration is one of the validator for itself.
+    registration.targetIndex == registration.validatorIndex &&
+      !legacy.contains ⟨pqKey registration.pqData⟩
 
 /-- The builder registrations of a Heze state, without those of a legacy key of a builder. -/
 def getBuilderPqRegistrations (pre : BeaconState preset .hegota) :

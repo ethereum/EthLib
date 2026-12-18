@@ -5421,6 +5421,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, a Heze validator PQ registration request whose first 32 bytes of data are zero is a consolidation, as EIP-8483 for devnet-1 specifies ([#6708](https://github.com/ethereum/EthLib/pull/6708), closes [#6689](https://github.com/ethereum/EthLib/issues/6689)).
+  Its last 48 bytes name the target, another validator, active at the current epoch, that has registered for itself.
+  Its sweep threshold must be zero, and the validator then registers zero data with that target.
+  Another request registers its data for the validator itself, and every write records the slot of the state.
+  `consolidationTarget` and `validatorPqRegistration?` (new, `Consensus/Transition/PqRegistrations.lean`) read the target and give the registration that a request writes.
+  `validatorPqRegistration?_cases` (new, `Consensus/Proofs/Transition/PqRegistrations.lean`) and `validatorPqRegistration?_eq_ok_iff` (new, `Consensus/Proofs/Transition/PqRegistrationContracts.lean`) state that registration.
+  `processValidatorPqRegistrationRequest_cases` and `processValidatorPqRegistrationRequest_eq_ok_iff` now state the write of that registration.
+  A consolidation fails when the position of its target does not fit a 64-bit index, so `processParentPqRegistrations_eq_ok_iff` takes `ValidatorPqRequestFits` (new) for each validator request.
+  `PqRegistrationsDistinct` keeps `ValidatorPQRegistration.distinctKey` (new) distinct: the first 36 bytes of the data of a registration for itself, and the validator of a consolidation.
+  `ValidatorPqRegistrationFrom` states the slot, and the target and zero data of a consolidation.
+  `ValidatorPqRefreshReady`, `processValidatorPqRegistrationRequest_handoff`, `processValidatorPqRegistrationRequest_registrations_ok` and `pq_registration_deposit_lifecycle` assume that the request names no target.
+  At the upgrade to PQ a consolidation gives no key, so its validator counts as unregistered: `validatorPqData_getElem?`, `validatorPqData_getElem?_eq_some` and `validatorPqData_getElem?_of_mem` state that the registration names itself as target.
+  The 22 consolidation cases of `tests/consensus/heze_pq_registration` now run.
 - From Hegotá on the PQ branch, SETSELFDELEGATE runs in init code and the creation deposits the indicator, by [EIP-7851 at 870c91f2](https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate) ([#6707](https://github.com/ethereum/EthLib/pull/6707), closes [#6684](https://github.com/ethereum/EthLib/issues/6684)).
   The instruction halted in an account under construction.
   It now costs 100 gas there, as in a frame that init code enters with DELEGATECALL or CALLCODE, and records a pending indicator.
