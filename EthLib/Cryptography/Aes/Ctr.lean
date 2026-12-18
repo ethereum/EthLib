@@ -58,7 +58,7 @@ where
   /-- Append the XOR of `n` more blocks to the output so far.
 
   The loop keeps the output in an array, so it runs in constant stack for any length. -/
-  go : Nat → Block → List UInt8 → Array UInt8 → Array UInt8
+  go : (n : Nat) → (T : Block) → (data : List UInt8) → (out : Array UInt8) → Array UInt8
     | 0, _, _, out => out
     | n + 1, T, data, out =>
       -- `O_j = CIPH_K(T_j)` and `C_j = P_j XOR O_j`, then `T_(j+1)` from the incrementing function.

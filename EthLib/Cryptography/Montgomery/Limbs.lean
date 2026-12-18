@@ -31,7 +31,7 @@ class Limbs (n : Nat) [Words n] where
   /-- The stored limbs. -/
   T : Type
   /-- The limb at an index, and `0` past the last. -/
-  get : T → Nat → UInt64
+  get : (a : T) → (k : Nat) → UInt64
   /-- The low 32 bits of each word. -/
   pack : Words.W n → T
   /-- Equality of stored limbs. -/

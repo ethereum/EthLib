@@ -46,7 +46,7 @@ def signWith (d e : Fn) (fuel : Nat) (state : NonceState) :
   -- The loop is that of every curve.
   match domain.signWith d e fuel state with
   | none => .error .noNonce
-  | some (r, s, x, y) =>
+  | some { r, s, nonceX := x, nonceY := y } =>
     -- Step 3 lets `r` meet a publicly verifiable criterion: here `x_R = r`.
     --
     -- Recovery with the ids 0 and 1 needs it, and signing fails rather than return to step 1.
