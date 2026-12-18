@@ -697,7 +697,8 @@ private theorem prepareCallIn_gas {tx : GenericTransaction} {ce : CallEnvironmen
     {state : EthLib.Execution.State.State} {c : CallChoices} {s : CallSetup}
     (h : prepareCallIn tx ce state c = .ok s) :
     s.transaction.gas.toNat = tx.gas.getD (c.gasLimit.getD
-      (if tx.namesFee then ce.env else { ce.env with baseFeePerGas := fun _ => 0 }).gasLimit) := by
+      (if tx.namesFee then ce.blockEnv
+        else { ce.blockEnv with baseFeePerGas := fun _ => 0 }).gasLimit) := by
   unfold prepareCallIn at h
   simp only [bind, Except.bind] at h
   repeat' (split at h)

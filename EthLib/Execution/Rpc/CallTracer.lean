@@ -350,8 +350,8 @@ def CallTracer.record (config : CallTracerConfig) {fork : Fork} {Meter : Type} [
 /-- The frame of a transaction or a call, from the tracer at the end of its run.
 
 The run gives its error, its output and its gas used; `to` is the account called or created. -/
-def CallTracer.root (t : CallTracer) (kind : FrameKind) (sender : Address) (to : Option Address)
-    (value : U256) (gas gasUsed : Nat) (input output : ByteArray)
+def CallTracer.rootFrame (t : CallTracer) (kind : FrameKind) (sender : Address)
+    (to : Option Address) (value : U256) (gas gasUsed : Nat) (input output : ByteArray)
     (error : Option EvmError) : CallFrame :=
   let (logs, calls) := match t.stack.getLast? with
     | some o => (o.frame.logs.reverse, o.frame.calls.reverse)
@@ -366,7 +366,7 @@ def CallTracer.root (t : CallTracer) (kind : FrameKind) (sender : Address) (to :
 /-- The call trace of a transaction of `sender` to `target`, from its output and the tracer. -/
 def CallTracer.ofTransaction (t : CallTracer) (sender target : Address) (tx : Transaction)
     (output : TransactionOutput) : CallFrame :=
-  t.root (if tx.to.isNone then .create else .call) sender (some target) tx.value tx.gas.toNat
+  t.rootFrame (if tx.to.isNone then .create else .call) sender (some target) tx.value tx.gas.toNat
     output.gasUsed tx.data output.messageOutput output.error
 
 /-- Run a transaction on the block state `block` at `fork`, with the call tracer.

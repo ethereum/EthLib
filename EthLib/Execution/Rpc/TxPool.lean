@@ -45,7 +45,7 @@ def nonce (t : PoolTransaction) : Nat :=
   t.tx.nonce.toNat
 
 /-- The sender and the nonce of the transaction: a pool lists one transaction for each. -/
-def key (t : PoolTransaction) : Address × Nat :=
+def senderAndNonce (t : PoolTransaction) : Address × Nat :=
   (t.sender, t.nonce)
 
 end PoolTransaction
@@ -54,7 +54,7 @@ end PoolTransaction
 
 The source does not say which of two such transactions a pool lists. -/
 def keepFirst (pool : List PoolTransaction) : List PoolTransaction :=
-  pool.eraseDupsBy fun t u => t.key == u.key
+  pool.eraseDupsBy fun t u => t.senderAndNonce == u.senderAndNonce
 
 /-- The nonces of the transactions of a sender in the pool. -/
 def senderNonces (pool : List PoolTransaction) (sender : Address) : List Nat :=
@@ -72,8 +72,8 @@ def nonceRun (nonces : List Nat) : Nat → Nat → Nat
 /-- The count of the nonces of a sender that run without a gap from the next nonce of its account.
 
 A list of `k` nonces holds at most `k` nonces one after another, so `k` steps are enough. -/
-def pendingRun (pool : List PoolTransaction) (sender : Address) (next : Nat) : Nat :=
-  nonceRun (senderNonces pool sender) (senderNonces pool sender).length next
+def pendingRun (pool : List PoolTransaction) (sender : Address) (nextNonce : Nat) : Nat :=
+  nonceRun (senderNonces pool sender) (senderNonces pool sender).length nextNonce
 
 /-- Whether a transaction of the pool is pending, given the next nonce of each account.
 
@@ -82,9 +82,10 @@ def pendingRun (pool : List PoolTransaction) (sender : Address) (next : Nat) : N
 The nonce of the transaction is at least the next nonce of its sender.
 
 The pool holds a transaction of the sender for every nonce from that next nonce up to its own. -/
-def isPending (pool : List PoolTransaction) (next : Address → Nat) (t : PoolTransaction) :
+def isPending (pool : List PoolTransaction) (nextNonceOf : Address → Nat) (t : PoolTransaction) :
     Bool :=
-  next t.sender ≤ t.nonce && t.nonce < next t.sender + pendingRun pool t.sender (next t.sender)
+  nextNonceOf t.sender ≤ t.nonce &&
+    t.nonce < nextNonceOf t.sender + pendingRun pool t.sender (nextNonceOf t.sender)
 
 /-- Whether a transaction of the pool is queued, given the next nonce of each account.
 
@@ -95,9 +96,9 @@ A nonce below the next nonce of the account can never be included.
 So it is neither pending nor queued.
 
 A nonce at or above the bound of EIP-2681 still counts here: the pool is an input. -/
-def isQueued (pool : List PoolTransaction) (next : Address → Nat) (t : PoolTransaction) :
+def isQueued (pool : List PoolTransaction) (nextNonceOf : Address → Nat) (t : PoolTransaction) :
     Bool :=
-  next t.sender ≤ t.nonce && !isPending pool next t
+  nextNonceOf t.sender ≤ t.nonce && !isPending pool nextNonceOf t
 
 /-- The pending and the queued transactions of a pool. -/
 structure PoolSplit where
@@ -107,9 +108,9 @@ structure PoolSplit where
   queued : List PoolTransaction
 
 /-- The split of a pool, given the next nonce of each account. -/
-def poolSplit (pool : List PoolTransaction) (next : Address → Nat) : PoolSplit :=
-  { pending := (keepFirst pool).filter (isPending pool next)
-    queued := (keepFirst pool).filter (isQueued pool next) }
+def poolSplit (pool : List PoolTransaction) (nextNonceOf : Address → Nat) : PoolSplit :=
+  { pending := (keepFirst pool).filter (isPending pool nextNonceOf)
+    queued := (keepFirst pool).filter (isQueued pool nextNonceOf) }
 
 /-- The object `PendingTransactionInfo` of a transaction of the pool.
 

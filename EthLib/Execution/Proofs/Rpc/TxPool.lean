@@ -75,11 +75,12 @@ private theorem mem_senderNonces {pool : List PoolTransaction} {sender : Address
 /-- A transaction is pending exactly when its nonce is at least the next nonce of its account.
 
 Its sender must also have a pool transaction at each nonce from that next nonce up to its own. -/
-theorem isPending_iff {pool : List PoolTransaction} {next : Address → Nat}
+theorem isPending_iff {pool : List PoolTransaction} {nextNonceOf : Address → Nat}
     {t : PoolTransaction} :
-    isPending pool next t = true ↔
-      next t.sender ≤ t.nonce ∧
-        ∀ k, next t.sender ≤ k → k ≤ t.nonce → ∃ u ∈ pool, u.sender = t.sender ∧ u.nonce = k := by
+    isPending pool nextNonceOf t = true ↔
+      nextNonceOf t.sender ≤ t.nonce ∧
+        ∀ k, nextNonceOf t.sender ≤ k → k ≤ t.nonce →
+          ∃ u ∈ pool, u.sender = t.sender ∧ u.nonce = k := by
   simp only [isPending, pendingRun, Bool.and_eq_true, decide_eq_true_eq]
   -- The run of the nonces of the sender decides.
   constructor
@@ -87,16 +88,16 @@ theorem isPending_iff {pool : List PoolTransaction} {next : Address → Nat}
     refine ⟨h, fun k hk hk' => mem_senderNonces.mp ?_⟩
     exact ((lt_nonceRun_iff h).mp (of_decide_eq_true hn)).2 k hk hk'
   · rintro ⟨h, hall⟩
-    have hall' : ∀ k, next t.sender ≤ k → k ≤ t.nonce → k ∈ senderNonces pool t.sender :=
+    have hall' : ∀ k, nextNonceOf t.sender ≤ k → k ≤ t.nonce → k ∈ senderNonces pool t.sender :=
       fun k hk hk' => mem_senderNonces.mpr (hall k hk hk')
     exact ⟨h, decide_eq_true ((lt_nonceRun_iff h).mpr ⟨lt_add_length_of_forall_mem h hall', hall'⟩)⟩
 
 /-! ## One transaction per sender and nonce -/
 
-/-- The same key, read as the same sender and the same nonce. -/
-private theorem key_eq_iff {t u : PoolTransaction} :
-    t.key = u.key ↔ t.sender = u.sender ∧ t.nonce = u.nonce := by
-  simp [PoolTransaction.key]
+/-- The same sender and nonce, read as the same sender and the same nonce. -/
+private theorem senderAndNonce_eq_iff {t u : PoolTransaction} :
+    t.senderAndNonce = u.senderAndNonce ↔ t.sender = u.sender ∧ t.nonce = u.nonce := by
+  simp [PoolTransaction.senderAndNonce]
 
 /-- Each listed transaction is a transaction of the pool. -/
 theorem mem_of_mem_keepFirst {pool : List PoolTransaction} {t : PoolTransaction}
@@ -106,19 +107,20 @@ theorem mem_of_mem_keepFirst {pool : List PoolTransaction} {t : PoolTransaction}
 /-- Each transaction of the pool has a listed transaction with its sender and its nonce. -/
 theorem exists_mem_keepFirst {pool : List PoolTransaction} {u : PoolTransaction} (h : u ∈ pool) :
     ∃ t ∈ keepFirst pool, t.sender = u.sender ∧ t.nonce = u.nonce := by
-  -- The keys of the listed transactions are the keys of the pool.
-  have : u.key ∈ (pool.map (·.key)).eraseDups := List.mem_eraseDups.mpr (List.mem_map_of_mem h)
+  -- The senders and nonces of the listed transactions are those of the pool.
+  have : u.senderAndNonce ∈ (pool.map (·.senderAndNonce)).eraseDups :=
+    List.mem_eraseDups.mpr (List.mem_map_of_mem h)
   rw [← map_eraseDupsBy] at this
   obtain ⟨t, ht, hk⟩ := List.mem_map.mp this
-  exact ⟨t, ht, key_eq_iff.mp hk⟩
+  exact ⟨t, ht, senderAndNonce_eq_iff.mp hk⟩
 
 /-- No two listed transactions have the same sender and the same nonce. -/
 theorem pairwise_keepFirst (pool : List PoolTransaction) :
     (keepFirst pool).Pairwise fun t u => ¬(t.sender = u.sender ∧ t.nonce = u.nonce) := by
-  -- The keys of the listed transactions come once each.
-  have := nodup_eraseDups (pool.map (·.key))
+  -- The senders and nonces of the listed transactions come once each.
+  have := nodup_eraseDups (pool.map (·.senderAndNonce))
   rw [← map_eraseDupsBy] at this
-  exact (List.pairwise_map.mp this).imp fun hne he => hne (key_eq_iff.mpr he)
+  exact (List.pairwise_map.mp this).imp fun hne he => hne (senderAndNonce_eq_iff.mpr he)
 
 /-- A listed transaction comes first in the pool among those with its sender and its nonce. -/
 theorem exists_eq_append_of_mem_keepFirst {pool : List PoolTransaction} {t : PoolTransaction}
@@ -126,24 +128,24 @@ theorem exists_eq_append_of_mem_keepFirst {pool : List PoolTransaction} {t : Poo
     ∃ front back, pool = front ++ t :: back ∧
       ∀ u ∈ front, ¬(u.sender = t.sender ∧ u.nonce = t.nonce) := by
   obtain ⟨front, back, rfl, hfront⟩ := eq_append_cons_of_mem_eraseDupsBy _ _ h
-  exact ⟨front, back, rfl, fun u hu he => hfront u hu (key_eq_iff.mpr he)⟩
+  exact ⟨front, back, rfl, fun u hu he => hfront u hu (senderAndNonce_eq_iff.mpr he)⟩
 
 /-! ## The split -/
 
 /-- A listed transaction is pending or queued, never both, from the next nonce of its account. -/
-theorem mem_pending_iff_not_mem_queued {pool : List PoolTransaction} {next : Address → Nat}
-    {t : PoolTransaction} (h : t ∈ keepFirst pool) (hn : next t.sender ≤ t.nonce) :
-    t ∈ (poolSplit pool next).pending ↔ t ∉ (poolSplit pool next).queued := by
+theorem mem_pending_iff_not_mem_queued {pool : List PoolTransaction} {nextNonceOf : Address → Nat}
+    {t : PoolTransaction} (h : t ∈ keepFirst pool) (hn : nextNonceOf t.sender ≤ t.nonce) :
+    t ∈ (poolSplit pool nextNonceOf).pending ↔ t ∉ (poolSplit pool nextNonceOf).queued := by
   simp [poolSplit, List.mem_filter, isQueued, h, hn]
 
 /-- A transaction is queued exactly when it is listed and its sender misses a nonce in the pool.
 
 That nonce lies between the next nonce of the account and the nonce of the transaction. -/
-theorem mem_queued_iff {pool : List PoolTransaction} {next : Address → Nat}
+theorem mem_queued_iff {pool : List PoolTransaction} {nextNonceOf : Address → Nat}
     {t : PoolTransaction} :
-    t ∈ (poolSplit pool next).queued ↔
-      t ∈ keepFirst pool ∧ next t.sender ≤ t.nonce ∧
-        ∃ k, next t.sender ≤ k ∧ k ≤ t.nonce ∧
+    t ∈ (poolSplit pool nextNonceOf).queued ↔
+      t ∈ keepFirst pool ∧ nextNonceOf t.sender ≤ t.nonce ∧
+        ∃ k, nextNonceOf t.sender ≤ k ∧ k ≤ t.nonce ∧
           ∀ u ∈ pool, u.sender = t.sender → u.nonce ≠ k := by
   simp only [poolSplit, List.mem_filter, isQueued, Bool.and_eq_true, decide_eq_true_eq,
     Bool.not_eq_true', ← Bool.not_eq_true, isPending_iff]
@@ -159,18 +161,18 @@ theorem mem_queued_iff {pool : List PoolTransaction} {next : Address → Nat}
     exact hmiss u hu hus hun
 
 /-- A transaction below the next nonce of its account is neither pending nor queued. -/
-theorem not_mem_split_of_lt {pool : List PoolTransaction} {next : Address → Nat}
-    {t : PoolTransaction} (h : t.nonce < next t.sender) :
-    t ∉ (poolSplit pool next).pending ∧ t ∉ (poolSplit pool next).queued := by
+theorem not_mem_split_of_lt {pool : List PoolTransaction} {nextNonceOf : Address → Nat}
+    {t : PoolTransaction} (h : t.nonce < nextNonceOf t.sender) :
+    t ∉ (poolSplit pool nextNonceOf).pending ∧ t ∉ (poolSplit pool nextNonceOf).queued := by
   simp [poolSplit, List.mem_filter, isPending, isQueued, Nat.not_le.mpr h]
 
 /-- The pending nonces of a sender have no gap: they run from the next nonce of the account.
 
 Below a pending transaction, each nonce down to that next nonce also has a pending transaction. -/
-theorem exists_pending_of_le {pool : List PoolTransaction} {next : Address → Nat}
-    {t : PoolTransaction} (ht : t ∈ (poolSplit pool next).pending) {k : Nat}
-    (hk : next t.sender ≤ k) (hk' : k ≤ t.nonce) :
-    ∃ u ∈ (poolSplit pool next).pending, u.sender = t.sender ∧ u.nonce = k := by
+theorem exists_pending_of_le {pool : List PoolTransaction} {nextNonceOf : Address → Nat}
+    {t : PoolTransaction} (ht : t ∈ (poolSplit pool nextNonceOf).pending) {k : Nat}
+    (hk : nextNonceOf t.sender ≤ k) (hk' : k ≤ t.nonce) :
+    ∃ u ∈ (poolSplit pool nextNonceOf).pending, u.sender = t.sender ∧ u.nonce = k := by
   obtain ⟨-, hp⟩ := List.mem_filter.mp ht
   obtain ⟨-, hall⟩ := isPending_iff.mp hp
   -- The pool holds a transaction of the sender with nonce `k`, and one of them is listed.

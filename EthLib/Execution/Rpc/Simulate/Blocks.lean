@@ -389,7 +389,7 @@ structure SimulateStep where
   blocks : List SimulatedBlock
 
 /-- Simulate a block of the request after the empty blocks that fill the gap before it. -/
-def SimulateStep.next (config : ChainConfig) (base : RecentBlock) (validation : Bool)
+def SimulateStep.simulateNextBlock (config : ChainConfig) (base : RecentBlock) (validation : Bool)
     (blockTime : Nat) (s : SimulateStep) (planned : PlannedBlock × Fork) :
     Except RpcError SimulateStep := do
   let (b, fork) := planned
@@ -417,7 +417,8 @@ def ChainView.simulateBlocks (v : ChainView) (payload : SimulatePayload) (p : Bl
       number := plan.base.block.header.number, time := plan.base.block.header.timestamp.toNat
       blocks := [] }
   let s ← plan.blocks.foldlM
-    (SimulateStep.next v.config plan.base.recent payload.validation choices.blockTime) start
+    (SimulateStep.simulateNextBlock v.config plan.base.recent payload.validation
+      choices.blockTime) start
   return s.blocks
 
 /-! ## The call results -/

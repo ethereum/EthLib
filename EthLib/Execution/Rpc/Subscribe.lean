@@ -129,7 +129,7 @@ def subscriptionNotification (id : Nat) (result : Json) : Json :=
 /-- The subscriptions of a node, by identifier, and the next identifier. -/
 structure SubscriptionTable where
   /-- The identifier of the next subscription. -/
-  next : Nat := 0
+  nextId : Nat := 0
   /-- The active subscriptions, the latest first. -/
   active : List (Nat × SubscriptionKind) := []
 
@@ -141,7 +141,7 @@ The identifiers count from 0.
 
 The source asks only for a `uint`. -/
 def subscribe (s : SubscriptionTable) (k : SubscriptionKind) : Nat × SubscriptionTable :=
-  (s.next, { next := s.next + 1, active := (s.next, k) :: s.active })
+  (s.nextId, { nextId := s.nextId + 1, active := (s.nextId, k) :: s.active })
 
 /-- The identifier that `eth_unsubscribe` takes, its only parameter. -/
 def readId (params : List Json) : Except RpcError Nat := do

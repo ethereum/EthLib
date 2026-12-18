@@ -304,10 +304,11 @@ private theorem gaps_invariant {config : ChainConfig} {base : RecentBlock} {vali
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- A property that each gap block and the planned block keep holds after the next step. -/
-private theorem next_invariant {config : ChainConfig} {base : RecentBlock} {validation : Bool}
-    -- Take the block time, a property of a step, two steps, the planned block and its fork.
-    {blockTime : Nat} (Q : SimulateStep → Prop) {s s' : SimulateStep} {b : PlannedBlock}
-    {fork : Fork}
+private theorem simulateNextBlock_invariant {config : ChainConfig} {base : RecentBlock}
+    -- Take the validation flag, the block time, a property of a step and two steps.
+    {validation : Bool} {blockTime : Nat} (Q : SimulateStep → Prop) {s s' : SimulateStep}
+    -- Take the planned block and its fork.
+    {b : PlannedBlock} {fork : Fork}
     -- An empty block simulated at the next number after a step with `Q` keeps `Q`.
     (gapStep : ∀ (t : SimulateStep) fork n time chain budget blk, Q t → n = t.number + 1 →
       simulateBlock t.chain base fork n time {} validation t.budget = .ok (chain, budget, blk) →
@@ -320,10 +321,10 @@ private theorem next_invariant {config : ChainConfig} {base : RecentBlock} {vali
     -- The step `s` has `Q`.
     (hs : Q s)
     -- The next step from `s` with the planned block `b` at `fork` gives `s'`.
-    (h : SimulateStep.next config base validation blockTime s (b, fork) = .ok s') :
+    (h : SimulateStep.simulateNextBlock config base validation blockTime s (b, fork) = .ok s') :
     -- The step `s'` has `Q`.
     Q s' := by
-  simp only [SimulateStep.next] at h
+  simp only [SimulateStep.simulateNextBlock] at h
   obtain ⟨t, hGaps, h⟩ := bind_ok_iff.mp h
   obtain ⟨hQ, hNum⟩ := gaps_invariant Q gapStep s.number _ b.gap s t hs rfl hGaps
   obtain ⟨x, hBlk, h⟩ := bind_ok_iff.mp h
@@ -332,11 +333,11 @@ private theorem next_invariant {config : ChainConfig} {base : RecentBlock} {vali
   exact plannedStep t x.1 x.2.1 x.2.2 hQ hNum hBlk
 
 /-- After the next step, the last block has the number of the planned block. -/
-private theorem next_number {config : ChainConfig} {base : RecentBlock} {validation : Bool}
-    {blockTime : Nat} {s s' : SimulateStep} {b : PlannedBlock} {fork : Fork}
-    (h : SimulateStep.next config base validation blockTime s (b, fork) = .ok s') :
+private theorem simulateNextBlock_number {config : ChainConfig} {base : RecentBlock}
+    {validation : Bool} {blockTime : Nat} {s s' : SimulateStep} {b : PlannedBlock} {fork : Fork}
+    (h : SimulateStep.simulateNextBlock config base validation blockTime s (b, fork) = .ok s') :
     s'.number = b.number := by
-  simp only [SimulateStep.next] at h
+  simp only [SimulateStep.simulateNextBlock] at h
   obtain ⟨t, -, h⟩ := bind_ok_iff.mp h
   obtain ⟨x, -, h⟩ := bind_ok_iff.mp h
   simp only [pure, Except.pure, Except.ok.injEq] at h
@@ -486,7 +487,7 @@ theorem simulateBlocks_links {v : ChainView}
         checkOrder choices.blockTime num time (planBlocks choices.blockTime num time cs) =
           .ok () →
         Q t → t.number = num →
-        L.foldlM (SimulateStep.next v.config plan.base.recent payload.validation
+        L.foldlM (SimulateStep.simulateNextBlock v.config plan.base.recent payload.validation
           choices.blockTime) t = .ok t' →
         Q t' ∧ t'.number = num + PlannedBlock.count (L.map Prod.fst) by
       have hBase : v.canonical[i].hash = plan.base.hash := by
@@ -532,11 +533,12 @@ theorem simulateBlocks_links {v : ChainView}
         obtain ⟨b, fork⟩ := x
         simp only at hx
         subst hx
-        have hQmid : Q mid := next_invariant Q
+        have hQmid : Q mid := simulateNextBlock_invariant Q
           (fun u _ _ _ _ _ _ hu hn hBlk => links_snoc hu hn hBlk)
           (fun u _ _ _ hu hu' hBlk => links_snoc hu (by simp only at hu' h1 ⊢; omega) hBlk)
           ht hMid
-        obtain ⟨hQ', hNum'⟩ := ih _ _ cs mid t' hMap hOrder hQmid (next_number hMid) hRest
+        obtain ⟨hQ', hNum'⟩ :=
+          ih _ _ cs mid t' hMap hOrder hQmid (simulateNextBlock_number hMid) hRest
         refine ⟨hQ', ?_⟩
         simp only [PlannedBlock.count, List.map_cons, List.sum_cons] at hNum' ⊢
         simp only at h1
@@ -568,7 +570,7 @@ theorem simulateBlocks_forall {v : ChainView} {payload : SimulatePayload} {p : B
     let Q : SimulateStep → Prop := fun s => ∀ b ∈ s.blocks, P b
     suffices ∀ (L : List (PlannedBlock × Fork)) (t t' : SimulateStep),
         (∀ x ∈ L, x ∈ plan.blocks) → Q t →
-        L.foldlM (SimulateStep.next v.config plan.base.recent payload.validation
+        L.foldlM (SimulateStep.simulateNextBlock v.config plan.base.recent payload.validation
           choices.blockTime) t = .ok t' → Q t' from
       this plan.blocks _ s (fun _ hx => hx) (fun _ hb => absurd hb List.not_mem_nil) hFold
     intro L
@@ -583,7 +585,7 @@ theorem simulateBlocks_forall {v : ChainView} {payload : SimulatePayload} {p : B
       obtain ⟨mid, hMid, hRest⟩ := bind_ok_iff.mp hL
       refine ih mid t' (fun y hy => hx y (List.mem_cons_of_mem _ hy)) ?_ hRest
       obtain ⟨b, fork⟩ := x
-      refine next_invariant Q ?_ ?_ ht hMid
+      refine simulateNextBlock_invariant Q ?_ ?_ ht hMid
       · intro u fork n time chain budget blk hu _ hBlk c hc
         rcases List.mem_append.mp hc with hc | hc
         · exact hu c hc
