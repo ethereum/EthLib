@@ -353,7 +353,9 @@ def test_message_not_accepted_is_neither_delivered_nor_forwarded(
 
 def test_message_without_validation_result_is_ignored() -> None:
     state, out = _receive(A, Rpc(publish=(M,)), JOINED, validation={})
-    assert out == Out(events=((A, ("first_delivery", TOPIC, M_ID, ("ignore", "no validation result"))),))
+    assert out == Out(
+        events=((A, ("first_delivery", TOPIC, M_ID, ("ignore", "no validation result"))),)
+    )
     assert state.seen == ((M_ID, 1_000),)
 
 
@@ -712,7 +714,10 @@ def test_violation_comes_after_the_other_events_of_the_rpc() -> None:
     state, _ = _receive(A, Rpc(), JOINED)
     rpc = Rpc(publish=(M,), control=Control(extensions=PARTIAL))
     _, out = _receive(A, rpc, state)
-    assert out.events == ((A, ("first_delivery", TOPIC, M_ID, "accept")), (A, "extensions_after_first"))
+    assert out.events == (
+        (A, ("first_delivery", TOPIC, M_ID, "accept")),
+        (A, "extensions_after_first"),
+    )
 
 
 def test_later_rpc_without_extensions_changes_none() -> None:
