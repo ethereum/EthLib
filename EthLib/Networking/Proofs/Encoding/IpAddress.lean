@@ -268,7 +268,7 @@ theorem parseFields_map_hexGroup (ipv4Tail : Bool) :
     · rfl
     · simp
 
-/-- Fields separated by colons read as the fields one by one. -/
+/-- Text of fields separated by colons reads field by field. -/
 theorem parseGroups_intercalate (ipv4Tail : Bool) {fs : List (List Char)}
     (hf : ∀ f ∈ fs, f ≠ [] ∧ ':' ∉ f) :
     parseGroups ipv4Tail ([':'].intercalate fs) = parseFields ipv4Tail fs := by

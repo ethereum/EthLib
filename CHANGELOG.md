@@ -9,11 +9,14 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the IPv6 reader accepts every text form of [RFC 4291, section 2.2](https://www.rfc-editor.org/rfc/rfc4291#section-2.2): fields of one to four hexadecimal digits in either case, `::` for one or more zero groups, and a dotted decimal IPv4 tail ([#6769](https://github.com/ethereum/EthLib/pull/6769), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
-  `parseIpv6_intercalate` (new, `Networking/Proofs/Encoding/IpAddressForms.lean`) reads the forms without `::` as their groups.
-  `parseIpv6_intercalate_doubleColon` (new, same file) reads the forms with `::` as the groups before, zeros for the `::`, and the groups after.
+- In Lean, the IPv6 reader accepts every text form of [RFC 4291, section 2.2](https://www.rfc-editor.org/rfc/rfc4291#section-2.2) ([#6769](https://github.com/ethereum/EthLib/pull/6769), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  The forms are fields of one to four hexadecimal digits in either case, `::` for one or more zero groups, and an IPv4 tail in dotted decimal without leading zeros.
+  `parseIpv6_intercalate` (new, `Networking/Proofs/Encoding/IpAddressForms.lean`) shows that the reader reads the forms without `::` as the groups of their fields.
+  `parseIpv6_intercalate_doubleColon` (new, same file) shows that it reads the forms with `::` as the groups before, zeros for the `::`, and the groups after.
   `parseHexGroup_isSome` (new, same file) shows that one to four hexadecimal digits read as a group.
-  `splitDoubleColon_intercalate`, `splitDoubleColon_intercalate_append`, `splitDoubleColon_intercalate_colon` and `parseGroups_intercalate` (new, `Networking/Proofs/Encoding/IpAddress.lean`) state the split and the read for any fields without colons.
+  `parseHexGroup_map_toUpper` and `parseHexGroup_zero_cons` (new, same file) show that uppercase and a leading zero keep that group.
+  `splitDoubleColon_intercalate`, `splitDoubleColon_intercalate_append`, `splitDoubleColon_intercalate_colon` and `parseGroups_intercalate` (new, `Networking/Proofs/Encoding/IpAddress.lean`) state the split and the read for non-empty fields without colons.
+  The four lemmas about hexadecimal groups follow from them.
   The lemmas about hexadecimal groups now follow from them.
 - In Lean, with the mainnet preset, an adversary of `q` hash queries finds two different beacon states of one root, at a fork before Gloas, with probability at most `(q + 4 * 10516278374531)^2 / 2^256` ([#6768](https://github.com/ethereum/EthLib/pull/6768), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `prEvent_wins_beaconState_le_mainnet` (new, `Consensus/Proofs/StateRandomOracle.lean`) states it.

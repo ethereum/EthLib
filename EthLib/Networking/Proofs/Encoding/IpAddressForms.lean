@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Networking.Proofs.Encoding.IpAddress
+import EthLib.Base.Proofs.Hex
 
 /-!
 # Proofs: the IPv6 reader accepts every text form of RFC 4291
@@ -11,7 +12,9 @@ The first writes eight fields of one to four hexadecimal digits, separated by co
 
 The second writes one run of zero groups as `::`, and the third ends in an IPv4 address.
 
-The reader reads each form, and their combinations, as the groups that the text writes.
+The reader accepts each form, and their combinations, with each field read as its group.
+
+A field in uppercase or with leading zeros reads as the group of its lowercase form.
 
 [RFC 4291]: https://www.rfc-editor.org/rfc/rfc4291#section-2.2
 -/
@@ -91,6 +94,18 @@ theorem parseHexGroup_isSome {cs : List Char} (nonempty : cs ≠ []) (short : cs
   simp only [nonempty, false_or, show ¬4 < cs.length by omega, ite_false, Option.isSome_map]
   exact foldlM_hexValue_isSome_of 0 digits
 
+/-- A field reads as the same group in uppercase, so in either case. -/
+theorem parseHexGroup_map_toUpper (cs : List Char) :
+    parseHexGroup (cs.map Char.toUpper) = parseHexGroup cs := by
+  simp [parseHexGroup, List.foldlM_map, Base.hexValue?_toUpper]
+
+/-- A leading zero keeps the group that a field of one to three digits reads as. -/
+theorem parseHexGroup_zero_cons {cs : List Char} (nonempty : cs ≠ []) (short : cs.length ≤ 3) :
+    parseHexGroup ('0' :: cs) = parseHexGroup cs := by
+  have zero : Base.hexValue? '0' = some 0 := by decide
+  simp [parseHexGroup, List.foldlM_cons, zero, nonempty, show ¬4 < cs.length by omega,
+    show ¬4 < cs.length + 1 by omega]
+
 /-- The dotted decimal of two groups is not empty, and holds a dot and no colon. -/
 private theorem ipv4Text_ipv4OfGroups (high low : UInt16) :
     ipv4Text (ipv4OfGroups high low) ≠ [] ∧ ':' ∉ ipv4Text (ipv4OfGroups high low) ∧
@@ -169,7 +184,7 @@ private theorem map_toList_of_length {groups : List UInt16} (h : groups.length =
 
 /-- The reader reads the first and third forms of RFC 4291, without `::`, as their groups.
 
-Each field reads as a group by `parseHexGroup`, so it is one to four hexadecimal digits. -/
+A field reads as a group exactly when it is one to four hexadecimal digits. -/
 theorem parseIpv6_intercalate {ps : List (List Char × UInt16)}
     -- Each field of the text reads as its group.
     (hps : ∀ p ∈ ps, parseHexGroup p.1 = some p.2)
@@ -186,9 +201,9 @@ theorem parseIpv6_intercalate {ps : List (List Char × UInt16)}
     Option.bind_some]
   exact map_toList_of_length eight
 
-/-- The reader reads the second form of RFC 4291, with `::`, as its groups, with zeros for it.
+/-- The reader reads the second form of RFC 4291 as the groups around `::`, with zeros in its place.
 
-The text before `::` has hexadecimal fields only, and the text after it may end in IPv4. -/
+The text before `::` has hexadecimal fields only; the text after may end in an IPv4 address. -/
 theorem parseIpv6_intercalate_doubleColon {ls rs : List (List Char × UInt16)}
     -- Each field before the `::` reads as its group.
     (hls : ∀ p ∈ ls, parseHexGroup p.1 = some p.2)
