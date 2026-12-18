@@ -127,28 +127,29 @@ theorem processSyncAggregate_eq_result {altair : .altair ≤ fork} {aggregate : 
     run.membersOk, ensure, ↓reduceIte, bind, Except.bind]
   exact run.nextOk
 
-/-- What a successful sync aggregate step checked.
-
-This does not show that the signature is valid, or that each member key decodes. -/
-theorem processSyncAggregate_signed {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
+/-- What a successful sync aggregate step checked. -/
+theorem processSyncAggregate_signed
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    {aggregate : SyncAggregate preset}
+    -- The sync aggregate step succeeds with the state `after`.
     (computed : processSyncAggregate config checks state altair aggregate = .ok after) :
+    -- Some key list, domain, block root and signing root satisfy the facts below.
     ∃ pubkeys domain root signingRoot,
-      -- The key list is the stored aggregate key, or that key less the absent keys.
-      --
-      -- Otherwise it is the signing keys.
-      --
-      -- Only the case without the absent keys decodes keys while it computes the list.
+      -- The key list is the aggregate key, that key less the absent keys, or the signing keys.
       syncParticipantPubkeys (state.currentSyncCommittee altair).value aggregate.syncCommitteeBits =
+        -- Only the list less the absent keys decodes keys, so a member key need not decode.
         .ok pubkeys ∧
-      -- The computed root is the signing root of the block root at the slot before the state's.
-      --
-      -- Its domain is the sync committee domain at the epoch of that slot.
+      -- The domain is the sync committee domain at the epoch of the slot before the state's.
       getDomain config state DOMAIN_SYNC_COMMITTEE
         (some (computeEpochAtSlot preset (saturatingSub state.slot 1))) = .ok domain ∧
+      -- The block root is the root at the slot before the state's.
       getBlockRootAtSlot state (saturatingSub state.slot 1) = .ok root ∧
+      -- The computed root is the signing root of that block root under the domain.
       computeSigningRoot root domain = .ok signingRoot ∧
       -- The wrapper of the configured check accepted the computed key list and that root.
       syncAggregateVerify checks pubkeys (bytesOfVector signingRoot)
+        -- The checks are a parameter, so the signature need not be valid.
         aggregate.syncCommitteeSignature = true := by
   obtain ⟨run, -⟩ := processSyncAggregate_ok computed
   exact ⟨run.pubkeys, run.domain, run.root, run.signingRoot, run.pubkeysOk, run.domainOk,

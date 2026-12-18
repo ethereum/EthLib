@@ -91,24 +91,30 @@ private theorem maxEffectiveBalanceAtFork_le_drawCap (electra : .pectra ≤ fork
   · exact Nat.le_refl _
   · exact UInt64.le_iff_toNat_le.mp activationCap
 
-/-- From Electra, the epoch transition succeeds under bounds on the state.
-
-The vectors of slashed balances and of mixes are not empty. -/
+/-- From Electra, the epoch transition succeeds under bounds on the state. -/
 theorem processEpoch_total_of_electra {config : Config} {checks : SignatureChecks}
     {budget scoreBound ceiling : Nat}
+    -- The vector of slashed balances is not empty.
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+    -- The vector of mixes is not empty.
     [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- The divisors of the preset and the configuration are positive.
-    (positive : preset.DivisorsPositive) (configPositive : config.DivisorsPositive)
-    -- The block roots reach the previous epoch, and the hysteresis bands fit.
-    (roots : preset.RootsReachPreviousEpoch) (bands : preset.HysteresisBandsBelow)
+    -- The divisors of the preset are positive.
+    (positive : preset.DivisorsPositive)
+    -- The divisors of the configuration are positive.
+    (configPositive : config.DivisorsPositive)
+    -- An epoch has two slots at least, and the block roots reach the previous epoch.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- The hysteresis bands of the preset are below `2^63`.
+    (bands : preset.HysteresisBandsBelow)
     -- The rewards fit for the budget and an inactivity bound plus the bias.
     (fit : RewardsFit preset config budget (scoreBound + config.INACTIVITY_SCORE_BIAS.toNat))
     -- The ceiling on the balances after the rewards is below `2^63`.
     (half : preset.rewardsCeiling budget < 2 ^ 63)
-    -- The seed lookahead is shorter than the history of mixes, and a sync committee is not empty.
+    -- The seed lookahead is shorter than the history of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- A sync committee is not empty.
     (members : preset.SYNC_COMMITTEE_SIZE ≠ 0)
     -- From Gloas, the shuffle has at most 256 rounds.
     (rounds : .glamsterdam ≤ fork → preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
@@ -128,9 +134,12 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
         preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The validators plus the pending deposits are within the limit of the registry.
     (loaded : registryLoad state ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-    -- There is one balance, one flag set and one score per validator.
+    -- There is one balance for each validator.
     (matched : BalancesMatch state)
-    (sized : ParticipationMatches state) (scoresMatch : InactivityScoresMatch state)
+    -- Each list of participation flags has one entry for each validator.
+    (sized : ParticipationMatches state)
+    -- The list of inactivity scores has one entry for each validator.
+    (scoresMatch : InactivityScoresMatch state)
     -- Each effective balance is at most the largest one its credentials allow.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator)
@@ -140,40 +149,41 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (tripled : 3 * (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + effectiveBalanceSum state) < 2 ^ 64)
     -- Each balance is at most the budget.
     (funded : ∀ balance ∈ state.balances.data, balance.toNat ≤ budget)
-    -- Each inactivity score is at most the bound, and that bound plus the bias fits in 64 bits.
+    -- Each inactivity score is at most the score bound.
     (scored : ∀ score ∈ (state.inactivityScores (Nat.le_trans (by decide) electra)).data,
       score.toNat ≤ scoreBound)
+    -- The score bound plus the score bias fits in 64 bits.
     (scoreRoom : scoreBound + config.INACTIVITY_SCORE_BIAS.toNat < 2 ^ 64)
-    -- The total active balance and the balance behind each flag of the previous epoch are computed.
+    -- The total active balance is `total`.
     {total : Gwei} (active : getTotalActiveBalance state = .ok total)
     {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- The unslashed participants of each flag of the previous epoch hold its participating balance.
     (weighed : ∀ flagIndex, ∃ indices,
       getUnslashedParticipatingIndices state (Nat.le_trans (by decide) electra)
           flagIndex.val.toUInt64 (getPreviousEpoch state) = .ok indices ∧
         getTotalBalance state indices = .ok (participatingBalance flagIndex))
-    -- No flag of the previous epoch was set by more balance than is active now.
-    --
-    -- That is an assumption, not a consequence of validity, and the issuance bound needs it.
+    -- Assume, beyond validity, that no flag of the previous epoch has more balance than is active.
     (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
     -- The balances plus the pending deposits plus the issuance bound are below `2^63`.
     (supply : balanceSum state + pendingDepositSum state + preset.epochIssuance total.toNat <
       2 ^ 63)
-    -- The checkpoints are in order, and the current justified epoch is at most the previous epoch.
-    (ordered : CheckpointsOrdered state) (settled : JustifiedSettled state)
-    -- An epoch bounds the first activation epoch.
+    -- The finalized, previous justified and current justified epochs are in order.
+    (ordered : CheckpointsOrdered state)
+    -- The current justified epoch is at most the previous epoch.
+    (settled : JustifiedSettled state)
+    -- The epoch `ceiling` is at least the first epoch that a new activation or exit may take.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
-    -- It also bounds the end of the exit queue.
+    -- The end of the exit queue is at most `ceiling`.
     (queued : (state.earliestExitEpoch electra).toNat ≤ ceiling)
-    -- It also bounds every finite exit epoch.
+    -- Every finite exit epoch is at most `ceiling`.
     (exits : ∀ validator ∈ state.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
       validator.exitEpoch.toNat ≤ ceiling)
-    -- Add to that epoch the cost of the exits not yet started and the withdrawability delay.
-    --
-    -- The sum is below `2^64 - 1`.
+    -- The ceiling, the cost of unstarted exits and the withdrawability delay sum below `2^64 - 1`.
     (exitRoom : ceiling + exitCost preset state +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64 - 1)
-    -- The least churn and the largest shared churn are each at least one increment.
+    -- The least churn is at least one increment.
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
+    -- The largest churn shared by activations and exits is at least one increment.
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
     -- The churn carried for exits plus three times its ceiling fits in 64 bits.
@@ -186,11 +196,12 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (inside : ∀ consolidation ∈ (state.pendingConsolidations electra).data,
       consolidation.sourceIndex.toNat < state.validators.data.size ∧
         consolidation.targetIndex.toNat < state.validators.data.size)
-    -- The slashed balances fit, and so does their sum times the multiplier.
+    -- The sum of the slashed balances fits in 64 bits.
     (slashedFits : slashedBalanceSum state < 2 ^ 64)
+    -- That sum times the proportional slashing multiplier fits in 64 bits.
     (slashedProduct : slashedBalanceSum state *
       (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64)
-    -- The current epoch plus half the length of the vector of slashed balances fits too.
+    -- The current epoch plus half the length of the vector of slashed balances fits in 64 bits.
     (halfway : (getCurrentEpoch state).toNat + (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat <
       2 ^ 64)
     -- The list of history summaries has room for one more.
@@ -200,50 +211,65 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     (slots : .glamsterdam ≤ fork → 6 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The least balance to activate is at most the cap of a compounding validator.
     (activationCap : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The validators plus the pending deposits number at most `2^40`.
+    -- The validators plus the pending deposits, the load, number at most `2^40`.
     (few : registryLoad state ≤ 2 ^ 40)
-    -- That number times the size of a sync committee fits in 64 bits.
+    -- The load times the size of a sync committee fits in 64 bits.
     (syncRoom : preset.SYNC_COMMITTEE_SIZE.toNat * registryLoad state < 2 ^ 64)
-    -- From Gloas, so does that number times the size of a payload committee.
-    --
-    -- From Gloas, so does it times the committees per slot plus one, times the slots of an epoch.
-    (ptcRoom : .glamsterdam ≤ fork → preset.PTC_SIZE.toNat * registryLoad state < 2 ^ 64 ∧
+    -- From Gloas, two more products of the load fit in 64 bits.
+    (ptcRoom : .glamsterdam ≤ fork →
+      -- The load times the size of a payload committee fits in 64 bits.
+      preset.PTC_SIZE.toNat * registryLoad state < 2 ^ 64 ∧
+      -- The load times the committees per slot plus one, times the epoch slots, fits in 64 bits.
       registryLoad state * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
         preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- When the next epoch starts a sync committee period, take the state reached before that draw.
-    --
-    -- Every key of that state must pass validation.
+    -- When the next epoch starts a sync committee period, the keys that the draw reads are valid.
     (keys : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
+      -- The steps before the draw reach a state `ready`.
       ∀ ready, run (action config checks) readyStages state = .ok ready →
+        -- Each key of `ready` passes validation as a point.
         ∀ validator ∈ ready.validators.data,
           ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point)
-    -- Each draw must end on the state it reads, under the bounds of the draw.
-    --
-    -- No bound on the state makes a draw end, so that is assumed.
-    --
-    -- Each draw also needs a validator at its cap, which the steps take as an assumption.
-    (syncEnds : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
+    -- No bound on the state makes a draw end, so the end of the sync committee draw is assumed.
+    (syncEnds :
+      -- The assumption applies when the next epoch starts a sync committee period.
+      (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
+      -- The steps before the draw reach a state `ready`.
       ∀ ready, run (action config checks) readyStages state = .ok ready →
+        -- Each effective balance of `ready` is at most the cap of the draw.
         (∀ validator ∈ ready.validators.data,
           validator.effectiveBalance.toNat ≤ drawCap preset fork) →
+        -- The registry of `ready` holds at most `2^40` validators.
         ready.validators.data.size ≤ 2 ^ 40 →
+        -- The committee size times the registry size of `ready` fits in 64 bits.
         preset.SYNC_COMMITTEE_SIZE.toNat * ready.validators.data.size < 2 ^ 64 →
+        -- The draw ends on `ready`, which covers its need of a validator at its cap.
         SyncDrawEnds ready (getCurrentEpoch state + 1))
-    -- The other two draws are for the epoch one past the seed lookahead, from Fulu and from Gloas.
+    -- From Fulu, the proposer draws for the epoch one past the seed lookahead are assumed to end.
     (proposersEnd : .fusaka ≤ fork → ∀ synced,
+      -- The steps through the update of the sync committees reach the state `synced`.
       run (action config checks) (readyStages ++ [.syncCommittees]) state = .ok synced →
+        -- Each effective balance of `synced` is at most the cap of the draw.
         (∀ validator ∈ synced.validators.data,
           validator.effectiveBalance.toNat ≤ drawCap preset fork) →
+        -- The registry of `synced` holds at most `2^40` validators.
         synced.validators.data.size ≤ 2 ^ 40 →
+        -- The proposer draws for that epoch end on `synced`.
         ProposersDrawEnd synced (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1))
+    -- From Gloas, the payload committee draws for that same epoch are assumed to end.
     (ptcEnd : .glamsterdam ≤ fork → ∀ moved,
+      -- The steps through the proposer lookahead reach the state `moved`.
       run (action config checks) (readyStages ++ [.syncCommittees, .proposerLookahead]) state =
           .ok moved →
+        -- Each effective balance of `moved` is at most the cap of the draw.
         (∀ validator ∈ moved.validators.data,
           validator.effectiveBalance.toNat ≤ drawCap preset fork) →
+        -- The registry of `moved` holds at most `2^40` validators.
         moved.validators.data.size ≤ 2 ^ 40 →
+        -- The payload committee size times the registry size of `moved` fits in 64 bits.
         preset.PTC_SIZE.toNat * moved.validators.data.size < 2 ^ 64 →
+        -- The payload committee draws for that epoch end on `moved`.
         PtcDrawsEnd moved (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)) :
+    -- The epoch transition succeeds.
     ∃ after, processEpoch config checks state = .ok after := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
@@ -299,6 +325,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     .cons (action_cases.mpr justifiedOk)
       (.cons (action_cases.mpr (by simp only [Edge, altair, ↓reduceDIte]; exact inactiveOk))
       (.cons (action_cases.mpr rewardedOk) .nil))
+  -- The issuance bound needs that no flag of the previous epoch has more balance than is active.
   have supply3 := supply_le_of_head altair within
     (Nat.pos_of_ne_zero fun zero => positive.increment (UInt64.toNat_inj.mp zero))
     fit.perIncrement active weighed kept head

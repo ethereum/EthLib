@@ -492,22 +492,23 @@ private theorem addInclusionReward_exists_le
     by_cases first : attestation.proposerIndex.toNat = j <;>
       by_cases second : index.toNat = j <;> simp only [first, second, ↓reduceIte] <;> omega
 
-/-- A fold of inclusion rewards succeeds when each attester is ready and the entries have room.
-
-Each attester must have an earliest inclusion, with its proposer in the rewards and a delay.
-
-Its base reward must succeed, at most its weight.
-
-Each entry then rises by at most the sum of the weights. -/
+/-- A fold of inclusion rewards succeeds when each attester is ready and the entries have room. -/
 private theorem foldlM_addInclusionReward_exists_le {total : Gwei}
     {earliest : Array (Option (PendingAttestation preset))} (weight : ValidatorIndex → Nat) :
+    -- The claim holds for every list of attesters and every array of starting rewards.
     ∀ (attesters : List ValidatorIndex) (start : Array Gwei),
+      -- Assume each attester has an entry in the rewards.
       (∀ index ∈ attesters, index.toNat < start.size ∧
+        -- Each attester has an earliest inclusion, its proposer in the rewards and a nonzero delay.
         (∃ attestation, earliest.getD index.toNat none = some attestation ∧
           attestation.proposerIndex.toNat < start.size ∧ attestation.inclusionDelay ≠ 0) ∧
+        -- The base reward of each attester succeeds and is at most its weight.
         ∃ base, getBaseReward state total index = .ok base ∧ base.toNat ≤ weight index) →
+      -- Assume each entry plus the sum of the weights is less than `2 ^ 64`.
       (∀ j, (start.getD j 0).toNat + (attesters.map weight).sum < 2 ^ 64) →
+      -- The fold of the inclusion rewards over the attesters then succeeds with `result`.
       ∃ result, attesters.foldlM (addInclusionReward state total earliest) start = .ok result ∧
+        -- Each entry rises by at most the sum of the weights.
         ∀ j, (result.getD j 0).toNat ≤ (start.getD j 0).toNat + (attesters.map weight).sum
   | [], start, _, _ => ⟨start, rfl, fun j => by simp⟩
   | index :: rest, start, ready, fits => by
@@ -544,8 +545,10 @@ private theorem getInclusionDelayDeltas_exists_le
       state.validators.data[index.toNat]? = some validator →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardBoundBeforeAltair validator.effectiveBalance.toNat)
-    -- The signers of each recent pending attestation succeed, and each is as inclusion stored it.
-    (resolved : PendingResolved state) (wellFormed : PendingWellFormed state) :
+    -- The signers of each recent pending attestation succeed.
+    (resolved : PendingResolved state)
+    -- Each recent pending attestation is as inclusion in a block stored it.
+    (wellFormed : PendingWellFormed state) :
     -- The inclusion rewards and penalties succeed.
     ∃ rewards penalties, getInclusionDelayDeltas state before = .ok (rewards, penalties) ∧
       -- Each reward is at most the bound at the budget.
@@ -659,14 +662,18 @@ private theorem addInactivityPenalty_exists_ok
     (found : state.validators.data[index.toNat]? = some validator)
     -- The effective balance of the validator is at most the largest cap.
     (capped : validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
-    -- The base reward succeeds with `base`, at most `ceiling`.
-    (based : getBaseReward state total index = .ok base) (baseLe : base.toNat ≤ ceiling)
+    -- The base reward succeeds with `base`.
+    (based : getBaseReward state total index = .ok base)
+    -- The base reward is at most `ceiling`.
+    (baseLe : base.toNat ≤ ceiling)
     -- The delay of finality is at most the epoch bound.
     (delayLe : delay.toNat ≤ epochBound)
     -- Four times `ceiling` plus the largest cap times the epoch bound fits in 64 bits.
     (fits : 4 * ceiling + preset.largestEffectiveBalance * epochBound < 2 ^ 64)
-    -- The index is in the penalties, with a zero entry.
-    (inside : index.toNat < penalties.size) (zero : penalties.getD index.toNat 0 = 0) :
+    -- The index is in the penalties.
+    (inside : index.toNat < penalties.size)
+    -- The entry of the index in the penalties is zero.
+    (zero : penalties.getD index.toNat 0 = 0) :
     -- The inactivity penalty succeeds with new penalties `next`.
     ∃ next, addInactivityPenalty state total delay targetMatched penalties index = .ok next ∧
       -- The size of the penalties stays.
@@ -714,19 +721,25 @@ private theorem addInactivityPenalty_exists_ok
 private theorem getInactivityPenaltyDeltas_exists_le
     -- A configuration, a bound on the base rewards and a bound on the epoch.
     {config : Config} {ceiling epochBound : Nat}
-    -- Before Altair; an epoch has two slots and the buffer of block roots reaches the epoch before.
-    (before : fork < .altair) (roots : preset.RootsReachPreviousEpoch)
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- An epoch has two slots at least, and the buffer of block roots reaches the epoch before.
+    (roots : preset.RootsReachPreviousEpoch)
     -- The step runs at the last slot of an epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     -- The slot plus the length of the buffer of block roots fits in 64 bits.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
-    -- The current epoch is at most the epoch bound, and the registry is within its limit.
-    (horizon : (getCurrentEpoch state).toNat ≤ epochBound) (within : state.RegistryWithinLimit)
+    -- The current epoch is at most the epoch bound.
+    (horizon : (getCurrentEpoch state).toNat ≤ epochBound)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
     -- Each effective balance is at most the largest cap.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
-    -- The finalized epoch is at most the previous epoch, and the pending signers succeed.
-    (finalized : FinalizedSettled state) (resolved : PendingResolved state)
+    -- The finalized epoch is at most the previous epoch.
+    (finalized : FinalizedSettled state)
+    -- The signers of each recent pending attestation succeed.
+    (resolved : PendingResolved state)
     -- The total active balance succeeds with `total`.
     {total : Gwei} (totalOk : getTotalActiveBalance state = .ok total)
     -- Each base reward of the registry succeeds, at most `ceiling`.
@@ -853,12 +866,12 @@ private theorem sumDeltas_exists_ok {size : Nat} {first second third fourth : Ar
 
 /-- Before Altair, the rewards and penalties succeed under bounds on the state and the epoch. -/
 theorem processRewardsAndPenalties_total_of_lt_altair
-    -- A configuration, a budget on the balances and a bound on the epoch.
+    -- A configuration and two bounds, with the state as justification and finalization leave it.
     {config : Config} {budget epochBound : Nat}
-    -- Each hypothesis below is read on the state after justification and finalization.
-    --
-    -- The fork is before Altair, and the divisors of the preset are positive.
-    (before : fork < .altair) (positive : preset.DivisorsPositive)
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The divisors of the preset are positive.
+    (positive : preset.DivisorsPositive)
     -- An epoch has two slots at least, and its buffer of block roots reaches the epoch before.
     (roots : preset.RootsReachPreviousEpoch)
     -- The bounds before Altair fit in 64 bits.
@@ -869,8 +882,10 @@ theorem processRewardsAndPenalties_total_of_lt_altair
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     -- The current epoch is at most the epoch bound.
     (horizon : (getCurrentEpoch state).toNat ≤ epochBound)
-    -- The registry stays within its limit, with one balance for each validator.
-    (within : state.RegistryWithinLimit) (matched : BalancesMatch state)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The registry and the balances have one entry for each validator.
+    (matched : BalancesMatch state)
     -- Each effective balance is at most the largest cap, as the cap of its validator is.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)

@@ -194,16 +194,19 @@ private theorem Kept.epoch {config : Config} {electra : .pectra ≤ fork}
     getCurrentEpoch state = getCurrentEpoch start := by
   simp [getCurrentEpoch, kept.1]
 
-/-- An exit of an amount up to the sum of the effective balances spends churn within the bounds.
--/
-private theorem computeExitEpochAndUpdateChurn_kept {config : Config} {electra : .pectra ≤ fork}
+/-- An exit of at most the sum of the effective balances spends churn within the bounds. -/
+private theorem computeExitEpochAndUpdateChurn_kept {config : Config}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- The start of the pass, the current state, a bound on the exit epochs and an amount.
     {start state : BeaconState preset fork} {bound : Nat} {amount : Gwei}
     -- The churn quotient of exits is not 0.
     (quotient : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
       else config.CHURN_LIMIT_QUOTIENT) ≠ 0)
-    -- The registry of the start is within its limit, and its effective balances sum below `2^64`.
-    (within : start.RegistryWithinLimit) (summed : effectiveBalanceSum start < 2 ^ 64)
+    -- The registry of the start is within its limit.
+    (within : start.RegistryWithinLimit)
+    -- The effective balances of the start sum below `2^64`.
+    (summed : effectiveBalanceSum start < 2 ^ 64)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     -- The least churn per epoch is at least one increment.
@@ -366,14 +369,18 @@ private theorem putValidator_getElem?_ne {state : BeaconState preset fork} {inde
   exact Array.getElem?_set_ne inside (Ne.symm different)
 
 /-- An exit started within the bounds never raises the bound plus the cost at its position. -/
-private theorem initiateValidatorExit_kept {config : Config} {electra : .pectra ≤ fork}
+private theorem initiateValidatorExit_kept {config : Config}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- The start of the pass, the current state, a bound on the exit epochs and an index.
     {start state : BeaconState preset fork} {bound : Nat} {index : ValidatorIndex}
     -- The churn quotient of exits is not 0.
     (quotient : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
       else config.CHURN_LIMIT_QUOTIENT) ≠ 0)
-    -- The registry of the start is within its limit, and its effective balances sum below `2^64`.
-    (within : start.RegistryWithinLimit) (summed : effectiveBalanceSum start < 2 ^ 64)
+    -- The registry of the start is within its limit.
+    (within : start.RegistryWithinLimit)
+    -- The effective balances of the start sum below `2^64`.
+    (summed : effectiveBalanceSum start < 2 ^ 64)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     -- The least churn per epoch is at least one increment.
@@ -455,14 +462,18 @@ private theorem initiateValidatorExit_kept {config : Config} {electra : .pectra 
     simp [initiateValidatorExit, found, far, bind, Except.bind, pure, Except.pure]
 
 /-- One registry update from Electra never raises the bound plus the cost at its position. -/
-private theorem updateRegistryEntryElectra_kept {config : Config} {electra : .pectra ≤ fork}
+private theorem updateRegistryEntryElectra_kept {config : Config}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- The start of the pass, the current state, a bound, a position and the activation epoch.
     {start state : BeaconState preset fork} {bound index : Nat} {activationEpoch : Epoch}
     -- The churn quotient of exits is not 0.
     (quotient : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
       else config.CHURN_LIMIT_QUOTIENT) ≠ 0)
-    -- The registry of the start is within its limit, and its effective balances sum below `2^64`.
-    (within : start.RegistryWithinLimit) (summed : effectiveBalanceSum start < 2 ^ 64)
+    -- The registry of the start is within its limit.
+    (within : start.RegistryWithinLimit)
+    -- The effective balances of the start sum below `2^64`.
+    (summed : effectiveBalanceSum start < 2 ^ 64)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     -- The least churn per epoch is at least one increment.
@@ -604,18 +615,21 @@ private theorem exitCostAt_update {state other : BeaconState preset fork} {index
       have := exitCostAt_update same distinct inRest
       omega
 
-/-- The pass from Electra keeps the bounds, and never raises the bound plus the cost still owed.
--/
+/-- The pass from Electra keeps the bounds and never raises the bound plus the cost still owed. -/
 private theorem foldlM_updateRegistryEntryElectra_kept {config : Config}
-    -- From Electra, the start of the pass and the activation epoch.
-    {electra : .pectra ≤ fork} {start : BeaconState preset fork} {activationEpoch : Epoch}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    -- The start of the pass and the activation epoch.
+    {start : BeaconState preset fork} {activationEpoch : Epoch}
     -- A fixed list of distinct positions, over which the cost is counted.
     {positions : List Nat} (distinct : positions.Nodup)
     -- The churn quotient of exits is not 0.
     (quotient : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
       else config.CHURN_LIMIT_QUOTIENT) ≠ 0)
-    -- The registry of the start is within its limit, and its effective balances sum below `2^64`.
-    (within : start.RegistryWithinLimit) (summed : effectiveBalanceSum start < 2 ^ 64)
+    -- The registry of the start is within its limit.
+    (within : start.RegistryWithinLimit)
+    -- The effective balances of the start sum below `2^64`.
+    (summed : effectiveBalanceSum start < 2 ^ 64)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     -- The least churn per epoch is at least one increment.
@@ -666,13 +680,16 @@ private theorem foldlM_updateRegistryEntryElectra_kept {config : Config}
 
 /-- From Electra, registry updates succeed under a ceiling on the exit queue and room above it. -/
 theorem processRegistryUpdates_total_of_electra {config : Config}
-    -- A state, at Electra or later.
-    (state : BeaconState preset fork) (electra : .pectra ≤ fork)
+    (state : BeaconState preset fork)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     -- The churn quotient of exits is not 0.
     (quotient : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
       else config.CHURN_LIMIT_QUOTIENT) ≠ 0)
-    -- The registry must be within its limit, and the sum of its effective balances below `2^64`.
-    (within : state.RegistryWithinLimit) (summed : effectiveBalanceSum state < 2 ^ 64)
+    -- The registry must be within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The sum of the effective balances must be below `2^64`.
+    (summed : effectiveBalanceSum state < 2 ^ 64)
     -- The increment must be positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
     -- The least churn must be at least one increment.
@@ -758,8 +775,9 @@ theorem initiateValidatorExit_total_of_electra {config : Config}
     -- The churn quotient of exits is not 0, which a new exit needs.
     (quotient : (if .glamsterdam ≤ fork then config.CHURN_LIMIT_QUOTIENT_GLOAS
       else config.CHURN_LIMIT_QUOTIENT) ≠ 0)
-    -- The registry is within its limit, and its effective balances sum below `2^64`.
+    -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
+    -- The effective balances of the registry sum below `2^64`.
     (summed : effectiveBalanceSum state < 2 ^ 64)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)

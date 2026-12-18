@@ -42,9 +42,8 @@ theorem Preset.capDrain_le
         (preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat /
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt)) +
       -- The penalties cost the cap times the sum of the scores, over the bias times a quotient.
-      --
-      -- The scores sum to `epochs * scoreStart` plus the bias times 1 + 2 + ... + `epochs`.
       preset.MAX_EFFECTIVE_BALANCE.toNat * (epochs * scoreStart +
+          -- The scores sum to `epochs * scoreStart` plus the bias times 1 + 2 + ... + `epochs`.
           config.INACTIVITY_SCORE_BIAS.toNat * (epochs * (epochs + 1) / 2)) /
         (config.INACTIVITY_SCORE_BIAS.toNat *
           min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
@@ -135,11 +134,14 @@ private theorem AtCap.mono {epoch later : Epoch} {validator : Validator}
 
 /-- From Altair before Electra, an upgrade due before the Electra fork epoch carries the state. -/
 private theorem upgradeNext_early
-    -- The state before the upgrade, and the state after it, at a later fork.
+    -- The state before the upgrade.
     {pre : ForkedBeaconState preset}
+    -- The state after the upgrade, at a later fork.
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    -- The fork of `pre` is from Altair and before Electra.
-    (altair : .altair ≤ pre.fork) (before : pre.fork < .pectra)
+    -- The fork of `pre` is from Altair.
+    (altair : .altair ≤ pre.fork)
+    -- The fork of `pre` is before Electra.
+    (before : pre.fork < .pectra)
     -- The epoch of the slot is before the Electra fork epoch.
     (early : pre.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat <
       config.ELECTRA_FORK_EPOCH.toNat)
@@ -183,8 +185,10 @@ private theorem upgradeNext_early
 private theorem processUpgrades_early
     -- The state before the upgrades and the state after them.
     {forked after : ForkedBeaconState preset}
-    -- The fork of `forked` is from Altair and before Electra.
-    (altair : .altair ≤ forked.fork) (before : forked.fork < .pectra)
+    -- The fork of `forked` is from Altair.
+    (altair : .altair ≤ forked.fork)
+    -- The fork of `forked` is before Electra.
+    (before : forked.fork < .pectra)
     -- The epoch of the slot is before the Electra fork epoch.
     (early : forked.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat <
       config.ELECTRA_FORK_EPOCH.toNat)
@@ -418,18 +422,29 @@ private theorem Tracked.of_advanceSlotAcross
 /-- A run of slots keeps the tracked facts, before the Electra fork epoch. -/
 private theorem Tracked.of_advanceSlotsAcross {origin index : Nat} {validator : Validator}
     {balance : Gwei} {scoreStart limit : Nat}
+    -- The caps before and from Electra and the activation balance are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The cap is above the ejection balance.
     (ejection : config.EJECTION_BALANCE < preset.MAX_EFFECTIVE_BALANCE)
+    -- The inactivity penalty quotients of Altair and Bellatrix are positive.
     (quotients : 0 < min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
       preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX.toNat)
+    -- The balance is at least the cap plus the drain of the epochs up to that of the last slot.
     (funded : preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capDrain config scoreStart
       (limit / preset.SLOTS_PER_EPOCH.toNat - origin) ≤ balance.toNat)
+    -- The epoch of the last slot is before the Electra fork epoch.
     (electra : limit / preset.SLOTS_PER_EPOCH.toNat < config.ELECTRA_FORK_EPOCH.toNat) :
+    -- The claim holds for every count of slots, from a state `start` to a state `reached`.
     ∀ (steps : Nat) {start reached : ForkedBeaconState preset},
+      -- Assume the state `start` keeps the tracked facts.
       Tracked config origin index validator balance scoreStart start →
+      -- Assume the slot of `start` plus the count is at most the last slot.
       start.state.slot.toNat + steps ≤ limit →
+      -- Assume the run of that many slots takes `start` to `reached`.
       advanceSlotsAcross config checks steps start = .ok reached →
+      -- The state `reached` then keeps the tracked facts.
       Tracked config origin index validator balance scoreStart reached ∧
+        -- The slot of `reached` is the slot of `start` plus the count.
         reached.state.slot.toNat = start.state.slot.toNat + steps
   | 0, start, reached, holds, _, computed => by
     simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
@@ -448,8 +463,10 @@ private theorem Tracked.of_advanceSlotsAcross {origin index : Nat} {validator : 
 theorem runHypotheses_of_quiet_altair
     -- The state the run starts from, and its count of slots.
     {forked : ForkedBeaconState preset} {count : Nat}
-    -- The fork of the state is from Altair and before Electra.
-    (altair : .altair ≤ forked.fork) (before : forked.fork < .pectra)
+    -- The fork of the state is from Altair.
+    (altair : .altair ≤ forked.fork)
+    -- The fork of the state is before Electra.
+    (before : forked.fork < .pectra)
     -- The caps before and from Electra and the activation balance are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The cap is above the ejection balance.

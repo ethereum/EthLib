@@ -47,13 +47,22 @@ private theorem processEffectiveBalanceUpdates_mem {after : BeaconState preset f
 /-- From Altair and before Electra, the epoch transition succeeds under bounds on the state. -/
 theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : SignatureChecks}
     {budget scoreBound ceiling : Nat}
+    -- The vector of slashed balances is not empty.
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+    -- The vector of mixes is not empty.
     [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
-    (altair : .altair ≤ fork) (before : fork < .pectra)
-    -- The divisors of the preset and the configuration are positive.
-    (positive : preset.DivisorsPositive) (configPositive : config.DivisorsPositive)
-    -- The block roots reach the previous epoch, and the hysteresis bands fit.
-    (roots : preset.RootsReachPreviousEpoch) (bands : preset.HysteresisBandsBelow)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- The divisors of the preset are positive.
+    (positive : preset.DivisorsPositive)
+    -- The divisors of the configuration are positive.
+    (configPositive : config.DivisorsPositive)
+    -- An epoch has two slots at least, and the block roots reach the previous epoch.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- The hysteresis bands of the preset are below `2^63`.
+    (bands : preset.HysteresisBandsBelow)
     -- The rewards fit for the budget and the score bound plus the bias.
     (fit : RewardsFit preset config budget (scoreBound + config.INACTIVITY_SCORE_BIAS.toNat))
     -- The ceiling on the balances after the rewards is below `2^63`.
@@ -69,70 +78,88 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
     -- The next epoch plus the length of the history of mixes fits in 64 bits.
     (epochRoom : (getCurrentEpoch state).toNat + 1 + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat <
       2 ^ 64)
-    -- The registry is within its limit, with one balance, one score and one flag set per validator.
-    (within : state.RegistryWithinLimit) (matched : BalancesMatch state)
-    (sized : ParticipationMatches state) (scoresMatch : InactivityScoresMatch state)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- There is one balance for each validator.
+    (matched : BalancesMatch state)
+    -- Each list of participation flags has one entry for each validator.
+    (sized : ParticipationMatches state)
+    -- The list of inactivity scores has one entry for each validator.
+    (scoresMatch : InactivityScoresMatch state)
     -- Each effective balance is at most the cap of the draw.
     (drawCapped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
     -- The sum of the effective balances is at most the budget.
     (summed : effectiveBalanceSum state ≤ budget)
-    -- Three times that sum plus one increment fits in 64 bits.
+    -- Three times the sum of one increment and that sum fits in 64 bits.
     (tripled : 3 * (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + effectiveBalanceSum state) < 2 ^ 64)
     -- Each balance is at most the budget.
     (funded : ∀ balance ∈ state.balances.data, balance.toNat ≤ budget)
-    -- Each inactivity score is at most a bound, and that bound plus the bias fits in 64 bits.
+    -- Each inactivity score is at most the score bound.
     (scored : ∀ score ∈ (state.inactivityScores altair).data, score.toNat ≤ scoreBound)
+    -- The score bound plus the score bias fits in 64 bits.
     (scoreRoom : scoreBound + config.INACTIVITY_SCORE_BIAS.toNat < 2 ^ 64)
-    -- The checkpoints are in order, and the current justified epoch is at most the previous epoch.
-    (ordered : CheckpointsOrdered state) (settled : JustifiedSettled state)
-    -- An epoch bounds the first activation epoch and every finite exit epoch, with room above it.
+    -- The finalized, previous justified and current justified epochs are in order.
+    (ordered : CheckpointsOrdered state)
+    -- The current justified epoch is at most the previous epoch.
+    (settled : JustifiedSettled state)
+    -- The epoch `ceiling` is at least the first epoch that a new activation or exit may take.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
+    -- Every finite exit epoch is at most `ceiling`.
     (exits : ∀ validator ∈ state.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
       validator.exitEpoch.toNat ≤ ceiling)
+    -- The ceiling plus the registry size plus the withdrawability delay fits in 64 bits.
     (exitRoom : ceiling + state.validators.data.size +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64)
-    -- The slashed balances fit, and so does their sum times the multiplier.
+    -- The sum of the slashed balances fits in 64 bits.
     (slashedFits : slashedBalanceSum state < 2 ^ 64)
+    -- That sum times the proportional slashing multiplier fits in 64 bits.
     (slashedProduct : slashedBalanceSum state *
       (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64)
-    -- The epoch plus half the vector of slashed balances fits too.
+    -- The current epoch plus half the length of the vector of slashed balances fits in 64 bits.
     (halfway : (getCurrentEpoch state).toNat + (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat <
       2 ^ 64)
     -- Each increment count times the sum of the effective balances fits in 64 bits.
     (product : ∀ validator ∈ state.validators.data,
       (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat *
         effectiveBalanceSum state < 2 ^ 64)
-    -- The list of history entries of the fork has room for one more.
+    -- Before Capella, the list of historical roots has room for one more entry.
     (rootsRoom : fork < .shapella →
       state.historicalRoots.data.size < preset.HISTORICAL_ROOTS_LIMIT.toNat)
+    -- From Capella, the list of historical summaries has room for one more entry.
     (summariesRoom : ∀ capella : .shapella ≤ fork,
       (state.historicalSummaries capella).data.size < preset.HISTORICAL_ROOTS_LIMIT.toNat)
-    -- When the next epoch starts a sync committee period, a new committee is drawn.
-    --
-    -- The draw needs valid keys, read in the state that the steps before the draw reach.
+    -- When the next epoch starts a sync committee period, the keys that the draw reads are valid.
     (keys : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
+      -- The steps before the draw reach a state `ready`.
       ∀ ready, run (action config checks) (prefixStages ++ middleStages ++ [.participation])
           state = .ok ready →
+        -- Each key of `ready` passes validation as a point.
         ∀ validator ∈ ready.validators.data,
           ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point)
-    -- The registry must then hold at most `2^40` validators.
+    -- If a sync committee period starts at the next epoch, there are at most `2^40` validators.
     (few : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
       state.validators.data.size ≤ 2 ^ 40)
-    -- The committee size times the registry size must also fit in 64 bits.
+    -- If such a period starts next, the committee size times the registry size fits in 64 bits.
     (syncRoom : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
       preset.SYNC_COMMITTEE_SIZE.toNat * state.validators.data.size < 2 ^ 64)
-    -- The draw must end under those bounds, on the state that the steps before the draw compute.
-    --
-    -- So that is an assumption on the steps, not a bound on the state.
-    (ends : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
+    -- The end of the draw is an assumption on the steps, not a bound on the state.
+    (ends :
+      -- The assumption applies when the next epoch starts a sync committee period.
+      (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
+      -- The steps before the draw reach a state `ready`.
       ∀ ready, run (action config checks) (prefixStages ++ middleStages ++ [.participation])
           state = .ok ready →
+        -- Each effective balance of `ready` is at most the cap of the draw.
         (∀ validator ∈ ready.validators.data,
           validator.effectiveBalance.toNat ≤ drawCap preset fork) →
+        -- The registry of `ready` holds at most `2^40` validators.
         ready.validators.data.size ≤ 2 ^ 40 →
+        -- The committee size times the registry size of `ready` fits in 64 bits.
         preset.SYNC_COMMITTEE_SIZE.toNat * ready.validators.data.size < 2 ^ 64 →
+        -- Under those bounds, the draw of the sync committee for the next epoch ends on `ready`.
         SyncDrawEnds ready (getCurrentEpoch state + 1)) :
+    -- The epoch transition succeeds.
     ∃ after, processEpoch config checks state = .ok after := by
   have notElectra : ¬Fork.pectra ≤ fork := Nat.not_le_of_lt before
   have notGloas : ¬Fork.glamsterdam ≤ fork := fun gloas =>

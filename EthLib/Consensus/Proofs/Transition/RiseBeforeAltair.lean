@@ -187,13 +187,12 @@ private theorem active_of_getUnslashedAttestingIndices {state : BeaconState pres
     (wellFormed : PendingWellFormed state)
     -- The fork is before Altair.
     (before : fork < .altair)
-    -- Some pending attestations.
     {attestations : Array (PendingAttestation preset)}
-    -- Each of them is a pending attestation of the previous epoch.
+    -- Each of `attestations` is a pending attestation of the previous epoch.
     (sub : ∀ attestation ∈ attestations,
       attestation ∈ (state.previousEpochAttestations before).data)
-    -- Their unslashed attesting indices are `attesters`.
     {attesters : List ValidatorIndex}
+    -- Their unslashed attesting indices are `attesters`.
     (listed : getUnslashedAttestingIndices state attestations = .ok attesters) :
     -- Each of those validator indices is active at the previous epoch.
     ∀ index ∈ attesters, isActiveAt state (getPreviousEpoch state) index.toNat = true := by
@@ -204,49 +203,50 @@ private theorem active_of_getUnslashedAttestingIndices {state : BeaconState pres
     simpa [recentPending] using sub attestation pending
   simpa using wellFormed.signer_active before recent ok signed
 
-/-- Before Altair, the end of an epoch raises a balance by at most its credit and an includer share.
-
-The credit pays the source, target and head votes and the inclusion of the validator.
-
-The base reward is any bound on each successful read of it at each position.
-
-The includer shares go to the proposers that included the previous epoch's pending attestations.
-
-They sum to at most the proposer share of the base rewards of the previous epoch's validators.
-
-The pending attestations must be well formed. -/
+/-- Before Altair, an epoch end raises a balance by at most its credit and an includer share. -/
 theorem processRewardsAndPenalties_credit_le_of_lt_altair {state after : BeaconState preset fork}
-    (before : fork < .altair) (within : state.RegistryWithinLimit)
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The registry holds at most `VALIDATOR_REGISTRY_LIMIT` validators.
+    (within : state.RegistryWithinLimit)
+    -- The pending attestations of the state are well formed.
     (wellFormed : PendingWellFormed state)
+    -- The rewards and penalties step takes `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after)
+    -- The function `base` bounds each successful read of the base reward at each position.
     {base : ℕ → ℕ} (based : ∀ j < state.validators.data.size, ∀ total reward,
       getTotalActiveBalance state = .ok total →
       getBaseReward state total j.toUInt64 = .ok reward → reward.toNat ≤ base j) :
+    -- The value `inc` is the effective balance increment.
     let inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+    -- The set `positions` holds the positions of the registry.
     let positions := Finset.range state.validators.data.size
+    -- The value `effective i` is the effective balance at position `i`, or zero without one.
     let effective (i : ℕ) := ((state.validators.data[i]?).map (·.effectiveBalance.toNat)).getD 0
+    -- The test `previous i` says whether position `i` is active in the previous epoch.
     let previous (i : ℕ) := isActiveAt state (getPreviousEpoch state) i
     -- The total is the active effective balance, at least one increment.
     let total := max inc
       (∑ i ∈ positions with isActiveAt state (getCurrentEpoch state) i, effective i)
-    -- The numerator is the effective balance active in the previous epoch, in increments.
-    --
-    -- The denominator is the total, in increments.
-    --
-    -- Both are at least one.
+    -- The numerator is the effective balance active in the previous epoch, in whole increments.
     let num := max 1 ((∑ i ∈ positions with previous i, effective i) / inc)
+    -- The denominator is the total in whole increments, and both are at least one.
     let den := max 1 (total / inc)
+    -- Some function `includer` gives the includer share of each position.
     ∃ includer : ℕ → ℕ,
-      -- Each vote pays at most the base reward, scaled by the larger of the two counts.
-      --
-      -- The inclusion pays at most the base reward.
+      -- At each position `j` of the registry, the balance after is at most a bound.
       (∀ j < state.validators.data.size,
         ((after.balances.data[j]?).map (·.toNat)).getD 0 ≤
+          -- The bound is the balance before, plus a credit and the includer share of `j`.
           ((state.balances.data[j]?).map (·.toNat)).getD 0 +
-            (3 * (base j * max num den / den) + base j) + includer j) ∧
+            -- The source, target and head votes each credit at most `base j * max num den / den`.
+            (3 * (base j * max num den / den) +
+              -- The inclusion of the validator credits at most `base j`.
+              base j) + includer j) ∧
       -- Only a proposer named by a pending attestation of the previous epoch has a share.
       (∀ j, includer j ≠ 0 → ∃ attestation ∈ (state.previousEpochAttestations before).data,
         attestation.proposerIndex.toNat = j) ∧
+      -- The shares sum to at most the proposer shares of `base` where `previous` holds.
       ∑ j ∈ positions, includer j ≤
         ∑ j ∈ positions with previous j, base j / preset.PROPOSER_REWARD_QUOTIENT.toNat := by
   intro inc positions effective previous total num den

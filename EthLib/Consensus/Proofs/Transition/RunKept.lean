@@ -190,26 +190,25 @@ theorem runKept_of_processSlots_of_stateTransition {middle : Slot}
     (fun ok => runKept_processSlots ok) (fun ok => runKept_processBlock ok)
     midOk atOrAfter computed
 
-/-- A run keeps the active indices and the attester seed of each early enough epoch.
-
-The epoch is at most the start's current epoch plus `MIN_SEED_LOOKAHEAD`.
-
-The epoch must also be at most the fixed epoch of activity of the start.
-
-The run must end before the mix that the seed of the epoch reads is written again. -/
-private theorem RunKept.seedKept (run : RunKept state after)
+/-- A run keeps the active indices and the attester seed of each early enough epoch. -/
+private theorem RunKept.seedKept
+    -- The state `after` follows `state` by a run of slots and blocks within one fork.
+    (run : RunKept state after)
     {epoch : Epoch}
-    -- The seed of an epoch reads the mix `MIN_SEED_LOOKAHEAD + 1` epochs before it.
-    --
-    -- That mix is final if the epoch is at most `MIN_SEED_LOOKAHEAD` after the epoch of the start.
+    -- The epoch is at most the current epoch of `state` plus `MIN_SEED_LOOKAHEAD`.
     (final : epoch.toNat ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The epoch is at most the epoch up to which the activity of `state` is fixed.
     (fixed : epoch ≤ activityFixedEpoch state)
-    -- A run keeps that mix while it stays within the ring of mixes.
+    -- The run ends before the mix that the seed of the epoch reads is written again.
     (inRing : (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- The active indices of the epoch are the same in both states.
     getActiveValidatorIndices after epoch = getActiveValidatorIndices state epoch ∧
+      -- The checked active indices of the epoch are the same in both states.
       getActiveValidatorIndicesChecked after epoch = getActiveValidatorIndicesChecked state epoch ∧
+      -- The attester seed of the epoch is the same in both states.
       getSeed after epoch DOMAIN_BEACON_ATTESTER = getSeed state epoch DOMAIN_BEACON_ATTESTER := by
+  -- The seed reads the mix `MIN_SEED_LOOKAHEAD + 1` epochs before the epoch, final by the bound.
   refine ⟨run.active.getActiveValidatorIndices_eq fixed,
     run.active.getActiveValidatorIndicesChecked_eq fixed,
     getSeed_eq_of_mix _ fun shifted reads => run.mixes shifted fun written low high same => ?_⟩
@@ -288,8 +287,10 @@ theorem RunKept.committees_count (run : RunKept state after) {epoch : Epoch}
 
 /-- Two runs from one state agree on the committees of an epoch, and on their count per slot. -/
 theorem RunKept.committees_agree {common other : BeaconState preset fork}
-    -- Both runs use one setting of the signature checks.
-    (one : RunKept common state) (two : RunKept common other) {epoch : Epoch}
+    -- The state `state` follows the common state by a run of slots and blocks within one fork.
+    (one : RunKept common state)
+    -- The state `other` follows the common state by a run of slots and blocks within one fork.
+    (two : RunKept common other) {epoch : Epoch}
     -- The epoch is at most the current epoch of the common state plus `MIN_SEED_LOOKAHEAD`.
     (final : epoch.toNat ≤ (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The epoch is at most the epoch up to which the activity of the common state is fixed.

@@ -368,14 +368,22 @@ theorem processBlock_pending {block : BeaconBlock preset fork}
     (delay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
     -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The pending attestations of `state` are well formed and resolved.
-    (wellFormed : PendingWellFormed state) (resolved : PendingResolved state)
-    -- Their targets and sources match the epoch of their list, and the early checkpoints are equal.
-    (voted : PendingVoted Set.univ state) (early : JustifiedEarly state)
+    -- Before Altair, the pending attestations of `state` are well formed.
+    (wellFormed : PendingWellFormed state)
+    -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved state)
+    -- Each pending attestation of `state` has the slot epoch, target and source of its list.
+    (voted : PendingVoted Set.univ state)
+    -- In the first two epochs, the previous and current justified checkpoints are equal.
+    (early : JustifiedEarly state)
     -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
-    -- The pending attestations of `after` are well formed and resolved, with matching links.
-    PendingWellFormed after ∧ PendingResolved after ∧ PendingVoted Set.univ after ∧
+    -- Before Altair, the pending attestations of `after` are well formed.
+    PendingWellFormed after ∧
+      -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+      PendingResolved after ∧
+      -- Each pending attestation of `after` has the slot epoch, target and source of its list.
+      PendingVoted Set.univ after ∧
       -- At every fork, the early justified checkpoints stay equal.
       JustifiedEarly after := by
   -- Before Altair, the pending attestations stay well formed and resolved.
@@ -398,15 +406,23 @@ theorem stateTransitionAcross_pending
     (delay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
     -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The pending attestations of `forked` are well formed and resolved.
-    (wellFormed : PendingWellFormed forked.state) (resolved : PendingResolved forked.state)
-    -- Their targets and sources match the epoch of their list, and the early checkpoints are equal.
-    (voted : PendingVoted Set.univ forked.state) (early : JustifiedEarly forked.state)
+    -- Before Altair, the pending attestations of `forked` are well formed.
+    (wellFormed : PendingWellFormed forked.state)
+    -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved forked.state)
+    -- Each pending attestation of `forked` has the slot epoch, target and source of its list.
+    (voted : PendingVoted Set.univ forked.state)
+    -- In the first two epochs, the previous and current justified checkpoints are equal.
+    (early : JustifiedEarly forked.state)
     -- The transition with the block, across the upgrades on the way, gives `after`.
     (computed :
       stateTransitionAcross config checks engine forked signed validateResult = .ok after) :
-    -- The pending attestations of `after` are well formed and resolved, with matching links.
-    PendingWellFormed after ∧ PendingResolved after ∧ PendingVoted Set.univ after ∧
+    -- Before Altair, the pending attestations of `after` are well formed.
+    PendingWellFormed after ∧
+      -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+      PendingResolved after ∧
+      -- Each pending attestation of `after` has the slot epoch, target and source of its list.
+      PendingVoted Set.univ after ∧
       -- At every fork, the early justified checkpoints stay equal.
       JustifiedEarly after := by
   -- The state advances to the slot of the block, with the upgrades on the way.

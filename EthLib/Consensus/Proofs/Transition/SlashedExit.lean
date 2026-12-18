@@ -190,9 +190,11 @@ theorem Run.newly_slashed_initial_exited_unwithdrawable {x y : ForkedBeaconState
     (run : Run config checks x y)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
-    -- The position `i` holds `v` in `x` and `w` in `y`.
+    -- The position is `i`, and `v` and `w` are validator records.
     (i : Nat) (v w : Validator)
+    -- The position `i` holds `v` in `x`.
     (before : x.state.validators.data[i]? = some v)
+    -- The position `i` holds `w` in `y`.
     (after : y.state.validators.data[i]? = some w)
     -- The validator `v` is not slashed.
     (unslashed : v.slashed = false)
@@ -216,9 +218,11 @@ theorem Run.newly_slashed_withdrawableEpoch {x y : ForkedBeaconState preset}
     (caps : CapOrder preset)
     -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The position `i` holds `v` in `x` and `w` in `y`.
+    -- The position is `i`, and `v` and `w` are validator records.
     (i : Nat) (v w : Validator)
+    -- The position `i` holds `v` in `x`.
     (before : x.state.validators.data[i]? = some v)
+    -- The position `i` holds `w` in `y`.
     (after : y.state.validators.data[i]? = some w)
     -- The validator `v` is not slashed.
     (unslashed : v.slashed = false)
@@ -239,9 +243,11 @@ theorem EpochTrace.slashed_withdrawableEpoch_mono
     -- The stages of justification, inactivity, rewards and the registry take `s` to `t`.
     (trace : EpochTrace (EpochStage.action config checks)
       [.justification, .inactivity, .rewards, .registry] s t)
-    -- The position `i` holds `v` in `s` and `w` in `t`.
+    -- The position is `i`, and `v` and `w` are validator records.
     (i : Nat) (v w : Validator)
+    -- The position `i` holds `v` in `s`.
     (before : s.validators.data[i]? = some v)
+    -- The position `i` holds `w` in `t`.
     (after : t.validators.data[i]? = some w)
     -- The validator `v` is slashed.
     (slashed : v.slashed = true)
@@ -288,9 +294,12 @@ theorem Run.slashed_withdrawableEpoch_mono_epoch
     (cached : processSlot outer.state = .ok s)
     -- The stages take `s` to `t`.
     (trace : EpochTrace (EpochStage.action config checks) stages s t)
-    -- The position `i` holds `v` in `x` and `w` in `t`.
+    -- The position is `i`, and `v` and `w` are validator records.
     (i : Nat) (v w : Validator)
-    (before : x.state.validators.data[i]? = some v) (after : t.validators.data[i]? = some w)
+    -- The position `i` holds `v` in `x`.
+    (before : x.state.validators.data[i]? = some v)
+    -- The position `i` holds `w` in `t`.
+    (after : t.validators.data[i]? = some w)
     -- The validator `v` is slashed.
     (slashed : v.slashed = true)
     -- The exit epoch of `v` is assigned.
@@ -316,9 +325,11 @@ theorem Run.slashed_withdrawable_eq {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
-    -- The position `i` holds `v` in `x` and `w` in `y`.
+    -- The position is `i`, and `v` and `w` are validator records.
     (i : Nat) (v w : Validator)
+    -- The position `i` holds `v` in `x`.
     (before : x.state.validators.data[i]? = some v)
+    -- The position `i` holds `w` in `y`.
     (after : y.state.validators.data[i]? = some w)
     -- The validator `v` is slashed.
     (slashed : v.slashed = true)

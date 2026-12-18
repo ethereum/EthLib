@@ -376,14 +376,17 @@ private theorem RunBounded.of_early
     {after : BeaconState preset post}
     -- The state before keeps the bounds of the run.
     (holds : RunBounded config start budget elapsed state)
-    -- The fork after is before Electra and not before the fork before.
-    (early : post < .pectra) (forward : fork ≤ post)
+    -- The fork after is before Electra.
+    (early : post < .pectra)
+    -- The fork after is not before the fork before.
+    (forward : fork ≤ post)
     -- The effective balances do not grow.
     (effective : effectiveBalanceSum after ≤ effectiveBalanceSum state)
     -- The registry load after, counted twice before Electra, is within the bound at the start.
     (load : registryLoadFactor post * registryLoad after ≤ start.load)
-    -- The registry and the balances stay.
+    -- The registry stays.
     (validators : after.validators.data = state.validators.data)
+    -- The balances stay.
     (balances : after.balances.data = state.balances.data)
     -- From Altair, the inactivity scores after are within their bound.
     (scores : ∀ altair : .altair ≤ post, ∀ score ∈ (after.inactivityScores altair).data,
@@ -587,8 +590,9 @@ private theorem RunBounded.of_upgradeToGloas {pre : BeaconState preset .fusaka}
 theorem RunBounded.of_upgradeNext
     -- The bounds at the start, a budget and the epochs passed.
     {start : RunStart} {budget elapsed : Nat}
-    -- The state before the upgrade, and the state after it, at a later fork.
+    -- The state before the upgrade.
     {pre : ForkedBeaconState preset}
+    -- The state after the upgrade, at a later fork.
     {next : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     -- The state before keeps the bounds of the run.
     (holds : RunBounded config start budget elapsed pre.state)

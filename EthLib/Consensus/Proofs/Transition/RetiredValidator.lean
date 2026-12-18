@@ -36,8 +36,9 @@ theorem processBlock_retired_validator {f : Fork} {s t : BeaconState preset f}
     (order : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The block takes `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t)
-    -- The position `i` holds `v` before the block and `w` after it.
+    -- The position `i` holds `v` before the block.
     (i : Nat) (v w : Validator) (before : s.validators.data[i]? = some v)
+    -- The position `i` holds `w` after the block.
     (after : t.validators.data[i]? = some w)
     -- The exit epoch of `v` is at or before the current epoch.
     (exited : v.exitEpoch ≤ getCurrentEpoch s)

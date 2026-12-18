@@ -181,8 +181,8 @@ theorem departedSince_of_next
     (next : (getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat + 1)
     -- The current epoch of `state` is at most the bound.
     (le : (getCurrentEpoch state).toNat ≤ bound.toNat)
-    -- The window of the count starts at `first`, at or before the current epoch of `state`.
     {first : Nat}
+    -- The window of the count starts at `first`, at or before the current epoch of `state`.
     (started : first ≤ (getCurrentEpoch state).toNat) :
     -- The departures since `first` grow by those who leave at the current epoch of `state`.
     departedSince after first =

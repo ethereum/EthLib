@@ -246,8 +246,10 @@ theorem shareSum_consolidate
     {consolidation : PendingConsolidation} {source : Validator} {balance : Gwei} {epoch : Nat}
     -- The source index reads `source` in `s`.
     (found : getValidator s consolidation.sourceIndex = .ok source)
-    -- The source is not slashed, and it has an exit epoch.
-    (unslashed : source.slashed = false) (exiting : source.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The source is not slashed.
+    (unslashed : source.slashed = false)
+    -- The source has an exit epoch.
+    (exiting : source.exitEpoch ≠ FAR_FUTURE_EPOCH)
     -- The withdrawable epoch of the source is at or before `epoch`.
     (withdrawable : source.withdrawableEpoch.toNat ≤ epoch)
     -- The balance of the source is `balance`.

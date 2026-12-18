@@ -126,7 +126,9 @@ theorem passPendingConsolidations_kept {nextEpoch : Epoch} :
   exact (passPendingConsolidations_kept_cache computed).1
 
 /-- From Electra, a successful pending consolidations step runs one pass and trims the queue. -/
-theorem processPendingConsolidations_eq {electra : .pectra ≤ fork}
+theorem processPendingConsolidations_eq
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- The step of the pending consolidations takes `state` to `after`.
     (computed : processPendingConsolidations state electra = .ok after) :
     -- The next epoch fits in 64 bits.
@@ -374,17 +376,20 @@ theorem balance_processPendingConsolidations {electra : .pectra ≤ fork}
   exact balance_passPendingConsolidations waiting passed found held
 
 /-- From Electra, a consolidation whose source is slashable next epoch stays in the queue. -/
-theorem processPendingConsolidations_of_slashable {electra : .pectra ≤ fork}
+theorem processPendingConsolidations_of_slashable
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- The step of the pending consolidations takes `state` to `after`.
     (computed : processPendingConsolidations state electra = .ok after)
-    -- A pending consolidation of the queue of `state`.
     {consolidation : PendingConsolidation}
+    -- The consolidation is pending in the queue of `state`.
     (pending : consolidation ∈ (state.pendingConsolidations electra).data.toList)
-    -- Its source index reads `source` in the registry.
     {source : Validator}
+    -- Its source index reads `source` in the registry.
     (found : state.validators.data[consolidation.sourceIndex.toNat]? = some source)
-    -- The source is slashable in the next epoch, and has a balance `balance`.
+    -- The source is slashable in the next epoch.
     (slashable : isSlashableValidator source (getCurrentEpoch state + 1) = true) {balance : Gwei}
+    -- The source index reads the balance `balance`.
     (held : state.balances.data[consolidation.sourceIndex.toNat]? = some balance) :
     -- The consolidation is still in the queue of `after`.
     consolidation ∈ (after.pendingConsolidations electra).data.toList ∧
@@ -499,10 +504,12 @@ theorem ConsolidationRun.churned {electra : .pectra ≤ fork} {sourceIndex : Val
   computeConsolidationEpochAndUpdateChurn_eq_result run.churn
 
 /-- From Electra, queueing a consolidation fails exactly when one of its four checked steps does. -/
-theorem queueConsolidation_eq_error_iff {electra : .pectra ≤ fork}
+theorem queueConsolidation_eq_error_iff
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- Source and target validator indices, the source validator, and an error.
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator} {error : TransitionError} :
-    -- Queueing fails with `error` in exactly one of four cases, each with earlier steps' results.
+    -- Queueing fails with `error` exactly when one step fails and the steps before it succeed.
     queueConsolidation config state electra sourceIndex source targetIndex = .error error ↔
       -- The consolidation epoch and churn fail, and the error is theirs.
       (∃ err, computeConsolidationEpochAndUpdateChurn config state electra
@@ -519,7 +526,7 @@ theorem queueConsolidation_eq_error_iff {electra : .pectra ≤ fork}
         addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawableEpoch ∧
         churned.setValidator sourceIndex { source with exitEpoch, withdrawableEpoch } =
           .error err ∧ error = .accessor err) ∨
-      -- Or the append to the queue fails.
+      -- The append to the queue fails, and the error is that of the append.
       (∃ churned exitEpoch withdrawableEpoch written err,
         computeConsolidationEpochAndUpdateChurn config state electra
           source.effectiveBalance = .ok (churned, exitEpoch) ∧
@@ -995,7 +1002,9 @@ theorem consolidationRequest_cases {fork : Fork} {s t : BeaconState preset fork}
   · exact (eq_or_queueConsolidation_of_processConsolidationRequest same ok).imp_right .inr
 
 /-- A partial withdrawal leaves the state, or appends one entry for the validator to the queue. -/
-theorem requestPartialWithdrawal_cases {electra : .pectra ≤ fork}
+theorem requestPartialWithdrawal_cases
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- A validator index and its validator, the amount requested and the amount `owed`.
     {index : ValidatorIndex} {validator : Validator} {amount owed : Gwei}
     -- The partial withdrawal takes `state` to `after`.

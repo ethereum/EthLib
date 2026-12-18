@@ -47,8 +47,10 @@ private theorem penalty_reads
       (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
     -- The current state has the registry of `state`.
     {current : BeaconState preset fork} (validators : current.validators = state.validators)
-    -- It has the slot of `state`, and the index is a position of the registry.
-    (slot : current.slot = state.slot) {index : Nat} (lt : index < state.validators.data.size) :
+    -- The current state has the slot of `state`.
+    (slot : current.slot = state.slot)
+    -- The index is a position of the registry.
+    {index : Nat} (lt : index < state.validators.data.size) :
     -- The index reads as a 64-bit validator index.
     liftAccessor (liftArith (ofNatChecked index)) = .ok index.toUInt64 ∧
       -- The validator at the index reads as that of `state`.
@@ -76,8 +78,9 @@ private theorem penalty_reads
 
 /-- The penalty step from Electra succeeds at an index when its divisors and products fit. -/
 private theorem applySlashingPenaltyElectra_exists_ok
-    -- The registry is within its limit, with one balance for each validator.
+    -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
+    -- The registry holds one balance for each validator.
     (matched : BalancesMatch state)
     -- The increment of the effective balance is not zero.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
@@ -129,8 +132,9 @@ private theorem applySlashingPenaltyElectra_exists_ok
 
 /-- The penalty step before Electra succeeds at an index when its divisors and products fit. -/
 private theorem applySlashingPenalty_exists_ok
-    -- The registry is within its limit, with one balance for each validator.
+    -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
+    -- The registry holds one balance for each validator.
     (matched : BalancesMatch state)
     -- The increment of the effective balance is not zero.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
@@ -206,8 +210,10 @@ private theorem applySlashingPenalty_exists_ok
 theorem processSlashings_total
     -- The divisors of the preset are positive, as each step divides by the increment.
     (divisors : preset.DivisorsPositive)
-    -- The registry holds one balance for each validator, and stays within its limit.
-    (within : state.RegistryWithinLimit) (matched : BalancesMatch state)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The registry holds one balance for each validator.
+    (matched : BalancesMatch state)
     -- The sum of the effective balances is below 2^64 Gwei.
     (summed : effectiveBalanceSum state < 2 ^ 64)
     -- Each effective balance is below 2^63 Gwei, at every fork.
