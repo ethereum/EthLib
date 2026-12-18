@@ -29,7 +29,7 @@ open PFunctor.FreeM (IsChargeBound isChargeBound_pure)
 
 /-- A monad morphism maps the collision search to the search over the image of the node hash. -/
 theorem mmap_findCollision {m n : Type → Type} [Monad m] [Monad n] {α : Type} [DecidableEq α]
-    (φ : m →ᵐ n) (hash : Position → α → α → m α) :
+    (φ : m →ᵐ n) (hash : (position : Position) → (left right : α) → m α) :
     ∀ (s t : List α) (p : Position) (a b : α), φ (findCollision hash p a b s t) =
       findCollision (fun p left right => φ (hash p left right)) p a b s t
   | [], _, _, _, _ => φ.mmap_pure _
@@ -41,7 +41,7 @@ theorem mmap_findCollision {m n : Type → Type} [Monad m] [Monad n] {α : Type}
 
 /-- With `pure` of `H` as the node hash, the search is the search in the identity monad, lifted. -/
 theorem findCollision_pure {m : Type → Type} [Monad m] [LawfulMonad m] {α : Type} [DecidableEq α]
-    (H : Position → α → α → α) (s t : List α) (p : Position) (a b : α) :
+    (H : (position : Position) → (left right : α) → α) (s t : List α) (p : Position) (a b : α) :
     findCollision (m := m) (fun q left right => pure (H q left right)) p a b s t =
       pure (findCollision (m := Id) (fun q left right => pure (H q left right)) p a b s t).run := by
   -- Lifting the search in the identity monad by `pure` lifts each of its hashes.
@@ -52,10 +52,17 @@ theorem findCollision_pure {m : Type → Type} [Monad m] [LawfulMonad m] {α : T
 
 /-- Run with answers that give each node hash the value `H`, the search is the search over `H`. -/
 theorem simulateQ_findCollision_of_pure {ι : Type} {spec : OracleSpec ι} {r : Type → Type}
+    -- A lawful monad `r`, nodes with decidable equality, and an implementation of the oracle.
     [Monad r] [LawfulMonad r] {α : Type} [DecidableEq α] (impl : QueryImpl spec r)
-    (hash : Position → α → α → OracleComp spec α) (H : Position → α → α → α)
+    -- A node hash that calls the oracle.
+    (hash : (position : Position) → (left right : α) → OracleComp spec α)
+    -- A pure node hash.
+    (H : (position : Position) → (left right : α) → α)
+    -- The implementation answers each call of the node hash with the value of `H`.
     (hH : ∀ q left right, simulateQ impl (hash q left right) = pure (H q left right))
+    -- The siblings of the two climbs, the position where both start, and the node of each.
     (s t : List α) (p : Position) (a b : α) :
+    -- Run with those answers, the search is the search over `H`.
     simulateQ impl (findCollision hash p a b s t) =
       pure (findCollision (m := Id) (fun q left right => pure (H q left right)) p a b s t).run := by
   -- Answering the queries maps the search to the search over the answered node hashes.
@@ -70,9 +77,10 @@ theorem simulateQ_node_of_pure {ι : Type} {spec : OracleSpec ι} {r : Type → 
     -- A lawful monad `r`, a type of nodes, and an implementation of the oracle in `r`.
     [Monad r] [LawfulMonad r] {α : Type} (impl : QueryImpl spec r)
     -- A node hash and leaves that call the oracle.
-    (hash : Position → α → α → OracleComp spec α) (leaves : Nat → OracleComp spec α)
+    (hash : (position : Position) → (left right : α) → OracleComp spec α)
+    (leaves : Nat → OracleComp spec α)
     -- A node hash `H` and leaves `L` that make no call.
-    (H : Position → α → α → α) (L : Nat → α)
+    (H : (position : Position) → (left right : α) → α) (L : Nat → α)
     -- Each node hash, run with the implementation, is `pure` of its value under `H`.
     (hH : ∀ q left right, simulateQ impl (hash q left right) = pure (H q left right))
     -- Each leaf, run with the implementation, is `pure` of its value under `L`.
@@ -100,9 +108,10 @@ theorem simulateQ_path_of_pure {ι : Type} {spec : OracleSpec ι} {r : Type → 
     -- A lawful monad `r`, a type of nodes, and an implementation of the oracle in `r`.
     [Monad r] [LawfulMonad r] {α : Type} (impl : QueryImpl spec r)
     -- A node hash and leaves that call the oracle.
-    (hash : Position → α → α → OracleComp spec α) (leaves : Nat → OracleComp spec α)
+    (hash : (position : Position) → (left right : α) → OracleComp spec α)
+    (leaves : Nat → OracleComp spec α)
     -- A node hash `H` and leaves `L` that make no call.
-    (H : Position → α → α → α) (L : Nat → α)
+    (H : (position : Position) → (left right : α) → α) (L : Nat → α)
     -- Each node hash, run with the implementation, is `pure` of its value under `H`.
     (hH : ∀ q left right, simulateQ impl (hash q left right) = pure (H q left right))
     -- Each leaf, run with the implementation, is `pure` of its value under `L`.
@@ -133,7 +142,7 @@ Each node hash is charged at most `h`, and each leaf at most `L`.
 section Charge
 
 variable {ι : Type} {spec : OracleSpec ι} {c : ι → ℕ} {α : Type}
-  {hash : Position → α → α → OracleComp spec α} {h : ℕ}
+  {hash : (position : Position) → (left right : α) → OracleComp spec α} {h : ℕ}
 
 /-- A climb is charged one hash per sibling. -/
 theorem isChargeBound_climb (hhash : ∀ q a b, IsChargeBound (hash q a b) c h) :
@@ -223,7 +232,7 @@ A count of the queries that `p` accepts charges one per such query.
 -/
 
 variable {ι : Type} {spec : OracleSpec ι} {p : ι → Prop} [DecidablePred p] {α : Type}
-  {hash : Position → α → α → OracleComp spec α}
+  {hash : (position : Position) → (left right : α) → OracleComp spec α}
 
 /-- A climb costs one hash per sibling. -/
 theorem isQueryBoundP_climb (hhash : ∀ q a b, IsQueryBoundP (hash q a b) p 1) :

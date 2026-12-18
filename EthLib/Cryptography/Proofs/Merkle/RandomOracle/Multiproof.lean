@@ -23,7 +23,7 @@ variable {α : Type}
 
 The hashed nodes form full binary trees whose leaves are the given nodes. -/
 theorem isQueryBoundP_rebuild_go {ι : Type} {spec : OracleSpec ι} {p : ι → Prop}
-    [DecidablePred p] {hash : Position → α → α → OracleComp spec α}
+    [DecidablePred p] {hash : (position : Position) → (left right : α) → OracleComp spec α}
     (hhash : ∀ q a b, IsQueryBoundP (hash q a b) p 1) :
     ∀ (l j : Nat) (nodes : List (Position × α)),
       IsQueryBoundP (rebuild.go hash nodes l j) p (nodes.length - 1) := by
@@ -72,9 +72,10 @@ theorem rebuild_go_of_replay {β ι : Type} {spec : OracleSpec ι}
     -- A partial table that answers each oracle call or fails.
     {impl : QueryImpl spec Option}
     -- A node hash that calls the oracle, and a full table of node hashes.
-    {hash : Position → α → α → OracleComp spec α} {table : Position → α → α → Id α}
+    {hash : (position : Position) → (left right : α) → OracleComp spec α}
+    {table : (position : Position) → (left right : α) → Id α}
     -- A message for each hashed pair, and a property of messages.
-    {message : Position → α → α → β} {Q : β → Prop}
+    {message : (position : Position) → (left right : α) → β} {Q : β → Prop}
     -- Each replayed node hash meets `Q` on its message and returns the node of the full table.
     (hstep : ∀ p a b v, simulateQ impl (hash p a b) = some v →
       Q (message p a b) ∧ v = (table p a b).run) :

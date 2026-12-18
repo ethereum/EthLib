@@ -22,7 +22,8 @@ namespace EthLib.Cryptography.Merkle
 
 section Monad
 
-variable {m : Type → Type} [Monad m] {α : Type} (hash : Position → α → α → m α)
+variable {m : Type → Type} [Monad m] {α : Type}
+  (hash : (position : Position) → (left right : α) → m α)
 
 /-- A node on level 0 is a leaf. -/
 theorem node_zero (leaves : Nat → m α) (j : Nat) :
@@ -141,7 +142,8 @@ theorem ordered_map {β : Type} (f : α → β) (p : Position) (current sibling 
 /-- A map that commutes with the node hash at the ancestors a climb hashes at commutes with it.
 
 For example, a node hash may agree with another only on the positions inside a tree. -/
-theorem climb_map_ancestors [LawfulMonad m] {β : Type} (hash' : Position → β → β → m β)
+theorem climb_map_ancestors [LawfulMonad m] {β : Type}
+    (hash' : (position : Position) → (left right : β) → m β)
     (f : α → β) :
     ∀ (siblings : List α) (p : Position) (current : α),
       (∀ k, 1 ≤ k → k ≤ siblings.length → ∀ left right,
@@ -163,7 +165,8 @@ theorem climb_map_ancestors [LawfulMonad m] {β : Type} (hash' : Position → β
 /-- A map that commutes with the node hash commutes with the climb.
 
 For example, the map can encode nodes as bytes, for a hash defined on bytes. -/
-theorem climb_map [LawfulMonad m] {β : Type} (hash' : Position → β → β → m β) (f : α → β)
+theorem climb_map [LawfulMonad m] {β : Type}
+    (hash' : (position : Position) → (left right : β) → m β) (f : α → β)
     (commute : ∀ p left right, hash' p (f left) (f right) = f <$> hash p left right)
     (siblings : List α) (p : Position) (current : α) :
     climb hash' p (f current) (siblings.map f) = f <$> climb hash p current siblings :=
@@ -179,7 +182,8 @@ Which levels a node, a path or a climb hashes at, so a hash can be changed elsew
 So two node hashes that agree there give the same node.
 
 A proof can then replace the hash at the levels a node never reaches. -/
-theorem node_congr (hash' : Position → α → α → m α) (leaves : Nat → m α) (p : Position)
+theorem node_congr (hash' : (position : Position) → (left right : α) → m α)
+    (leaves : Nat → m α) (p : Position)
     (agree : ∀ q : Position, 1 ≤ q.level → q.level ≤ p.level → hash q = hash' q) :
     node hash leaves p = node hash' leaves p := by
   obtain ⟨level, j⟩ := p
@@ -195,7 +199,8 @@ theorem node_congr (hash' : Position → α → α → m α) (leaves : Nat → m
 /-- The `n` siblings from a node at level `l` up hash only at levels 1 to `l + n - 1`.
 
 So two node hashes that agree there give the same siblings. -/
-theorem siblings_congr (hash' : Position → α → α → m α) (leaves : Nat → m α) :
+theorem siblings_congr (hash' : (position : Position) → (left right : α) → m α)
+    (leaves : Nat → m α) :
     ∀ (n : Nat) (p : Position),
       (∀ q : Position, 1 ≤ q.level → q.level < p.level + n → hash q = hash' q) →
       siblings hash leaves p n = siblings hash' leaves p n
@@ -210,7 +215,8 @@ theorem siblings_congr (hash' : Position → α → α → m α) (leaves : Nat �
 /-- The path in a tree of height `h` hashes only at levels 1 to `h - 1`.
 
 It never computes the root, so the hash at level `h` does not matter. -/
-theorem path_congr (hash' : Position → α → α → m α) (leaves : Nat → m α) (h j : Nat)
+theorem path_congr (hash' : (position : Position) → (left right : α) → m α)
+    (leaves : Nat → m α) (h j : Nat)
     (agree : ∀ q : Position, 1 ≤ q.level → q.level < h → hash q = hash' q) :
     path hash leaves h j = path hash' leaves h j :=
   siblings_congr hash hash' leaves h ⟨0, j⟩ (by simpa using agree)
@@ -218,7 +224,7 @@ theorem path_congr (hash' : Position → α → α → m α) (leaves : Nat → m
 /-- A climb from a node over `n` siblings hashes only at the `n` levels above the node.
 
 So two node hashes that agree there give the same climb. -/
-theorem climb_congr (hash' : Position → α → α → m α) :
+theorem climb_congr (hash' : (position : Position) → (left right : α) → m α) :
     ∀ (siblings : List α) (p : Position) (current : α),
       (∀ q : Position, p.level < q.level → q.level ≤ p.level + siblings.length →
         hash q = hash' q) →
@@ -341,7 +347,7 @@ end Monad
 
 /-! ## Unfolding, in the identity monad -/
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-- A node at level `level + 1` is the hash of its two children, at its own position.
 

@@ -436,7 +436,7 @@ theorem helpers_singleton {h : Nat} {p : Position}
 
 section Rebuild
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-- Two filters commute. -/
 theorem filter_swap {β : Type} (l : List β) (P Q : β → Bool) :
@@ -934,7 +934,8 @@ end Rebuild
 
 section Monad
 
-variable {m : Type → Type} [Monad m] {α : Type} (hash : Position → α → α → m α)
+variable {m : Type → Type} [Monad m] {α : Type}
+  (hash : (position : Position) → (left right : α) → m α)
 
 /-- A rebuild above level 0: the node given, or the hash of its children rebuilt from each side. -/
 theorem rebuild_go_succ
@@ -1047,7 +1048,8 @@ theorem rebuild_go_lift_monad [LawfulMonad m] (k : Nat)
 end Monad
 
 /-- Lifting every node given by `k` levels lifts the rebuild, for a hash that ignores levels. -/
-theorem rebuild_go_lift {α : Type} (hash : Position → α → α → Id α) (k : Nat)
+theorem rebuild_go_lift {α : Type} (hash : (position : Position) → (left right : α) → Id α)
+    (k : Nat)
     (ignores : ∀ p : Position, hash { level := p.level + k, index := p.index } = hash p)
     (nodes : List (Position × α)) (l j : Nat) :
     (rebuild.go hash

@@ -59,7 +59,8 @@ theorem climbPairs_of_replay {ι : Type} {spec : OracleSpec ι}
     -- A partial table that answers each oracle call or fails.
     {impl : QueryImpl spec Option}
     -- A node hash that calls the oracle, and a full table of node hashes.
-    {hash : Position → α → α → OracleComp spec α} {table : Position → α → α → Id α}
+    {hash : (position : Position) → (left right : α) → OracleComp spec α}
+    {table : (position : Position) → (left right : α) → Id α}
     -- A property of pairs of children.
     {P : α → α → Prop}
     -- Each replayed node hash meets `P` on its children and returns the node of a full table.

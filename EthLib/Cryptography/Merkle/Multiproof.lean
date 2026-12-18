@@ -69,7 +69,8 @@ They come from the leaves up, and from right to left within a level. -/
 def helpers (h : Nat) (opened : List Position) : List Position :=
   (helpers.go opened h 0).mergeSort Position.helperBefore
 
-variable {m : Type → Type} [Monad m] {α : Type} (hash : Position → α → α → m α)
+variable {m : Type → Type} [Monad m] {α : Type}
+  (hash : (position : Position) → (left right : α) → m α)
 
 /-- The node at level `level` and index `j`, rebuilt from the nodes in `nodes`.
 

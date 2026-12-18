@@ -20,7 +20,7 @@ The search runs in any monad, so a random oracle can answer its hash calls.
 
 namespace EthLib.Cryptography.Merkle
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-- A candidate second preimage: a pair offered as the children of an honest node.
 
@@ -51,7 +51,7 @@ The search runs in any monad, so a random oracle can answer its hashes.
 
 On each level it hashes the climb's pair first, then computes the honest nodes. -/
 def findSecondPreimage {m : Type → Type} [Monad m] [DecidableEq α]
-    (hash : Position → α → α → m α) (leaves : Nat → m α) :
+    (hash : (position : Position) → (left right : α) → m α) (leaves : Nat → m α) :
     (p : Position) → (b : α) → (t : List α) → m (Option (SecondPreimage α))
   | p, b, v :: t => do
     -- The climb orders its node with its next sibling and hashes the pair into the parent.
