@@ -61,10 +61,13 @@ NEW_WITH_SUFFIX = {"MAX_EFFECTIVE_BALANCE_ELECTRA"}
 
 # Configuration values that EthLib does not hold in the configuration.
 # The gossip message ID defines the two message domains as constants.
+# The fork after Heze is Izar in the release, and PQ, with another fork version, in EthLib.
 # The rest belong to the feature forks of EIP-8198 and EIP-7805, which no fork schedules.
 NOT_IN_CONFIG = {
     "MESSAGE_DOMAIN_INVALID_SNAPPY",
     "MESSAGE_DOMAIN_VALID_SNAPPY",
+    "IZAR_FORK_VERSION",
+    "IZAR_FORK_EPOCH",
     "EIP8198_FORK_VERSION",
     "EIP8198_FORK_EPOCH",
     "SLOT_DURATION_MS_EIP8198",
@@ -82,7 +85,6 @@ NOT_IN_CONFIG = {
 # Mainnet and minimal share these values; they differ in the fork version and the committee cap.
 _PQ_CONFIG_SHARED: dict[str, JsonValue] = {
     "PQ_FORK_EPOCH": "18446744073709551615",
-    "UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY": "16384",
     "AGGREGATION_CUTOFF_BPS": "4000",
     "AGGREGATE_DUE_BPS_PQ": "6000",
     "AGGREGATOR_DELAY_BPS": "500",

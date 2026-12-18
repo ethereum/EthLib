@@ -1,4 +1,4 @@
-# Source: ethereum/consensus-specs at dbc6c68e3607c217009fcec8ef56db3461978ff7
+# Source: ethereum/consensus-specs at 2c9db45badf116acf6b96fb256cdeb47c04a9b1a
 ab8e872ac466a433de54d63054d3912ec76cd83fdae11a7cd909005e0125c65d  minimal/altair/rewards/basic/pyspec_tests/half_full/config.yaml
 6a116368372d4235a89cb3f05c6654d3cb0abf5a95e3f6220f3b19b489b5c71a  minimal/altair/rewards/basic/pyspec_tests/half_full/head_deltas.ssz_snappy
 3580f2588db87caa1dea3e18d0ce47e2153c3a37de31fb85758c3d4e4e898f63  minimal/altair/rewards/basic/pyspec_tests/half_full/inactivity_penalty_deltas.ssz_snappy

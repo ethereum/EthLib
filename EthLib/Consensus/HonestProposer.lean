@@ -208,17 +208,26 @@ def mostVoted (votes : List Eth1Data) (default : Eth1Data) : Eth1Data :=
 
 /-- Before Heze: the Eth1 data that an honest proposer votes for in its block.
 
-The Eth1 chain lists the blocks by increasing height.
+From Fulu it is the Eth1 data of the state, as the honest validator guide of Fulu says.
+
+Before Fulu it polls the Eth1 chain, whose blocks come by increasing height.
 
 Each block has a timestamp and the Eth1 data that the deposit contract held after it.
 
-It fails when the voting period has no slot, and when a 64-bit operation overflows. -/
+It fails when the voting period has no slot, and when a 64-bit operation overflows.
+
+[EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#eth1data-poll-deprecation -/
 def getEth1Vote {Block : Type} (config : Config) (state : BeaconState preset fork)
     (before : fork < .hegota) (timestamp : Block → UInt64) (getEth1Data : Block → Eth1Data)
     (eth1Chain : List Block) : Except ProposerError Eth1Data := do
+  -- From Fulu, the vote is the data of the state, and the proposer polls no chain.
+  if .fusaka ≤ fork then
+    return state.eth1Data before
   -- From Electra, the vote is the data of the state once the deposits of the contract are all in.
   --
   -- They are all in when the next deposit index is the start index of the requests.
+  --
+  -- That ends the poll of the chain ([EIP-6110]).
   if electra : .pectra ≤ fork then
     if state.eth1DepositIndex before = state.depositRequestsStartIndex ⟨electra, before⟩ then
       return state.eth1Data before
@@ -236,7 +245,9 @@ def getEth1Vote {Block : Type} (config : Config) (state : BeaconState preset for
 
 [EIP-6110] ends these deposits at the first deposit request, so only the deposits before it count.
 
-From Fulu a block holds no deposit of the contract, so the count is not defined there.
+From Fulu a block holds no deposit of the contract, so the count is zero there.
+
+This function takes a fork before Fulu.
 
 [EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#consensus-layer -/
 def getEth1PendingDepositCount (state : BeaconState preset fork)

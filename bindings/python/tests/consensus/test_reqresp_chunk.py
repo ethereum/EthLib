@@ -55,10 +55,11 @@ def test_phase0_block_at_version_2() -> None:
 
 # The epoch at which each fork of mainnet starts, and the two entries of its blob schedule.
 # EthLib names Capella `shapella`, Deneb `dencun`, Electra `pectra` and Fulu `fusaka`.
+# It names Gloas `glamsterdam`.
 #
 # File: configs/mainnet.yaml
 # Repository: ethereum/consensus-specs
-# Commit: dbc6c68e3607c217009fcec8ef56db3461978ff7
+# Commit: 2c9db45badf116acf6b96fb256cdeb47c04a9b1a
 MAINNET_DIGEST_FORKS = [
     (0, "phase0"),
     (74240, "altair"),
@@ -69,6 +70,7 @@ MAINNET_DIGEST_FORKS = [
     (411392, "fusaka"),
     (412672, "fusaka"),
     (419072, "fusaka"),
+    (505600, "glamsterdam"),
 ]
 
 

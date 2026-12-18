@@ -145,6 +145,14 @@ theorem mem_votesToConsider_iff {Block : Type} {config : Config} {state : Beacon
           exact absurd ⟨isCandidate, named ▸ counted⟩ dropped
         · exact ⟨other, mem, named, isCandidate, counted⟩
 
+/-- From Fulu, the vote is the data of the state, whatever the Eth1 chain. -/
+theorem getEth1Vote_of_fulu {Block : Type} {config : Config} {state : BeaconState preset fork}
+    {before : fork < .hegota} {timestamp : Block → UInt64} {getEth1Data : Block → Eth1Data}
+    {eth1Chain : List Block} (fulu : .fusaka ≤ fork) :
+    getEth1Vote config state before timestamp getEth1Data eth1Chain =
+      .ok (state.eth1Data before) := by
+  simp [getEth1Vote, fulu, pure, Except.pure]
+
 /-- From Electra, once the deposits of the contract are all processed, the vote is the state's. -/
 theorem getEth1Vote_of_done {Block : Type} {config : Config} {state : BeaconState preset fork}
     {before : fork < .hegota} {timestamp : Block → UInt64} {getEth1Data : Block → Eth1Data}
@@ -152,14 +160,16 @@ theorem getEth1Vote_of_done {Block : Type} {config : Config} {state : BeaconStat
     (done : state.eth1DepositIndex before = state.depositRequestsStartIndex ⟨electra, before⟩) :
     getEth1Vote config state before timestamp getEth1Data eth1Chain =
       .ok (state.eth1Data before) := by
-  simp [getEth1Vote, electra, done, pure, Except.pure]
+  by_cases fulu : Fork.fusaka ≤ fork
+  · exact getEth1Vote_of_fulu fulu
+  · simp [getEth1Vote, fulu, electra, done, pure, Except.pure]
 
-/-- Otherwise the vote is the most voted of the votes of the state that are votes to consider.
+/-- Before Fulu, with deposits of the contract left, the vote is the most voted vote to consider.
 
 With none of them, it is the last vote to consider, or the data of the state without one. -/
 theorem getEth1Vote_of_not_done {Block : Type} {config : Config}
     {state : BeaconState preset fork} {before : fork < .hegota} {timestamp : Block → UInt64}
-    {getEth1Data : Block → Eth1Data} {eth1Chain : List Block}
+    {getEth1Data : Block → Eth1Data} {eth1Chain : List Block} (beforeFulu : fork < .fusaka)
     (notDone : ∀ electra : .pectra ≤ fork,
       state.eth1DepositIndex before ≠ state.depositRequestsStartIndex ⟨electra, before⟩) :
     getEth1Vote config state before timestamp getEth1Data eth1Chain = (do
@@ -167,10 +177,12 @@ theorem getEth1Vote_of_not_done {Block : Type} {config : Config}
       let votes ← votesToConsider config state before timestamp getEth1Data periodStart eth1Chain
       return mostVoted ((state.eth1DataVotes before).data.toList.filter (· ∈ votes))
         (votes.getLast?.getD (state.eth1Data before))) := by
+  have notFulu : ¬Fork.fusaka ≤ fork := fun fulu =>
+    Nat.lt_irrefl _ (Nat.lt_of_lt_of_le beforeFulu fulu)
   unfold getEth1Vote
   by_cases electra : Fork.pectra ≤ fork
-  · simp [electra, notDone electra]
-  · simp [electra]
+  · simp [notFulu, electra, notDone electra]
+  · simp [notFulu, electra]
 
 /-- The Eth1 vote is the data of the state, or the Eth1 data of a candidate block of the chain.
 
@@ -184,12 +196,16 @@ theorem getEth1Vote_eq_or_candidate {Block : Type} {config : Config}
         getEth1Data block = vote ∧
         isCandidateBlock config (timestamp block) periodStart = .ok true ∧
         (state.eth1Data before).depositCount ≤ vote.depositCount := by
+  by_cases fulu : Fork.fusaka ≤ fork
+  · rw [getEth1Vote_of_fulu fulu, Except.ok.injEq] at voted
+    exact .inl voted.symm
   by_cases done : ∃ electra : .pectra ≤ fork,
       state.eth1DepositIndex before = state.depositRequestsStartIndex ⟨electra, before⟩
   · obtain ⟨electra, done⟩ := done
     rw [getEth1Vote_of_done electra done, Except.ok.injEq] at voted
     exact .inl voted.symm
-  · rw [getEth1Vote_of_not_done (fun electra eq => done ⟨electra, eq⟩)] at voted
+  · rw [getEth1Vote_of_not_done (Nat.lt_of_not_le fulu) (fun electra eq => done ⟨electra, eq⟩)]
+      at voted
     obtain ⟨periodStart, started, voted⟩ := bind_ok_iff.mp voted
     obtain ⟨votes, considered, voted⟩ := bind_ok_iff.mp voted
     simp only [pure, Except.pure, Except.ok.injEq] at voted
@@ -219,13 +235,13 @@ theorem depositCount_le_of_getEth1Vote {Block : Type} {config : Config}
   · exact UInt64.le_refl _
   · exact counted
 
-/-- When a vote of the state is a vote to consider, the Eth1 vote is one of them.
+/-- Before Fulu, when a vote of the state is a vote to consider, the Eth1 vote is one of them.
 
 No vote to consider has more copies among the votes of the state. -/
 theorem getEth1Vote_most_voted {Block : Type} {config : Config}
     {state : BeaconState preset fork} {before : fork < .hegota} {timestamp : Block → UInt64}
     {getEth1Data : Block → Eth1Data} {eth1Chain : List Block} {vote : Eth1Data}
-    {periodStart : UInt64} {votes : List Eth1Data}
+    {periodStart : UInt64} {votes : List Eth1Data} (beforeFulu : fork < .fusaka)
     (notDone : ∀ electra : .pectra ≤ fork,
       state.eth1DepositIndex before ≠ state.depositRequestsStartIndex ⟨electra, before⟩)
     (started : votingPeriodStartTime config state = .ok periodStart)
@@ -237,7 +253,7 @@ theorem getEth1Vote_most_voted {Block : Type} {config : Config}
     vote ∈ votes ∧ vote ∈ (state.eth1DataVotes before).data.toList ∧
       let valid := (state.eth1DataVotes before).data.toList.filter (· ∈ votes)
       valid.count other ≤ valid.count vote := by
-  rw [getEth1Vote_of_not_done notDone] at voted
+  rw [getEth1Vote_of_not_done beforeFulu notDone] at voted
   simp only [started, considered, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at voted
   subst voted
   have otherValid : other ∈ (state.eth1DataVotes before).data.toList.filter (· ∈ votes) :=
