@@ -31,13 +31,25 @@ theorem gindex_prefix_depth (index turns spine : Nat) (positive : 0 < spine)
   constructor <;> omega
 
 private theorem progressive_selection : ∀ chunk depth spine start count,
-    0 < spine → start + chunk < count →
+    -- The spine index is at least 1.
+    0 < spine →
+    -- Leaf `start + chunk` is less than the leaf count.
+    start + chunk < count →
+    -- There are some turns and a stop of the spine walk.
     ∃ turns stop,
+      -- At least one turn is taken.
       0 < turns ∧
+      -- Dropping those turns from the chunk index gives back `spine`.
       progressiveChunkGindex chunk depth spine >>> turns = spine ∧
+      -- The spine walk of the chunk index, from a level of `2 ^ depth` leaves, stops at `stop`.
       spineWalk count (progressiveChunkGindex chunk depth spine) turns start (2 ^ depth) = .ok stop ∧
-      stop.turnedLeft = true ∧ stop.capacity = 2 ^ stop.depth ∧
+      -- The walk turns off the spine.
+      stop.turnedLeft = true ∧
+      -- The level reached holds `2 ^ stop.depth` leaves.
+      stop.capacity = 2 ^ stop.depth ∧
+      -- The last turns of the chunk index pick leaf `start + chunk` in that level.
       stop.leavesFrom + gindexBelow (progressiveChunkGindex chunk depth spine) stop.depth = start + chunk ∧
+      -- The level reached starts before the leaf count.
       stop.leavesFrom < count := by
   -- Skip complete spine levels until the chunk lies in the current level's bounded tree.
   intro chunk

@@ -340,13 +340,22 @@ private theorem le_fieldsMaxSize {field : Desc} :
 
 /-- Fields under a bound below `2^32` have sizes whose sum stays below `2^32`. -/
 private theorem fields_witness {fields : List Desc} {values : List Value} {bound : Nat}
+    -- There are as many values as fields.
     (paired : fields.length = values.length)
+    -- Each value fits the type of its field.
     (fitsEach : ∀ pair ∈ fields.zip values, Fits pair.1 pair.2)
+    -- Each field whose most bytes are below `2^32` has a size witness for its value.
     (ih : ∀ pair ∈ fields.zip values, ∀ bound, pair.1.maxSize = some bound → bound < 2 ^ 32 →
       ∃ size, Representable pair.1 pair.2 size)
-    (largest : Desc.fieldsMaxSize fields = some bound) (small : bound < 2 ^ 32) :
+    -- The most bytes the fields can take, offsets included, are `bound`.
+    (largest : Desc.fieldsMaxSize fields = some bound)
+    -- The bound is below `2^32`.
+    (small : bound < 2 ^ 32) :
+    -- There is a size for each field and its value.
     ∃ sizes : Desc → Value → Nat,
+      -- Each chosen size is a size witness of the value of its field.
       (∀ pair ∈ fields.zip values, Representable pair.1 pair.2 (sizes pair.1 pair.2)) ∧
+      -- The fields with their offsets take fewer than `2^32` bytes in all.
       ((fields.zip values).map fun (field, value) => fieldSize field (sizes field value)).sum
         < 2 ^ 32 := by
   -- Each field's bound is at most the struct's, so the induction hypothesis applies.

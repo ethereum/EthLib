@@ -377,11 +377,16 @@ theorem lt_of_recordStarts_zip {pos : Nat} {records : List Record}
 
 /-- In the bytes of records after a prefix, each record sits at its position. -/
 private theorem record_at_foldr (records : List Record) (pre : ByteArray)
-    (h : ∀ record ∈ records, record.data.size < 2 ^ 32) (k : Nat) (hk : k < records.length) :
+    -- Every record has fewer than `2^32` bytes of data.
+    (h : ∀ record ∈ records, record.data.size < 2 ^ 32)
+    -- Record `k` is one of the records.
+    (k : Nat) (hk : k < records.length) :
+    -- After `pre`, the header at the position of record `k` reads as its type and data length.
     readHeader (pre ++ records.foldr (fun record out =>
         encodeHeader record.type record.data.size ++ record.data ++ out) .empty)
         ((recordStarts pre.size records).getD k 0) =
         .ok ⟨records[k].type, records[k].data.size⟩ ∧
+      -- The bytes after the 8-byte header at that position are the data of record `k`.
       (pre ++ records.foldr (fun record out =>
         encodeHeader record.type record.data.size ++ record.data ++ out) .empty).extract
         ((recordStarts pre.size records).getD k 0 + 8)
@@ -579,8 +584,11 @@ theorem le_of_mem_groupStarts (groups : List (List Record)) :
 
 /-- With groups of `k` records, the start of group `i` is the position of the record `k * i`. -/
 theorem getElem?_groupStarts {k : Nat}
-    -- The groups are not empty.
-    (hk : 0 < k) (rest : List Record) :
+    -- The group size `k` is at least 1.
+    (hk : 0 < k)
+    -- `rest` is any list of records after the groups.
+    (rest : List Record) :
+    -- `groups` is any list of groups of records.
     ∀ (groups : List (List Record)),
     -- Every group has `k` records.
     (∀ g ∈ groups, g.length = k) →

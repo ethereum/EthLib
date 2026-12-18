@@ -90,13 +90,22 @@ private theorem offsetSpans_cons (data : Bytes) (scope start : Nat) (rest spans 
       refine ⟨next - start, _, rfl, ?_, ?_, ?_, rfl⟩ <;> simp <;> omega
 
 /-- Filling body slots preserves the header and concatenates all bodies without gaps. -/
-private theorem takeSlots_reassembles (data : Bytes) (scope : Nat) (bounded : scope ≤ data.size) :
+private theorem takeSlots_reassembles (data : Bytes) (scope : Nat)
+    -- The scope ends within the data.
+    (bounded : scope ≤ data.size) :
+    -- Take any slots, body spans and field bytes.
     ∀ slots spans parts,
+      -- The body offsets of the slots give the spans within the scope.
       offsetSpans (bodyStarts slots) scope = .ok spans →
+      -- Filling the slots from those spans gives the field bytes.
       takeSlots data slots spans = .ok parts →
+      -- The bodies start at the first body offset, or at the scope end if there is none.
       let start := (bodyStarts slots).headD scope
+      -- The bodies start at or before the scope end.
       start ≤ scope ∧
+      -- The fixed part rebuilt from the field bytes is the header the slots hold.
       headOf start ((slotFlags slots).zip parts) = slotEncoding slots ∧
+      -- The bodies joined are the data from the start of the bodies to the scope end.
       bodiesOf ((slotFlags slots).zip parts) = data.extract start scope := by
   intro slots
   induction slots with
@@ -149,12 +158,19 @@ private theorem takeSlots_no_bodies (data : Bytes) :
 
 /-- Header reconstruction and body coverage make the composite assembler total. -/
 private theorem assemble_readSlots (fields : List Desc) (data : Bytes) (slots : List FixedPartSlot)
+    -- `leading` is the end of the fixed part, and the body spans and field bytes are any.
     (leading : Nat) (spans : List Nat) (parts : List Bytes)
+    -- Reading the fixed part from the start gives the slots, and it ends at `leading`.
     (read : readSlots fields data 0 = .ok (slots, leading))
+    -- The body offsets give the spans within the whole data.
     (readSpans : offsetSpans (bodyStarts slots) data.size = .ok spans)
+    -- Filling the slots from those spans gives the field bytes.
     (taken : takeSlots data slots spans = .ok parts)
+    -- The first body offset is `leading`, or the data ends at `leading` if there is no body.
     (first : (bodyStarts slots).headD data.size = leading)
+    -- The data has fewer bytes than a four-byte offset can address.
     (bounded : data.size < 2 ^ (8 * bytesPerOffset)) :
+    -- Laying out the field bytes as a struct gives the data back.
     assemble (fields.map Desc.isFixed) parts = .ok data := by
   -- Recover the exact header interval and the fixed-versus-variable field pattern.
   obtain ⟨_, leadingBound, flags, encoded⟩ := readSlots_preserves data fields 0 slots leading

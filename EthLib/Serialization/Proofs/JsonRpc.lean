@@ -807,16 +807,23 @@ private theorem highDigit_lowDigit {u v : UInt8} (hu : u.toNat < 16) (hv : v.toN
     simp only [lowDigit, hx, Nat.toUInt8_eq, UInt8.toNat_ofNat']
     omega
 
-/-- The decoder returns bytes only from text after `0x` with two digit codes for each byte.
-
-The codes at positions `2 * i` and `2 * i + 1` have the values of the two digits of byte `i`. -/
+/-- The decoder returns bytes only from text after `0x` with two digit codes for each byte. -/
 private theorem bytesOf_eq_ok_digits {what : String} {upper : Bool} {j : Lean.Json}
-    {b : ByteArray} (h : bytesOf what upper j = .ok b) :
-    ∃ s digits, j = .str s ∧ hexDigits what (.str s) = .ok digits ∧
+    {b : ByteArray}
+    -- The decoder returns the bytes `b`.
+    (h : bytesOf what upper j = .ok b) :
+    -- The JSON value is a string `s`.
+    ∃ s digits, j = .str s ∧
+      -- The codes after its `0x` marker are `digits`.
+      hexDigits what (.str s) = .ok digits ∧
+      -- There are two codes for each byte.
       digits.data.toList.length = 2 * b.data.toList.length ∧
+      -- For each byte `i` of `b`, the facts below hold.
       ∀ (i : Nat) (hi : i < b.data.toList.length),
+        -- The code at position `2 * i` has the value of the high digit of byte `i`.
         digits.data.toList[2 * i]?.bind (asciiHexValue upper) =
             some (highDigit b.data.toList[i]).val.toUInt8 ∧
+          -- The code at position `2 * i + 1` has the value of the low digit of byte `i`.
           digits.data.toList[2 * i + 1]?.bind (asciiHexValue upper) =
             some (lowDigit b.data.toList[i]).val.toUInt8 := by
   unfold bytesOf at h

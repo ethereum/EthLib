@@ -91,12 +91,24 @@ theorem mixed_leaf_index {capacity ordinal : Nat} (inside : ordinal < capacity) 
   · simp [gindexBelow, nextPow2, Nat.add_mod, Nat.mod_eq_of_lt small]
 
 /-- A bounded mixed leaf reads the same packed chunk beneath its length or selector. -/
-theorem nodeRoot_mixed_leaf {shape : Desc} {value : Value} {layout : MerkleLayout}
+theorem nodeRoot_mixed_leaf
+    -- `shape` and `value` are a type and a value, and `layout` is a layout.
+    {shape : Desc} {value : Value} {layout : MerkleLayout}
+    -- The chunks, the capacity, the position read and the mixed-in word are any.
     {chunks : Array Bytes} {capacity ordinal : Nat} {word : Bytes}
+    -- The value lays out as `layout`.
     (laid : merkleLayout shape value = .ok layout)
+    -- The leaves of the layout materialize as `chunks`.
     (materialized : layoutChunksAt (shape.nesting - 1) layout = .ok chunks)
-    (bounded : layout.limit = some capacity) (mixed : layout.mixin = some word)
-    (fits : chunks.size ≤ capacity) (inside : ordinal < capacity) :
+    -- The layout is a bounded tree of capacity `capacity`.
+    (bounded : layout.limit = some capacity)
+    -- The layout mixes in the word `word`.
+    (mixed : layout.mixin = some word)
+    -- There are at most `capacity` chunks.
+    (fits : chunks.size ≤ capacity)
+    -- The position is less than the capacity.
+    (inside : ordinal < capacity) :
+    -- Leaf `ordinal` of the contents, left of the word, reads chunk `ordinal` or zero past the end.
     nodeRoot shape value (2 * nextPow2 capacity + ordinal) =
       .ok (padded zeroChunk chunks ordinal) := by
   -- The right-hand word does not change which chunk a left-hand leaf contains.
@@ -115,12 +127,22 @@ theorem nodeRoot_mixed_leaf {shape : Desc} {value : Value} {layout : MerkleLayou
     boundedTreeNode, depth, position, subtreeAt_eq_subtreeRoot, subtreeRoot_zero]
 
 /-- An occupied progressive chunk reads exactly its materialized leaf, without an extra hash. -/
-theorem nodeRoot_progressive_leaf {shape : Desc} {value : Value} {layout : MerkleLayout}
+theorem nodeRoot_progressive_leaf
+    -- `shape` and `value` are a type and a value, and `layout` is a layout.
+    {shape : Desc} {value : Value} {layout : MerkleLayout}
+    -- The chunks, the mixed-in word and the position read are any.
     {chunks : Array Bytes} {word : Bytes} {ordinal : Nat}
+    -- The value lays out as `layout`.
     (laid : merkleLayout shape value = .ok layout)
+    -- The leaves of the layout materialize as `chunks`.
     (materialized : layoutChunksAt (shape.nesting - 1) layout = .ok chunks)
-    (progressive : layout.limit = none) (mixed : layout.mixin = some word)
+    -- The layout is a progressive spine, with no capacity.
+    (progressive : layout.limit = none)
+    -- The layout mixes in the word `word`.
+    (mixed : layout.mixin = some word)
+    -- The position is less than the number of chunks.
     (inside : ordinal < chunks.size) :
+    -- The progressive index of chunk `ordinal` reads that chunk.
     nodeRoot shape value (progressiveChunkGindex ordinal) =
       .ok (padded zeroChunk chunks ordinal) := by
   -- The spine reaches an occupied segment, then the bounded walk ends at its selected leaf.
