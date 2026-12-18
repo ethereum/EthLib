@@ -675,7 +675,9 @@ private theorem ParentsVerifiedOrAnchor.of_kept {gloas : .glamsterdam ≤ fork}
   · exact .inr ⟨parent, blocks ▸ parentFound, fun full => kept _ (verified full)⟩
 
 /-- A block at a new root whose parent payload passed its check keeps the invariant. -/
-private theorem ParentsVerifiedOrAnchor.insert {gloas : .glamsterdam ≤ fork}
+private theorem ParentsVerifiedOrAnchor.insert
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The old and new stores, the new root and its block.
     {store after : Store preset fork} {root : Root} {block : BeaconBlock preset fork}
     -- In the old store, each block is the anchor or has a held parent, verified when full.

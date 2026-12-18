@@ -254,7 +254,9 @@ theorem validateSingleAttestation_recordAttestation {electra : .pectra ≤ fork}
   validateSingleAttestation_of_seen (by simp [Seen.recordAttestation])
 
 /-- From Gloas a single attestation whose data index is above 1 is rejected. -/
-theorem validateSingleAttestation_of_gloas_index {electra : .pectra ≤ fork}
+theorem validateSingleAttestation_of_gloas_index
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- Let `attestation` be a single attestation.
     {attestation : SingleAttestation}
     -- The fork is Gloas or later.

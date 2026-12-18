@@ -118,13 +118,13 @@ private theorem HonestVoteData.target_read_of_history {store : Store preset fork
     (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The anchor block is at an epoch boundary, or its state is no later than the target epoch.
     {data : AttestationData}
+    -- The anchor block is at an epoch boundary, or its state is no later than the target epoch.
     (after : isStartSlotAtEpoch preset anchorBlock.slot = .ok true ∨
       ∀ first, computeStartSlotAtEpoch preset data.target.epoch = .ok first →
         anchorState.slot ≤ first)
-    -- The store makes the vote as an honest validator.
     {slot : Slot} {committeeIndex : CommitteeIndex}
+    -- The store makes the vote as an honest validator.
     (made : HonestVoteData config checks store slot committeeIndex data)
     -- A target read in lookahead from the head state after the anchor slot agrees with the walk.
     (history : ∀ {head : ForkChoiceNode} {block : BeaconBlock preset fork}
@@ -190,8 +190,8 @@ theorem HonestVoteData.target_read_of_ne_anchor {store : Store preset fork}
     -- Nonzero state roots prevent repeated header filling.
     (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
       block.stateRoot ≠ Vector.replicate 32 0)
-    -- The store makes the vote as an honest validator.
     {slot : Slot} {committeeIndex : CommitteeIndex} {data : AttestationData}
+    -- The store makes the vote as an honest validator.
     (made : HonestVoteData config checks store slot committeeIndex data)
     -- The anchor state is no later than the first slot of the target epoch.
     (after : ∀ first, computeStartSlotAtEpoch preset data.target.epoch = .ok first →

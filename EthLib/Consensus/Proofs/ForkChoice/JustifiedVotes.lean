@@ -443,35 +443,40 @@ private theorem Store.Reachable.processSlots_history_ancestor {store : Store pre
 
 /-- A block root that a counted state reads after the anchor slot is held. -/
 theorem Store.ForwardReachableWith.counted_history {store : Store preset fork}
+    -- The handlers build the store from the anchor, all with the signature checks `checks`.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The anchor's latest header must be the anchor block's, with a zero state root.
+    -- The anchor's latest header must be the anchor block's, which the anchor store does not check.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
       anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
-    -- The post-state of a block has a zero state root in its header.
-    --
-    -- The anchor store checks neither condition, so this theorem takes both as hypotheses.
+    -- Its state root is zero as in a block's post-state, also not checked by the anchor store.
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
+    -- No block that the store holds has a zero state root.
     (nonzero : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
       b.stateRoot ≠ Vector.replicate 32 0)
     {root readRoot : Root} {base state counted : BeaconState preset fork} {slot : Slot}
     {epoch : Epoch}
+    -- The store holds the state `base` of the root `root`.
     (held : store.blockStates[root]? = some base)
+    -- The state `state` is `base`, or `base` processed up to the slot `slot`.
     (advanced : state = base ∨ processSlots config checks base slot = .ok state)
+    -- The counted state is `base`, or `state` after one slot step, which caches its roots.
     (cached : counted = base ∨ processSlot state = .ok counted)
     -- When the count caches a slot, the read slot must stay less than one buffer length behind.
-    --
-    -- Caching writes the root at the state's slot.
-    --
-    -- That position is shared with the slot one buffer length earlier.
     (recent : processSlot state = .ok counted → ∀ start,
+      -- The read slot `start` is the first slot of the epoch.
       computeStartSlotAtEpoch preset epoch = .ok start →
+        -- Caching writes at the state's slot, whose position the slot one buffer earlier shares.
         state.slot.toNat < start.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The counted state gives `readRoot` as the block root at the start of the epoch.
     (read : getBlockRoot counted epoch = .ok readRoot)
+    -- The start of the epoch is at or after the slot of the anchor state.
     (afterAnchor : ∀ start, computeStartSlotAtEpoch preset epoch = .ok start →
       anchorState.slot ≤ start) :
+    -- The store holds a block at the read root.
     (∃ b, store.blocks[readRoot]? = some b) ∧
       -- The store's walk from the held root reaches the read root.
       store.getCheckpointBlock root epoch = .ok readRoot := by
@@ -638,17 +643,33 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- A vote of a held block, for a target the store reaches, is a statement of a sent message. -/
 theorem Execution.exists_sent_of_votesBelow {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- Each honest store starts from the anchor.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- A slot has a positive duration.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (delay : preset.InclusionDelayPositive) {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ}
+    -- The least inclusion delay of an attestation is at least one slot.
+    (delay : preset.InclusionDelayPositive)
+    -- The validator `w` is honest.
+    {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ}
+    -- No block that its store holds at event `k` has the parent root of the anchor.
     (absent : ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
     {root : Root} {vote : ValidatorIndex × AttestationData} {slot : Slot}
+    -- An attestation of a held block at or below `root` casts the vote.
     (cast : vote ∈ ((e.world k).state w).votesBelow config checks root)
+    -- The store's checkpoint block of the target epoch, on the chain of `root`, is the target root.
     (target : ((e.world k).state w).getCheckpointBlock root vote.2.target.epoch =
       .ok vote.2.target.root)
+    -- The current slot of the store is `slot`.
     (slotOk : ((e.world k).state w).getCurrentSlot config = .ok slot) :
+    -- Some message sent in the first `k` events carries the vote among its statements.
     ∃ m ∈ (e.world k).sent, vote ∈ statements config checks anchorState anchorBlock m ∧
       -- The slot of the vote is before the store's current slot, by the inclusion delay.
       vote.2.slot < slot := by

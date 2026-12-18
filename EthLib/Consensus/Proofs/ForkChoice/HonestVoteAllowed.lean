@@ -33,20 +33,22 @@ open Base Uint64
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A later vote is not slashable with an earlier one when its source passes the viable-leaf test.
-
-That is, its source is at least an epoch that the test of a viable leaf allows.
-
-The earlier source is at most the justified epoch `after`, and before its target unless zero. -/
+/-- A later vote is not slashable with an earlier one if its source passes the viable-leaf test. -/
 theorem isSlashableAttestationData_eq_false_of_justified {old new : AttestationData}
-    {after current voting : Epoch} (oldBelow : old.source.epoch ≤ after)
+    {after current voting : Epoch}
+    -- The earlier source is at most the justified epoch `after`.
+    (oldBelow : old.source.epoch ≤ after)
     -- The earlier source is before its target, or at the genesis epoch.
     (oldSettled : old.source.epoch.toNat + 1 ≤ old.target.epoch.toNat ∨ old.source.epoch.toNat = 0)
-    (targets : old.target.epoch < new.target.epoch) (currentLe : new.target.epoch ≤ current)
+    -- The earlier target is before the later target.
+    (targets : old.target.epoch < new.target.epoch)
+    -- The later target is at most the current epoch `current`.
+    (currentLe : new.target.epoch ≤ current)
     -- The epoch `voting` is the justified one, within two epochs of now, or `after` is genesis.
     (allowed : after = GENESIS_EPOCH ∨ voting = after ∨ current.toNat ≤ voting.toNat + 2)
     -- The later source is at least that epoch.
     (votingLe : voting ≤ new.source.epoch) :
+    -- The earlier vote is not slashable with the later one, in either order.
     isSlashableAttestationData old new = false ∧ isSlashableAttestationData new old = false := by
   refine isSlashableAttestationData_eq_false_of_le_of_lt (UInt64.le_iff_toNat_le.mpr ?_) targets
   have below := UInt64.le_iff_toNat_le.mp oldBelow
@@ -89,66 +91,60 @@ theorem HonestVoteData.source_settled {store : Store preset fork}
   rw [source, epoch]
   omega
 
-/-- **The honest vote of a store passes the slashable check of the honest signing rule.**
-
-No vote of `v` in its view is slashable with the vote of the head of its store, in either order.
-
-It takes four conditions that a caller meets:
-- the attestation deadline falls inside the slot;
-- the clock of the store shows the time of the event;
-- the head of the store is a viable leaf;
-- the view holds no other vote of the validator for the slot.
-
-It takes three assumptions that can fail in reachable executions:
-- the source of the vote is at least the epoch of the voting source of the head;
-- each vote of the validator in its view is one that it signed;
-- each source of those votes is at most the justified epoch of the store. -/
+/-- **The honest vote of a store passes the slashable check of the honest signing rule.** -/
 theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
     {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (sound : Invariant anchorState)
-    -- Condition: the deadline falls inside the slot.
+    -- Each honest store starts from the anchor.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The attestation deadline is a time `due` into the slot.
     {due : UInt64} (dueOk : getAttestationDueMs config fork = .ok due)
+    -- Condition: the deadline falls inside the slot.
     (inSlot : due < config.SLOT_DURATION_MS)
+    -- The validator `v` is honest.
     {v : ValidatorIndex} (honest : v ∈ J) {n : ℕ} {committeeIndex : CommitteeIndex}
     {data : AttestationData}
-    -- The vote is for the slot of `v` in a committee, at its deadline, from the store's head.
+    -- The vote `data` is for the slot where `v` sits in the committee `committeeIndex`.
     (assigned : assignment.committee v data.slot = some committeeIndex)
+    -- The time of event `n` is the attestation deadline of the slot of the vote.
     (deadline : IsAttestationDeadline fork config genesisTimeMs data.slot (e.world n).time)
+    -- The store of `v` there has the genesis time `genesisTimeMs`.
     (genesis : ((e.world n).state v).genesisTimeMs = genesisTimeMs)
-    -- Condition: the clock of the store shows the time of the event.
-    --
-    -- Of being up to date, only the clock of the store is needed.
+    -- Condition: the store's clock shows the event's time, the one part of being up to date needed.
     (clock : ((e.world n).state v).timeMs.toNat = (e.world n).time)
+    -- The vote is the one that the store's head gives for the slot and the committee.
     (honestData : HonestVoteData config checks ((e.world n).state v) data.slot committeeIndex
       data)
     -- Condition: the head of the store is a viable leaf.
     (viable : ∀ head, ((e.world n).state v).getHead config = .ok head →
       ((e.world n).state v).isViableLeaf config head = .ok true)
-    -- Assumption, can fail: the vote's source is at least the epoch of the head's voting source.
-    --
-    -- It can fail while an anchor after the genesis epoch is the head in a later epoch.
+    -- Assumption, which can fail while an anchor after genesis is the head in a later epoch.
     (headSource : ∀ head, ((e.world n).state v).getHead config = .ok head →
+      -- The vote's source is at least the epoch of the head's voting source.
       ∃ source, ((e.world n).state v).getVotingSource config head.root = .ok source ∧
         source.epoch ≤ data.source.epoch)
-    -- Assumption, can fail: each vote of `v` in its view is one that `v` signed by now.
-    --
-    -- It can fail since an attester slashing carries votes whose signatures no store checks.
+    -- Assumption, which can fail since no store checks the signatures of an attester slashing.
     (own : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState anchorBlock m,
+      -- Each vote of `v` in its view is one that `v` signed by now.
       y.1 = v → ∃ k ≤ n, MaySign config checks sources anchorState anchorBlock assignment
         genesisTimeMs v (e.world k).time ((e.world k).view v) ((e.world k).state v) y.2)
-    -- Assumption, can fail: each vote of `v` in its view has a source at most the justified epoch.
-    --
-    -- It can fail when the advance of a head state justifies an epoch the store did not pull up.
+    -- Assumption, which can fail when a head state's advance justifies an epoch not pulled up.
     (sourceBound : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState
       anchorBlock m, y.1 = v →
+      -- Each vote of `v` in its view has a source at most the justified epoch of the store.
       y.2.source.epoch ≤ ((e.world n).state v).justifiedCheckpoint.epoch)
     -- Condition: the view holds no other vote of `v` for the slot.
     (alone : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState anchorBlock m,
       y.1 = v → y.2.slot = data.slot → y.2 = data) :
+    -- Take each vote `y` in a message `m` of the view of `v`.
     ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState anchorBlock m,
+      -- A vote of `v` is not slashable with the new vote in this order.
       y.1 = v → isSlashableAttestationData y.2 data = false ∧
+        -- Nor in the other order.
         isSlashableAttestationData data y.2 = false := by
   intro m inView y signed own'
   by_cases sameSlot : y.2.slot = data.slot

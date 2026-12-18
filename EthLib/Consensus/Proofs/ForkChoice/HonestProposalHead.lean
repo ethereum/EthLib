@@ -180,8 +180,10 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 theorem ProposalAt.contains_of_synchronous {Δ : ℕ}
     -- The execution is synchronous with delay `Δ`.
     (sync : e.Synchronous Δ)
-    -- The proposer `v` and the receiver `u` are honest.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- The proposer `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
     -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
@@ -203,18 +205,24 @@ theorem ProposalAt.contains_of_synchronous {Δ : ℕ}
 theorem boosted_leaf_of_proposal {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor block is no later than its state, and each honest store starts from the anchor.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
-    -- The proposer `v` and the receiver `u` are honest.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The proposer `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
     -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root)
     -- The root is not 32 zero bytes, the value that means no boost.
     (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
-    -- The attestation deadline is a positive time `due` into the slot.
-    (dueOk : getAttestationDueMs config fork = .ok due) (duePositive : 0 < due)
+    -- The attestation deadline is a time `due` into the slot.
+    (dueOk : getAttestationDueMs config fork = .ok due)
+    -- That time is positive.
+    (duePositive : 0 < due)
     -- The deadline falls inside the slot.
     (inSlot : due < config.SLOT_DURATION_MS)
     -- The event `k₀` is before the attestations are due.
@@ -235,8 +243,10 @@ theorem boosted_leaf_of_proposal {anchor : Store preset fork}
             (computeEpochAtSlot preset slot) = .ok dependent) ∧
         -- And nothing is boosted.
         ((e.world m).state u).proposerBoostRoot = Vector.replicate 32 0)
-    -- A later event of the slot.
-    {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
+    -- The event `k` is at or after `k₀`.
+    {k : ℕ} (later : k₀ ≤ k)
+    -- The current slot of the receiver at `k` is still the slot of the block.
+    (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
     (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none) :
     -- Later in the slot, parents lie below children, and the store boosts the block.
@@ -322,21 +332,29 @@ theorem boosted_leaf_of_proposal {anchor : Store preset fork}
   exact ⟨lower k (Nat.le_refl k), boosted, leaf⟩
 
 /-- Before Gloas, a timely honest block heads an honest store that holds it before the deadline. -/
-theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store preset fork}
+theorem getHead_eq_of_proposal
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam) {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor block is no later than its state, and each honest store starts from the anchor.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
-    -- The proposer `v` and the receiver `u` are honest.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The proposer `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
     -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root)
     -- The root is not 32 zero bytes, the value that means no boost.
     (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
-    -- The attestation deadline is a positive time `due` into the slot.
-    (dueOk : getAttestationDueMs config fork = .ok due) (duePositive : 0 < due)
+    -- The attestation deadline is a time `due` into the slot.
+    (dueOk : getAttestationDueMs config fork = .ok due)
+    -- That time is positive.
+    (duePositive : 0 < due)
     -- The deadline falls inside the slot.
     (inSlot : due < config.SLOT_DURATION_MS)
     -- The event `k₀` is before the attestations are due.
@@ -357,8 +375,10 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
             (computeEpochAtSlot preset slot) = .ok dependent) ∧
         -- And nothing is boosted.
         ((e.world m).state u).proposerBoostRoot = Vector.replicate 32 0)
-    -- A later event of the slot.
-    {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
+    -- The event `k` is at or after `k₀`.
+    {k : ℕ} (later : k₀ ≤ k)
+    -- The current slot of the receiver at `k` is still the slot of the block.
+    (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
     (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
@@ -383,22 +403,30 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
     nonzero proposerScore (light _) leaf found
 
 /-- From Gloas, a timely honest block heads an honest store that holds it before the deadline. -/
-theorem getHead_root_eq_of_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
+theorem getHead_root_eq_of_proposal_of_gloas
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor block is no later than its state, and each honest store starts from the anchor.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
-    -- The proposer `v` and the receiver `u` are honest.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The proposer `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
     -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root)
     -- The root is not 32 zero bytes, the value that means no boost.
     (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
-    -- The attestation deadline is a positive time `due` into the slot.
-    (dueOk : getAttestationDueMs config fork = .ok due) (duePositive : 0 < due)
+    -- The attestation deadline is a time `due` into the slot.
+    (dueOk : getAttestationDueMs config fork = .ok due)
+    -- That time is positive.
+    (duePositive : 0 < due)
     -- The deadline falls inside the slot.
     (inSlot : due < config.SLOT_DURATION_MS)
     -- The event `k₀` is before the attestations are due.
@@ -419,8 +447,10 @@ theorem getHead_root_eq_of_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
             (computeEpochAtSlot preset slot) = .ok dependent) ∧
         -- And nothing is boosted.
         ((e.world m).state u).proposerBoostRoot = Vector.replicate 32 0)
-    -- A later event of the slot.
-    {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
+    -- The event `k` is at or after `k₀`.
+    {k : ℕ} (later : k₀ ≤ k)
+    -- The current slot of the receiver at `k` is still the slot of the block.
+    (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
     (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
@@ -488,8 +518,10 @@ theorem ProposalAt.held_of_synchronous {anchor : Store preset fork}
     (start : ∀ u ∈ J, e.start u = anchor) {Δ : ℕ}
     -- The execution is synchronous with delay `Δ`.
     (sync : e.Synchronous Δ)
-    -- The proposer `v` and the receiver `u` are honest.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- The proposer `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
     -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
@@ -541,10 +573,14 @@ theorem ProposalAt.finalizedOnChain {v : ValidatorIndex} {slot : Slot} {time n :
 theorem ProposalAt.validateOnBlock_ok_of_synchronous {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Each honest store starts from the anchor, and the execution is synchronous with delay `Δ`.
-    (start : ∀ u ∈ J, e.start u = anchor) {Δ : ℕ} (sync : e.Synchronous Δ)
-    -- The proposer `v` and the receiver `u` are honest.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor) {Δ : ℕ}
+    -- The execution is synchronous with delay `Δ`.
+    (sync : e.Synchronous Δ)
+    -- The proposer `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
     -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
@@ -628,10 +664,14 @@ theorem ProposalAt.validateOnBlock_ok_of_synchronous {anchor : Store preset fork
 theorem ProposalAt.onBlock_ok_of_synchronous {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Each honest store starts from the anchor, and the execution is synchronous with delay `Δ`.
-    (start : ∀ u ∈ J, e.start u = anchor) {Δ : ℕ} (sync : e.Synchronous Δ)
-    -- The proposer `v` and the receiver `u` are honest.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor) {Δ : ℕ}
+    -- The execution is synchronous with delay `Δ`.
+    (sync : e.Synchronous Δ)
+    -- The proposer `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
     -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
@@ -672,10 +712,14 @@ theorem ProposalAt.onBlock_ok_of_synchronous {anchor : Store preset fork}
 theorem Execution.dependentRoots_of_common {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor block is no later than its state, and each honest store starts from the anchor.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
-    -- The receiver is honest, and the event `m` is no later than `k`.
-    {u : ValidatorIndex} (receiver : u ∈ J) {m k : ℕ} (le : m ≤ k)
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The receiver `u` is honest.
+    {u : ValidatorIndex} (receiver : u ∈ J)
+    -- The event `m` is no later than `k`.
+    {m k : ℕ} (le : m ≤ k)
     -- No block that the store at `k` holds has the parent root of the anchor.
     (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
     {epoch : Epoch} {parentRoot : Root}
@@ -746,24 +790,32 @@ theorem Execution.dependentRoots_of_common {anchor : Store preset fork}
         commonRead⟩
 
 /-- Before Gloas, under synchrony, a timely honest block heads an honest store, save conflicts. -/
-theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
+theorem getHead_eq_of_synchronous_proposal
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
     {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor block is no later than its state, and each honest store starts from the anchor.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor)
     -- The execution is synchronous with delay `Δ`.
     {Δ : ℕ} (sync : e.Synchronous Δ)
-    -- The proposer `v` and the receiver `u` are honest.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- The proposer `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
     -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root)
     -- The root is not 32 zero bytes, the value that means no boost.
     (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
-    -- The attestation deadline is a time `due` into the slot, and it falls inside the slot.
-    (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
+    -- The attestation deadline is a time `due` into the slot.
+    (dueOk : getAttestationDueMs config fork = .ok due)
+    -- The deadline falls inside the slot.
+    (inSlot : due < config.SLOT_DURATION_MS)
     -- After the first `k₀` events, the time is at least `Δ` past the time of the proposal.
     {k₀ : ℕ} (arrived : time + Δ ≤ (e.world k₀).time)
     -- It is before the attestations are due.
@@ -808,8 +860,10 @@ theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
           -- The parent is `common` or descends from it.
           ((e.world m).state u).isAncestor ⟨signed.message.parentRoot, .pending⟩
             ⟨common, .pending⟩ = .ok true))
-    -- A later event of the slot.
-    {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
+    -- The event `k` is at or after `k₀`.
+    {k : ℕ} (later : k₀ ≤ k)
+    -- The current slot of the receiver at `k` is still the slot of the block.
+    (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
     (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}
@@ -862,24 +916,32 @@ theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
   · exact .inr (.inr (.inl collision))
 
 /-- From Gloas, under synchrony, a timely honest block heads an honest store, save conflicts. -/
-theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
+theorem getHead_root_eq_of_synchronous_proposal_of_gloas
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor block is no later than its state, and each honest store starts from the anchor.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (start : ∀ u ∈ J, e.start u = anchor)
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor)
     -- The execution is synchronous with delay `Δ`.
     {Δ : ℕ} (sync : e.Synchronous Δ)
-    -- The proposer `v` and the receiver `u` are honest.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- The proposer `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
     -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root)
     -- The root is not 32 zero bytes, the value that means no boost.
     (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
-    -- The attestation deadline is a time `due` into the slot, and it falls inside the slot.
-    (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
+    -- The attestation deadline is a time `due` into the slot.
+    (dueOk : getAttestationDueMs config fork = .ok due)
+    -- The deadline falls inside the slot.
+    (inSlot : due < config.SLOT_DURATION_MS)
     -- After the first `k₀` events, the time is at least `Δ` past the time of the proposal.
     {k₀ : ℕ} (arrived : time + Δ ≤ (e.world k₀).time)
     -- It is before the attestations are due.
@@ -924,8 +986,10 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam �
           -- The parent is `common` or descends from it.
           ((e.world m).state u).isAncestor ⟨signed.message.parentRoot, .pending⟩
             ⟨common, .pending⟩ = .ok true))
-    -- A later event of the slot.
-    {k : ℕ} (later : k₀ ≤ k) (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
+    -- The event `k` is at or after `k₀`.
+    {k : ℕ} (later : k₀ ≤ k)
+    -- The current slot of the receiver at `k` is still the slot of the block.
+    (stays : ((e.world k).state u).getCurrentSlot config = .ok slot)
     -- An assumption on roots: no block that the store holds has the parent root of the anchor.
     (unknown : ((e.world k).state u).blocks[anchorBlock.parentRoot]? = none)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {score : Gwei}

@@ -1213,17 +1213,20 @@ theorem firstInvalidPayload_of_absent {gloas : .glamsterdam ≤ fork} {hash : Ha
   | case5 candidate child unnamed parent parentFound notLower =>
     exact absurd (lower root child parent found parentFound) notLower
 
-/-- The walk from Gloas keeps its candidate when its chain builds on no payload newer than the hash.
--/
-theorem firstInvalidPayload_of_chain_empty {gloas : .glamsterdam ≤ fork} {hash : Hash32}
+/-- The Gloas walk keeps its candidate when its chain builds on no payload newer than the hash. -/
+theorem firstInvalidPayload_of_chain_empty
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {hash : Hash32}
     {candidate root named : Root} {child namedBlock : BeaconBlock preset fork}
     -- Each known parent must be at a lower slot.
-    --
+    (lower : store.ParentsBelow)
     -- The walk starts at a block that the store holds.
-    (lower : store.ParentsBelow) (found : store.blocks[root]? = some child)
+    (found : store.blocks[root]? = some child)
+    -- The store holds the named block at the root `named`.
     (namedFound : store.blocks[named]? = some namedBlock)
     -- The named block builds on the hash.
     (names : (namedBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash = hash)
+    -- The start of the walk is the named block or descends from it.
     (descends : (blockTree lower).Ancestor (some named) (some root))
     -- It is the nearest block of the chain that builds on the hash.
     (between : ∀ x block, store.blocks[x]? = some block →
@@ -1235,6 +1238,7 @@ theorem firstInvalidPayload_of_chain_empty {gloas : .glamsterdam ≤ fork} {hash
       store.blocks[block.parentRoot]? = some parent →
       (blockTree lower).Ancestor (some named) (some block.parentRoot) →
       (blockTree lower).Ancestor (some x) (some root) → parentPayloadStatus block parent ≠ .full) :
+    -- The walk returns its candidate.
     store.firstInvalidPayload gloas hash candidate child = .ok (some candidate) := by
   induction candidate, child using firstInvalidPayload.induct (store := store) (gloas := gloas)
     (latestValidHash := hash) generalizing root with
@@ -1277,16 +1281,17 @@ theorem firstInvalidPayload_of_chain_empty {gloas : .glamsterdam ≤ fork} {hash
   | case5 candidate child unnamed parent parentFound notLower =>
     exact absurd (lower root child parent found parentFound) notLower
 
-/-- The walk from Gloas finds the block of its chain with the earliest payload newer than the hash.
-
-The payload of the found block is then the first on the chain after the latest valid payload. -/
-theorem firstInvalidPayload_of_chain_full {gloas : .glamsterdam ≤ fork} {hash : Hash32}
+/-- The Gloas walk finds the chain's block with the earliest payload newer than the hash. -/
+theorem firstInvalidPayload_of_chain_full
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {hash : Hash32}
     {candidate root named first link : Root}
     {child namedBlock firstBlock linkBlock : BeaconBlock preset fork}
     -- Each known parent must be at a lower slot.
-    --
+    (lower : store.ParentsBelow)
     -- The walk starts at a block that the store holds.
-    (lower : store.ParentsBelow) (found : store.blocks[root]? = some child)
+    (found : store.blocks[root]? = some child)
+    -- The store holds the named block at the root `named`.
     (namedFound : store.blocks[named]? = some namedBlock)
     -- The named block builds on the hash.
     (names : (namedBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash = hash)
@@ -1295,10 +1300,15 @@ theorem firstInvalidPayload_of_chain_full {gloas : .glamsterdam ≤ fork} {hash 
       (blockTree lower).Ancestor (some named) (some x) →
       (blockTree lower).Ancestor (some x) (some root) → x ≠ named →
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠ hash)
+    -- The store holds the found block at the root `first`.
     (firstFound : store.blocks[first]? = some firstBlock)
     -- The found block is the named block or descends from it.
     (reaches : (blockTree lower).Ancestor (some named) (some first))
-    (linkFound : store.blocks[link]? = some linkBlock) (linked : linkBlock.parentRoot = first)
+    -- The store holds a block at the root `link`.
+    (linkFound : store.blocks[link]? = some linkBlock)
+    -- The parent of that block is the found block.
+    (linked : linkBlock.parentRoot = first)
+    -- The start of the walk is that block or descends from it.
     (descends : (blockTree lower).Ancestor (some link) (some root))
     -- The child of the found block on the chain builds on its payload.
     (full : parentPayloadStatus linkBlock firstBlock = .full)
@@ -1307,6 +1317,7 @@ theorem firstInvalidPayload_of_chain_full {gloas : .glamsterdam ≤ fork} {hash 
       store.blocks[block.parentRoot]? = some parent →
       (blockTree lower).Ancestor (some named) (some block.parentRoot) →
       (blockTree lower).Ancestor (some x) (some first) → parentPayloadStatus block parent ≠ .full) :
+    -- The walk returns the found block, whose payload is the first after the latest valid one.
     store.firstInvalidPayload gloas hash candidate child = .ok (some first) := by
   -- The named block is an ancestor of the parent of the link, so never the link or a descendant.
   have below : ∀ {x : Root}, (blockTree lower).Ancestor (some link) (some x) → x ≠ named := by

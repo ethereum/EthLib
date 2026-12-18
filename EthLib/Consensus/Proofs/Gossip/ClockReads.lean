@@ -144,14 +144,13 @@ theorem isWithinSlotRange_eq_error_iff {slot : Slot} {slotRange currentTimeMs : 
             error = .arith .overflow) ∨
           -- Or that slot fits in 64 bits, and a later step fails.
           (slot.toNat + slotRange.toNat + 1 < 2 ^ 64 ∧
-            -- Its start time fails with a fault, and the error carries that fault.
-            ((∃ fault,
-                computeTimeAtSlotMs config store.genesisTimeMs (slot + slotRange + 1) =
+            -- Its start time fails with a fault.
+            ((∃ fault, computeTimeAtSlotMs config store.genesisTimeMs (slot + slotRange + 1) =
                   .error fault ∧
+                -- The error carries that fault.
                 error = .arith fault) ∨
               -- Or that slot has a start time `stop`.
-              ∃ stop,
-                computeTimeAtSlotMs config store.genesisTimeMs (slot + slotRange + 1) =
+              ∃ stop, computeTimeAtSlotMs config store.genesisTimeMs (slot + slotRange + 1) =
                   .ok stop ∧
                 -- The sum of `stop` and the maximum clock disparity does not fit in 64 bits.
                 2 ^ 64 ≤ stop.toNat + config.MAXIMUM_GOSSIP_CLOCK_DISPARITY.toNat ∧

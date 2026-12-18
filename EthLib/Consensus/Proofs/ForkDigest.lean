@@ -274,15 +274,13 @@ theorem firstEpochOfDigest_le {epoch start : Epoch} {digest : ForkDigest}
       rw [UInt64.le_iff_toNat_le] at le ⊢
       omega
 
-/-- On a chain that passes the check, the search reads back the fork at which a digest was computed.
-
-This holds at every epoch, not only at those of the list. -/
+/-- On a chain that passes the check, the search reads back the fork of a computed digest. -/
 theorem firstEpochOfDigest_recovers {epoch : Epoch} {digest : ForkDigest}
-    -- A finite check of the configuration must pass.
-    --
-    -- It asks that the search read the right fork from each digest of an epoch of the list.
+    -- A finite check passes: the search reads the right fork from the digest of each listed epoch.
     (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- The digest is computed at an epoch `epoch`, which need not be one of the list.
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest) :
+    -- The search finds an epoch whose fork is the fork at `epoch`.
     (firstEpochOfDigest config genesisValidatorsRoot digest).map config.consensusForkAtEpoch =
       some (config.consensusForkAtEpoch epoch) := by
   have checked := List.all_eq_true.mp identify _ (Config.digestStart_mem epoch)

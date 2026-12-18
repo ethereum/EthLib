@@ -27,12 +27,18 @@ variable {config : Config} {store : Store preset fork}
 variable {tally : Except ForkChoiceError VoteTally}
 
 /-- A verified payload of the previous slot is extended when it is timely and its data available. -/
-theorem shouldExtendPayload_of_timely {gloas : .glamsterdam ≤ fork} {root : Root}
+theorem shouldExtendPayload_of_timely
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {root : Root}
     {block : BeaconBlock preset fork} {next : Slot}
     {timelyVotes availableVotes : Vector (Option Bool) preset.PTC_SIZE.toNat}
+    -- The store holds the block `block` at `root`.
     (found : store.blocks[root]? = some block)
+    -- The slot after the block is `next`, with no overflow.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
+    -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
     -- The payload committee of the slot votes on whether the payload came on time.
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
@@ -42,6 +48,7 @@ theorem shouldExtendPayload_of_timely {gloas : .glamsterdam ≤ fork} {root : Ro
     (availableFound : (store.payloadDataAvailabilityVote gloas)[root]? = some availableVotes)
     -- More than half must also vote that its blob data is available.
     (available : ptcThreshold preset < availableVotes.toList.countP (· == some true)) :
+    -- Then the payload of the block is extended.
     store.shouldExtendPayload config gloas root = .ok true := by
   have onTime : store.payloadTimeliness gloas root true = .ok true := by
     rw [payloadTimeliness_of_verified timelyFound verified]
@@ -153,25 +160,32 @@ private theorem heaviestChild_empty
   rw [getNodeChildren_of_pending gloas rfl]
   simp [alone, emptyWeighed, bind, Except.bind, pure, Except.pure, chooseHeaviest]
 
-/-- A head that goes through a block of the previous slot goes through its full node.
-
-The payload of the block must be verified and extended.
-
-Its full node must be among the viable nodes.
-
-Each known block must sit at a later slot than its known parent. -/
-theorem isAncestor_full_getHead_of_shouldExtendPayload (lower : store.ParentsBelow)
+/-- A head that goes through a block of the previous slot goes through its full node. -/
+theorem isAncestor_full_getHead_of_shouldExtendPayload
+    -- Each known block sits at a later slot than its known parent.
+    (lower : store.ParentsBelow)
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    -- The store holds the block `block` at `root`.
     (found : store.blocks[root]? = some block)
+    -- The slot after the block is `next`, with no overflow.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
+    -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
+    -- The payload of the block is extended.
     (extend : store.shouldExtendPayload config gloas root = .ok true)
-    -- The full node must lead to a viable leaf, or the walk cannot take it.
-    (tree : store.getFilteredNodeTree config = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
+    -- The nodes that lead to a viable leaf are `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The full node is among them, as the walk can only take a node that leads to a viable leaf.
+    (fullIn : ⟨root, .full⟩ ∈ nodes)
+    -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head)
+    -- The head goes through the block.
     (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
+    -- Then the head goes through the full node of the block.
     store.isAncestor head ⟨root, .full⟩ = .ok true := by
   unfold getHead at headOk
   simp only [tree, bind, Except.bind] at headOk
@@ -195,23 +209,30 @@ theorem isAncestor_full_getHead_of_shouldExtendPayload (lower : store.ParentsBel
     (heaviestChild_full found nextOk current verified extend fullIn) rank below headOk above
   exact isAncestor_getHeadFrom_of_gloas gloas walk found
 
-/-- A head that goes through a block of the previous slot goes through its empty node.
-
-From two slots after the block, the votes weigh both nodes, and this no longer holds.
-
-Each known block must sit at a later slot than its known parent. -/
-theorem isAncestor_empty_getHead_of_not_shouldExtendPayload (lower : store.ParentsBelow)
+/-- A head that goes through a block of the previous slot goes through its empty node. -/
+theorem isAncestor_empty_getHead_of_not_shouldExtendPayload
+    -- Each known block sits at a later slot than its known parent.
+    (lower : store.ParentsBelow)
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     {root : Root} {block : BeaconBlock preset fork} {next : Slot}
+    -- The store holds the block `block` at `root`.
     (found : store.blocks[root]? = some block)
+    -- The slot after the block is `next`, with no overflow.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`: two slots after the block, votes weigh both nodes and this fails.
     (current : store.getCurrentSlot config = .ok next)
     -- The payload of the block must not be extended.
     (extend : store.shouldExtendPayload config gloas root = .ok false)
-    -- Its empty node must be among the viable nodes.
-    (tree : store.getFilteredNodeTree config = .ok nodes) (emptyIn : ⟨root, .empty⟩ ∈ nodes)
+    -- The nodes that lead to a viable leaf are `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The empty node of the block is among them.
+    (emptyIn : ⟨root, .empty⟩ ∈ nodes)
+    -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head)
+    -- The head goes through the block.
     (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
+    -- Then the head goes through the empty node of the block.
     store.isAncestor head ⟨root, .empty⟩ = .ok true ∧
       -- Then the head does not go through the full node of the block.
       store.isAncestor head ⟨root, .full⟩ = .ok false := by
@@ -247,27 +268,35 @@ theorem isAncestor_empty_getHead_of_not_shouldExtendPayload (lower : store.Paren
     simp only [walk, pure, Except.pure, Except.ok.injEq] at empty ⊢
     cases status : ancestor.payloadStatus <;> simp_all
 
-/-- A timely and available payload is extended by the next head.
-
-Each known block must sit at a later slot than its known parent. -/
-theorem isAncestor_full_getHead_of_timely (lower : store.ParentsBelow)
+/-- A timely and available payload is extended by the next head. -/
+theorem isAncestor_full_getHead_of_timely
+    -- Each known block sits at a later slot than its known parent.
+    (lower : store.ParentsBelow)
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     {root : Root} {block : BeaconBlock preset fork} {next : Slot}
     {timelyVotes availableVotes : Vector (Option Bool) preset.PTC_SIZE.toNat}
+    -- The store holds the block `block` at `root`.
     (found : store.blocks[root]? = some block)
-    -- The block is of the previous slot.
+    -- The slot after the block is `next`, with no overflow.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
     -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
+    -- The store holds the timeliness votes `timelyVotes` of the payload committee for the block.
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
     -- More than half of its payload committee voted that the payload came on time.
     (timely : ptcThreshold preset < timelyVotes.toList.countP (· == some true))
+    -- The store holds the data availability votes `availableVotes` for the block.
     (availableFound : (store.payloadDataAvailabilityVote gloas)[root]? = some availableVotes)
     -- More than half voted that its blob data is available.
     (available : ptcThreshold preset < availableVotes.toList.countP (· == some true))
-    -- Its full node is among the viable nodes.
-    (tree : store.getFilteredNodeTree config = .ok nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
+    -- The nodes that lead to a viable leaf are `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The full node of the block is among them.
+    (fullIn : ⟨root, .full⟩ ∈ nodes)
+    -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head)
     -- The head goes through the block.
     (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :

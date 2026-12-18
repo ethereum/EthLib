@@ -84,10 +84,14 @@ theorem blocks_agree_or_collision {ι : Type*}
     (∀ i, selected i → ∀ j, selected j → ∀ (root : Root)
       (left right : BeaconBlock preset fork),
       (stores i).blocks[root]? = some left →
-      (stores j).blocks[root]? = some right → left = right) ∨
-    -- Or two selected stores have a root where the search over that one root names a collision.
-    ∃ i, selected i ∧ ∃ j, selected j ∧ ∃ root collision,
-      findBlockCollision (stores i) (stores j) [root] = some collision := by
+      (stores j).blocks[root]? = some right →
+      left = right) ∨
+    -- Or there is a selected store `i`.
+    ∃ i, selected i ∧
+      -- There is a selected store `j`.
+      ∃ j, selected j ∧
+      -- The search of the two stores over one root names a collision.
+      ∃ root collision, findBlockCollision (stores i) (stores j) [root] = some collision := by
   classical
   rcases lookup_agree_or_disagree (fun i (root : Root) => (stores i).blocks[root]?) selected with
     agree | ⟨i, hi, j, hj, root, left, right, heldLeft, heldRight, different⟩

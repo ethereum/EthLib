@@ -1307,11 +1307,7 @@ private theorem onInvalidatedPayload_ok_of_held (held : Root → Prop)
   rfl
 
 variable {store} in
-/-- The removal for an invalid payload succeeds, at every fork, when the chains are well formed.
-
-Each optimistic root must name a known block.
-
-Each known parent of a known block must sit at a lower slot. -/
+/-- The removal for an invalid payload succeeds, at every fork, when the chains are well formed. -/
 theorem onInvalidatedPayload_ok
     -- Each known parent of a known block is at a lower slot.
     (lower : ∀ (root : Root) (block parent : BeaconBlock preset fork),
@@ -1319,7 +1315,9 @@ theorem onInvalidatedPayload_ok
         parent.slot < block.slot)
     -- Each optimistic root is a known block.
     (known : ∀ root ∈ store.optimisticRoots, ∃ block, store.blocks[root]? = some block)
-    (first : Root) : ∃ after, store.onInvalidatedPayload first = .ok after :=
+    (first : Root) :
+    -- The removal for any first invalid block `first` succeeds with some store `after`.
+    ∃ after, store.onInvalidatedPayload first = .ok after :=
   onInvalidatedPayload_ok_of_held (fun _ => True)
     (fun root block parent _ found parentFound =>
       ⟨trivial, lower root block parent found parentFound⟩)
@@ -1352,6 +1350,7 @@ variable {store} in
 theorem onInvalidatedPayload_ok_of_reachable {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {forkChoice : Store preset fork}
+    -- The handlers build the fork-choice store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock forkChoice)
     -- The anchor block sits at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -1361,7 +1360,9 @@ theorem onInvalidatedPayload_ok_of_reachable {config : Config}
     (same : store.blocks = forkChoice.blocks)
     -- Each optimistic root is a known block.
     (known : ∀ root ∈ store.optimisticRoots, ∃ block, store.blocks[root]? = some block)
-    (first : Root) : ∃ after, store.onInvalidatedPayload first = .ok after :=
+    (first : Root) :
+    -- The removal for any first invalid block `first` succeeds with some store `after`.
+    ∃ after, store.onInvalidatedPayload first = .ok after :=
   onInvalidatedPayload_ok (same ▸ reachable.parentsBelow anchorSlot unknown) known first
 
 variable {store} in
@@ -1471,19 +1472,21 @@ private theorem AncestorClosed.chain_eq {forkChoice : Store preset fork}
           known parentKnown lower]
 
 variable {store} in
-/-- Before Gloas, an invalid payload drops an optimistic root exactly when its block is dropped.
-
-The fork choice store must be ancestor closed and know the root.
-
-Both sides start from the same first invalid block. -/
-theorem onInvalidatedPayload_removeDescendants_of_closed (before : fork < .glamsterdam)
+/-- Before Gloas, an invalid payload drops an optimistic root exactly when its block is dropped. -/
+theorem onInvalidatedPayload_removeDescendants_of_closed
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
     -- The fork choice store is ancestor closed in the optimistic store.
     {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice) {first : Root}
+    -- The invalidation from the first invalid block `first` succeeds with the store `kept`.
     {kept : OptimisticStore preset fork} (invalidated : store.onInvalidatedPayload first = .ok kept)
+    -- The fork choice removal of the same block and its descendants succeeds with `after`.
     {after : Store preset fork} (removed : forkChoice.removeDescendants first = .ok after)
+    -- The root is optimistic before the invalidation.
     {root : Root} (optimistic : root ∈ store.optimisticRoots)
     -- The fork choice store knows the root.
     (tracked : forkChoice.blocks.contains root) :
+    -- The root stays optimistic exactly when the fork choice store `after` still knows it.
     root ∈ kept.optimisticRoots ↔ after.blocks.contains root := by
   -- The invalidation reads the chain of every optimistic root.
   obtain ⟨all, chained⟩ := payloadChain_of_onInvalidatedPayload invalidated optimistic
@@ -1570,39 +1573,40 @@ theorem contains_of_removeDescendants (before : fork < .glamsterdam)
     optimistic (tracked root optimistic)).mp stays
 
 variable {store} in
-/-- Before Gloas, both removals of one invalid payload keep what the next invalidation reads.
-
-The fork choice store stays ancestor closed, with each known parent below its child.
-
-It knows each optimistic root that stays, given that it knows each one before. -/
-theorem AncestorClosed.onInvalidatedPayload_removeDescendants (before : fork < .glamsterdam)
+/-- Before Gloas, both removals of one invalid payload keep what the next invalidation reads. -/
+theorem AncestorClosed.onInvalidatedPayload_removeDescendants
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The fork choice store is ancestor closed in the optimistic store.
     {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice)
     -- Each known parent of the fork choice store sits below its child.
-    --
-    -- It is what keeps closure through the fork choice removal.
     (below : forkChoice.ParentsBelow)
     -- The fork choice store knows each optimistic root.
     (tracked : ∀ root ∈ store.optimisticRoots, forkChoice.blocks.contains root) {first : Root}
+    -- The invalidation from the first invalid block `first` succeeds with the store `kept`.
     {kept : OptimisticStore preset fork} (invalidated : store.onInvalidatedPayload first = .ok kept)
+    -- The fork choice removal of the same block and its descendants succeeds with `after`.
     {after : Store preset fork} (removed : forkChoice.removeDescendants first = .ok after) :
-    kept.AncestorClosed after ∧ after.ParentsBelow ∧
+    -- The fork choice store `after` stays ancestor closed in the store `kept`.
+    kept.AncestorClosed after ∧
+      -- Each known parent of the fork choice store `after` sits below its child.
+      after.ParentsBelow ∧
+      -- The fork choice store `after` knows each optimistic root that stays.
       ∀ root ∈ kept.optimisticRoots, after.blocks.contains root :=
+  -- The order of parents below their children is what keeps closure through the removal.
   ⟨closed.removeDescendants below invalidated removed, below.removeDescendants removed,
     contains_of_removeDescendants before closed tracked invalidated removed⟩
 
 variable {store} in
-/-- The removal for an invalid payload succeeds, at every fork, on an ancestor-closed store.
-
-Only the order of parents below children is restricted to blocks of the fork choice store.
-
-Ancestor closure, with agreement on blocks, and the known roots still relate the two stores. -/
+/-- The removal for an invalid payload succeeds, at every fork, on an ancestor-closed store. -/
 theorem AncestorClosed.onInvalidatedPayload_ok {forkChoice : Store preset fork}
-    -- The fork choice store is ancestor closed in the optimistic store.
+    -- The fork choice store is ancestor closed in the optimistic store, which holds its blocks.
     (closed : store.AncestorClosed forkChoice)
-    -- Each known parent of the fork choice store sits below its child.
+    -- Only the blocks of the fork choice store need each known parent below its child.
     (lower : forkChoice.ParentsBelow)
     -- The fork choice store knows each optimistic root.
     (tracked : ∀ root ∈ store.optimisticRoots, forkChoice.blocks.contains root) (first : Root) :
+    -- The removal for any first invalid block `first` succeeds with some store `after`.
     ∃ after, store.onInvalidatedPayload first = .ok after := by
   refine onInvalidatedPayload_ok_of_held (fun root => forkChoice.blocks.contains root)
     (fun root block parent isHeld found parentFound => ?_) (fun root member => ?_) first
@@ -1624,25 +1628,27 @@ theorem AncestorClosed.onInvalidatedPayload_ok {forkChoice : Store preset fork}
     exact ⟨tracked root member, block, closed.kept _ _ found⟩
 
 variable {store} in
-/-- From Gloas, a payload chain holds a block exactly when the fork choice walk reaches its payload.
-
-The walk starts from the node with the status that the expected hash gives.
-
-With no expected hash the chain also holds its own first block.
-
-The bids must be linked, and the expected hash must be a hash of the bid of the first block. -/
-private theorem mem_payloadsOnChain_iff (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, a payload chain holds a block exactly when the fork choice walk reaches it full. -/
+private theorem mem_payloadsOnChain_iff
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     -- The fork choice store is ancestor closed in the optimistic store.
     {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice)
+    -- The fork choice store has linked bids.
     (linked : forkChoice.LinkedBids) {first root : Root} {all : List Root}
+    -- The chain of the root in the optimistic store is `all`, from the root up.
     (chained : store.chain root = .ok all) {block : BeaconBlock preset fork}
     -- The fork choice store knows the root of the chain.
     (known : forkChoice.blocks[root]? = some block) {expected : Option Hash32}
+    -- An expected hash is the block hash or the parent block hash of the bid of `block`.
     (aligned : ∀ hash, expected = some hash →
       hash = (block.body.signedExecutionPayloadBid gloas).message.blockHash ∨
         hash = (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) :
+    -- The payload chain of `all` from the expected hash holds `first` exactly in two cases.
     first ∈ store.payloadsOnChain gloas expected all ↔
+      -- Either no hash is expected and `first` is the root, the first block of the chain.
       (expected = none ∧ root = first) ∨
+        -- Or the full node of `first` is an ancestor of the root, in the status the hash gives.
         forkChoice.isAncestor ⟨root, expectedStatus gloas block expected⟩ ⟨first, .full⟩ =
           .ok true := by
   induction root using chain.induct (store := store) generalizing all block expected with
@@ -1821,20 +1827,28 @@ private theorem chain_of_onInvalidatedPayload (gloas : .glamsterdam ≤ fork) {f
   exact ⟨all, walked, chained⟩
 
 variable {store} in
-/-- From Gloas, an invalid payload drops an optimistic root exactly when the fork choice drops it.
-
-The first invalid block itself also leaves, while the fork choice keeps it without its payload. -/
-theorem onInvalidatedPayload_removeFullDescendants (gloas : .glamsterdam ≤ fork)
-    -- The fork choice store is ancestor closed in the optimistic store, with linked bids.
+/-- From Gloas, an invalid payload drops an optimistic root exactly as the fork choice drops it. -/
+theorem onInvalidatedPayload_removeFullDescendants
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The fork choice store is ancestor closed in the optimistic store.
     {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice)
+    -- The fork choice store has linked bids.
     (linked : forkChoice.LinkedBids) {first : Root} {kept : OptimisticStore preset fork}
-    -- Both removals start from the same first invalid block and succeed.
+    -- The invalidation from the first invalid block `first` succeeds with the store `kept`.
     (invalidated : store.onInvalidatedPayload first = .ok kept) {after : Store preset fork}
+    -- The fork choice removal from the full node of the same block succeeds with `after`.
     (removed : forkChoice.removeFullDescendants gloas first = .ok after) {root : Root}
+    -- The root is optimistic before the invalidation.
     (optimistic : root ∈ store.optimisticRoots)
     -- The fork choice store knows the root.
     (tracked : forkChoice.blocks.contains root) :
-    root ∈ kept.optimisticRoots ↔ root ≠ first ∧ after.blocks.contains root := by
+    -- The root stays optimistic exactly when both facts below hold.
+    root ∈ kept.optimisticRoots ↔
+      -- The root is not the first invalid block, which the fork choice keeps without its payload.
+      root ≠ first ∧
+      -- The fork choice store `after` still knows the root.
+      after.blocks.contains root := by
   -- The invalidation reads the payload chain of every optimistic root.
   obtain ⟨all, walked, chained⟩ := chain_of_onInvalidatedPayload gloas invalidated optimistic
   have keptIff : root ∈ kept.optimisticRoots ↔ first ∉ store.payloadsOnChain gloas none all := by
@@ -1926,21 +1940,30 @@ theorem contains_of_removeFullDescendants
     optimistic (tracked root optimistic)).mp stays).2
 
 variable {store} in
-/-- From Gloas, both removals of one invalid payload keep the premises of their relation.
-
-The fork choice store stays ancestor closed, with linked bids and each known parent below its child.
-
-It knows each optimistic root that stays, given that it knows each one before. -/
-theorem AncestorClosed.onInvalidatedPayload_removeFullDescendants (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, both removals of one invalid payload keep the premises of their relation. -/
+theorem AncestorClosed.onInvalidatedPayload_removeFullDescendants
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The fork choice store is ancestor closed in the optimistic store.
     {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice)
+    -- The fork choice store has linked bids.
     (linked : forkChoice.LinkedBids)
     -- Each known parent of the fork choice store sits below its child.
     (below : forkChoice.ParentsBelow)
+    -- The fork choice store knows each optimistic root.
     (tracked : ∀ root ∈ store.optimisticRoots, forkChoice.blocks.contains root) {first : Root}
+    -- The invalidation from the first invalid block `first` succeeds with the store `kept`.
     {kept : OptimisticStore preset fork} (invalidated : store.onInvalidatedPayload first = .ok kept)
     {after : Store preset fork}
+    -- The fork choice removal from the full node of the same block succeeds with `after`.
     (removed : forkChoice.removeFullDescendants gloas first = .ok after) :
-    kept.AncestorClosed after ∧ after.LinkedBids ∧ after.ParentsBelow ∧
+    -- The fork choice store `after` stays ancestor closed in the store `kept`.
+    kept.AncestorClosed after ∧
+      -- The fork choice store `after` has linked bids.
+      after.LinkedBids ∧
+      -- Each known parent of the fork choice store `after` sits below its child.
+      after.ParentsBelow ∧
+      -- The fork choice store `after` knows each optimistic root that stays.
       ∀ root ∈ kept.optimisticRoots, after.blocks.contains root :=
   ⟨closed.removeFullDescendants gloas below invalidated removed,
     linked.removeFullDescendants removed, below.removeFullDescendants removed,

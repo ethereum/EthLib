@@ -182,26 +182,32 @@ theorem Store.slot_mem_range_of_voteOrigin
 
 /-- A vote in the subtree of a child of a known block is from a member of the committees read. -/
 private theorem mem_committees_of_voteOrigin {checks : SignatureChecks}
+    -- Each known block with a known parent sits at a later slot than its parent.
     (lower : store.ParentsBelow)
     -- The anchor block must not be after its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The store must be built with one setting of the checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    -- Both lookaheads of the seed must be at least one epoch.
+    -- The lookahead `MIN_SEED_LOOKAHEAD` of the seed must be at least one epoch.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The lookahead `MAX_SEED_LOOKAHEAD` of the seed must be at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The ring of mixes must be longer than the minimum lookahead plus two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {head child parentRoot : Root} {childBlock parentBlock : BeaconBlock preset fork}
     {currentSlot firstSlot lastSlot : Slot} {participants : Std.TreeSet ValidatorIndex}
     {v : ValidatorIndex} {attestation : Attestation preset fork}
+    -- The store holds `parentBlock` at `parentRoot`.
     (parentFound : store.blocks[parentRoot]? = some parentBlock)
+    -- The store holds `childBlock` at `child`.
     (childFound : store.blocks[child]? = some childBlock)
+    -- The parent root of `childBlock` is `parentRoot`.
     (childParent : childBlock.parentRoot = parentRoot)
-    -- The head descends from that block.
+    -- The head descends from the parent.
     (descends : store.isAncestor ⟨head, .pending⟩ ⟨parentRoot, .pending⟩ = .ok true)
+    -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
-    -- The range starts after that block.
+    -- The range starts after the parent.
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
     -- It ends before the current slot.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
@@ -209,9 +215,12 @@ private theorem mem_committees_of_voteOrigin {checks : SignatureChecks}
     (partialRange : isFullValidatorSetCovered preset firstSlot lastSlot = .ok false)
     -- The rule reads its committees in the state of the head.
     (participantsOk : store.getCommitteesBetweenSlots head firstSlot lastSlot = .ok participants)
+    -- The attestation carries the facts behind a latest vote of `v` in the store.
     (origin : store.VoteOrigin config v attestation)
+    -- The block that the attestation votes for is `child` or a descendant of it.
     (above : (Store.blockTree lower).Ancestor (some child)
       (some attestation.data.beaconBlockRoot)) :
+    -- The validator `v` is a member of the committees read.
     v ∈ participants := by
   obtain ⟨low, high⟩ := Store.slot_mem_range_of_voteOrigin lower parentFound childFound childParent
     slotOk firstOk lastOk origin above
@@ -350,34 +359,36 @@ theorem Store.active_of_mem_voters {state : BeaconState preset fork} {i : ℕ}
     simp only [atIndex, Bool.and_eq_true] at countsOk
     exact ⟨lt, validator, rfl, countsOk.1⟩
 
-/-- Two siblings and a set supporting neither weigh at most a finite window, plus one boost.
-
-This is the disjoint-set bound used in Lemma 2 of [arXiv 2405.00549v4][fcr], Appendix A.1.
-
-It needs no committee read or history of the store.
-
-[fcr]: https://arxiv.org/abs/2405.00549v4
--/
+/-- Two siblings and a set supporting neither weigh at most a finite window, plus one boost. -/
 theorem Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild {β : Type}
+    -- Any tree, view and state serve, with no committee read or history of the store.
     {T : BlockTree β} (G : View ℕ β T) {state : BeaconState preset fork}
     -- Each position of the registry fits a 64-bit validator index.
     (indexable : state.RegistryIndexable) (boosted : Option β) (score : ℕ)
     {parent child sibling : β} {N window : Finset ValidatorIndex}
-    -- The siblings are children of one node in any tree, with the votes of any view of it.
-    (isChild : T.IsChild child parent) (siblingIsChild : T.IsChild sibling parent)
+    -- The node `child` is a child of `parent` in the tree.
+    (isChild : T.IsChild child parent)
+    -- The node `sibling` is a child of `parent` too.
+    (siblingIsChild : T.IsChild sibling parent)
+    -- The sibling is not `child`.
     (distinct : sibling ≠ child)
     -- The window contains every supporter index.
     (supportersInside : ∀ i ∈ supporters (voters state) G child ∪
       supporters (voters state) G sibling, i.toUInt64 ∈ window)
     -- It also contains every member of the additional set.
     (inside : N ⊆ window)
+    -- No member of `N` supports `child` or the sibling.
     (neither : ∀ v ∈ N, v.toNat ∉ supporters (voters state) G child ∧
       v.toNat ∉ supporters (voters state) G sibling) :
+    -- Take the weight of `child` in the view with the boost.
     weight (voters state).insertNone (boostStake (balanceAt state) score)
         (G.withBoost boosted) child +
+      -- Add the weight of the sibling in the same view.
       weight (voters state).insertNone (boostStake (balanceAt state) score)
         (G.withBoost boosted) sibling +
+      -- Add the stake of `N`.
       stake (fun v => balanceAt state v.toNat) N ≤
+    -- The sum is at most the stake of the window plus the score: the bound of Lemma 2.
     stake (fun v => balanceAt state v.toNat) window + score := by
   classical
   -- The boost counts once for both siblings.
@@ -475,65 +486,69 @@ theorem Store.weight_add_weight_add_stake_le_stake_withBoost
     score (Store.blockTree_isChild_iff.mpr ⟨block, found, parentRoot⟩)
     (mem_children.mp siblingChild).2 distinct supportersInside inside neither
 
-/-- Two children of a block weigh together at most the rule's count, plus the score of the boost.
-
-The count is the weight of the committees from the slot after the parent to the slot before now.
-
-A set of validators that support neither child adds its stake to the left side. -/
+/-- Two children of a block weigh together at most the rule's count, plus the score of the boost. -/
 theorem Store.ForwardReachableWith.weight_add_weight_add_stake_le_withBoost
-    {checks : SignatureChecks} (lower : store.ParentsBelow)
+    {checks : SignatureChecks}
+    -- Each known block with a known parent sits at a later slot than its parent.
+    (lower : store.ParentsBelow)
     -- The anchor block must not be after its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The store must be built with one setting of the checks.
-    --
-    -- Every latest vote must come from an attestation that the store checked.
+    -- The store uses one setting of the checks, and each latest vote is from a checked attestation.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    -- Both lookaheads of the seed must be at least one epoch.
+    -- The lookahead `MIN_SEED_LOOKAHEAD` of the seed must be at least one epoch.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The lookahead `MAX_SEED_LOOKAHEAD` of the seed must be at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The ring of mixes must be longer than the minimum lookahead plus two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- A validator counts in the given state when it is active and not slashed there.
-    --
-    -- Its stake is its effective balance.
-    --
-    -- That state is also the source of balances of the count.
-    --
+    -- In `state`, a validator counts when active and not slashed, with its effective balance.
+    {state : BeaconState preset fork}
     -- Each position of the state's registry must fit a 64-bit index.
-    {state : BeaconState preset fork} (indexable : state.RegistryIndexable)
-    -- The weights are those of the model of the store with the boost.
-    --
-    -- They hold for any boosted block and score.
+    (indexable : state.RegistryIndexable)
+    -- The weights are those of the model of the store, with any boosted block and score.
     (nodes : List ForkChoiceNode) (boosted : Option (Option Root)) (score : ℕ)
     {head root : Root} {sibling : Option Root} {block parentBlock : BeaconBlock preset fork}
     {currentSlot firstSlot lastSlot : Slot} {maximumSupport : Gwei}
+    -- The store holds `block` at `root`.
     (found : store.blocks[root]? = some block)
+    -- The store holds `parentBlock` at the parent root of `block`.
     (parentFound : store.blocks[block.parentRoot]? = some parentBlock)
+    -- The sibling is a child of the parent in the view of the nodes.
     (siblingChild : sibling ∈ children (view lower nodes) (some block.parentRoot))
+    -- The sibling is not the block at `root`.
     (distinct : sibling ≠ some root)
     -- The rule reads the committees in the state of the head, which descends from the parent.
     (descends : store.isAncestor ⟨head, .pending⟩ ⟨block.parentRoot, .pending⟩ = .ok true)
+    -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
+    -- The slot after the parent is `firstSlot`, without overflow.
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
+    -- The slot before the current slot is `lastSlot`, without underflow.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
+    -- The count is the weight in `state` of the committees from `firstSlot` to `lastSlot`.
     (maximumOk : store.computeCommitteeWeightBetweenSlots head state firstSlot lastSlot =
       .ok maximumSupport)
     {N : Finset ValidatorIndex}
-    -- Each validator of the set must count in that range.
-    --
-    -- It must be active in the source, and a member of its committees.
+    -- Each validator of `N` is a member of the committees read over the range.
     (inside : ∀ v ∈ N, (∀ participants,
       store.getCommitteesBetweenSlots head firstSlot lastSlot = .ok participants →
-        v ∈ participants) ∧ ∃ validator,
+        v ∈ participants) ∧
+      -- It is in the registry of `state` and active there.
+      ∃ validator,
       state.validators.data[v.toNat]? = some validator ∧
         isActiveValidator validator (getCurrentEpoch state) = true)
+    -- No member of `N` supports the block or the sibling.
     (neither : ∀ v ∈ N, v.toNat ∉ supporters (voters state) (view lower nodes) (some root) ∧
       v.toNat ∉ supporters (voters state) (view lower nodes) sibling) :
+    -- Take the weight of the block in the view with the boost.
     weight (voters state).insertNone (boostStake (balanceAt state) score)
         ((view lower nodes).withBoost boosted) (some root) +
+      -- Add the weight of the sibling in the same view.
       weight (voters state).insertNone (boostStake (balanceAt state) score)
         ((view lower nodes).withBoost boosted) sibling +
+      -- Add the stake of `N`, a set of validators that support neither child.
       stake (fun v => balanceAt state v.toNat) N ≤
+    -- The sum is at most the count plus the score of the boost.
     maximumSupport.toNat + score := by
   classical
   have isChild : (Store.blockTree lower).IsChild (some root) (some block.parentRoot) :=
@@ -587,56 +602,59 @@ theorem Store.ForwardReachableWith.weight_add_weight_add_stake_le_withBoost
     (isFullValidatorSetCovered_eq_false maximumOk (UInt64.le_trans low high) whole)
     participantsOk origin above
 
-/-- Two children of a block and the rule's discount weigh at most its count, plus a boost score.
-
-So the discount never exceeds the count plus the score.
-
-The count is the weight of the committees from the slot after the parent to the slot before now.
-
-The discount is the rule's discount of the first child, for the empty slots before it. -/
+/-- Two children of a block and the rule's discount weigh at most its count, plus a boost score. -/
 theorem Store.ForwardReachableWith.weight_add_weight_le_withBoost
-    {checks : SignatureChecks} (lower : store.ParentsBelow)
+    {checks : SignatureChecks}
+    -- Each known block with a known parent sits at a later slot than its parent.
+    (lower : store.ParentsBelow)
     -- The anchor block must not be after its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The store must be built with one setting of the checks.
-    --
-    -- Every latest vote must come from an attestation that the store checked.
+    -- The store uses one setting of the checks, and each latest vote is from a checked attestation.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    -- Both lookaheads of the seed must be at least one epoch.
+    -- The lookahead `MIN_SEED_LOOKAHEAD` of the seed must be at least one epoch.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The lookahead `MAX_SEED_LOOKAHEAD` of the seed must be at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The ring of mixes must be longer than the minimum lookahead plus two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- A validator counts in the given state when it is active and not slashed there.
-    --
-    -- Its stake is its effective balance.
-    --
-    -- That state is also the source of balances of the rule.
-    --
+    -- In `state`, a validator counts when active and not slashed, with its effective balance.
+    {state : BeaconState preset fork}
     -- Each position of the state's registry must fit a 64-bit index.
-    {state : BeaconState preset fork} (indexable : state.RegistryIndexable)
-    -- The weights are those of the model of the store with the boost.
-    --
-    -- They hold for any boosted block and score.
+    (indexable : state.RegistryIndexable)
+    -- The weights are those of the model of the store, with any boosted block and score.
     (nodes : List ForkChoiceNode) (boosted : Option (Option Root)) (score : ℕ)
     {head root : Root} {sibling : Option Root} {block parentBlock : BeaconBlock preset fork}
     {currentSlot firstSlot lastSlot : Slot} {maximumSupport discount : Gwei}
+    -- The store holds `block` at `root`.
     (found : store.blocks[root]? = some block)
+    -- The store holds `parentBlock` at the parent root of `block`.
     (parentFound : store.blocks[block.parentRoot]? = some parentBlock)
+    -- The sibling is a child of the parent in the view of the nodes.
     (siblingChild : sibling ∈ children (view lower nodes) (some block.parentRoot))
+    -- The sibling is not the block at `root`.
     (distinct : sibling ≠ some root)
     -- The count and the discount both read the state of the head, which descends from the parent.
     (descends : store.isAncestor ⟨head, .pending⟩ ⟨block.parentRoot, .pending⟩ = .ok true)
+    -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
+    -- The slot after the parent is `firstSlot`, without overflow.
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
+    -- The slot before the current slot is `lastSlot`, without underflow.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
+    -- The count is the weight in `state` of the committees from `firstSlot` to `lastSlot`.
     (maximumOk : store.computeCommitteeWeightBetweenSlots head state firstSlot lastSlot =
       .ok maximumSupport)
+    -- The discount is that of the block at `root` in `state`, for the empty slots before it.
     (discountOk : store.computeEmptySlotSupportDiscount config head state root = .ok discount) :
+    -- Take the weight of the block in the view with the boost.
     weight (voters state).insertNone (boostStake (balanceAt state) score)
         ((view lower nodes).withBoost boosted) (some root) +
+      -- Add the weight of the sibling in the same view.
       weight (voters state).insertNone (boostStake (balanceAt state) score)
-        ((view lower nodes).withBoost boosted) sibling + discount.toNat ≤
+        ((view lower nodes).withBoost boosted) sibling +
+      -- Add the discount.
+      discount.toNat ≤
+    -- The sum is at most the count plus the score, so the discount alone is too.
     maximumSupport.toNat + score := by
   obtain ⟨shortLast, participants, adversary, shortOk, participantsOk, -, discountValue, -⟩ :=
     Store.exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount
