@@ -5205,6 +5205,7 @@ Not yet released.
   - `Ere.DynamicIndex.start` → `startingNumber` (`Execution/History/Ere.lean`): the number of the first block.
   - `FixedPartSlot.body` → `FixedPartSlot.offset` (`Serialization/Ssz/Codec/Deserialize.lean`): a slot of the fixed part that holds the offset of a body.
   - `ChunkPosition.start` and `stop` → `byteStart` and `byteEnd` (`Serialization/Ssz/Type/Paths.lean`): the bytes of an element inside its chunk.
+
 - In Lean, the state of a transaction names the block state that it runs on ([#6712](https://github.com/ethereum/EthLib/pull/6712)).
   The field `TransactionState.parent` (`Execution/State/Tracker.lean`) becomes `TransactionState.blockState`, and the binder of `TransactionState.ofBlock` becomes `blockState`.
   Each theorem named `parent_X` about a transaction state becomes `blockState_X`, such as `TransactionState.parent_setStorage` → `TransactionState.blockState_setStorage` and `parent_runFrame` → `blockState_runFrame`; `buyGas_parent`, `processMessage_parent` and `stepRules_parent` become `buyGas_blockState`, `processMessage_blockState` and `stepRules_blockState`.
