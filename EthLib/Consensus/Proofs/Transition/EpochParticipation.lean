@@ -166,7 +166,9 @@ theorem processSyncCommitteeUpdates_eq_of_inside {altair : .altair ≤ fork}
     (processSyncCommitteeUpdates_inside (processSyncCommitteeUpdates_epoch computed) inside))
 
 /-- In the last epoch of a period, the update makes the next committee current. -/
-theorem processSyncCommitteeUpdates_boundary {altair : .altair ≤ fork} {next : Epoch}
+theorem processSyncCommitteeUpdates_boundary
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork} {next : Epoch}
     {drawn : SyncCommittee preset}
     -- The epoch after that of `state` is `next`, with no overflow.
     (nextOk : addChecked (getCurrentEpoch state) 1 = .ok next)
@@ -382,38 +384,36 @@ private theorem getD_markIndices_iff {flagIndex : UInt64} {epoch : Epoch}
     simp only [inside, ↓reduceIte, Option.getD_some, List.any_eq_true, beq_iff_eq]
     exact ⟨index, member, rfl⟩
 
-/-- From Altair and after the first epoch, take an update of the inactivity scores that succeeds.
-
-Each eligible validator gets its next score, and the other scores stay.
-
-A validator with the target flag loses one point, stopping at zero.
-
-Any other eligible validator gains the score bias.
-
-Outside a leak the score then loses the recovery rate, stopping at zero. -/
-theorem processInactivityUpdates_scores {config : Config} {altair : .altair ≤ fork}
+/-- From Altair and after the first epoch, an update of the inactivity scores sets each score. -/
+theorem processInactivityUpdates_scores {config : Config}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    -- The current epoch of `state` is not the genesis epoch.
     (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The update of the inactivity scores takes `state` to `after`.
     (computed : processInactivityUpdates config state altair = .ok after) :
+    -- The eligible validators of `state` are `eligible`.
     ∃ eligible, getEligibleValidatorIndices state = .ok eligible ∧
       -- The scores of the validators that are not eligible stay.
       (∀ i, (∀ index ∈ eligible, index.toNat ≠ i) →
         (after.inactivityScores altair).data[i]? = (state.inactivityScores altair).data[i]?) ∧
-      -- The next score depends on whether the validator is active and unslashed.
-      --
-      -- It also depends on whether it set the target flag in the previous epoch.
+      -- Each eligible validator gets its next score from the values below.
       ∀ index ∈ eligible, ∃ hitters leak score score',
+        -- The `hitters` are the active and unslashed validators with the target flag set.
         getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
+            -- That flag and that activity are read for the previous epoch.
             (getPreviousEpoch state) = .ok hitters ∧
+          -- The flag `leak` says whether the chain is in an inactivity leak.
           isInInactivityLeak state = .ok leak ∧
+          -- The score of the validator in `state` is `score`.
           (state.inactivityScores altair).data[index.toNat]? = some score ∧
+          -- The score of the validator in `after` is `score'`.
           (after.inactivityScores altair).data[index.toNat]? = some score' ∧
-          -- A validator with the target flag loses one point, stopping at zero.
-          --
-          -- Any other eligible validator gains the score bias.
-          --
-          -- Outside a leak the score then loses the recovery rate, stopping at zero.
+          -- A validator of `hitters` loses one point, stopping at zero.
           score'.toNat = (if index ∈ hitters then score.toNat - 1
+              -- Any other eligible validator gains the score bias.
               else score.toNat + config.INACTIVITY_SCORE_BIAS.toNat) -
+            -- Outside a leak the score then loses the recovery rate, stopping at zero.
             if leak then 0 else config.INACTIVITY_SCORE_RECOVERY_RATE.toNat := by
   unfold processInactivityUpdates at computed
   simp only [later, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed

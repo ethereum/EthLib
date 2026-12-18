@@ -63,22 +63,31 @@ private theorem epoch_lt_of_boundary {before after : ForkedBeaconState preset}
       processUpgrades_slot upgrades, nextSlot_epoch_of_boundary next (eq.symm ▸ ends)]
     exact Nat.lt_succ_self _
 
-/-- The finalized checkpoint of a run from genesis is slack-finalized with that run's weights.
-
-The votes are those of the run, and only its steps need the stake and root order bounds. -/
+/-- The finalized checkpoint of a run from genesis is slack-finalized with that run's weights. -/
 theorem Run.slackFinalized [Preorder β] (run : Run config checks g last)
+    -- The state `g` is a genesis state, built from deposits at Phase 0.
     (genesis : Genesis config checks g)
-    -- An epoch must have at least one slot, and the buffer of roots must cover three epochs.
+    -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots must cover three epochs.
     (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Each step of the run must meet the bound on the stake and keep the root links in order.
+    -- Only the steps of the run must meet the bound on the stake and keep the root links in order.
     (meets : ∀ {u v} (step : Step config checks u v), run.Contains step →
       SlackStepBounds block u v) :
-    SlackFinalized (fun c => activeSetAt last.state c.epoch)
-      (fun c => activeSetAt last.state (c.epoch + 1)) (run.checkpointWeights block)
-      (block (Vector.replicate 32 0)) (ffgVotes block run.stepVotes)
+    -- The finalized checkpoint of the last state is slack-finalized.
+    SlackFinalized
+      -- The validator set of a checkpoint is the active set of its epoch in the last state.
+      (fun c => activeSetAt last.state c.epoch)
+      -- Its second set is the active set of the next epoch in the last state.
+      (fun c => activeSetAt last.state (c.epoch + 1))
+      -- Its weights are the effective balances on the run at the end of its epoch or the next.
+      (run.checkpointWeights block)
+      -- The genesis block of the model is the block of the zero root.
+      (block (Vector.replicate 32 0))
+      -- The votes are those of the blocks of the run.
+      (ffgVotes block run.stepVotes)
       (last.state.finalizedCheckpoint.toFfg block) := by
   -- Keep the sets and weights of the whole run fixed as the prefix grows.
   suffices holds : ∀ {middle} (pre : Run config checks g middle),

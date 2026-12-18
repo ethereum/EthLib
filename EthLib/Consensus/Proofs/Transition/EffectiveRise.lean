@@ -100,8 +100,10 @@ private theorem pendingDeposits_validators {f : Fork} {s t : BeaconState preset 
 
 /-- From Electra, the pending deposits run one pass with the churn available. -/
 private theorem pendingDeposits_pass {f : Fork} {s t : BeaconState preset f}
-    -- From Electra, the pending deposits take `s` to `t`.
-    {electra : .pectra ≤ f} (ok : processPendingDeposits config checks s electra = .ok t) :
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ f}
+    -- The pending deposits take `s` to `t`.
+    (ok : processPendingDeposits config checks s electra = .ok t) :
     -- Some `churn`, `available`, `stop`, `pass`, `read`, `applied` and `moved` witness the step.
     ∃ (churn available : Gwei) (stop : PendingDeposit → Bool)
       (pass : PendingDepositsPass preset f) (read applied moved : List PendingDeposit),
@@ -232,8 +234,10 @@ private theorem pendingAmount_filter_le (l : List PendingDeposit) {p q : Pending
 
 /-- From Electra, the pending deposits credit at most the limit of validators per epoch. -/
 private theorem rise_pendingDeposits {f : Fork} {s t : BeaconState preset f}
-    -- From Electra, the pending deposits take `s` to `t`.
-    {electra : .pectra ≤ f} (ok : processPendingDeposits config checks s electra = .ok t)
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ f}
+    -- The pending deposits take `s` to `t`.
+    (ok : processPendingDeposits config checks s electra = .ok t)
     -- The registry and the balances of `s` have one entry for each validator.
     (matched : BalancesMatch s) :
     -- Some credit for each position, and a set of credited positions.
@@ -534,19 +538,15 @@ private theorem isActiveAt_eq_of_others {f g : Fork} {a : BeaconState preset f}
   simp only [withoutEffective] at activation exit
   simp only [Option.getD_some, isActiveValidator, activation, exit]
 
-/-- The steps of an epoch transition up to the pending balances.
-
-Up to the pending balances the steps keep the slot, the queue, the churn left and activity.
-
-They also keep effective balances, credentials and slashes.
-
-They keep assigned exits.
-
-The total active balance reads without error after them, since the slashings read it. -/
+/-- The steps of an epoch transition up to the pending balances, and what they keep. -/
 private theorem rise_epoch {f : Fork} {c t : BeaconState preset f}
+    -- The epoch transition takes `c` to `t`.
     (ok : processEpoch config checks c = .ok t) :
+    -- Some states witness the stages of the transition.
     ∃ justified scored rewarded reset before after : BeaconState preset f,
+      -- Justification and finalization take `c` to `justified`.
       processJustificationAndFinalization c = .ok justified ∧
+      -- From Altair, the inactivity update takes `justified` to `scored`.
       (∀ altair : .altair ≤ f, processInactivityUpdates config justified altair = .ok scored) ∧
       -- Before Altair the inactivity stage keeps the state.
       (f < .altair → scored = justified) ∧
@@ -554,27 +554,44 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f}
       processRewardsAndPenalties config scored = .ok rewarded ∧
       -- The registry updates, the slashings and the reset after the rewards only lower balances.
       (∀ i, actualBalanceAt ⟨f, reset⟩ i ≤ actualBalanceAt ⟨f, rewarded⟩ i) ∧
+      -- The pending balances take `reset` to `before`.
       processPendingBalances config checks reset = .ok before ∧
-      -- The pending balances lead to the effective-balance update.
-      --
-      -- From Gloas, the builder payments also lead to it.
-      --
-      -- That update gives the registry.
+      -- From Gloas the builder payments take `before` to `paid`; before Gloas, `paid` is `before`.
       (∃ paid, EpochStage.Edge config checks .payments before paid ∧
-        processEffectiveBalanceUpdates paid = .ok after) ∧ t.validators = after.validators ∧
-      reset.slot = c.slot ∧ c.validators.data.size ≤ reset.validators.data.size ∧
+        -- The effective-balance update takes `paid` to `after`.
+        processEffectiveBalanceUpdates paid = .ok after) ∧
+      -- That update gives the registry of `t`.
+      t.validators = after.validators ∧
+      -- Up to the pending balances the steps keep the slot.
+      reset.slot = c.slot ∧
+      -- They do not shrink the registry.
+      c.validators.data.size ≤ reset.validators.data.size ∧
+      -- They keep activity in each epoch up to the fixed epoch of `c`.
       (∀ epoch ≤ activityFixedEpoch c, ∀ i, isActiveAt reset epoch i = isActiveAt c epoch i) ∧
-      EffectiveKept c reset ∧ RegistryLifecycle c reset ∧
+      -- They keep the effective balance of each validator of `c`.
+      EffectiveKept c reset ∧
+      -- The registry does not shrink, and each validator of `c` keeps its assigned epochs.
+      RegistryLifecycle c reset ∧
+      -- Once an exit is set, a withdrawable epoch only rises, and moves only once slashed.
       WithdrawableKept c reset ∧
+      -- The total active balance reads without error after the steps, since the slashings read it.
       (∃ total, getTotalActiveBalance reset = .ok total) ∧
+      -- A validator slashed in `c` stays slashed.
       (∀ (i : ℕ) (v w : Validator), c.validators.data[i]? = some v →
         reset.validators.data[i]? = some w → v.slashed = true → w.slashed = true) ∧
+      -- Each validator of `c` keeps its withdrawal credentials.
       (∀ (i : ℕ) (v : Validator), c.validators.data[i]? = some v → ∃ w,
         reset.validators.data[i]? = some w ∧
           w.withdrawalCredentials = v.withdrawalCredentials) ∧
-      (ExitsOrdered c → ExitsOrdered reset) ∧ (BalancesMatch c → BalancesMatch reset) ∧
+      -- If no validator of `c` may withdraw before it exits, the same holds in `reset`.
+      (ExitsOrdered c → ExitsOrdered reset) ∧
+      -- If the registry and the balances of `c` match one to one, so do those of `reset`.
+      (BalancesMatch c → BalancesMatch reset) ∧
+      -- The invariant of the pending consolidations passes from `c` to `reset`.
       (PendingConsolidationInvariant config c → PendingConsolidationInvariant config reset) ∧
+      -- The steps keep the queue of pending consolidations.
       reset.pendingConsolidations = c.pendingConsolidations ∧
+      -- The steps keep the deposit balance left to consume.
       reset.depositBalanceToConsume = c.depositBalanceToConsume := by
   obtain ⟨run⟩ := (processEpoch_trace ok).through_payments
   match run with
@@ -742,41 +759,65 @@ private theorem rise_epoch {f : Fork} {c t : BeaconState preset f}
 
 /-- The slot that ends an epoch, read from its last state. -/
 private theorem rise_edge {z z' : ForkedBeaconState preset}
+    -- One slot, with the upgrades due at the slot it reaches, takes `z` to `z'`.
     (ok : advanceSlotAcross config checks z = .ok z')
+    -- The epoch of `z'` is the epoch after that of `z`.
     (next : (getCurrentEpoch z'.state).toNat = (getCurrentEpoch z.state).toNat + 1) :
+    -- Some states witness the stages of the slot.
     ∃ cached justified scored rewarded reset before : BeaconState preset z.fork,
+      -- The processing of the slot takes the state of `z` to `cached`.
       processSlot z.state = .ok cached ∧
+      -- Justification and finalization take `cached` to `justified`.
       processJustificationAndFinalization cached = .ok justified ∧
+      -- From Altair, the inactivity update takes `justified` to `scored`.
       (∀ altair : .altair ≤ z.fork,
         processInactivityUpdates config justified altair = .ok scored) ∧
       -- Before Altair the inactivity stage keeps the state.
       (z.fork < .altair → scored = justified) ∧
       -- The rewards read the state after the inactivity update, which follows justification.
       processRewardsAndPenalties config scored = .ok rewarded ∧
-      -- The steps after them up to the pending balances only lower balances, and keep the reads.
+      -- The steps after the rewards up to the pending balances only lower balances.
       (∀ i, actualBalanceAt ⟨z.fork, reset⟩ i ≤ actualBalanceAt ⟨z.fork, rewarded⟩ i) ∧
+      -- The pending balances take `reset` to `before`.
       processPendingBalances config checks reset = .ok before ∧
-      reset.slot = z.state.slot ∧ z.state.validators.data.size ≤ reset.validators.data.size ∧
+      -- The state `reset` keeps the slot of `z`.
+      reset.slot = z.state.slot ∧
+      -- The registry of `reset` is at least as long as that of `z`.
+      z.state.validators.data.size ≤ reset.validators.data.size ∧
+      -- The state `reset` keeps activity in each epoch up to the fixed epoch of `z`.
       (∀ epoch ≤ activityFixedEpoch z.state, ∀ i,
         isActiveAt reset epoch i = isActiveAt z.state epoch i) ∧
-      EffectiveKept z.state reset ∧ RegistryLifecycle z.state reset ∧
+      -- Each validator of `z` keeps its effective balance in `reset`.
+      EffectiveKept z.state reset ∧
+      -- The registry does not shrink, and each validator of `z` keeps its assigned epochs.
+      RegistryLifecycle z.state reset ∧
+      -- Once an exit is set, a withdrawable epoch only rises, and moves only once slashed.
       WithdrawableKept z.state reset ∧
+      -- The total active balance of `reset` reads without error.
       (∃ total, getTotalActiveBalance reset = .ok total) ∧
+      -- A validator slashed in `z` stays slashed.
       (∀ (i : ℕ) (v w : Validator), z.state.validators.data[i]? = some v →
         reset.validators.data[i]? = some w → v.slashed = true → w.slashed = true) ∧
+      -- If no validator of `z` may withdraw before it exits, the same holds in `reset`.
       (ExitsOrdered z.state → ExitsOrdered reset) ∧
+      -- If the registry and the balances of `z` match one to one, so do those of `reset`.
       (BalancesMatch z.state → BalancesMatch reset) ∧
+      -- The invariant of the pending consolidations passes from `z` to `reset`.
       (PendingConsolidationInvariant config z.state →
         PendingConsolidationInvariant config reset) ∧
+      -- The state `reset` keeps the queue of pending consolidations.
       reset.pendingConsolidations = z.state.pendingConsolidations ∧
+      -- The state `reset` keeps the deposit balance left to consume.
       reset.depositBalanceToConsume = z.state.depositBalanceToConsume ∧
       -- An effective balance after the slot rises only past the upward band.
-      --
-      -- It rises to at most the balance after the pending balances and the largest value before.
       ∀ (i : ℕ) (v : Validator), z.state.validators.data[i]? = some v →
+        -- Either the effective balance at `z'` is at most that of `v`.
         effectiveAt z' i ≤ v.effectiveBalance.toNat ∨
+          -- Or the balance after the pending balances is past the upward band above that of `v`.
           (v.effectiveBalance.toNat + preset.upwardBand < actualBalanceAt ⟨z.fork, before⟩ i ∧
+            -- The effective balance then rises to at most the balance after the pending balances.
             effectiveAt z' i ≤ actualBalanceAt ⟨z.fork, before⟩ i ∧
+            -- The effective balance also rises to at most the cap of `v` at the fork of `z`.
             effectiveAt z' i ≤ (maxEffectiveBalanceAtFork preset z.fork v).toNat) := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
   obtain ⟨run, rfl⟩ := advanceSlot_steps advancedOk
@@ -978,121 +1019,156 @@ private theorem pending_slotJustification {f : Fork} {s c j : BeaconState preset
 /-- The effective balances of the validators active in the next epoch rise by at most the gain. -/
 theorem effectiveRise_le
   -- The epoch starts at `R`: genesis, or right after its epoch transition.
-  --
-  -- One branch leads from `R` to the call's state `P`, inside the epoch.
-  --
-  -- Another leads from `R` to `y` in the next epoch.
   {g R P y : ForkedBeaconState preset}
-    (genesis : Genesis (config := config) (checks := checks) g) (history : Run config checks g R)
-    (tailP : Run config checks R P) (tailS : Run config checks R y) (caps : CapOrder preset)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run goes from `g` to `R`.
+    (history : Run config checks g R)
+    -- One branch leads from `R` to the call's state `P`, inside the epoch.
+    (tailP : Run config checks R P)
+    -- Another branch leads from `R` to `y` in the next epoch.
+    (tailS : Run config checks R y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The least withdrawability delay is at least one epoch.
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The increment is positive and at most the upward band.
     (bands : preset.IncrementWithinUpwardBand)
+    -- The largest seed lookahead is at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The hysteresis holds at `R`.
-    --
+    (hysteresis : Hysteresis R.state)
     -- The registry at `y` is within its limit.
-    (hysteresis : Hysteresis R.state) (within : y.state.RegistryWithinLimit)
+    (within : y.state.RegistryWithinLimit)
     -- The least inclusion delay is positive, as on mainnet and minimal.
     (inclusionDelay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
+    -- The state `P` is in the epoch of `R`.
     (callEpoch : getCurrentEpoch P.state = getCurrentEpoch R.state)
+    -- The state `y` is in the epoch after that of `R`.
     (next : (getCurrentEpoch y.state).toNat = (getCurrentEpoch R.state).toNat + 1)
     -- The premises read a block count `n` through the debited set and the sync amounts.
     {n : ℕ} (debitedKeys : Finset ValidatorIndex) :
-    -- Every read is at `P`.
+    -- Every read is at `P`, with its epoch, the increment, the slots per epoch and the parameters.
     let state := P.state
     let epoch := getCurrentEpoch state
     let inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat
     let slots := preset.SLOTS_PER_EPOCH.toNat
     let p := parameters preset P.fork
+    -- The registry gives the positions, and the validator, effective balance and balance at each.
     let positions := Finset.range state.validators.data.size
     let validator (i : ℕ) := state.validators.data[i]?
     let effective (i : ℕ) := balanceAt state i
     let actual (i : ℕ) := ((state.balances.data[i]?).map (·.toNat)).getD 0
+    -- Each position has the cap of its validator, or zero past the registry.
     let cap (i : ℕ) :=
       ((validator i).map fun v => (maxEffectiveBalanceAtFork preset P.fork v).toNat).getD 0
+    -- From Electra the largest cap is `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     let capMax := if .pectra ≤ P.fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
+      -- Before Electra the largest cap is `MAX_EFFECTIVE_BALANCE`.
       else preset.MAX_EFFECTIVE_BALANCE.toNat
+    -- Activity is read in the current, next and previous epochs, and in the previous or current.
     let current (i : ℕ) := isActiveAt state epoch i
     let upcoming (i : ℕ) := isActiveAt state (epoch + 1) i
     let before (i : ℕ) := isActiveAt state (getPreviousEpoch state) i
     let recent (i : ℕ) := before i || current i
+    -- A position is slashed when it holds a slashed validator.
     let slashed (i : ℕ) := ((validator i).map (·.slashed)).getD false
+    -- The total is the total active balance, or zero on an error, in Gwei and as a number.
     let totalGwei := (getTotalActiveBalance state).toOption.getD 0
     let total := totalGwei.toNat
+    -- Each position has its base reward, or zero on an error.
     let base (i : ℕ) := ((getBaseReward state totalGwei (UInt64.ofNat i)).toOption.getD 0).toNat
+    -- The numerator is the stake active in the previous epoch, in increments and at least 1.
     let num := max 1 ((∑ i ∈ positions with before i, effective i) / inc)
+    -- The denominator is the total active stake, in increments and at least 1.
     let den := max 1 (total / inc)
+    -- The flag weight is the sum of the weights of the participation flags.
     let flagWeight := (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum
+    -- From Altair, the seat reward is that of one sync committee seat for one slot, else zero.
     let seatReward := if .altair ≤ P.fork then ((syncParticipantReward state).toOption.getD 0).toNat
       else 0
+    -- From Altair, a validator has its count of seats in the current sync committee, else zero.
     let seats (i : ℕ) := if altair : .altair ≤ P.fork then
         ((state.currentSyncCommittee altair).value.pubkeys.toList.filter fun key =>
           (validator i).any (·.pubkey == key)).length
       else 0
+    -- The sync reward of a validator for one slot covers all its seats.
     let sync (i : ℕ) := seats i * seatReward
+    -- The deposit churn is the deposit churn limit at `P`, or zero on an error.
     let depositChurn := ((depositChurnLimitAtFork config state).toOption.getD 0).toNat
+    -- The credit bounds the attestation rewards of the epoch and the sync rewards of its slots.
     let credit (i : ℕ) :=
       (if .altair ≤ P.fork then base i * flagWeight * num / (WEIGHT_DENOMINATOR.toNat * den)
        else 3 * (base i * max num den / den) + base i) + slots * sync i
+    -- From Altair, the sync proposer credit is the proposer share of the sync rewards, else zero.
     let syncProposer := if .altair ≤ P.fork then
         slots * preset.SYNC_COMMITTEE_SIZE.toNat *
           ((syncProposerReward (UInt64.ofNat seatReward)).toOption.getD 0).toNat
       else 0
+    -- The proposer credit is a base reward per recently active validator, plus the sync share.
     let proposerCredit := (∑ i ∈ positions with recent i, base i) + syncProposer
     -- Before Altair the end of the epoch also pays the includers of the previous epoch's votes.
-    --
-    -- Each vote of a validator active in the previous epoch pays a share of its base reward.
     let includerCredit := if .altair ≤ P.fork then 0 else
+      -- Each vote of a validator active in the previous epoch pays a share of its base reward.
       ∑ i ∈ positions with before i, base i / preset.PROPOSER_REWARD_QUOTIENT.toNat
+    -- The whistleblower bound sums the stake activated and not yet withdrawable at `epoch`.
     let whistleblower := (∑ i ∈ positions with (validator i).any (fun v =>
         v.activationEpoch ≤ epoch && epoch < v.withdrawableEpoch), effective i) /
+      -- That stake is divided by the whistleblower reward quotient.
       p.WHISTLEBLOWER_REWARD_QUOTIENT.toNat
+    -- From Electra, the deposit credit is the balance left to consume plus the churn, else zero.
     let depositCredit := if electra : .pectra ≤ P.fork then
         (state.depositBalanceToConsume electra).toNat + depositChurn else 0
+    -- From Electra, some pending consolidations are due; before Electra, none are.
     let due := if electra : .pectra ≤ P.fork then
         (state.pendingConsolidations electra).data.toList.filter fun c =>
+          -- A consolidation is due when its source is slashed or withdrawable by `epoch + 1`.
           ((validator c.sourceIndex.toNat).map fun v =>
             v.slashed || decide (v.withdrawableEpoch ≤ epoch + 1)).getD false
       else []
+    -- The due stake sums the effective balances of the sources of those consolidations.
     let dueStake := (due.map fun c => effective c.sourceIndex.toNat).sum
     -- The proposers of the epoch's blocks, and before Altair the includers of two epochs.
     let proposers := if .altair ≤ P.fork then slots else 3 * slots
+    -- From Electra, the deposit recipients are at most the pending deposits of an epoch.
     let depositRecipients := if .pectra ≤ P.fork then preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat
+      -- Before Electra, they are at most the deposits of the blocks of an epoch.
       else slots * preset.MAX_DEPOSITS.toNat
+    -- The recipients count the deposit recipients from Electra, due consolidations and proposers.
     let recipients := (if .pectra ≤ P.fork then depositRecipients else 0) + due.length + proposers
+    -- The debit count over `n` blocks counts the withdrawals of each payload from Capella.
     let debited := ((if .shapella ≤ P.fork then preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat else 0) +
+      -- The debit count also counts the consolidation requests of each payload from Electra.
       (if .pectra ≤ P.fork then preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat else 0)) * n
     -- The epoch also transfers balance to other validators, to a bounded number of recipients.
-    --
-    -- From Electra they are churn-limited deposits and due consolidations.
-    --
-    -- They are also proposer credits and whistleblower rewards.
-    --
-    -- Before Altair they are also the includer credits.
-    --
-    -- Each recipient adds at most the upward band.
-    let transfers := depositCredit + dueStake + proposerCredit + includerCredit + whistleblower
+    let transfers :=
+      -- From Electra they are churn-limited deposits and due consolidations.
+      depositCredit + dueStake +
+        -- They are also proposer credits, whistleblower rewards and before Altair includer credits.
+        proposerCredit + includerCredit + whistleblower
     -- From Electra a block deposit only queues, so it credits no balance inside the epoch.
-    --
-    -- Before Electra a block deposit credits a balance, so its recipient may rise to the cap.
-    let depositGain := if .pectra ≤ P.fork then 0 else depositRecipients * capMax
+    let depositGain := if .pectra ≤ P.fork then 0 else
+      -- Before Electra a block deposit credits a balance, so its recipient may rise to the cap.
+      depositRecipients * capMax
+    -- The slash-back is the initial slashing penalty of a slashed validator, and zero otherwise.
     let slashBack (i : ℕ) :=
       if slashed i then effective i / p.MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0
+    -- The sync amount of a validator over `n` blocks is `n` times its sync reward.
     let syncP (i : ℕ) := n * sync i
+    -- The largest credit is taken over the validators active in the next epoch.
     let creditMax := positions.sup fun i => if upcoming i then credit i else 0
-    -- A validator below its cap rises only past the upward band, and by at most its balance.
-    --
-    -- The branch and the epoch transition bound that balance.
+    -- The crossing sums the rises of the validators active in the next epoch.
     let crossing := ∑ i ∈ positions with upcoming i,
+      -- A validator below its cap rises only past the upward band, and by at most its balance.
       if effective i < cap i then
+        -- The branch and the epoch transition bound that balance.
         (let top := actual i + slashBack i + syncP i + credit i
          if effective i + preset.upwardBand < top then top - effective i else 0)
-      -- A validator at its cap rises only after a conversion, and then by at most its credits.
-      --
-      -- A conversion is a change of credentials.
+      -- At its cap, a validator rises only after a credential change, and by at most its credits.
       else (if preset.upwardBand < credit i then credit i else 0)
+    -- The headroom sums the room below the largest cap of the validators active in the next epoch.
     let headroom := ∑ i ∈ positions with upcoming i, (capMax - effective i)
-    -- Take a set of debited validators, at most the payload limits per block.
+    -- Assume the debited set holds at most `debited` validators, the payload limits of `n` blocks.
     debitedKeys.card ≤ debited →
     -- Off that set, a balance at `R` exceeds that at `P` by at most the slashing and sync amounts.
     (∀ v, v ∉ debitedKeys → actualBalanceAt R v.toNat ≤
@@ -1102,9 +1178,16 @@ theorem effectiveRise_le
       ∃ later, P.state.validators.data[v.toNat]? = some later ∧
         maxEffectiveBalanceAtFork preset P.fork later =
           maxEffectiveBalanceAtFork preset R.fork validator) →
+    -- The effective balances of the validators active in the next epoch rise by at most a bound.
     ∑ i ∈ positions with upcoming i, (effectiveAt y i - effective i) ≤
-      min headroom (crossing + (recipients + debited) * preset.upwardBand +
-        debited * creditMax + transfers + depositGain)
+      -- The bound is the smaller of the headroom and the crossing plus the amounts below.
+      min headroom (crossing +
+        -- Each recipient and each debited validator adds at most the upward band.
+        (recipients + debited) * preset.upwardBand +
+        -- Each debited validator adds at most the largest credit.
+        debited * creditMax +
+        -- The transfers and the deposit gain add in full.
+        transfers + depositGain)
   := by
   have hPR : P.fork = R.fork := Run.fork_eq_of_same_epoch tailP callEpoch
   obtain ⟨fR, r⟩ := R

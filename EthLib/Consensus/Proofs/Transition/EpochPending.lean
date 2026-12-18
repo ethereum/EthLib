@@ -193,29 +193,36 @@ theorem depositTargetStatus_of_ok {state : BeaconState preset fork} {nextEpoch :
       | error _ => simp [liftArith, converted, Except.mapError, bind, Except.bind] at ok
       | ok _ => exact small (ofNatChecked_ok_iff.mp converted).1
 
-private theorem processPendingDeposits_pass_writes {electra : .pectra ≤ fork}
+private theorem processPendingDeposits_pass_writes
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after) :
+    -- Some values, a pass, a new queue and the churn carried witness the step.
     ∃ nextEpoch churn available finalizedSlot pass pending carried,
       -- The pass reads the next epoch and the churn available.
       liftArith (addChecked (getCurrentEpoch state) 1) = .ok nextEpoch ∧
-      -- From Gloas, the churn of deposits is the churn of activations alone.
+      -- The churn of deposits is `churn`, from Gloas the churn of activations alone.
       depositChurnLimitAtFork config state = .ok churn ∧
       -- The churn available is the churn left from the last epoch and the churn of deposits.
       liftArith (addChecked (state.depositBalanceToConsume electra) churn) = .ok available ∧
       -- The pass stops at a deposit that waits for the first slot of the finalized epoch.
       liftArith (computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch) =
         .ok finalizedSlot ∧
+      -- The pass over the whole queue, with nothing processed yet, gives `pass`.
       passPendingDeposits config checks (depositWaits state finalizedSlot) nextEpoch available
           state 0 0 #[] (state.pendingDeposits electra).data.toList = .ok pass ∧
+        -- The state `after` is that of the pass, with the queue `pending` and the churn `carried`.
         after = { pass.1.state with
           pendingDeposits := fun _ => pending, depositBalanceToConsume := fun _ => carried } ∧
         -- The queue holds the deposits that the pass did not reach, then those it postponed.
         pending.data = pass.1.rest.toArray ++ pass.1.postponed ∧
-        -- If the pass records that it reached the churn, the churn it did not use carries over.
-        --
-        -- Otherwise none carries over to the next epoch.
+        -- The churn `carried` goes to the next epoch.
         carried.toNat =
-          if pass.1.churnReached then available.toNat - pass.1.processed.toNat else 0 := by
+          -- If the pass records that it reached the churn, the churn it did not use carries over.
+          if pass.1.churnReached then available.toNat - pass.1.processed.toNat
+          -- Otherwise none carries over to the next epoch.
+          else 0 := by
   unfold processPendingDeposits at computed
   simp only [bind, Except.bind, pure, Except.pure] at computed
   repeat' (split at computed <;> try cases computed)
@@ -230,29 +237,35 @@ private theorem processPendingDeposits_pass_writes {electra : .pectra ≤ fork}
     rfl
 
 /-- The pending deposits of an epoch end with a pass over the queue from its front. -/
-theorem processPendingDeposits_pass {electra : .pectra ≤ fork}
+theorem processPendingDeposits_pass
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after) :
+    -- Some values and a pass witness the step.
     ∃ nextEpoch churn available finalizedSlot pass,
       -- The pass reads the next epoch.
       liftArith (addChecked (getCurrentEpoch state) 1) = .ok nextEpoch ∧
-      -- From Gloas, the churn of deposits is the churn of activations alone.
+      -- The churn of deposits is `churn`, from Gloas the churn of activations alone.
       depositChurnLimitAtFork config state = .ok churn ∧
       -- The churn available is the churn left from the last epoch and the churn of deposits.
       liftArith (addChecked (state.depositBalanceToConsume electra) churn) = .ok available ∧
       -- A deposit waits while its slot is after the first slot of the finalized epoch.
       liftArith (computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch) =
         .ok finalizedSlot ∧
+      -- The pass over the whole queue, with nothing processed yet, gives `pass`.
       passPendingDeposits config checks (depositWaits state finalizedSlot) nextEpoch available
           state 0 0 #[] (state.pendingDeposits electra).data.toList = .ok pass ∧
         -- The registry and the balances are those of the pass.
         after.validators = pass.1.state.validators ∧ after.balances = pass.1.state.balances ∧
         -- The queue holds the deposits that the pass did not reach, then those it postponed.
         (after.pendingDeposits electra).data = pass.1.rest.toArray ++ pass.1.postponed ∧
-        -- If the pass records that it reached the churn, the churn it did not use carries over.
-        --
-        -- Otherwise none carries over to the next epoch.
+        -- The balance left to consume of `after` goes to the next epoch.
         (after.depositBalanceToConsume electra).toNat =
-          if pass.1.churnReached then available.toNat - pass.1.processed.toNat else 0 := by
+          -- If the pass records that it reached the churn, the churn it did not use carries over.
+          if pass.1.churnReached then available.toNat - pass.1.processed.toNat
+          -- Otherwise none carries over to the next epoch.
+          else 0 := by
   obtain ⟨nextEpoch, churn, available, finalizedSlot, pass, _, _, next, rate, budget, finalized,
     passed, rfl, pending, carried⟩ := processPendingDeposits_pass_writes computed
   exact ⟨nextEpoch, churn, available, finalizedSlot, pass, next, rate, budget, finalized,
@@ -308,34 +321,40 @@ private theorem passPendingDeposits_prepend_exiting
     rw [ite_eq_right (by simp [ready, Nat.not_le.mpr below])]
     simp [liftAccessor, Except.mapError, target, readSuffix, agrees, Except.toOption]
 
-/-- A deposit beyond the churn stops the pass after a postponed prefix shorter than the limit.
-
-The epoch credits nothing and moves the prefix behind the rest of the queue.
-
-It carries over all the churn available. -/
+/-- A deposit beyond the churn stops the pass after a postponed prefix shorter than the limit. -/
 theorem processPendingDeposits_carries_available_of_exiting_prefix_below_limit
+    -- The fork is Electra or later.
     {electra : .pectra ≤ fork} {lead tail : List PendingDeposit} {deposit : PendingDeposit}
     {finalizedSlot : Slot} {churn available : Gwei}
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after)
+    -- The queue is the prefix `lead`, then `deposit`, then `tail`.
     (queue : (state.pendingDeposits electra).data.toList = lead ++ deposit :: tail)
+    -- The prefix is shorter than the limit of pending deposits per epoch.
     (below : lead.length < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
     -- The slot is the first slot of the finalized epoch.
     (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
     -- Each deposit of the prefix does not wait, and its validator exits and is not withdrawn.
     (exiting : ∀ d ∈ lead, depositWaits state finalizedSlot d = false ∧
       depositTargetStatus state (getCurrentEpoch state + 1) d.pubkey = .ok (true, false))
-    -- The next deposit does not wait, and no validator of its key exits or is withdrawn.
+    -- The next deposit does not wait.
     (ready : depositWaits state finalizedSlot deposit = false)
+    -- No validator with the key of `deposit` exits or is withdrawn.
     (active : depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey =
       .ok (false, false))
-    -- The churn available is the churn left from the last epoch and the churn of deposits.
+    -- The churn of deposits is `churn`.
     (rate : depositChurnLimitAtFork config state = .ok churn)
+    -- The churn available is the churn left from the last epoch plus `churn`.
     (budget : addChecked (state.depositBalanceToConsume electra) churn = .ok available)
+    -- The churn available is less than the amount of `deposit`.
     (exceeds : available < deposit.amount) :
+    -- Some queue `pending` is the queue after the epoch.
     ∃ pending,
-      -- Only the queue and the churn carried over change.
+      -- The epoch credits nothing: only the queue and the churn carried over change.
       after = { state with
+        -- The queue becomes `pending`, and all the churn available carries over.
         pendingDeposits := fun _ => pending, depositBalanceToConsume := fun _ => available } ∧
+      -- The epoch moves the prefix behind the rest of the queue.
       pending.data = (deposit :: tail).toArray ++ lead.toArray := by
   obtain ⟨nextEpoch, readChurn, readAvailable, readSlot, pass, pending, carried, next, readRate,
     readBudget, finalized, passed, shape, queued, carriedEq⟩ :=
@@ -373,23 +392,28 @@ theorem processPendingDeposits_carries_available_of_exiting_prefix_below_limit
   have all : carried = available := UInt64.toNat_inj.mp (by simpa [same] using carriedEq)
   exact ⟨pending, by rw [shape, same, all], by rw [queued, same]⟩
 
-/-- After exactly the per-epoch limit of postponed deposits, the epoch credits nothing.
-
-The epoch moves the prefix behind the rest of the queue and carries over no churn. -/
+/-- After exactly the per-epoch limit of postponed deposits, the epoch credits nothing. -/
 theorem processPendingDeposits_carries_zero_of_exiting_prefix_at_limit
+    -- The fork is Electra or later.
     {electra : .pectra ≤ fork} {lead tail : List PendingDeposit} {finalizedSlot : Slot}
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after)
+    -- The queue is the prefix `lead`, then `tail`.
     (queue : (state.pendingDeposits electra).data.toList = lead ++ tail)
+    -- The prefix holds exactly the limit of pending deposits per epoch.
     (limit : lead.length = preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
     -- The slot is the first slot of the finalized epoch.
     (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
     -- Each deposit of the prefix does not wait, and its validator exits and is not withdrawn.
     (exiting : ∀ d ∈ lead, depositWaits state finalizedSlot d = false ∧
       depositTargetStatus state (getCurrentEpoch state + 1) d.pubkey = .ok (true, false)) :
+    -- Some queue `pending` is the queue after the epoch.
     ∃ pending,
-      -- Only the queue and the churn carried over change, and none carries over.
+      -- The epoch credits nothing: only the queue and the churn carried over change.
       after = { state with
+        -- The queue becomes `pending`, and no churn carries over.
         pendingDeposits := fun _ => pending, depositBalanceToConsume := fun _ => 0 } ∧
+      -- The epoch moves the prefix behind the rest of the queue.
       pending.data = tail.toArray ++ lead.toArray := by
   obtain ⟨nextEpoch, _, available, readSlot, pass, pending, carried, next, _, _, finalized,
     passed, shape, queued, carriedEq⟩ := processPendingDeposits_pass_writes computed
@@ -765,8 +789,9 @@ theorem processPendingDeposits_of
     -- It holds across a write of the queue and of the balance left to consume.
     (finish : ∀ s pending carried,
       R s { s with pendingDeposits := pending, depositBalanceToConsume := carried })
-    -- From Electra, the pending-deposit step takes `state` to `after`.
+    -- The fork is Electra or later.
     {electra : .pectra ≤ fork}
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after) :
     -- The relation holds from `state` to `after`.
     R state after := by
@@ -930,25 +955,29 @@ theorem processPendingDeposits_history {electra : .pectra ≤ fork}
     (fun one two => ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩)
     (fun ok => applyPendingDeposit_history ok) (fun _ _ _ => ⟨rfl, rfl, rfl⟩) computed
 
-/-- The pending deposits of an epoch read a prefix of the queue, at most the limit per epoch.
-
-They postpone those whose validator, in the state before, exits and is not withdrawn. -/
-theorem processPendingDeposits_postponed {electra : .pectra ≤ fork}
+/-- The pending deposits of an epoch read a prefix of the queue, at most the limit per epoch. -/
+theorem processPendingDeposits_postponed
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after) :
+    -- Some prefix, rest, applied state, new queue and churn carried witness the step.
     ∃ (read rest : List PendingDeposit) (next : BeaconState preset fork)
         (pending : PendingDeposits preset fork) (carried : Gwei),
+      -- The epoch reads the prefix `read` of the queue, before `rest`.
       (state.pendingDeposits electra).data.toList = read ++ rest ∧
         -- The postponed ones move to the end of the queue in order.
-        --
-        -- Withdrawn means withdrawable before the next epoch.
         pending.data.toList = rest ++ read.filter (fun deposit =>
+          -- A deposit is postponed if its validator in the state before exits and is not withdrawn.
           (depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey).toOption ==
+            -- Withdrawn means withdrawable before the next epoch.
             some (true, false)) ∧
+        -- The epoch reads at most the limit per epoch.
         read.length ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧
         -- The two tests of each deposit read succeed.
         (∀ deposit ∈ read, ∃ status,
           depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey = .ok status) ∧
-        -- They apply the others in order.
+        -- The epoch applies the other deposits read in order, from `state` to `next`.
         (read.filter fun deposit =>
             (depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey).toOption !=
               some (true, false)).foldlM (applyPendingDeposit config checks) state = .ok next ∧
@@ -970,29 +999,28 @@ theorem processPendingDeposits_postponed {electra : .pectra ≤ fork}
   rw [queue, ← facts.movedFilter]
   simp [facts.pushed]
 
-/-- An epoch postpones exactly the deposits read whose validator exits and is not withdrawn.
-
-The validator and its epochs are those of the state before. -/
-theorem processPendingDeposits_postponed_epochs {electra : .pectra ≤ fork}
+/-- An epoch postpones exactly the deposits read whose validator exits and is not withdrawn. -/
+theorem processPendingDeposits_postponed_epochs
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after) :
+    -- Some prefix, rest, applied state, new queue and churn carried witness the step.
     ∃ (read rest : List PendingDeposit) (next : BeaconState preset fork)
         (pending : PendingDeposits preset fork) (carried : Gwei),
       -- The epoch reads a prefix of the queue.
       (state.pendingDeposits electra).data.toList = read ++ rest ∧
         -- It moves the postponed ones to the end of the queue in order.
-        --
-        -- Their validator is the first with the key of the deposit.
-        --
-        -- Its exit epoch is below `2^64 - 1`, the far future.
-        --
-        -- Its withdrawable epoch is above the current epoch.
         pending.data.toList = rest ++ read.filter (fun deposit =>
+          -- The validator of a deposit is the first with its key in the state before.
           (state.validators.data.find? (·.pubkey == deposit.pubkey)).any fun validator =>
+            -- That validator has an exit epoch below `2^64 - 1`, the far future.
             validator.exitEpoch.toNat < 2 ^ 64 - 1 &&
+              -- That validator also has a withdrawable epoch above the current epoch.
               (getCurrentEpoch state).toNat < validator.withdrawableEpoch.toNat) ∧
-        -- It reads at most the limit per epoch.
+        -- The epoch reads at most the limit per epoch.
         read.length ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧
-        -- It applies the others in order.
+        -- The epoch applies the other deposits read in order, from `state` to `next`.
         (read.filter fun deposit =>
             !(state.validators.data.find? (·.pubkey == deposit.pubkey)).any fun validator =>
               validator.exitEpoch.toNat < 2 ^ 64 - 1 &&
@@ -1035,8 +1063,10 @@ theorem processPendingDeposits_postponed_epochs {electra : .pectra ≤ fork}
     exact List.filter_congr fun deposit member => by rw [bne, tests deposit member]
 
 /-- The queue before splits into the deposits added, the deposits dropped, and the queue after. -/
-theorem processPendingDeposits_partition {electra : .pectra ≤ fork}
-    -- From Electra, the pending-deposit step takes `state` to `after`.
+theorem processPendingDeposits_partition
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after)
     -- The registry and the balances of `state` have one entry for each validator.
     (holds : BalancesMatch state) :
@@ -1087,9 +1117,11 @@ theorem depositWaits_eq_false_iff {finalizedSlot : Slot} {deposit : PendingDepos
   cases bridgeDepositsPending state <;> simp [and_comm]
 
 /-- A deposit leaves the queue of an epoch only if its slot is at most `finalizedSlot`. -/
-theorem processPendingDeposits_finalized {electra : .pectra ≤ fork} {finalizedSlot : Slot}
+theorem processPendingDeposits_finalized
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork} {finalizedSlot : Slot}
     {deposit : PendingDeposit}
-    -- From Electra, the pending-deposit step takes `state` to `after`.
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after)
     -- The slot `finalizedSlot` is the first slot of the finalized epoch.
     (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
@@ -1205,32 +1237,32 @@ theorem processPendingDeposits_eq_error_of_available_overflow {electra : .pectra
     simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind]
   | ok _ => simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, rate, over]
 
-/-- When an epoch succeeds, a ready deposit at the front that fits in the churn leaves the queue.
-
-No validator has its key, or the first one with it neither exits nor is withdrawn.
-
-Applying the deposit to the state before the epoch succeeds.
-
-Fewer copies of the deposit remain in the queue. -/
-theorem processPendingDeposits_count_lt_of_head_fits {electra : .pectra ≤ fork}
+/-- When an epoch succeeds, a ready deposit at the front that fits in the churn leaves the queue. -/
+theorem processPendingDeposits_count_lt_of_head_fits
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {deposit : PendingDeposit} {rest : List PendingDeposit} {churn : Gwei}
     {finalizedSlot : Slot}
+    -- The pending-deposit step takes `state` to `after`.
     (computed : processPendingDeposits config checks state electra = .ok after)
+    -- The queue is `deposit` at the front, then `rest`.
     (queue : (state.pendingDeposits electra).data.toList = deposit :: rest)
     -- The epoch reads at least one deposit.
     (room : 0 < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
     -- The slot is the first slot of the finalized epoch.
     (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
     -- The deposit does not wait.
-    --
-    -- No validator has its key, or the first one with it neither exits nor is withdrawn.
     (ready : depositWaits state finalizedSlot deposit = false)
+    -- No validator has its key, or the first one with it neither exits nor is withdrawn.
     (active : depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey =
       .ok (false, false))
-    -- The deposit fits in the churn carried and the churn of deposits.
+    -- The churn of deposits is `churn`.
     (rate : depositChurnLimitAtFork config state = .ok churn)
+    -- The deposit fits in the churn carried and `churn`.
     (fits : deposit.amount.toNat ≤ (state.depositBalanceToConsume electra).toNat + churn.toNat) :
+    -- Applying the deposit to the state before the epoch succeeds.
     (∃ applied, applyPendingDeposit config checks state deposit = .ok applied) ∧
+      -- Fewer copies of the deposit remain in the queue.
       (after.pendingDeposits electra).data.toList.count deposit <
         (state.pendingDeposits electra).data.toList.count deposit := by
   obtain ⟨nextEpoch, readChurn, available, readSlot, pass, next, readRate, budget, finalized,
@@ -1258,35 +1290,36 @@ theorem processPendingDeposits_count_lt_of_head_fits {electra : .pectra ≤ fork
     List.count_cons_self] at split ⊢
   omega
 
-/-- A queue of one ready deposit that fits in the churn available ends empty.
-
-No validator has its key, or the first one with it neither exits nor is withdrawn.
-
-The epoch is the deposit applied, with no churn carried over. -/
-theorem processPendingDeposits_eq_of_single_fits {electra : .pectra ≤ fork}
+/-- A queue of one ready deposit that fits in the churn available ends empty. -/
+theorem processPendingDeposits_eq_of_single_fits
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {deposit : PendingDeposit} {churn : Gwei} {finalizedSlot : Slot}
     {applied : BeaconState preset fork}
     -- The next epoch fits in 64 bits.
     (next : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    -- The queue holds only `deposit`.
     (queue : (state.pendingDeposits electra).data.toList = [deposit])
     -- The epoch reads at least one deposit.
     (room : 0 < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat)
     -- The slot is the first slot of the finalized epoch.
     (start : computeStartSlotAtEpoch preset state.finalizedCheckpoint.epoch = .ok finalizedSlot)
     -- The deposit does not wait.
-    --
-    -- No validator has its key, or the first one with it neither exits nor is withdrawn.
     (ready : depositWaits state finalizedSlot deposit = false)
+    -- No validator has its key, or the first one with it neither exits nor is withdrawn.
     (active : depositTargetStatus state (getCurrentEpoch state + 1) deposit.pubkey =
       .ok (false, false))
-    -- The deposit fits in the churn carried and the churn of deposits.
-    --
-    -- Their sum is below `2^64`.
+    -- The churn of deposits is `churn`.
     (rate : depositChurnLimitAtFork config state = .ok churn)
+    -- The deposit fits in the churn carried and `churn`.
     (fits : deposit.amount.toNat ≤ (state.depositBalanceToConsume electra).toNat + churn.toNat)
+    -- The sum of the churn carried and `churn` is below `2^64`.
     (sum : (state.depositBalanceToConsume electra).toNat + churn.toNat < 2 ^ 64)
+    -- Applying the deposit to `state` gives `applied`.
     (applies : applyPendingDeposit config checks state deposit = .ok applied) :
+    -- Some queue `pending` is empty.
     ∃ pending : PendingDeposits preset fork, pending.data = #[] ∧
+      -- The epoch is the deposit applied, with the queue `pending` and no churn carried over.
       processPendingDeposits config checks state electra =
         .ok { applied with
           pendingDeposits := fun _ => pending, depositBalanceToConsume := fun _ => 0 } := by

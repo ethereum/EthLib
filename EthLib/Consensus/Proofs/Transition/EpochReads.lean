@@ -222,33 +222,34 @@ theorem getTotalBalance_increments_le {fork : Fork} {state : BeaconState preset 
   exact bound.trans (Nat.max_le.mpr ⟨Nat.le_max_left _ _,
     (Nat.div_le_div_right marked).trans (Nat.le_max_right _ _)⟩)
 
-/-- From Altair, the end of an epoch moves the balance of one validator within an envelope.
-
-The base reward is any bound on each successful read of it at the validator.
-
-That needs a registry within its limit. -/
+/-- From Altair, the end of an epoch moves the balance of one validator within an envelope. -/
 private theorem processRewardsAndPenalties_balance_le_of_altair
     {fork : Fork} {state : BeaconState preset fork}
-    {after : BeaconState preset fork} (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    -- The fork is Altair or later.
+    {after : BeaconState preset fork} (altair : .altair ≤ fork)
+    -- The registry of `state` is within its limit, which the envelope needs.
+    (within : state.RegistryWithinLimit)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after)
+    -- The index `j` is a position of the registry.
     (j : Nat) (inside : j < state.validators.data.size)
+    -- The number `base` bounds each successful read of the base reward of `j`.
     {base : ℕ} (based : ∀ total reward, getTotalActiveBalance state = .ok total →
       getBaseReward state total j.toUInt64 = .ok reward → reward.toNat ≤ base) :
     -- The envelope reads only the effective balances, the balances and the inactivity scores.
     let inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+    -- The effective balance at each position is zero past the registry.
     let effective (i : Nat) := ((state.validators.data[i]?).map (·.effectiveBalance.toNat)).getD 0
-    -- The total is the active effective balance, at least one increment.
-    --
-    -- A successful read returns it.
+    -- A successful read of the total active balance returns `total`, at least one increment.
     let total := max inc (∑ i ∈ (Finset.range state.validators.data.size).filter
+      -- The total sums the effective balances of the validators active in the current epoch.
       (fun i => isActiveAt state (getCurrentEpoch state) i = true), effective i)
-    -- The numerator is the effective balance active in the previous epoch, in increments.
-    --
-    -- It is at least one.
+    -- The numerator is the previous epoch's active effective balance, in increments and at least 1.
     let num := max 1 ((∑ i ∈ (Finset.range state.validators.data.size).filter
       (fun i => isActiveAt state (getPreviousEpoch state) i = true), effective i) / inc)
     -- The denominator is the total active balance, in increments and at least one.
     let den := max 1 (total / inc)
+    -- The score is the inactivity score of `j`, or zero past the scores.
     let score := (((state.inactivityScores altair).data[j]?).map (·.toNat)).getD 0
     -- The balance gains at most its base reward times 54/64, scaled by the ratio of two balances.
     ((after.balances.data[j]?).map (·.toNat)).getD 0 ≤
@@ -418,35 +419,46 @@ private theorem processRewardsAndPenalties_balance_le_of_altair
     omega
   · omega
 
-/-- From Altair, take the rewards pass after the update of the inactivity scores.
-
-It moves one balance within the same envelope, read before that update.
-
-The base reward is any bound on each successful read of it at the validator, before the update. -/
+/-- From Altair, rewards after the score update move a balance within an envelope read before it. -/
 theorem processRewardsAndPenalties_balance_le_of_inactivityUpdates
     {fork : Fork}
+    -- The fork is Altair or later.
     {state scored after : BeaconState preset fork} (altair : .altair ≤ fork)
+    -- The registry of `state` is within its limit.
     (within : state.RegistryWithinLimit)
+    -- The update of the inactivity scores takes `state` to `scored`.
     (updated : processInactivityUpdates config state altair = .ok scored)
+    -- The rewards and penalties take `scored` to `after`.
     (computed : processRewardsAndPenalties config scored = .ok after)
+    -- The index `j` is a position of the registry.
     (j : Nat) (inside : j < state.validators.data.size)
+    -- The number `base` bounds each successful read of the base reward of `j`, before the update.
     {base : ℕ} (based : ∀ total reward, getTotalActiveBalance state = .ok total →
       getBaseReward state total j.toUInt64 = .ok reward → reward.toNat ≤ base) :
+    -- The envelope reads only `state`, before the update of the scores.
     let inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+    -- The effective balance at each position is zero past the registry.
     let effective (i : Nat) := ((state.validators.data[i]?).map (·.effectiveBalance.toNat)).getD 0
+    -- A successful read of the total active balance returns `total`, at least one increment.
     let total := max inc (∑ i ∈ (Finset.range state.validators.data.size).filter
+      -- The total sums the effective balances of the validators active in the current epoch.
       (fun i => isActiveAt state (getCurrentEpoch state) i = true), effective i)
+    -- The numerator is the previous epoch's active effective balance, in increments and at least 1.
     let num := max 1 ((∑ i ∈ (Finset.range state.validators.data.size).filter
       (fun i => isActiveAt state (getPreviousEpoch state) i = true), effective i) / inc)
+    -- The denominator is the total active balance, in increments and at least one.
     let den := max 1 (total / inc)
+    -- The score is the inactivity score of `j` before the update, or zero past the scores.
     let score := (((state.inactivityScores altair).data[j]?).map (·.toNat)).getD 0
+    -- The balance gains at most its base reward times 54/64, scaled by the ratio of two balances.
     ((after.balances.data[j]?).map (·.toNat)).getD 0 ≤
         ((state.balances.data[j]?).map (·.toNat)).getD 0 +
           base * (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum * num /
             (WEIGHT_DENOMINATOR.toNat * den) ∧
-      -- The inactivity penalty reads the score before the update plus the score bias.
+      -- The balance loses at most its base reward and its inactivity penalty.
       ((state.balances.data[j]?).map (·.toNat)).getD 0 ≤
         ((after.balances.data[j]?).map (·.toNat)).getD 0 + base +
+          -- The inactivity penalty reads the score before the update plus the score bias.
           effective j * (score + config.INACTIVITY_SCORE_BIAS.toNat) /
             (config.INACTIVITY_SCORE_BIAS.toNat *
               (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) := by

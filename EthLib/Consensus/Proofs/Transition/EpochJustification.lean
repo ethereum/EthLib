@@ -98,11 +98,10 @@ theorem justifyCheckpoint_ok {justified : Bool} {epoch : Epoch} {checkpoint resu
     obtain ⟨_, rootOk, rfl⟩ := computed
     exact .inl ⟨rfl, rfl, rootOk⟩
 
-/-- Weighing the votes justifies a new checkpoint only for an epoch whose test passes.
-
-A test passes when twice the total balance is at most three times the target balance. -/
+/-- Weighing the votes justifies a new checkpoint only for an epoch whose test passes. -/
 theorem weighJustificationAndFinalization_currentJustified
     {total previousBalance currentBalance : Gwei}
+    -- Weighing the votes with the total and the two target balances takes `state` to `after`.
     (computed : weighJustificationAndFinalization state total previousBalance currentBalance =
       .ok after) :
     -- When neither test passes, the current justified checkpoint stays.
@@ -110,10 +109,13 @@ theorem weighJustificationAndFinalization_currentJustified
         ∀ (current : Bool) (threshold weight : Gwei), mulChecked total 2 = .ok threshold →
           mulChecked (if current then currentBalance else previousBalance) 3 = .ok weight →
           weight < threshold) ∨
-      -- Otherwise it is that of the previous or the current epoch, whose test passes.
+      -- Otherwise some epoch has a test whose threshold is twice the total balance.
       ∃ (current : Bool) (threshold weight : Gwei), mulChecked total 2 = .ok threshold ∧
+        -- The weight is three times the target balance of the current or the previous epoch.
         mulChecked (if current then currentBalance else previousBalance) 3 = .ok weight ∧
+        -- The test of that epoch passes: the threshold is at most the weight.
         threshold ≤ weight ∧
+        -- The new current justified checkpoint is that of that epoch.
         after.currentJustifiedCheckpoint.epoch =
           (if current then getCurrentEpoch state else getPreviousEpoch state) ∧
         -- Its root is the block root that the state records for the first slot of the epoch.
@@ -145,14 +147,9 @@ theorem weighJustificationAndFinalization_currentJustified
     subst weightOk
     exact UInt64.not_le.mp (of_decide_eq_false failedCurrent)
 
-/-- The checkpoints that weighing the votes sets.
-
-- The old current justified checkpoint becomes the previous one.
-- The new current justified checkpoint is the old one, or that of the previous or current epoch.
-- The new finalized checkpoint is the old one, or one of the two old justified checkpoints.
-
-Nothing else changes but the bits of justification. -/
+/-- The checkpoints that weighing the votes sets. -/
 theorem weighJustificationAndFinalization_checkpoints {total previous current : Gwei}
+    -- Weighing the votes with the total and the two target balances takes `state` to `after`.
     (computed : weighJustificationAndFinalization state total previous current = .ok after) :
     -- The old current justified checkpoint becomes the previous one.
     after.previousJustifiedCheckpoint = state.currentJustifiedCheckpoint ∧
@@ -269,34 +266,29 @@ theorem weighJustificationAndFinalization_finalized {total previousBalance curre
         exact .inr ⟨rule.1.1, rule.1.2, rule.2⟩
     · exact .inl rfl
 
-/-- What weighing the votes does to the four bits and to the finalized checkpoint.
-
-- A set bit 0 means that the test of the current epoch passed.
-- A set bit 1 means that the test of the previous epoch passed, or that the old bit 0 was set.
-- Bits 2 and 3 are the old bits 1 and 2.
-
-The new finalized checkpoint is the old one, or an old justified one by one of these rules:
-
-- The old current justified checkpoint needs at least bit 0, and also bit 1 when two back.
-- The old previous justified checkpoint needs at least bit 1, and also bit 2 when three back. -/
+/-- What weighing the votes does to the four bits and to the finalized checkpoint. -/
 theorem weighJustificationAndFinalization_bits {total previousBalance currentBalance : Gwei}
+    -- Weighing the votes with the total and the two target balances takes `state` to `after`.
     (computed : weighJustificationAndFinalization state total previousBalance currentBalance =
       .ok after) :
+    -- The threshold of the tests is twice the total balance.
     ∃ threshold previousWeight currentWeight : Gwei, mulChecked total 2 = .ok threshold ∧
+      -- The weight of the previous epoch is three times its target balance.
       mulChecked previousBalance 3 = .ok previousWeight ∧
+      -- The weight of the current epoch is three times its target balance.
       mulChecked currentBalance 3 = .ok currentWeight ∧
       -- A set bit 0 means that the test of the current epoch passed.
-      --
-      -- Its checkpoint is then the new current justified one, with the root recorded for the epoch.
       (after.justificationBits.bits[0] = true → threshold ≤ currentWeight ∧
+        -- The current epoch, with the root recorded for it, is then the new current justified one.
         ∃ root, getBlockRoot state (getCurrentEpoch state) = .ok root ∧
           after.currentJustifiedCheckpoint = ⟨getCurrentEpoch state, root⟩) ∧
       -- A set bit 1 means that the test of the previous epoch passed, or that old bit 0 was set.
-      --
-      -- In the first case the state records a root for the previous epoch.
       (after.justificationBits.bits[1] = true →
+        -- Either the test of the previous epoch passed.
         (threshold ≤ previousWeight ∧
+            -- In that case the state records a root for the previous epoch.
             ∃ root, getBlockRoot state (getPreviousEpoch state) = .ok root) ∨
+          -- Or the old bit 0 was set.
           state.justificationBits.bits[0] = true) ∧
       -- Bits 2 and 3 are the old bits 1 and 2.
       after.justificationBits.bits[2] = state.justificationBits.bits[1] ∧
