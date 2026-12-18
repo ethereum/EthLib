@@ -17,6 +17,7 @@ from frame_transactions import (
     APPROVE_PAYMENT,
     ATOMIC_BATCH_FLAG,
     Mode,
+    claim_length,
     frame,
 )
 from raising import raises
@@ -87,7 +88,8 @@ def _frame_data_tokens(entry: Item) -> int:
     """EIP-8141, Gas Accounting: `frame_data_tokens`, with the proof priced by its length alone."""
     data = as_bytes(entry, 5)
     if as_int(entry, 0) == Mode.PROOF:
-        return _tokens_in(data[:64]) + len(data[64:]) * 4
+        end = claim_length(data)
+        return _tokens_in(data[:end]) + len(data[end:]) * 4
     return _tokens_in(data)
 
 

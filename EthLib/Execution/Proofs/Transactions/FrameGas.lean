@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Transactions.FrameGas
+import EthLib.Execution.Proofs.FrameTransactions.Claims
 import EthLib.Execution.Proofs.Transactions.Validity
 import EthLib.Serialization.Proofs.Rlp.Bound
 
@@ -21,7 +22,7 @@ The call data floor never falls as the floor price rises.
 
 Source: [EIP-8141][eip-8141], [EIP-8250][eip-8250] and [EIP-7976][eip-7976].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#gas-accounting
 [eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#transaction-payload
 [eip-7976]: https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-7976.md#specification
 -/
@@ -46,25 +47,26 @@ theorem frameDataTokens_bounds (frame : Frame) :
   by_cases isProof : frame.mode = .proof
   · simp only [isProof, ↓reduceIte]
     have claimBounds : _ ∧ _ :=
-      ⟨size_le_calldataTokens (frame.data.extract 0 PROOF_CLAIM_LENGTH),
-        calldataTokens_le_four_mul_size (frame.data.extract 0 PROOF_CLAIM_LENGTH)⟩
-    have claimSize : (frame.data.extract 0 PROOF_CLAIM_LENGTH).size =
-        min frame.data.size PROOF_CLAIM_LENGTH := by
-      rw [ByteArray.size_extract]
-      omega
+      ⟨size_le_calldataTokens frame.claim, calldataTokens_le_four_mul_size frame.claim⟩
+    have sizes := frame.claim_size_add_proof_size
     dsimp only [TX_DATA_TOKEN_STANDARD] at claimBounds ⊢
     omega
   · simp only [isProof, ↓reduceIte]
     exact ⟨size_le_calldataTokens frame.data, calldataTokens_le_four_mul_size frame.data⟩
 
-/-- Two proof frames of equal length and equal claim prefix pay the same data tokens.
+/-- Two proof frames of equal length and equal claim pay the same data tokens.
 
-The proof bytes after the 64-byte claim are priced by length alone, independent of their values. -/
+The proof bytes after the claim are priced by length alone, independent of their values. -/
 theorem frameDataTokens_eq_of_proof {f1 f2 : Frame}
     (hp1 : f1.mode = .proof) (hp2 : f2.mode = .proof) (hsize : f1.data.size = f2.data.size)
-    (hclaim : f1.data.extract 0 PROOF_CLAIM_LENGTH = f2.data.extract 0 PROOF_CLAIM_LENGTH) :
+    (hclaim : f1.claim = f2.claim) :
     frameDataTokens f1 = frameDataTokens f2 := by
-  simp only [frameDataTokens, hp1, hp2, ↓reduceIte, hsize, hclaim]
+  have sizes1 := f1.claim_size_add_proof_size
+  have sizes2 := f2.claim_size_add_proof_size
+  have proofSize : f1.proof.size = f2.proof.size := by
+    rw [hclaim] at sizes1
+    omega
+  simp only [frameDataTokens, hp1, hp2, ↓reduceIte, hclaim, proofSize]
 
 /-- Sum the per-frame token bounds across a list of frames. -/
 private theorem sum_frameDataTokens_bounds (frames : List Frame) :

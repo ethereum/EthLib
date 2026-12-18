@@ -21,6 +21,8 @@ from frame_transactions import (
     LEANSPHINCS_VERIFIER,
     SECP256K1_VERIFIER,
     Mode,
+    claim,
+    claim_length,
     frame,
     int_bytes,
     signature_hash,
@@ -168,7 +170,7 @@ def _header(block: bytes) -> list[Item]:
 
 def _proof_frame(verifier: bytes, key: bytes, proof: bytes, gas: int) -> list[Item]:
     """A proof frame whose zero message stands for the signature hash of its transaction."""
-    return frame(Mode.PROOF, execution=gas, target=verifier, data=key + bytes(32) + proof)
+    return frame(Mode.PROOF, execution=gas, target=verifier, data=claim(key) + proof)
 
 
 def _transaction(
@@ -297,8 +299,8 @@ def _request(method: str, params: list[object]) -> str:
 
 def test_case_signs_the_signature_hash() -> None:
     # The proofs leave the signature hash, so a placeholder of the right length gives it.
-    claim = _proof_frame(LEANSPHINCS_VERIFIER, _claim_key(), bytes(len(_proof())), 30_000)
-    sig_hash = signature_hash(_transaction([claim], [], bytes(65), (10**16, 1), ()))
+    proof_frame = _proof_frame(LEANSPHINCS_VERIFIER, _claim_key(), bytes(len(_proof())), 30_000)
+    sig_hash = signature_hash(_transaction([proof_frame], [], bytes(65), (10**16, 1), ()))
     # The verifier checks a signature of the 32-byte message of the claim, then four zero bytes.
     assert _case().message == sig_hash + bytes(4)
 
@@ -337,12 +339,12 @@ def test_fee_history_of_a_frame_transaction() -> None:
 @pytest.mark.parametrize("ordinary_index", [0, 1])
 def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     """The frame tip uses the gas charged at settlement and excludes the blob fee."""
-    # EIP-8141, Gas Accounting. The claim has 44 zero and 20 nonzero bytes.
+    # EIP-8141, Gas Accounting. The claim has 44 zero and 22 nonzero bytes.
     # All 65 bytes of the proof count as nonzero.
-    intrinsic = 12_000 + 2 * 475 + 4 * (44 + 4 * (20 + 65))
+    intrinsic = 12_000 + 2 * 475 + 4 * (44 + 4 * (22 + 65))
     max_gas = intrinsic + 10_000 + 50_000
     # The proof costs its limit and VERIFY pays only the warm access to the sender.
-    # Both totals exceed the calldata floor of 12000 + 64 * (162 + 11) gas.
+    # Both totals exceed the calldata floor of 12000 + 64 * (164 + 11) gas.
     used = intrinsic + 10_000 + 100
     # EIP-1559 sets the base fee one eighth below that of genesis, which used no gas.
     base_fee = 875_000_000
@@ -360,7 +362,7 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     assert 0 < paid < used * bid
     # EthLib rounds the settled tip down to whole wei per gas.
     reward, remainder = divmod(paid, used)
-    assert (reward, remainder) == (1_775_909_053, 22_942)
+    assert (reward, remainder) == (1_773_600_617, 10_694)
     beneficiary = "0x" + "00" * 20
     balance, history = _serve(
         _block(*txs),
@@ -371,7 +373,7 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     )
     assert balance is not None and history is not None
     # The type 2 call pays 3 wei per gas on 15000 gas (EIP-2780), two PUSH0s and LOG0.
-    # Its 15379 gas covers between 38 and 39 percent of the 39965 gas of the two receipts.
+    # Its 15379 gas covers between 38 and 39 percent of the 39997 gas of the two receipts.
     assert int(as_str(json_values.parse(balance), "result"), 16) == paid + 3 * (15_000 + 4 + 375)
     result = as_object(json_values.parse(history), "result")
     assert json_values.as_list(result, "baseFeePerBlobGas")[0] == "0x2"
@@ -383,8 +385,9 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
 def _frame_hash(tx: bytes) -> str:
     """EIP-8141, Transaction Hash, for the mixed block's single proof frame."""
     fields = as_list(rlp.decode(tx[1:]))
-    # The first 64 bytes of the frame data hold the key and the message.
-    proof = as_bytes(fields, 4, 0, 5)[64:]
+    # The proof follows the claim, whose two length bytes give its size.
+    data = as_bytes(fields, 4, 0, 5)
+    proof = data[claim_length(data) :]
     witness_hash = keccak256(keccak256(proof))
     return "0x" + keccak256(b"\x06" + rlp.encode([signature_hash(fields), witness_hash])).hex()
 
@@ -423,9 +426,9 @@ def test_receipt_and_logs_in_a_mixed_block(ordinary_index: int) -> None:
     # EIP-2780 charges 15000 for the call. The two PUSH0s cost 4 and LOG0 costs 375.
     log_gas = 4 + 375
     ordinary_gas = 15_000 + log_gas
-    # EIP-8141, Gas Accounting. The claim has 44 zero and 20 nonzero bytes.
+    # EIP-8141, Gas Accounting. The claim has 44 zero and 22 nonzero bytes.
     # All 65 bytes of the proof count as nonzero.
-    intrinsic = 12_000 + 4 * 475 + 4 * (44 + 4 * (20 + 65))
+    intrinsic = 12_000 + 4 * 475 + 4 * (44 + 4 * (22 + 65))
     # The proof costs its limit, VERIFY accesses the warm sender and both calls are cold.
     frame_gas = intrinsic + 10_000 + 100 + 2 * (3_000 + log_gas)
     cumulative = ordinary_gas + (frame_gas if ordinary_index else 0)

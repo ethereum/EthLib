@@ -81,9 +81,6 @@ def SECP256K1_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a1)
 /-- The leanSPHINCS protocol verifier of EIP-8141: `LEANSPHINCS_VERIFIER`, a provisional address. -/
 def LEANSPHINCS_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a3)
 
-/-- The bytes of the claim that leads the data of a proof frame: the key, then the message. -/
-def PROOF_CLAIM_LENGTH : Nat := 64
-
 /-- The selector of a set-delegate frame: `SET_DELEGATE_SELECTOR` of [EIP-8141][eip-8141].
 
 It leads the data of the frame.
@@ -259,16 +256,67 @@ def FrameTransaction.resolveTarget (tx : FrameTransaction) (frame : Frame) : Add
 def claimWord (bytes : ByteArray) (offset : Nat) : U256 :=
   BitVec.ofNat 256 (ByteOrder.ofBE (bytes.extract offset (offset + 32)).data.toList)
 
-/-- The claim and the proof of a proof frame: the key, the message and the proof.
+/-! ## Claims
 
-A zero message stands for the signature hash `sigHash` of the transaction.
+[EIP-8141][eip-8141] encodes a claim as `k ‖ m ‖ key ‖ msg`.
 
-The static rules give every proof frame data of at least 64 bytes. -/
-def Frame.resolveClaim (frame : Frame) (sigHash : U256) : U256 × U256 × ByteArray :=
-  -- EIP-8141, Proof Frames: `data = key ‖ msg ‖ proof`, `key` and `msg` 32 bytes each.
-  let msg := claimWord frame.data 32
-  -- A zero `msg` stands for the canonical signature hash.
-  (claimWord frame.data 0, if msg = 0 then sigHash else msg,
-    frame.data.extract PROOF_CLAIM_LENGTH frame.data.size)
+It has two length bytes, then the key of `k` bytes and the message of `m` bytes.
+
+[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
+-/
+
+/-- The length `k` of the key of the claim that `data` starts with: its first byte. -/
+def claimKeyLength (data : ByteArray) : Nat :=
+  -- A missing byte reads as 0, a length that the static rules reject.
+  (data[0]?.getD 0).toNat
+
+/-- The length `m` of the message of the claim that `data` starts with: its second byte. -/
+def claimMessageLength (data : ByteArray) : Nat :=
+  (data[1]?.getD 0).toNat
+
+/-- The bytes of the claim that `data` starts with: `2 + k + m`. -/
+def claimLength (data : ByteArray) : Nat :=
+  2 + claimKeyLength data + claimMessageLength data
+
+/-- Whether the key of the claim that `data` starts with has a nonzero byte. -/
+def claimKeyNonzero (data : ByteArray) : Bool :=
+  (data.extract 2 (2 + claimKeyLength data)).data.any (· != 0)
+
+/-- Whether `data` starts with a claim: both lengths 32 to 64, every byte present, a nonzero key.
+
+It holds exactly when EIP-8141 accepts the claim before it hashes the transaction. -/
+def validClaim (data : ByteArray) : Bool :=
+  -- EIP-8141, Proof Frames: the key length is from 32 to 64, and so is the message length.
+  decide (32 ≤ claimKeyLength data ∧ claimKeyLength data ≤ 64) &&
+    decide (32 ≤ claimMessageLength data ∧ claimMessageLength data ≤ 64) &&
+    -- The data holds every byte of the claim, and some byte of the key is not zero.
+    decide (claimLength data ≤ data.size) && claimKeyNonzero data
+
+/-- The claim of `data` with the signature hash in place of a zero message of 32 or 40 bytes.
+
+The result keeps both length bytes, and `sigHash40` is the 40-byte signature hash.
+
+A message of exactly 32 or 40 zero bytes takes the hash of that length; any other is literal.
+
+The data must hold the whole claim, as the static rules check. -/
+def resolveClaim (data sigHash40 : ByteArray) : ByteArray :=
+  -- EIP-8141, Proof Frames: the message runs from `2 + k` to the end of the claim.
+  let start := 2 + claimKeyLength data
+  let m := claimMessageLength data
+  if (m = 32 ∨ m = 40) ∧ (data.extract start (claimLength data)).data.all (· == 0) then
+    data.extract 0 start ++ sigHash40.extract 0 m
+  else data.extract 0 (claimLength data)
+
+/-- The claim `0x20 ‖ 0x20 ‖ key ‖ msg` of a 32-byte key and a 32-byte message. -/
+def wordClaim (key msg : U256) : ByteArray :=
+  ⟨#[32, 32]⟩ ++ ⟨key.toBeBytes.toArray⟩ ++ ⟨msg.toBeBytes.toArray⟩
+
+/-- The claim that the data of a proof frame starts with, as it encodes it. -/
+def Frame.claim (frame : Frame) : ByteArray :=
+  frame.data.extract 0 (claimLength frame.data)
+
+/-- The proof of a proof frame: its data after the claim, perhaps empty. -/
+def Frame.proof (frame : Frame) : ByteArray :=
+  frame.data.extract (claimLength frame.data) frame.data.size
 
 end EthLib.Execution.FrameTransactions

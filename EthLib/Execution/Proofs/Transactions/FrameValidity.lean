@@ -239,25 +239,29 @@ private theorem validateFrame_proofFrame {tx : FrameTransaction} {index : Nat} {
       frame.value = 0 ∧
       frame.limits.state = 0 ∧
       frame.flags = FrameFlags.none ∧
-      PROOF_CLAIM_LENGTH ≤ frame.data.size ∧
-      claimWord frame.data 0 ≠ 0 := by
+      validClaim frame.data = true := by
   unfold validateFrame at checked
   dsimp only at checked
   obtain ⟨_, hValue, rest⟩ := bind_ok_iff.mp checked
   simp only [isProof, ↓reduceIte] at rest
   obtain ⟨_, hLead, rest⟩ := bind_ok_iff.mp rest
   obtain ⟨_, hFlags, rest⟩ := bind_ok_iff.mp rest
-  obtain ⟨_, hState, rest⟩ := bind_ok_iff.mp rest
   obtain ⟨_, hLen, rest⟩ := bind_ok_iff.mp rest
-  obtain ⟨_, hKey, -⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hSize, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hKey, rest⟩ := bind_ok_iff.mp rest
+  obtain ⟨_, hState, -⟩ := bind_ok_iff.mp rest
   -- A proof frame is not a sender frame, so it sends no value.
   have valueZero : frame.value = 0 := by
     rcases ensure_ok_iff.mp hValue with isSender | zero
     · rw [isProof] at isSender
       cases isSender
     · exact zero
+  have lengths := ensure_ok_iff.mp hLen
+  have claim : validClaim frame.data = true := by
+    simp only [validClaim, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨⟨⟨lengths.1, lengths.2⟩, ensure_ok_iff.mp hSize⟩, ensure_ok_iff.mp hKey⟩
   exact ⟨ensure_ok_iff.mp hLead, valueZero, ensure_ok_iff.mp hState, ensure_ok_iff.mp hFlags,
-    ensure_ok_iff.mp hLen, ensure_ok_iff.mp hKey⟩
+    claim⟩
 
 /-- If the frames pass, each one passes its own check at the starting index plus its position. -/
 private theorem validateFrames_each_ok (tx : FrameTransaction) :
@@ -308,13 +312,12 @@ theorem validateFrameTransaction_proofFrames {fork : Fork} {tx : FrameTransactio
     (∀ (i j : Nat) (hi : i < tx.frames.length) (hj : j < i),
       tx.frames[i].mode = .proof →
         (tx.frames[j]'(Nat.lt_trans hj hi)).mode = .proof) ∧
-    -- A proof frame sends no value, has no state gas and no flag, and holds a claim with a key.
+    -- A proof frame sends no value, has no state gas and no flag, and starts with a claim.
     (∀ frame ∈ tx.frames, frame.mode = .proof →
       frame.value = 0 ∧
       frame.limits.state = 0 ∧
       frame.flags = FrameFlags.none ∧
-      PROOF_CLAIM_LENGTH ≤ frame.data.size ∧
-      claimWord frame.data 0 ≠ 0) := by
+      validClaim frame.data = true) := by
   have hFrames := validateFrameTransaction_frames_ok h
   have hEach : ∀ (k : Nat) (hk : k < tx.frames.length),
       ∃ sa se flags, validateFrame tx k (tx.frames[k]'hk) sa se = .ok flags := fun k hk => by
@@ -508,6 +511,7 @@ private theorem validateFrame_rules {tx : FrameTransaction} {index : Nat} {frame
   have afterProof : jpAfter () = .ok (seenAssert1, seenExpiry1) := by
     by_cases isProof : frame.mode = .proof
     · simp only [isProof, ↓reduceIte] at rest
+      obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
       obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
       obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
       obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest

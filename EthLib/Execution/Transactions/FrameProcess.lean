@@ -25,9 +25,12 @@ SELFDESTRUCT reverts in a frame transaction, by [EIP-8141][eip-8141-selfdestruct
 
 So no account is deleted at its end.
 
+Its proof frames send the resolved claim and the proof, by [EIP-8141][claims].
+
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 [eip-8141-selfdestruct]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#selfdestruct
 [eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#the-assert-frame-mode
+[claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 -/
 
 @[expose] public section
@@ -97,9 +100,9 @@ def defaultVerifyCode (fork : Fork) (state : TransactionState) (view : FrameView
   if scope = 0 then .refused
   -- The data of the frame must be empty.
   else if frame.data.size ≠ 0 then .refused
-  -- The transaction must prove the claim of the target, left-padded, on the canonical hash.
+  -- The transaction must prove, by the secp256k1 verifier, the 66-byte claim of the target.
   --
-  -- The claim is that of the secp256k1 verifier, as `HASCLAIM` tests it.
+  -- Both lengths are 32: the key is the target, left-padded, and the message the signature hash.
   else if env.hasClaim SECP256K1_VERIFIER.toU256 target.toU256
       (U256.fromBeBytes env.signatureHash) then
     attemptApproval fork state view pool st scope
@@ -145,26 +148,29 @@ def frameCall (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
 def proofFrameWarm (fork : Fork) : Std.ExtTreeSet Address :=
   (∅ : Std.ExtTreeSet Address).insertMany (precompileAddresses fork ++ protocolVerifierAddresses)
 
+/-- The input of the verifier of a proof frame: its resolved claim, then its proof. -/
+def verifierInput (env : FrameTxEnv) (frame : Frame) : ByteArray :=
+  -- EIP-8141, Behavior: `claim || proof`, the claim with both length bytes.
+  env.resolvedClaim frame.data ++ frame.proof
+
 /-- The message of the call to the contract verifier of the proof frame at `index`, with `code`.
 
-It sends the claim `key ‖ msg ‖ proof` from the entry point, with no value, as a static call.
+It sends the resolved claim and the proof from the entry point, with no value, as a static call.
 
 Its gas is the execution limit of the frame, less the access to the verifier. -/
 def proofMessage (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (index : Nat) (frame : Frame)
     (run : FrameRun) (code : ByteArray) : Message fork :=
   let target := env.tx.resolveTarget frame
-  -- EIP-8141, Proof Frames: the claim, with the canonical signature hash for a zero message.
-  let (key, msg, proof) := frame.resolveClaim (U256.fromBeBytes env.signatureHash)
   -- The access to the verifier, against the own access sets of the frame.
   let gas := frame.limits.execution.toNat - accountAccessCost fork (target ∉ proofFrameWarm fork)
-  -- A contract verifier runs in the pure context, on `key ‖ msg ‖ proof`, with no value.
+  -- A contract verifier runs in the pure context, on the resolved claim and the proof.
   let txEnv : TransactionEnvironment fork :=
     { origin := ENTRY_POINT, gasPrice, blobVersionedHashes := fun _ => env.tx.blobVersionedHashes,
       precompiles, frame := some ⟨env, index, run.receipts⟩ }
   { blockEnv, txEnv, caller := ENTRY_POINT, target := some target, currentTarget := target, gas,
     reservoir := 0, value := 0,
-    data := ⟨key.toBeBytes.toArray⟩ ++ ⟨msg.toBeBytes.toArray⟩ ++ proof,
+    data := verifierInput env frame,
     codeAddress := some target, code, depth := 0, shouldTransferValue := false,
     isStatic := true, disablePrecompiles := false }
 
@@ -186,10 +192,6 @@ def proveClaim (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEn
     (run : FrameRun) : Except EvmError (Bool × TransactionState) := do
   let target := env.tx.resolveTarget frame
   let budget := frame.limits.execution.toNat
-  -- EIP-8141, Proof Frames: the claim, with the canonical signature hash for a zero message.
-  let (key, msg, proof) := frame.resolveClaim (U256.fromBeBytes env.signatureHash)
-  let key := key.toBeBytes
-  let msg := msg.toBeBytes
   -- The access to the verifier, against the own access sets of the frame, before anything else.
   --
   -- A frame that cannot pay it halts.
@@ -199,7 +201,8 @@ def proveClaim (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEn
   let gas := budget - access
   -- A protocol verifier evaluates the claim natively, and reads no state.
   if isProtocolVerifier fork target then
-    return (proveWithProtocolVerifier blockEnv.verifiers target key msg proof gas, run.state)
+    -- It takes the same input as a contract verifier.
+    return (proveProtocolInput blockEnv.verifiers target (verifierInput env frame) gas, run.state)
   -- The frame reads its verifier, which EIP-7928 records.
   let state := run.state.recordAccountRead target
   -- A precompile, an account with no code and a delegated account are no verifiers.
@@ -265,7 +268,7 @@ def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTx
   if h : frame.data.size = SET_DELEGATE_DATA_LENGTH then
     let delegate := setDelegateAddress frame.data h
     if delegate = NULL_ADDRESS then .reverted
-    -- Step 2: the transaction proves the claim of the sender, as `HASCLAIM` tests it.
+    -- Step 2: the 66-byte secp256k1 claim of the sender, left-padded, on the signature hash.
     else if !env.hasClaim SECP256K1_VERIFIER.toU256 sender.toU256
         (U256.fromBeBytes env.signatureHash) then .reverted
     else

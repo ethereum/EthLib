@@ -400,8 +400,6 @@ theorem proveClaim_agrees {block : BlockState} (covers : CoversBlock block accou
       AgreesOn account slot code state state' := by
   unfold proveClaim at h ⊢
   dsimp only at h ⊢
-  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h ⊢
-  obtain ⟨key, msg, proof⟩ := claim
   simp only [bind, Except.bind, pure, Except.pure] at h ⊢
   -- The access to the verifier costs the same in both runs.
   by_cases hlt : frame.limits.execution.toNat <

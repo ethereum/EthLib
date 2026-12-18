@@ -7,7 +7,7 @@ The EIP-8141 transactions have no nonce key, so Hegotá accepts their form.
 Most EIP-8250 transactions have nonce keys, which only the provisional fork accepts.
 
 - Repository: [`ethereum/EIPs`](https://github.com/ethereum/EIPs).
-- Commit: `d44d2fd4d748a6b5620529e377349d865e9fc7f0`.
+- Commit: `17e50434e1fa956e166e6904da52d7d704b8ed87`.
 - Files: `assets/eip-8141/transaction-hash-vectors.json`, saved as `eip8141_transaction_hash_vectors.json`, and `assets/eip-8250/transaction-hash-vectors.json`, saved as `eip8250_transaction_hash_vectors.json`.
 - Licence: CC0-1.0, as the EIPs state for their assets.
 

@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Execution.Proofs.Trie.Binding
 public import EthLib.Serialization.Proofs.Rlp.RoundTrip
 import EthLib.Base.Proofs.Bytes
+import EthLib.Execution.Proofs.FrameTransactions.Claims
 
 /-!
 # Proofs: the hash of a frame transaction binds the transaction
@@ -18,8 +19,8 @@ The witness hash binds the proofs that the signature hash elides, so no rule of 
 
 The sources are the [Signature Hash][sig] and [Transaction Hash][tx] sections of EIP-8141.
 
-[sig]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#signature-hash
-[tx]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#transaction-hash
+[sig]: https://github.com/ethereum/EIPs/blob/17e50434e1fa956e166e6904da52d7d704b8ed87/EIPS/eip-8141.md#signature-hash
+[tx]: https://github.com/ethereum/EIPs/blob/17e50434e1fa956e166e6904da52d7d704b8ed87/EIPS/eip-8141.md#transaction-hash
 -/
 
 @[expose] public section
@@ -92,11 +93,6 @@ open EthLib.Cryptography.Hash.Keccak
 
 /-! ## Bytes -/
 
-/-- The claim of the data of a frame, then its proof, is the data, at every length. -/
-theorem claim_append_proof (data : ByteArray) :
-    data.extract 0 PROOF_CLAIM_LENGTH ++ data.extract PROOF_CLAIM_LENGTH data.size = data := by
-  simp [ByteArray.extract_zero_max_size]
-
 /-- Two lists of chunks of one positive length that join to the same bytes are equal. -/
 theorem eq_of_foldl_append_chunks_eq {n : Nat} (hn : 0 < n) : ∀ {l1 l2 : List (Vector UInt8 n)},
     l1.foldl (fun (acc : ByteArray) d => acc ++ ⟨d.toArray⟩) .empty =
@@ -129,9 +125,7 @@ theorem mode_eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = eli
 /-- Two proof frames with one elided item have one claim, and proofs of one length. -/
 theorem claim_eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = elidedFrameItem f2)
     (hproof : f1.mode = .proof) :
-    f1.data.extract 0 PROOF_CLAIM_LENGTH = f2.data.extract 0 PROOF_CLAIM_LENGTH ∧
-      (f1.data.extract PROOF_CLAIM_LENGTH f1.data.size).size =
-        (f2.data.extract PROOF_CLAIM_LENGTH f2.data.size).size := by
+    f1.claim = f2.claim ∧ f1.proof.size = f2.proof.size := by
   have hproof2 : f2.mode = .proof := mode_eq_of_elidedFrameItem h ▸ hproof
   unfold elidedFrameItem at h
   rw [ite_eq_left hproof, ite_eq_left hproof2] at h
@@ -142,9 +136,7 @@ theorem claim_eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = el
 
 /-- Two frames with one elided item are equal, if their proofs agree when they are proof frames. -/
 theorem eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = elidedFrameItem f2)
-    (hp : f1.mode = .proof →
-      f1.data.extract PROOF_CLAIM_LENGTH f1.data.size =
-        f2.data.extract PROOF_CLAIM_LENGTH f2.data.size) : f1 = f2 := by
+    (hp : f1.mode = .proof → f1.proof = f2.proof) : f1 = f2 := by
   have hm := mode_eq_of_elidedFrameItem h
   by_cases hproof : f1.mode = .proof
   · have hproof2 : f2.mode = .proof := hm ▸ hproof
@@ -152,7 +144,7 @@ theorem eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = elidedFr
     unfold elidedFrameItem at h
     rw [ite_eq_left hproof, ite_eq_left hproof2] at h
     apply Frame.eq_of_itemWith h
-    rw [← claim_append_proof f1.data, ← claim_append_proof f2.data, hc, hp hproof]
+    rw [← f1.claim_append_proof, ← f2.claim_append_proof, hc, hp hproof]
   · have hproof2 : ¬f2.mode = .proof := hm ▸ hproof
     unfold elidedFrameItem at h
     rw [ite_eq_right hproof, ite_eq_right hproof2] at h
@@ -165,17 +157,12 @@ theorem eq_of_elidedFrameItem {f1 f2 : Frame} (h : elidedFrameItem f1 = elidedFr
 A collision is two proof frames at one position, with distinct proofs and one digest. -/
 theorem frames_eq_or_proof_collision : ∀ {fs1 fs2 : List Frame},
     fs1.map elidedFrameItem = fs2.map elidedFrameItem →
-    (fs1.filter (·.mode = .proof)).map
-        (fun f => keccak256 (f.data.extract PROOF_CLAIM_LENGTH f.data.size)) =
-      (fs2.filter (·.mode = .proof)).map
-        (fun f => keccak256 (f.data.extract PROOF_CLAIM_LENGTH f.data.size)) →
+    (fs1.filter (·.mode = .proof)).map (fun f => keccak256 f.proof) =
+      (fs2.filter (·.mode = .proof)).map (fun f => keccak256 f.proof) →
     fs1 = fs2 ∨
     ∃ (i : Nat) (f1 f2 : Frame), fs1[i]? = some f1 ∧ fs2[i]? = some f2 ∧
       f1.mode = .proof ∧ f2.mode = .proof ∧
-      f1.data.extract PROOF_CLAIM_LENGTH f1.data.size ≠
-        f2.data.extract PROOF_CLAIM_LENGTH f2.data.size ∧
-      keccak256 (f1.data.extract PROOF_CLAIM_LENGTH f1.data.size) =
-        keccak256 (f2.data.extract PROOF_CLAIM_LENGTH f2.data.size)
+      f1.proof ≠ f2.proof ∧ keccak256 f1.proof = keccak256 f2.proof
   | [], [], _, _ => .inl rfl
   | [], _ :: _, he, _ => by simp at he
   | _ :: _, [], he, _ => by simp at he
@@ -189,8 +176,7 @@ theorem frames_eq_or_proof_collision : ∀ {fs1 fs2 : List Frame},
       simp only [List.filter_cons, hp, hp2, decide_true, ite_true, List.map_cons,
         List.cons.injEq] at hd
       obtain ⟨hk, hdr⟩ := hd
-      by_cases hpe : f1.data.extract PROOF_CLAIM_LENGTH f1.data.size =
-          f2.data.extract PROOF_CLAIM_LENGTH f2.data.size
+      by_cases hpe : f1.proof = f2.proof
       · have hf : f1 = f2 := eq_of_elidedFrameItem he1 fun _ => hpe
         rcases frames_eq_or_proof_collision her hdr with hr | ⟨i, g1, g2, hg1, hg2, rest⟩
         · exact .inl (by rw [hf, hr])
@@ -267,17 +253,14 @@ def FrameHashCollision (tx1 tx2 : FrameTransaction) : Prop :=
     Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2)) ∨
   -- EIP-8141, Transaction Hash: the witness hash, on the digests of the proofs, joined in order.
   Trie.IsCollision keccak256
-    (((tx1.frames.filter (·.mode = .proof)).map fun f =>
-      keccak256 (f.data.extract PROOF_CLAIM_LENGTH f.data.size)).foldl
+    (((tx1.frames.filter (·.mode = .proof)).map fun f => keccak256 f.proof).foldl
         (fun acc d => acc ++ ⟨d.toArray⟩) .empty,
-    ((tx2.frames.filter (·.mode = .proof)).map fun f =>
-      keccak256 (f.data.extract PROOF_CLAIM_LENGTH f.data.size)).foldl
+    ((tx2.frames.filter (·.mode = .proof)).map fun f => keccak256 f.proof).foldl
         (fun acc d => acc ++ ⟨d.toArray⟩) .empty) ∨
   -- EIP-8141, Transaction Hash: the digest of one proof, from the proof frames at one position.
   (∃ (i : Nat) (f1 f2 : Frame), tx1.frames[i]? = some f1 ∧ tx2.frames[i]? = some f2 ∧
     f1.mode = .proof ∧ f2.mode = .proof ∧
-    Trie.IsCollision keccak256 (f1.data.extract PROOF_CLAIM_LENGTH f1.data.size,
-      f2.data.extract PROOF_CLAIM_LENGTH f2.data.size))
+    Trie.IsCollision keccak256 (f1.proof, f2.proof))
 
 /-- No transaction collides with itself, since each call gets one input from it. -/
 theorem not_frameHashCollision_self (tx : FrameTransaction) : ¬FrameHashCollision tx tx := by
@@ -323,11 +306,9 @@ theorem frameTransactionHash_binding {tx1 tx2 : FrameTransaction} {d : Hash32}
   case inr => exact .inr (.inr (.inl collision))
   -- The witness hash: equal joined digests, or a collision.
   unfold frameWitnessHash at hw
-  by_cases hj : ((tx1.frames.filter (·.mode = .proof)).map fun f =>
-        keccak256 (f.data.extract PROOF_CLAIM_LENGTH f.data.size)).foldl
+  by_cases hj : ((tx1.frames.filter (·.mode = .proof)).map fun f => keccak256 f.proof).foldl
           (fun (acc : ByteArray) d => acc ++ ⟨d.toArray⟩) .empty =
-      ((tx2.frames.filter (·.mode = .proof)).map fun f =>
-        keccak256 (f.data.extract PROOF_CLAIM_LENGTH f.data.size)).foldl
+      ((tx2.frames.filter (·.mode = .proof)).map fun f => keccak256 f.proof).foldl
           (fun (acc : ByteArray) d => acc ++ ⟨d.toArray⟩) .empty
   case neg => exact .inr (.inr (.inr (.inl ⟨hj, hw⟩)))
   -- Each digest is 32 bytes, so the joined digests give the list of digests back.

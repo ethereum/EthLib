@@ -16,7 +16,7 @@ At the provisional fork, [EIP-8250][eip-8250] prices the nonce fields too.
 
 Both read the transaction alone, and both are execution gas.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting
+[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#gas-accounting
 [eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#transaction-payload
 -/
 
@@ -70,8 +70,7 @@ The signature hash commits only to the length of a proof, so its price reads onl
 def frameDataTokens (frame : Frame) : Nat :=
   -- EIP-8141, Gas Accounting: the claim of a proof frame by its bytes, its proof as all nonzero.
   if frame.mode = .proof then
-    calldataTokens (frame.data.extract 0 PROOF_CLAIM_LENGTH) +
-      TX_DATA_TOKEN_STANDARD * (frame.data.size - PROOF_CLAIM_LENGTH)
+    calldataTokens frame.claim + TX_DATA_TOKEN_STANDARD * frame.proof.size
   -- Else 1 token per zero byte and 4 per other byte.
   else calldataTokens frame.data
 

@@ -19,9 +19,12 @@ Before it, an `ASSERT` frame does not decode, and the first rule rejects a nonce
 
 The checks run in a fixed order, so a transaction that breaks several rules reports the first.
 
+The claim of a proof frame follows [EIP-8141][claims].
+
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#constraints
 [eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#transaction-payload
 [eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#the-assert-frame-mode
+[claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 -/
 
 @[expose] public section
@@ -93,10 +96,16 @@ def validateFrame (tx : FrameTransaction) (index : Nat) (frame : Frame)
       (rule .proofNotLeading)
     -- A proof frame sets no flag.
     ensure (frame.flags = FrameFlags.none) (rule .proofFlags)
+    -- Its data starts with the claim `k ‖ m ‖ key ‖ msg`, checked before hashing.
+    --
+    -- EIP-8141, Proof Frames: both lengths from 32 to 64, every byte present, a nonzero key.
+    let k := claimKeyLength frame.data
+    let m := claimMessageLength frame.data
+    ensure ((32 ≤ k ∧ k ≤ 64) ∧ 32 ≤ m ∧ m ≤ 64) (rule (.proofClaimLengths k m))
+    ensure (claimLength frame.data ≤ frame.data.size) (rule (.proofDataLength frame.data.size))
+    ensure (claimKeyNonzero frame.data = true) (rule .proofZeroKey)
+    -- It reserves no state gas.
     ensure (frame.limits.state = 0) (rule .proofStateGas)
-    -- Its data holds the claim `key ‖ msg`, 64 bytes, and the key is not zero.
-    ensure (PROOF_CLAIM_LENGTH ≤ frame.data.size) (rule (.proofDataLength frame.data.size))
-    ensure (claimWord frame.data 0 ≠ 0) (rule .proofZeroKey)
   -- EIP-7906: `ASSERT` frames form a trailing suffix of the frames.
   ensure (seenAssert → frame.mode = .assert) (rule .afterAssert)
   -- A frame that may approve execution has no target or targets the sender.
