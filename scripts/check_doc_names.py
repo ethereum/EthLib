@@ -1,4 +1,4 @@
-"""Check that each Lean name in backticks of the Markdown documents names a declaration."""
+"""Check that the Lean names in backticks of the Markdown documents name compiled code."""
 
 # Run it after `lake build`, since `lake exe doc-names` reads the compiled environment.
 # A name resolves when a declaration, namespace or module has a full name that ends with it.
@@ -111,7 +111,7 @@ EXCEPTIONS = (
 
 
 def lists(line: str, found: list[re.Match[str]]) -> list[list[int]]:
-    """The lists of code spans of a line: spans joined by commas or by "and", in order."""
+    """The lists of code spans of a line: spans joined by commas, "and" or "or", in order."""
     out: list[list[int]] = []
     for index in range(len(found)):
         between = line[found[index - 1].end() : found[index].start()] if index else ""

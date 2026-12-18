@@ -59,7 +59,7 @@ def build_checks(*, with_bindings: bool = False) -> list[Check]:
         # Each fork-indexed rule must compute the values in tests/execution/history/rules.tsv.
         # A pull request that changes a line names the source that requires it.
         Check("rule history", ("lake", "env", ".lake/build/bin/rule-history", "--check")),
-        # Each Lean name in backticks of the documents names a declaration, in the file given.
+        # The Lean names in backticks of the documents name compiled code, in the file given.
         Check("document names", (*UV_SCRIPT, "scripts/check_doc_names.py")),
     ]
     if with_bindings:

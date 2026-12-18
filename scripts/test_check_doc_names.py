@@ -10,7 +10,7 @@ from pathlib import Path
 import check_doc_names as check
 from git_files import git
 
-# A resolver that knows five declarations of EthLib, one of the toolchain, and their namespaces.
+# A resolver that knows some declarations of EthLib, one of the toolchain, and their namespaces.
 # Each namespace counts in the module of a declaration in it.
 RESOLVER = """\
 import sys

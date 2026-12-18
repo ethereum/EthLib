@@ -231,7 +231,7 @@ lean_exe «rule-history» where
   root := `RuleHistory
   supportInterpreter := true
 
-/-- Finds the declarations and namespaces that the names in backticks of the documents denote.
+/-- Finds the declarations, namespaces and modules that names in backticks of the documents denote.
 
 `scripts/check_doc_names.py` runs it after `lake build`. -/
 lean_exe «doc-names» where
