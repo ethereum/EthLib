@@ -5444,6 +5444,7 @@ Not yet released.
     `PayloadAttributes` loses `inclusionListTransactions`, `attributesForkAt` maps Hegotá to the structure of Glamsterdam, and the input of a payload ID loses its inclusion list part.
     `newPayloadParams_json` loses the hypothesis `below`, and the theorems of the consensus route lose the argument `inclusionList`.
   - Migration: drop the inclusion list arguments and calls, and any handling of the codes 43 to 52 of `ForkChoiceError`.
+
 - On the PQ branch, the validator and builder preregistrations of EIP-8205 are removed, since ACDC 190 declined EIP-8205 for Hegotá on 2026-10-29 and ACDE 251 made that final on 2026-12-17 ([#6760](https://github.com/ethereum/EthLib/pull/6760)).
   The PQ state no longer holds `validator_preregistrations` and `builder_preregistrations`, and the PQ execution requests no longer hold the request types `0x07` and `0x08`; the voluntary exit requests keep type `0x09`.
   The epoch transition loses its expiry step, so the window of aggregation committees moves last.
