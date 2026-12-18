@@ -64,10 +64,11 @@ theorem proofBelow_zero (hash : ByteArray → Hash32) (obj : List (List Nibble �
 
 /-- One more unit of budget follows the child that the path enters, with a plain hash. -/
 theorem proofBelow_succ (hash : ByteArray → Hash32) (fuel : Nat)
-    -- The keys, the level of the node and the rest of the key's path.
+    -- The statement holds for all keys `obj`, node level `level` and rest `path` of the key's path.
     (obj : List (List Nibble × ByteArray)) (level : Nat) (path : List Nibble) :
+    -- The proof with one more unit of budget is the computation below.
     proofBelow hash (fuel + 1) obj level path = (do
-      -- The proof of the child that the path enters, the keys `sub` at `deeper`.
+      -- The proof of a child, from the keys `sub` at level `deeper`, is computed as below.
       let child (sub : List (List Nibble × ByteArray)) (deeper : Nat) (restOfPath : List Nibble) :=
         do
         let encoded ← encode (unencoded (← patricialize hash sub deeper))
@@ -75,19 +76,19 @@ theorem proofBelow_succ (hash : ByteArray → Hash32) (fuel : Nat)
         -- A child of fewer than 32 encoded bytes sits inside its parent, so it adds no node.
         return (if encoded.size < 32 then [] else [encoded]) ++ below
       match ← patricialize hash obj level with
-      -- An extension that the path follows, then its child.
+      -- The extension that the path follows leads to its child; else the proof ends.
       | some (.extension keySegment _) =>
         if keySegment = path.take keySegment.length then
           child obj (level + keySegment.length) (path.drop keySegment.length)
         else
           return []
-      -- A branch, then the child of the next nibble.
+      -- A branch leads to the child of the next nibble, if the path has one.
       | some (.branch _ _) =>
         match path with
         | [] => return []
         | nibble :: restOfPath =>
           child (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1) restOfPath
-      -- No node or a leaf: the path ends here.
+      -- With no node or a leaf, the path ends here.
       | _ => return [] : Except RlpError _) :=
   rfl
 
@@ -509,6 +510,7 @@ private theorem walks_proofTreeAux (hash : ByteArray → Hash32) (fuel : Nat)
 
 /-- The proof of a key, with a plain hash. -/
 theorem getProof_eq (hash : ByteArray → Hash32) (trie : Trie) (key : ByteArray) :
+    -- The proof of the key is the computation below.
     getProof hash trie key = do
       -- Each key of the trie becomes its path, with its value; an empty value is an error.
       let obj ← prepareData hash trie.data trie.secured

@@ -475,8 +475,7 @@ private theorem clientStep_completion_phase {config : Config} {expected : ByteAr
 /-- A listener step completes only at client Finished, after its check, through `complete`. -/
 private theorem serverStep_completion_phase
     -- The configuration, the listener's state, an input, its step and a completion are any.
-    {config : Config} {state : State}
-    {input : FlightMessage} {step : Step} {result : Completion}
+    {config : Config} {state : State} {input : FlightMessage} {step : Step} {result : Completion}
     -- The listener accepts the input with the result `step`.
     (accepted : serverStep config state input = .ok step)
     -- The step reports the completion `result`.
@@ -1031,8 +1030,7 @@ theorem clientStep_completion_certificateVerify
 /-- On a reachable listener, CertificateVerify verified under the reported peer's certificate. -/
 theorem serverStep_completion_certificateVerify
     -- The configuration, a state, an input, its step and a completion are any.
-    {config : Config} {state : State}
-    {input : FlightMessage} {step : Step} {result : Completion}
+    {config : Config} {state : State} {input : FlightMessage} {step : Step} {result : Completion}
     -- The state is reachable from a start of the listener.
     (reached : Reachable config none state)
     -- The listener accepts the input with the result `step`.

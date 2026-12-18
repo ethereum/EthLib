@@ -121,12 +121,20 @@ theorem listen_of_not_mem {supported : List ByteArray} {proposal : ByteArray}
 
 /-- The exchange after the listener read a proposal, by induction over the proposals left. -/
 private theorem exchange_aux (S : List ByteArray) :
+    -- The proposals `rest` follow the proposal `p`, and `fuel` bounds the messages read.
     ∀ (rest : List ByteArray) (p : ByteArray) (fuel : Nat),
-      notAvailable ∉ p :: rest → 2 * rest.length + 1 ≤ fuel →
+      -- No proposal is the answer `na`.
+      notAvailable ∉ p :: rest →
+      -- The fuel is at least two units per proposal in `rest`, plus one.
+      2 * rest.length + 1 ≤ fuel →
+      -- The dialer awaits the answer to `p`, and the listener has read `p` and sent its reply.
       exchange fuel (.awaitAnswer p rest) (listen (.awaitProposal S) p).1 []
           (listen (.awaitProposal S) p).2 =
+        -- The outcome depends on the first proposal that the listener supports.
         match (p :: rest).find? (supports S) with
+        -- With such a proposal `q`, both peers agree on `q`.
         | some q => (.agreed q, .agreed q)
+        -- With none, the dialer fails and the listener still waits for a proposal.
         | none => (.failed, .awaitProposal S) := by
   intro rest
   induction rest with

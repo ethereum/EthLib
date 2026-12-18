@@ -100,8 +100,9 @@ theorem decodeItemsFrom_unfold (input : ByteArray) (pos stop : Nat) (done : List
     (bounded : stop ≤ input.size := by omega) :
     -- The loop is the step below.
     decodeItemsFrom input pos stop done =
-      -- If a byte is left, it reads one item that ends at `next`.
+      -- If a byte is left, the loop runs the two steps below.
       if pos < stop then do
+        -- It reads one item, which ends at `next`.
         let (item, ⟨next, _⟩) ← decodeItem input pos stop
         -- Then it goes on from `next`, with that item added to the items so far.
         decodeItemsFrom input next stop (item :: done)
@@ -148,6 +149,7 @@ theorem decodeItem_eq (input : ByteArray) (pos stop : Nat)
             let next : { next : Nat // pos < next ∧ next ≤ stop } :=
               ⟨start + length, by omega, hFit⟩
             match kind with
+            -- A prefix of a byte string gives a byte string or an error.
             | .bytes =>
               -- One byte below `0x80` written with a prefix is rejected.
               if low : length = 1 ∧ ∃ inside : start < input.size, input[start] < 0x80 then
@@ -155,6 +157,7 @@ theorem decodeItem_eq (input : ByteArray) (pos stop : Nat)
               else
                 -- Any other byte string is its payload.
                 .ok (.bytes (input.extract start (start + length)), next)
+            -- A prefix of a list gives a list.
             | .list =>
               -- A list holds the items read from its payload.
               let items ← decodeItems input start (start + length)
@@ -214,8 +217,9 @@ theorem decodeItems_eq (input : ByteArray) (pos stop : Nat)
     (bounded : stop ≤ input.size := by omega) :
     -- The items are the step below.
     decodeItems input pos stop =
-      -- If a byte is left, the first item ends at `next`.
+      -- If a byte is left, the items come from the three steps below.
       (if pos < stop then do
+        -- The first item is read, and it ends at `next`.
         let (item, ⟨next, _⟩) ← decodeItem input pos stop
         -- The rest are the items from `next`.
         let items ← decodeItems input next stop

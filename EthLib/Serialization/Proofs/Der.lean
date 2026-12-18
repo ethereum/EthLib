@@ -60,7 +60,9 @@ private theorem headerAt_shift {input : ByteArray} {stop : Nat} (pos : Nat)
     simp [throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map]
 
 /-- The reader at offset 0 in its form on the list of the input's octets. -/
-theorem read_eq (input : ByteArray) : read input = (do
+theorem read_eq (input : ByteArray) :
+    -- The reader on `input` runs as the program below on the list of its octets.
+    read input = (do
     match input.data.toList with
     -- The input starts with an identifier octet and an initial length octet.
     | tag :: first :: rest =>

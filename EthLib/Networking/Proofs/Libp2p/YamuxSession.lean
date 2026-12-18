@@ -712,6 +712,7 @@ theorem step_window
       sendRoom session id +
         -- The right side adds the delta of a Window Update without RST that this side receives.
         (if remote = true ∧ frame.kind = .windowUpdate ∧ frame.streamId = id ∧
+            -- The delta counts only when the frame carries no RST flag.
             frame.hasFlag rst = false then frame.length.toNat else 0) := by
   by_cases hne : id ≠ frame.streamId
   · have := sendRoom_le_of_find? h (step_find?_of_ne h hne)

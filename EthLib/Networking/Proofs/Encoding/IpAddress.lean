@@ -277,12 +277,18 @@ theorem zeroRun_spec {gs : List UInt16} {s l : Nat} (h : zeroRun gs = some (s, l
 
 /-- After the starts below `k`, the search holds the first longest run of two or more zeros. -/
 private theorem zeroRun_foldl (gs : List UInt16) (k : Nat) :
-    -- A found run starts below `k`, has two or more groups, and none from below `k` beats it.
+    -- When the search over the starts below `k` finds a run `(s, l)`, that run is as below.
     (∀ s l, (List.range k).foldl (fun best start =>
         let length := ((gs.drop start).takeWhile (· = 0)).length
         if 2 ≤ length ∧ best.all (·.2 < length) then some (start, length) else best)
           none = some (s, l) →
-      s < k ∧ 2 ≤ l ∧ ∀ t < k, ((gs.drop t).takeWhile (· = 0)).length ≤ l ∧
+      -- The run starts below `k`.
+      s < k ∧
+      -- The run has two or more zero groups.
+      2 ≤ l ∧
+      -- Every start `t` below `k` has a run of at most `l` zero groups.
+      ∀ t < k, ((gs.drop t).takeWhile (· = 0)).length ≤ l ∧
+        -- A start `t` whose run has the same length is at or after `s`.
         (((gs.drop t).takeWhile (· = 0)).length = l → s ≤ t)) ∧
     -- Without a found run, no start below `k` has two or more zeros.
     ((List.range k).foldl (fun best start =>

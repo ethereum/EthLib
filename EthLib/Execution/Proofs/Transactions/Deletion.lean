@@ -579,11 +579,11 @@ private theorem nodup_accountsToDelete (output : CallOutput) :
 [e161]: https://eips.ethereum.org/EIPS/eip-161#specification
 [e8246]: https://eips.ethereum.org/EIPS/eip-8246#specification -/
 theorem getAccountOptional_deleteAccounts {state state' : State.TransactionState}
-    -- The output of the message.
+    -- The output `output` is the output of the message.
     {output : CallOutput}
     -- The deletions succeed on `state` with `state'`.
     (h : deleteAccounts fork state output = .ok state')
-    -- The address read.
+    -- The account is read at the address `address`.
     (address : Address) :
     -- The account at the address after the deletions is as follows.
     state'.getAccountOptional address =
@@ -593,8 +593,9 @@ theorem getAccountOptional_deleteAccounts {state state' : State.TransactionState
         if fork ≥ .glamsterdam ∧ (state.getAccount address).balance ≠ 0 then
           some { state.getAccount address with nonce := 0, codeHash := State.EMPTY_CODE_HASH }
         else none
-      -- From Spurious Dragon, an unmarked touched account that was empty is absent, by EIP-161.
+      -- From Spurious Dragon, EIP-161 applies to an unmarked address that the message touched.
       else if fork ≥ .spuriousDragon ∧ address ∈ output.touchedAccounts ∧
+          -- Such an address is absent when its account exists and is empty in `state`.
           state.accountExistsAndIsEmpty address = true then none
       -- Every other address keeps its account.
       else state.getAccountOptional address := by

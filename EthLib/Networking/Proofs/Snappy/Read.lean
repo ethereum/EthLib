@@ -56,15 +56,19 @@ theorem readChunks_go (need : Nat) (bs : List UInt8) (fuel : Nat) (out : ByteArr
 @[simp] theorem readChunks_cons_zero (need : Nat) (b : UInt8) (l : List UInt8) :
     readChunks need (b :: l) 0 = .error (.headerTruncated (l.length + 1)) := rfl
 
-/-- With fuel left, the reader reads the first chunk of a stream that is not empty.
-
-It reads on only when that chunk does not hold the bytes still needed. -/
+/-- With fuel left, the reader reads the first chunk of a stream that is not empty. -/
 theorem readChunks_cons_succ (need : Nat) (b : UInt8) (l : List UInt8) (fuel : Nat) :
+    -- With one more unit of fuel, the reader of `need` bytes reads the stream `b :: l` as follows.
     readChunks need (b :: l) (fuel + 1) =
+      -- It reads the first chunk of the stream.
       match readChunk (b :: l) with
+      -- A chunk that fails gives its error.
       | .error e => .error e
+      -- A chunk that decodes to `out` leaves the bytes `rest`.
       | .ok (out, rest) =>
+        -- When `out` holds the bytes still needed, the reader stops with `out` and `rest`.
         if need ≤ out.length then .ok (⟨out.toArray⟩, rest)
+        -- Else it reads on with one unit less of fuel, and puts `out` before what it reads.
         else (readChunks (need - out.length) rest fuel).map
           fun read => (⟨out.toArray⟩ ++ read.1, read.2) := by
   rw [readChunks, readChunks.go]

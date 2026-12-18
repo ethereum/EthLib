@@ -163,19 +163,21 @@ theorem CellMask.count_eq_zero_iff {mask : CellMask} :
 /-- A response passes the check exactly when it keeps every rule of a Cells answer. -/
 theorem checkCells_eq_ok_iff {requested : List Hash32} {requestMask : CellMask}
     {blobs : List Nat} {hashes : List Hash32} {groups : List (List ByteArray)} {mask : CellMask} :
+    -- The check of the response passes exactly when every part below holds.
     checkCells requested requestMask blobs hashes groups mask = .ok () ↔
-      -- It marks only indices that the request asks for.
-      --
-      -- It holds requested transactions, in the order of the request.
-      --
-      -- It has one group of cells for each transaction.
-      mask.subset requestMask ∧ hashes.Sublist requested ∧ groups.length = hashes.length ∧
-        -- It has one blob count for each transaction.
+      -- The response marks only cell indices that the request asks for.
+      mask.subset requestMask ∧
+        -- The response holds requested transactions, in the order of the request.
+        hashes.Sublist requested ∧
+        -- The response has one group of cells for each transaction.
+        groups.length = hashes.length ∧
+        -- The response has one blob count for each transaction.
         blobs.length = hashes.length ∧
+        -- The two parts below hold at each transaction index `i` of the response.
         ∀ (i : Nat) (hg : i < groups.length) (hb : i < blobs.length),
           -- Each group has one cell for each blob of its transaction and each marked index.
           groups[i].length = blobs[i] * mask.count ∧
-            -- Each cell has 2048 bytes.
+            -- Each cell has `BYTES_PER_CELL` bytes, which is 2048.
             ∀ cell ∈ groups[i], cell.size = BYTES_PER_CELL := by
   unfold checkCells
   by_cases hm : mask.subset requestMask

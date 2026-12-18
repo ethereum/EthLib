@@ -103,16 +103,18 @@ theorem traceTransaction_failed {fork : Fork} (config : TraceConfig)
 
 /-- The fold of the block trace runs the transactions as the body does, and adds their traces. -/
 private theorem foldlM_trace {fork : Fork} {α : Type}
-    -- Take the tracer of a transaction.
+    -- The tracer of a transaction is `trace`.
     (trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α)
-    -- Take the environment of the block.
+    -- The environment of the block is `env`.
     (env : BlockEnvironment fork) :
     -- The transactions with their indices, the outputs at the start and at the end, and traces.
     ∀ (pairs : List (Transaction × Nat)) (before after : BodyOutput fork)
       (traces traces' : List α),
       -- The fold of the block trace goes from `before` and `traces` to `after` and `traces'`.
       pairs.foldlM (fun (before, traces) (tx, index) => do
+          -- Each step first traces the transaction on the output before it.
           let t ← trace env index before tx
+          -- The step then applies the transaction to that output, as the body does.
           let after ← applyTransaction env index before tx
           return (after, traces ++ [t])) (before, traces) = .ok (after, traces') →
       -- The fold of the body goes from `before` to `after`.
@@ -122,7 +124,7 @@ private theorem foldlM_trace {fork : Fork} {α : Type}
         ∃ added, traces' = traces ++ added ∧
           -- That list has one trace per transaction.
           added.length = pairs.length ∧
-          -- Take the trace `t` at a position `i` of `added`.
+          -- The parts below hold for each trace `t` at a position `i` of `added`.
           ∀ i t, added[i]? = some t →
             -- The pair at that position is a transaction `tx` with its index.
             ∃ tx index mid, pairs[i]? = some (tx, index) ∧
@@ -164,7 +166,7 @@ private theorem foldlM_trace {fork : Fork} {α : Type}
 
 /-- A fold of the body that runs has a fold of the block trace, from any traces. -/
 private theorem foldlM_trace_of_ok {fork : Fork} {α : Type}
-    -- Take the tracer of a transaction and the environment of the block.
+    -- The tracer of a transaction is `trace`, and the environment of the block is `env`.
     {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
     {env : BlockEnvironment fork}
     -- The trace of a transaction succeeds whenever the body runs it.
@@ -243,7 +245,7 @@ theorem traceBlock_eq_ok (config : TraceConfig) {chain : BlockChain} {fork : For
 
 /-- A block whose transactions run after the start of its body has a trace. -/
 theorem traceBlockWith_ok {chain : BlockChain} {fork : Fork} {α : Type}
-    -- Take the block, the tracer, the environment, the body state and the output.
+    -- The block, the tracer, the environment, the body state and the output are given.
     {block : Block fork Transaction}
     {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
     {env : BlockEnvironment fork} {body : BodyState} {output : BodyOutput fork}

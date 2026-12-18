@@ -26,8 +26,9 @@ open EthLib.Execution.Evm.GasCosts
 
 /-- The base is 21000 before Glamsterdam, and then it depends on the recipient and the value. -/
 theorem baseCost_eq
-    -- Take the fork, the sender and the transaction.
+    -- The fork, the sender and the transaction are arbitrary.
     (fork : Fork) (sender : Address) (tx : Transaction) :
+    -- The base cost of the transaction is the price below.
     baseCost fork sender tx =
       -- From Glamsterdam, the base is the price of the sender plus a price for the recipient.
       if fork ≥ .glamsterdam then
@@ -640,14 +641,13 @@ theorem checkContents_eq_invalidBlobVersionedHash_iff {fork : Fork} {b : BlobTra
     · rintro ⟨hi, found, bad, before⟩
       exact ⟨index, hi, Nat.zero_add index, found, found ▸ bad, before⟩
 
-/-- The blobs and authorizations of a transaction pass exactly when three rules hold.
-
-Every other transaction passes. -/
+/-- The blobs and authorizations of a transaction pass exactly when the rules of its type hold. -/
 theorem checkContents_eq_ok_iff {fork : Fork} {tx : Transaction} :
+    -- The check passes exactly when the rules below hold, so other transaction types always pass.
     checkContents fork tx = .ok () ↔
       -- A blob transaction has at least one blob.
       (∀ b, tx = .blob b → b.blobVersionedHashes ≠ [] ∧
-        -- It has at most 6 blobs from Fusaka.
+        -- From Fusaka, it has at most `MAX_BLOBS_PER_TRANSACTION` blobs, which is 6.
         (fork ≥ .fusaka → b.blobVersionedHashes.length ≤ MAX_BLOBS_PER_TRANSACTION) ∧
         -- Each of its versioned hashes starts with the KZG version byte.
         ∀ h ∈ b.blobVersionedHashes, h.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG) ∧

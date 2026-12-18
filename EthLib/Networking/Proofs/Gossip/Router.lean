@@ -781,6 +781,7 @@ private theorem message_fold_partialForward (msgId : Message → MessageId)
 
 /-- The fold of the GRAFTs: what it keeps, what it adds to the mesh, and how a backoff grows. -/
 private theorem graft_fold (a1 : RouterState × RouterOutput) (l : List Graft) :
+    -- The pair `a2` is the state and output after the GRAFTs `l` from the sender, from `a1`.
     let a2 := l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) a1
     -- The topics stay.
     a2.1.topics = a1.1.topics ∧
@@ -1114,6 +1115,7 @@ private theorem prune_fold_backoff_mono (s : RouterState) (e : List (PeerId × S
 private theorem ihave_step (c : ClientChoices) (s : RouterState) (k : GossipCounts)
     (o : RouterOutput)
     (h : IHave) :
+    -- The pair `r` is the counts and output after the IHAVE `h` from the sender.
     let r := receiveIHave p c now src s (k, o) h
     -- The forwards, the deliveries and the answers stay.
     r.2.forward = o.forward ∧
@@ -1207,6 +1209,7 @@ private theorem ihave_step (c : ClientChoices) (s : RouterState) (k : GossipCoun
 private theorem ihave_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCounts)
     (o0 : RouterOutput)
     (l : List IHave) :
+    -- The pair `r` is the counts and output after the IHAVEs `l` from the sender.
     let r := l.foldl (receiveIHave p c now src s) (k0, o0)
     -- The forwards, the deliveries and the answers stay.
     r.2.forward = o0.forward ∧
@@ -1269,6 +1272,7 @@ private theorem ihave_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCou
 private theorem answer_step (c : ClientChoices) (s : RouterState) (k : GossipCounts)
     (o : RouterOutput)
     (id : MessageId) :
+    -- The pair `r` is the counts and output after the answer to the ID `id` for the sender.
     let r := answerId c src s (k, o) id
     -- The forwards, the deliveries and the control messages stay.
     r.2.forward = o.forward ∧
@@ -1314,6 +1318,7 @@ private theorem answer_step (c : ClientChoices) (s : RouterState) (k : GossipCou
 private theorem iwant_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCounts)
     (o0 : RouterOutput)
     (l : List IWant) :
+    -- The pair `r` is the counts and output after the IWANTs `l` from the sender.
     let r := l.foldl (receiveIWant c src s) (k0, o0)
     -- The forwards, the deliveries and the control messages stay.
     r.2.forward = o0.forward ∧
@@ -1780,9 +1785,14 @@ private theorem receiveRpc_facts
       MessageId.ofBytes? b = some id ∧ r.1.mcache.get id = some x.2) ∧
     -- An IWANT goes to the sender, for an IHAVE of the RPC.
     (∀ x ∈ r.2.control, ∀ w ∈ x.2.iwant, x.1 = src ∧ ∃ i ∈ rpc.control.ihave,
-      -- That IHAVE has a joined topic and names each ID, of 20 bytes and not in the seen cache.
-      i.topicId ∈ s.topics ∧ ∀ b ∈ w.messageIds, b ∈ i.messageIds ∧ ∃ id,
-        MessageId.ofBytes? b = some id ∧ s.seen.contains now (p.seen_ttl * 1000) id = false) ∧
+      -- That IHAVE is on a joined topic.
+      i.topicId ∈ s.topics ∧
+      -- That IHAVE names each ID of the IWANT.
+      ∀ b ∈ w.messageIds, b ∈ i.messageIds ∧
+        -- Each such ID is a message ID of 20 bytes.
+        ∃ id, MessageId.ofBytes? b = some id ∧
+          -- That message ID is not in the seen cache.
+          s.seen.contains now (p.seen_ttl * 1000) id = false) ∧
     -- A sender below the gossip threshold that is not explicit gets no answer and no IWANT.
     ((standing src).belowGossip = true → src ∉ s.explicit →
       r.2.answers = [] ∧ ∀ x ∈ r.2.control, x.2.iwant = []) := by
@@ -4067,8 +4077,12 @@ theorem publishPartial_partials
     {y : PartialMessagesExtension}
     -- The router sends the peer that partial message.
     (hy : (q, y) ∈ (publishPartial p c sel standing now topic group parts s).2.partials) :
-    -- It names the topic and the group, and goes to a peer that may get parts metadata there.
-    y.topicId = topic.toUTF8 ∧ y.groupId = group ∧ takesMetadata c s q topic = true ∧
+    -- It names the topic.
+    y.topicId = topic.toUTF8 ∧
+      -- It names the group.
+      y.groupId = group ∧
+      -- It goes to a peer that may get parts metadata on the topic.
+      takesMetadata c s q topic = true ∧
       -- It carries data only to a peer that asked for partial messages on the topic.
       (y.partialMessage.isSome = true → getsPartial c s q topic = true) := by
   obtain ⟨h1, h2⟩ := publishPeers_partial p c standing now s sel topic

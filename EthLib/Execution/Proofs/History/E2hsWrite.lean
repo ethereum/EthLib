@@ -43,6 +43,7 @@ private theorem takeTriples_stop {rs : List E2store.Record}
 private theorem takeTriples_flatMap (rest : List E2store.Record)
     -- The records after the blocks take no block.
     (hrest : takeTriples rest = ([], rest)) :
+    -- The statement holds for every list `ts` of record triples.
     ∀ ts : List (E2store.Record × E2store.Record × E2store.Record),
       -- Each triple has the types of a header with its proof, a body and receipts.
       (∀ t ∈ ts, t.1.type = COMPRESSED_HEADER_WITH_PROOF ∧ t.2.1.type = COMPRESSED_BODY ∧
@@ -181,6 +182,7 @@ private theorem readE2hsBlocks_cons_of {start i : Nat} {before : Option Base.Has
 /-- The written records of read blocks are triples that read back as those blocks. -/
 private theorem e2hsBlocksRecords_spec {start : Nat}
     {ts0 : List (E2store.Record × E2store.Record × E2store.Record)} {blocks : List E2hsBlock} :
+    -- The statement holds for every first place `i`, hash `before` and record lists `recs`.
     ∀ {i : Nat} {before : Option Base.Hash32} {recs : List (List E2store.Record)},
       -- Some triples of records read as the blocks.
       readE2hsBlocks start i before ts0 = .ok blocks →

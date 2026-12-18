@@ -167,9 +167,12 @@ private theorem receiptInfo_transactionInfo {r : BlockRecord} {config : ChainCon
 /-- The object of a receipt has blob fields exactly for a blob transaction. -/
 theorem receiptInfo_blob {r : BlockRecord} {config : ChainConfig}
     {index before firstLog : Nat} {tx : Transaction} {receipt : Receipt r.fork}
-    {info : ReceiptInfo} (h : r.receiptInfo config index before firstLog tx receipt = .ok info) :
+    {info : ReceiptInfo}
+    -- The receipt object of the transaction and its receipt is `info`.
+    (h : r.receiptInfo config index before firstLog tx receipt = .ok info) :
+    -- The blob fields of the object depend on the type of the transaction, as below.
     info.blob = match tx with
-      -- Its blob gas is `2^17` for each versioned hash of the transaction.
+      -- A blob transaction has a blob gas of `2^17` for each of its versioned hashes.
       | .blob t => some (2 ^ 17 * t.blobVersionedHashes.length,
           -- From Dencun, its price is the base fee per blob gas at the header's excess blob gas.
           if hd : .dencun ≤ r.fork then
@@ -180,6 +183,7 @@ theorem receiptInfo_blob {r : BlockRecord} {config : ChainConfig}
               (r.block.header.excessBlobGas hd).toNat
           -- Before Dencun, the definition sets the price to 0.
           else 0)
+      -- Any other transaction has no blob fields.
       | _ => none := by
   unfold receiptInfo at h
   obtain ⟨ti, -, h⟩ := bind_ok_iff.mp h
@@ -416,20 +420,22 @@ theorem outcomeOf_of_lt_byzantium {fork : Fork} (h : fork < .byzantium) (o : Out
   | postState before root => exact ⟨root, rfl, rfl⟩
   | status since succeeded => exact absurd (Nat.lt_of_lt_of_le h since) (Nat.lt_irrefl _)
 
-/-- The effective gas price agrees with the formula of the description, in integers.
-
-The formula holds when the base fee is at most the maximum fee. -/
+/-- The effective gas price agrees with the formula of the description, in integers. -/
 theorem effectiveGasPrice_description {baseFee : Nat} {tx : Transaction}
+    -- The base fee is at most the maximum fee per gas of the transaction.
     (h : baseFee ≤ tx.maxFeePerGas) :
+    -- The effective gas price, as an integer, follows the type of the transaction, as below.
     (effectiveGasPrice baseFee tx : Int) = match (generalizing := false) tx with
       -- A legacy or EIP-2930 transaction pays its gas price.
       | .legacy t | .accessList t => t.gasPrice.toNat
       -- Any other transaction pays the base fee plus a priority part.
       | .feeMarket t | .blob t | .setCode t =>
-        -- The priority part is the least of two amounts.
-        --
-        -- They are the maximum fee minus the base fee, and the maximum priority fee.
-        baseFee + min ((t.maxFeePerGas.toNat : Int) - baseFee) t.maxPriorityFeePerGas.toNat := by
+        -- The priority part is the least of the two amounts below.
+        baseFee + min
+          -- The first amount is the maximum fee minus the base fee.
+          ((t.maxFeePerGas.toNat : Int) - baseFee)
+          -- The second amount is the maximum priority fee.
+          t.maxPriorityFeePerGas.toNat := by
   rcases tx with t | t | t | t | t <;>
     simp only [Transaction.maxFeePerGas] at h <;>
     simp only [effectiveGasPrice, effectiveGasPrice.feeMarket] <;> omega

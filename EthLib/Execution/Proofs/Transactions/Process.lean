@@ -596,6 +596,7 @@ private theorem processTransaction_eq_ok_of_lt {env : BlockEnvironment fork}
     (hlt : fork < .glamsterdam)
     -- The transaction runs to the output `out`.
     (h : processTransaction env block included tx = .ok out) :
+    -- There are a target, a state `bought`, a message, a call output and a state `settled`.
     ∃ target bought message output settled,
       -- The message goes to the recipient, or to the address that the creation makes.
       messageTarget included.sender
@@ -635,6 +636,7 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
     (hlt : fork < .london)
     -- The transaction runs to the output `out`.
     (h : processTransaction env block included tx = .ok out) :
+    -- There are a target, a state `bought`, a message and a call output.
     ∃ target bought message output,
       -- The message goes to the recipient, or to the address that the creation makes.
       messageTarget included.sender
@@ -642,10 +644,10 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
-      -- It gets the gas limit minus the intrinsic gas.
+      -- The message gets the gas limit minus the intrinsic gas.
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
-      -- It runs on the state after the sender buys the gas.
+      -- The message call runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
           (paidWrites included.sender target tx) = .ok output ∧
@@ -672,10 +674,13 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
 /-- From London to Dencun, the gas used of a transaction that runs follows from its message. -/
 theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
-    -- The fork is London or later, and before Pectra.
-    (hLondon : .london ≤ fork) (hlt : fork < .pectra)
+    -- The fork is London or later.
+    (hLondon : .london ≤ fork)
+    -- The fork is before Pectra.
+    (hlt : fork < .pectra)
     -- The transaction runs to the output `out`.
     (h : processTransaction env block included tx = .ok out) :
+    -- There are a target, a state `bought`, a message and a call output.
     ∃ target bought message output,
       -- The message goes to the recipient, or to the address that the creation makes.
       messageTarget included.sender
@@ -683,10 +688,10 @@ theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironmen
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
-      -- It gets the gas limit minus the intrinsic gas.
+      -- The message gets the gas limit minus the intrinsic gas.
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
-      -- It runs on the state after the sender buys the gas.
+      -- The message call runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
           (paidWrites included.sender target tx) = .ok output ∧
@@ -711,10 +716,13 @@ theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironmen
 /-- From Pectra to BPO5, the gas used of a transaction that runs follows from its message. -/
 theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.BlockState}
     {included : Included} {out : TransactionOutput}
-    -- The fork is Pectra or later, and before Glamsterdam.
-    (hPectra : .pectra ≤ fork) (hlt : fork < .glamsterdam)
+    -- The fork is Pectra or later.
+    (hPectra : .pectra ≤ fork)
+    -- The fork is before Glamsterdam.
+    (hlt : fork < .glamsterdam)
     -- The transaction runs to the output `out`.
     (h : processTransaction env block included tx = .ok out) :
+    -- There are a target, a state `bought`, a message and a call output.
     ∃ target bought message output,
       -- The message goes to the recipient, or to the address that the creation makes.
       messageTarget included.sender
@@ -722,10 +730,10 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
-      -- It gets the gas limit minus the intrinsic gas.
+      -- The message gets the gas limit minus the intrinsic gas.
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
           included.sender target (tx.gas.toNat - included.intrinsicGas) tx = .ok message ∧
-      -- It runs on the state after the sender buys the gas.
+      -- The message call runs on the state after the sender buys the gas.
       processMessageCall (Meter := Nat) env.chainId.toNat { message with reservoir := 0 } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
           (paidWrites included.sender target tx) = .ok output ∧
@@ -751,12 +759,15 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
 /-- At Glamsterdam, the gas used and the block gas of a run follow from its message. -/
 theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
-    -- The fork is Glamsterdam or later, and before Hegotá.
-    (hGlam : .glamsterdam ≤ fork) (hlt : fork < .hegota)
+    -- The fork is Glamsterdam or later.
+    (hGlam : .glamsterdam ≤ fork)
+    -- The fork is before Hegotá.
+    (hlt : fork < .hegota)
     -- The transaction runs to the output `out`.
     (h : processTransaction env block included tx = .ok out) :
     -- By EIP-8037 (reservoir model), gas past the intrinsic gas goes to execution and reservoir.
     let gas := allocateGas fork tx included.intrinsicGas
+    -- There are a target, a state `bought`, a message and a call output.
     ∃ target bought message output,
       -- The message goes to the recipient, or to the address that the creation makes.
       messageTarget included.sender
@@ -767,7 +778,7 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
       -- The message gets the execution gas.
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
           included.sender target gas.execution tx = .ok message ∧
-      -- It runs with the reservoir, on the state after the sender buys the gas.
+      -- The message call runs with the reservoir, on the state after the sender buys the gas.
       processMessageCall (Meter := StateGasMeter) env.chainId.toNat
           { message with reservoir := gas.reservoir } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations

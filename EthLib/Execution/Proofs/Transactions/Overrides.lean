@@ -30,16 +30,15 @@ theorem precompileAddress_of_default {fork : Fork} {message : Message fork}
   rw [h]
   cases message.codeAddress <;> rfl
 
-/-- For a sender that passes the rule on its code, the check gives the same result signed or not.
--/
+/-- A sender that passes the rule on its code gets the same check result, signed or not. -/
 theorem checkSender_unsigned {fork : Fork} {state : TransactionState} {sender : Address}
     {tx : Transaction}
-    -- The sender passes the rule on its code.
-    --
-    -- It has no code, or from Pectra only a delegation indicator.
+    -- The state holds some code `code` at the code hash of the sender.
     (hCode : ∃ code, state.getCode (state.getAccount sender).codeHash = .ok code ∧
+      -- The sender has no code, or from Pectra only a delegation indicator.
       ((state.getAccount sender).codeHash = State.EMPTY_CODE_HASH ∨
         (fork ≥ .pectra ∧ Evm.isValidDelegation code = true))) :
+    -- The check of an unsigned sender gives the same result as the check of a signed one.
     checkSender fork state sender tx false = checkSender fork state sender tx := by
   obtain ⟨code, hc, hr⟩ := hCode
   have hRule : (do
@@ -54,20 +53,20 @@ theorem checkSender_unsigned {fork : Fork} {state : TransactionState} {sender : 
     · simp [Except.mapError, failIf, hp, hd, bind, Except.bind]; rfl
   simp only [checkSender, Bool.false_eq_true, ↓reduceIte, hRule]
 
-/-- The check of a transaction gives the same result with its sender given or recovered.
-
-The signature must name that sender and the chain, and the sender must pass the rule on its code.
--/
+/-- The check of a transaction gives the same result with its sender given or recovered. -/
 theorem checkInclusion_of_knownSender {fork : Fork} {chainId : UInt64}
     {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
-    {tx : Transaction} {sender : Address} (hChain : checkChainId fork chainId tx = .ok ())
+    {tx : Transaction} {sender : Address}
+    -- The transaction passes the check of its chain against the chain `chainId`.
+    (hChain : checkChainId fork chainId tx = .ok ())
+    -- The signature of the transaction names the sender `sender`.
     (hSender : recoverSender fork tx = .ok sender)
-    -- The sender passes the rule on its code.
-    --
-    -- It has no code, or from Pectra only a delegation indicator.
+    -- The state holds some code `code` at the code hash of the sender.
     (hCode : ∃ code, state.getCode (state.getAccount sender).codeHash = .ok code ∧
+      -- The sender has no code, or from Pectra only a delegation indicator.
       ((state.getAccount sender).codeHash = State.EMPTY_CODE_HASH ∨
         (fork ≥ .pectra ∧ Evm.isValidDelegation code = true))) :
+    -- The check with the sender given gives the same result as the check that recovers it.
     checkInclusion chainId env used state tx (some sender) =
       checkInclusion chainId env used state tx := by
   -- A known sender changes the check only by skipping the rule on its code.

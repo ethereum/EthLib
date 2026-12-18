@@ -50,8 +50,14 @@ namespace EthLib.Serialization.Ssz
 private theorem trace_slots (hash : ByteArray → ByteArray) (budget : Nat)
     -- Within the budget, each root that the hash computes has a complete computation with it.
     (children : ∀ shape value root,
+      -- The hash computes the root `root` of `value` of shape `shape` within the budget.
       (hashTreeRootAtM (Hasher.ofHash (m := Id) hash) budget shape value).run = .ok root →
-      ∃ tree, valueTreeAt budget shape value = .ok tree ∧ tree.root hash = root ∧ tree.Complete) :
+      -- The value expands to a computation `tree`.
+      ∃ tree, valueTreeAt budget shape value = .ok tree ∧
+        -- The root of `tree` is `root`.
+        tree.root hash = root ∧
+        -- Every leaf of `tree` is a 32-byte node.
+        tree.Complete) :
     -- For any list of slots and any list of roots, the facts below hold.
     ∀ (slots : List (Option (Desc × Value))) (roots : List Bytes),
     -- The slots root to `roots`, a gap to the zero node and a value to its own root.
