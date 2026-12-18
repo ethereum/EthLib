@@ -5209,6 +5209,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the four parts of the expected withdrawals return a named structure instead of a triple ([#6772](https://github.com/ethereum/EthLib/pull/6772)).
+  `getBuilderWithdrawals`, `getPendingPartialWithdrawals`, `getBuildersSweepWithdrawals` and `getValidatorsSweepWithdrawals` return `WithdrawalsPart`, with fields `withdrawals`, `withdrawalIndex` and `processedCount`, in place of `Array Withdrawal × WithdrawalIndex × Nat` (`Consensus/Transition/Withdrawals.lean`).
+  The definitions compute the same values, the lemmas state the same facts with the structure, and no Python name changes.
 - In Lean, the decoders of the parameters of `engine_getPayloadBodiesByRange` and `engine_getBlobs` return named structures instead of pairs ([#6771](https://github.com/ethereum/EthLib/pull/6771)).
   The decoders read the same values, the lemmas state the same facts with the structures, and no Python name changes.
   - `bodiesByRangeParams` returns `BodiesByRangeParams` with fields `start` and `count` (`Engine/PayloadBodies.lean`).
