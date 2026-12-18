@@ -302,13 +302,8 @@ theorem processPtcWindow_ok
       preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
     rw [epochNat, ← Nat.succ_mul]
     exact slotRoom
-  have startFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
-      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by omega
-  -- The checked product keeps its natural-number value, so the same bound applies to the sum.
-  have endAddFits : ((getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) *
-      preset.SLOTS_PER_EPOCH).toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
-    rw [UInt64.toNat_mul, Nat.mod_eq_of_lt startFits]
-    exact endFits
+  -- The slots of the drawn epoch are 64-bit slots, and so is the slot after them.
+  have slotsOk := epochSlots_eq_ok_iff.mpr ⟨endFits, rfl⟩
   -- Each offset of the new epoch of the window names a slot of the epoch after the lookahead.
   have slotOk : ∀ offset < preset.SLOTS_PER_EPOCH.toNat, ∃ slot,
       ptcWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset =
@@ -349,9 +344,8 @@ theorem processPtcWindow_ok
       Base.Uint64.addChecked_of_lt sumFits]
   rw [processPtcWindow_eq]
   simp only [liftArith, Base.Uint64.addChecked_of_lt firstFits,
-    Base.Uint64.addChecked_of_lt secondFits, computeStartSlotAtEpoch,
-    Base.Uint64.mulChecked_of_lt startFits, Base.Uint64.addChecked_of_lt endAddFits,
-    bind, Except.bind, Except.mapError, pure, Except.pure]
+    Base.Uint64.addChecked_of_lt secondFits, slotsOk, bind, Except.bind, Except.mapError, pure,
+    Except.pure]
   obtain ⟨fresh, freshOk⟩ : ∃ fresh, (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM
       (fun offset => (do
         computePtc state

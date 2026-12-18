@@ -5192,12 +5192,22 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Gloas, the move of the window of payload timeliness committees fails with an overflow when the slot after its new epoch is `2^64`, as the consensus specification does ([#6662](https://github.com/ethereum/EthLib/pull/6662)).
+  The source draws the slots of that epoch from a range whose exclusive end is its first slot plus `SLOTS_PER_EPOCH`, a 64-bit sum.
+  Before, Lean checked only each slot of the epoch, so it drew every committee when the last slot was `2^64 - 1`.
+  `processPtcWindow` (`Consensus/PayloadTimeliness.lean`) now checks that end before it reads the seeds; the step fails with `.accessor (.arith .overflow)`.
+  `processPtcWindow_eq` (`Consensus/Proofs/PayloadTimeliness.lean`) states the new check.
+  `processPtcWindow_ok` (`Consensus/Proofs/Transition/Totality/PtcWindow.lean`) takes `slotRoom` with `<` in place of `≤`.
+  `processEpoch_total_of_electra` (`Consensus/Proofs/Transition/Totality/EpochElectra.lean`) takes the premise `ptcSlotRoom`, that bound from Gloas on.
+  `processEpoch_exists_ok_of_run` (`Consensus/Proofs/Transition/Totality/RunStep.lean`) derives it from its own premises, so its statement does not change.
+
 - In Lean, from Berlin and with the one-counter gas meter, the program logic covers CALL and CALLCODE with a value that the depth limit stops ([#6654](https://github.com/ethereum/EthLib/pull/6654)).
   It also proves that such a call fails when its gas does not cover its price.
   `callValueSkip`, `callcodeValueSkip`, `callStep_value_skip` and `callStep_callcode_value_skip` (`Execution/Proofs/Evm/Logic/Call.lean`) replace `callValueLow`, `callcodeValueLow`, `callStep_value_low` and `callStep_callcode_value_low`.
   Each takes a balance below the value, or a depth at which one more frame would pass the limit; a caller of the old theorem passes `.inl` of its balance hypothesis.
   `callStep_value_fails` and `callStep_callcode_value_fails` (new, same file) state that the step fails, or halts the frame with an error, when the gas is below the price before the gas the call passes on, for code that is no delegation.
   `finishCall_eq_skip` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) states that a low balance and the depth limit end the call in the same frame, as a call that runs no message, and `extraGas_le_cost` (new, `Execution/Proofs/Evm/Gas/CallGas.lean`) that a call pays at least its extra price.
+
 - In Lean and Python, the gossipsub router runs the partial message extension beside full messages (fixes [#6542](https://github.com/ethereum/EthLib/issues/6542)).
   `PartialMode` and `RouterState.peerPartial` (new, `Networking/Gossip/Router.lean`) record what the last subscription change of a peer says of partial messages on a topic.
   It asks for them, it can send them, or neither (`PartialMode.neither`).

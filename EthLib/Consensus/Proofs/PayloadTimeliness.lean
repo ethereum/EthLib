@@ -376,12 +376,11 @@ theorem processPtcWindow_eq (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) :
     -- Moving the window gives the result or the error of these steps.
     processPtcWindow state gloas = (do
-      -- The new epoch is the epoch after the seed lookahead, or the step fails on overflow.
+      -- The new epoch is the epoch after the seed lookahead, or the step fails on an overflow.
       let nextEpoch ← liftArith do
         let epoch ← addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
-        let startSlot ← computeStartSlotAtEpoch preset epoch
-        -- The exclusive end of the slot range must fit in 64 bits.
-        let _ ← addChecked startSlot preset.SLOTS_PER_EPOCH
+        -- The slot after the last slot of that epoch must be a 64-bit slot too.
+        let _ ← epochSlots preset epoch
         return epoch
       -- Each slot of the new epoch gets the committee of its slot.
       let fresh ← (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM fun offset => do
@@ -434,7 +433,7 @@ theorem processPtcWindow_spec {state after : BeaconState preset fork}
   rw [processPtcWindow_eq] at computed
   simp only [bind_ok_iff, liftArith, mapError_ok_iff, addChecked_ok_iff,
     pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨nextEpoch, ⟨lookahead, ⟨_, first⟩, epoch, ⟨_, second⟩, _, _, _, _, epochEq⟩,
+  obtain ⟨nextEpoch, ⟨lookahead, ⟨_, first⟩, epoch, ⟨_, second⟩, _, _, epochEq⟩,
     fresh, freshOk, rfl⟩ := computed
   subst epoch
   have one : (1 : UInt64).toNat = 1 := rfl
