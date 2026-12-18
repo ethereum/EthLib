@@ -103,7 +103,7 @@ def daoForkRootExport (input : ByteArray) : Result ByteArray := do
   let pre ← toResult none (ofInput input)
   let tx ← toResult "the DAO Fork failed"
     (Blocks.applyDaoFork .daoFork (.ofBlock ⟨pre, ∅, ∅, ∅, ∅⟩))
-  rootOf tx.incorporateTxIntoBlock.parent.applyChanges
+  rootOf tx.incorporateTxIntoBlock.blockState.applyChanges
 
 /-- The state root after the mining rewards of a block, from the state that `input` encodes.
 
@@ -128,6 +128,6 @@ def rewardsRootExport (forks input block : ByteArray) : Result ByteArray := do
   let ommers := b.ommers.map fun o => (o.2.coinbase, o.2.number)
   let tx ← toResult "rewards failed"
     (Blocks.payRewards fork (.ofBlock ⟨pre, ∅, ∅, ∅, ∅⟩) b.header.coinbase b.header.number ommers)
-  rootOf tx.incorporateTxIntoBlock.parent.applyChanges
+  rootOf tx.incorporateTxIntoBlock.blockState.applyChanges
 
 end EthLib.Execution.State.Exports

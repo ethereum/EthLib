@@ -118,8 +118,8 @@ theorem sameOutside (h : before.ReadsMore after) : SameOutside [] before after :
   rw [h.rest]
   exact sameOutside_withReadsOf before after
 
-/-- Adding reads keeps the block. -/
-theorem parent (h : before.ReadsMore after) : after.parent = before.parent := by
+/-- Adding reads keeps the block state. -/
+theorem blockState (h : before.ReadsMore after) : after.blockState = before.blockState := by
   rw [h.rest]; rfl
 
 /-- Adding reads keeps the created accounts. -/
@@ -218,10 +218,10 @@ theorem StaticStep.state {a b : Evm fork Meter} (h : StaticStep a b) : StateKept
   h.tracker.sameOutside
 
 omit [GasMeter Meter] in
-/-- A static step keeps the block of its state. -/
-theorem StaticStep.parent {a b : Evm fork Meter} (h : StaticStep a b) :
-    b.state.parent = a.state.parent :=
-  h.tracker.parent
+/-- A static step keeps the block state of its state. -/
+theorem StaticStep.blockState {a b : Evm fork Meter} (h : StaticStep a b) :
+    b.state.blockState = a.state.blockState :=
+  h.tracker.blockState
 
 omit [GasMeter Meter] in
 /-- A static step keeps the created accounts of its state. -/

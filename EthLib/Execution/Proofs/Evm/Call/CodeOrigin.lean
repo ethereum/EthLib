@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Call.Parent
+public import EthLib.Execution.Proofs.Evm.Call.BlockState
 public import EthLib.Execution.Proofs.State.Frame
 
 /-!
@@ -35,7 +35,8 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 Each account of the second has no code, a written code, or the code hash it had in the first. -/
 def KeepsCodeOrigin (tx tx' : TransactionState) : Prop :=
-  tx'.parent = tx.parent ∧ (∀ codeHash, codeHash ∈ tx.codeWrites → codeHash ∈ tx'.codeWrites) ∧
+  tx'.blockState = tx.blockState ∧ (∀ codeHash,
+    codeHash ∈ tx.codeWrites → codeHash ∈ tx'.codeWrites) ∧
     ∀ address, (tx'.getAccount address).codeHash = EMPTY_CODE_HASH ∨
       (tx'.getAccount address).codeHash ∈ tx'.codeWrites ∨
       (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash
@@ -126,7 +127,7 @@ theorem KeepsCodeOrigin.modifyState {tx tx' : TransactionState} {address : Addre
     (h : tx.modifyState fork address f = .ok tx') : KeepsCodeOrigin tx tx' := by
   obtain ⟨updated, hupd, hself, hother⟩ := TransactionState.modifyState_eq_ok h
   have hw := codeWrites_modifyState h
-  refine ⟨TransactionState.parent_modifyState h, fun _ hc => hw ▸ hc, fun x => ?_⟩
+  refine ⟨TransactionState.blockState_modifyState h, fun _ hc => hw ▸ hc, fun x => ?_⟩
   rw [hw]
   by_cases hx : x = address
   · subst hx
@@ -202,9 +203,9 @@ theorem KeepsCodeOrigin.setCode {tx tx' : TransactionState} {address : Address}
     refine KeepsCodeOrigin.trans ?_ hk
     exact ⟨rfl, fun _ hx => Std.ExtTreeMap.mem_insert.mpr (.inr hx), fun _ => .inr (.inr rfl)⟩
 
-/-- A rollback to a snapshot on the same block keeps the snapshot's origin of the code hashes. -/
+/-- A rollback to a snapshot on the same block state keeps the snapshot's origin of each hash. -/
 private theorem KeepsCodeOrigin.restoreTxState {tx snapshot : TransactionState}
-    (hp : tx.parent = snapshot.parent) :
+    (hp : tx.blockState = snapshot.blockState) :
     KeepsCodeOrigin snapshot (tx.restoreTxState snapshot) := by
   -- The written codes never shrink, since a rollback restores those of its snapshot.
   have hs := sameWrites_restoreTxState tx snapshot
@@ -215,7 +216,7 @@ private theorem KeepsCodeOrigin.restoreTxState {tx snapshot : TransactionState}
 private theorem KeepsCodeOrigin.touchAccount (tx : TransactionState) (address : Address) :
     KeepsCodeOrigin tx (tx.touchAccount address) := by
   have hw := codeWrites_touchAccount tx address
-  refine ⟨TransactionState.parent_touchAccount tx address, fun _ hc => hw ▸ hc,
+  refine ⟨TransactionState.blockState_touchAccount tx address, fun _ hc => hw ▸ hc,
     fun x => .inr (.inr ?_)⟩
   by_cases hne : x = address
   · subst hne
@@ -240,7 +241,8 @@ theorem stepRules_keepsCodeOrigin :
   trans := KeepsCodeOrigin.trans
   static h := by
     have hw := h.tracker.rest
-    refine ⟨h.parent, fun _ hc => ?_, fun x => .inr (.inr (by rw [getAccount_of_staticStep h x]))⟩
+    refine ⟨h.blockState, fun _ hc => ?_,
+      fun x => .inr (.inr (by rw [getAccount_of_staticStep h x]))⟩
     rw [hw]
     exact hc
   sstore _ _ _ _ h := .setStorage h
@@ -270,7 +272,7 @@ private theorem keepsCodeOrigin_rollbackOnError {snapshot : TransactionState}
     {ended : Evm fork Meter} (hk : KeepsCodeOrigin snapshot ended.state) :
     KeepsCodeOrigin snapshot (rollbackOnError snapshot ended).state := by
   rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
-  -- A rollback restores a snapshot with the same block.
+  -- A rollback restores a snapshot with the same block state.
   · exact .restoreTxState hk.1
   · exact hk
 
@@ -312,7 +314,7 @@ private theorem keepsCodeOrigin_induction [LawfulGasMeter Meter]
       message.gas = n →
       -- The call ends with `ended`, whether its frame ends with an error or not.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        -- The state at the end keeps the block, the written codes and the origin of each code hash.
+        -- The end state keeps the block state, the written codes and the origin of each hash.
         KeepsCodeOrigin state ended.val.state) ∧
     -- The second part covers every creation, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
@@ -322,7 +324,7 @@ private theorem keepsCodeOrigin_induction [LawfulGasMeter Meter]
       message.gas = n →
       -- The creation ends with `ended`, whether its frame ends with an error or not.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- The state at the end keeps the block, the written codes and the origin of each code hash.
+        -- The end state keeps the block state, the written codes and the origin of each hash.
         KeepsCodeOrigin state ended.val.state) :=
   stepRules_keepsCodeOrigin.processMessage
     (M := fun _ state _ _ ended => KeepsCodeOrigin state ended.state)

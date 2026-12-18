@@ -197,7 +197,7 @@ theorem getCode_deleteAccounts {state state' : TransactionState} {output : CallO
     (h : deleteAccounts fork state output = .ok state') (codeHash : Hash32) :
     state'.getCode codeHash = state.getCode codeHash := by
   unfold getCode
-  rw [codeWrites_deleteAccounts h, parent_deleteAccounts h]
+  rw [codeWrites_deleteAccounts h, blockState_deleteAccounts h]
 
 /-! ## The message and the transaction -/
 

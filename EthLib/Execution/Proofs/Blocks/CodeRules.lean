@@ -172,7 +172,7 @@ private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
     {output : Transactions.CallOutput}
     (h : Transactions.deleteAccounts fork state output = .ok state') :
     KeepsCodeOrigin state state' := by
-  refine ⟨Transactions.parent_deleteAccounts h, ?_, fun address => ?_⟩
+  refine ⟨Transactions.blockState_deleteAccounts h, ?_, fun address => ?_⟩
   · rw [Transactions.codeWrites_deleteAccounts h]
     exact fun _ hmem => hmem
   · unfold TransactionState.getAccount
@@ -258,8 +258,8 @@ private theorem carried_start (pre : State) : Carried pre fork ⟨pre, ∅, ∅,
 
 /-- The block that a transaction joins reads each written code from the transaction first. -/
 private theorem codeWrites_incorporateTxIntoBlock (tx : TransactionState) (codeHash : Hash32) :
-    tx.incorporateTxIntoBlock.parent.codeWrites[codeHash]? =
-      tx.codeWrites[codeHash]?.or tx.parent.codeWrites[codeHash]? := by
+    tx.incorporateTxIntoBlock.blockState.codeWrites[codeHash]? =
+      tx.codeWrites[codeHash]?.or tx.blockState.codeWrites[codeHash]? := by
   simp only [TransactionState.incorporateTxIntoBlock, TransactionState.ofBlock]
   rw [State.getElem?_foldl_of_step (F := fun _ code _ => some code)]
   · cases tx.codeWrites[codeHash]? <;> rfl
@@ -269,14 +269,14 @@ private theorem codeWrites_incorporateTxIntoBlock (tx : TransactionState) (codeH
 /-- A transaction state that keeps the origin and the rules carries the codes once it joins. -/
 private theorem Carried.incorporate {pre : State} {block : BlockState} {tx : TransactionState}
     (carried : Carried pre fork block) (keeps : Keeps fork (.ofBlock block) tx) :
-    Carried pre fork tx.incorporateTxIntoBlock.parent := by
-  have hparent : tx.parent = block := keeps.1.1
-  have hw : ∀ codeHash, tx.incorporateTxIntoBlock.parent.codeWrites[codeHash]? =
+    Carried pre fork tx.incorporateTxIntoBlock.blockState := by
+  have hblockState : tx.blockState = block := keeps.1.1
+  have hw : ∀ codeHash, tx.incorporateTxIntoBlock.blockState.codeWrites[codeHash]? =
       tx.codeWrites[codeHash]?.or block.codeWrites[codeHash]? := fun codeHash => by
-    rw [codeWrites_incorporateTxIntoBlock, hparent]
+    rw [codeWrites_incorporateTxIntoBlock, hblockState]
   -- A code written in the transaction or in the block is written in the block after.
   have mem : ∀ codeHash, codeHash ∈ tx.codeWrites ∨ codeHash ∈ block.codeWrites →
-      codeHash ∈ tx.incorporateTxIntoBlock.parent.codeWrites := by
+      codeHash ∈ tx.incorporateTxIntoBlock.blockState.codeWrites := by
     intro codeHash hh
     rw [Std.ExtTreeMap.mem_iff_isSome_getElem?, hw]
     rcases hh with hh | hh <;> rw [Std.ExtTreeMap.mem_iff_isSome_getElem?] at hh

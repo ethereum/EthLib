@@ -98,6 +98,6 @@ It fails only when a balance would reach `2^256`, which EIP-4895 leaves out. -/
 def processWithdrawals (fork : Fork) (block : BlockState) (withdrawals : List Withdrawal) :
     Except StateError BlockState := do
   let tx ← withdrawalState fork block withdrawals
-  return tx.incorporateTxIntoBlock.parent
+  return tx.incorporateTxIntoBlock.blockState
 
 end EthLib.Execution.Blocks

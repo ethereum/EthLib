@@ -465,15 +465,15 @@ private theorem not_of_ensure_eq_error {c : Prop} [Decidable c] {err e : RpcErro
     (h : ensure c err = .error e) : ¬c := fun hc => by
   simp [ensure, hc] at h
 
-/-- Buying the gas keeps the block of the transaction. -/
-private theorem buyGas_parent {fork : Fork} {env : BlockEnvironment fork}
+/-- Buying the gas keeps the block state of the transaction. -/
+private theorem buyGas_blockState {fork : Fork} {env : BlockEnvironment fork}
     {st st' : TransactionState} {a : Address} {t : Transaction}
-    (h : buyGas env st a t = .ok st') : st'.parent = st.parent := by
+    (h : buyGas env st a t = .ok st') : st'.blockState = st.blockState := by
   unfold buyGas at h
   rw [paidBaseFee_empty] at h
   obtain ⟨mid, h1, h2⟩ := bind_ok_iff.mp h
-  rw [State.TransactionState.parent_modifyState h2,
-    State.TransactionState.parent_incrementNonce h1]
+  rw [State.TransactionState.blockState_modifyState h2,
+    State.TransactionState.blockState_incrementNonce h1]
 
 /-- Taking the nonce, and the fee when one is named, fails only when a fee is named. -/
 private theorem bought_error {b : Bool} {fork fork' : Fork} {env : BlockEnvironment fork'}
@@ -489,7 +489,7 @@ private theorem bought_error {b : Bool} {fork fork' : Fork} {env : BlockEnvironm
     rw [hok] at hs
     cases hs
 
-/-- Taking the nonce, and the fee when one is named, keeps the block of the transaction.
+/-- Taking the nonce, and the fee when one is named, keeps the block state of the transaction.
 
 With no fee, it keeps the balance of the sender. -/
 private theorem bought_ok {b : Bool} {fork fork' : Fork} {env : BlockEnvironment fork'}
@@ -497,12 +497,12 @@ private theorem bought_ok {b : Bool} {fork fork' : Fork} {env : BlockEnvironment
     {g : State.StateError → RpcError}
     (h : (if b = true then buyGas env st a t else st.incrementNonce fork a).mapError g =
       .ok st') :
-    st'.parent = st.parent ∧
+    st'.blockState = st.blockState ∧
       (b = false → (st'.getAccount a).balance = (st.getAccount a).balance) := by
   have h := mapError_ok_iff.mp h
   split at h
-  · exact ⟨buyGas_parent h, by simp_all⟩
-  · refine ⟨State.TransactionState.parent_incrementNonce h, fun _ => ?_⟩
+  · exact ⟨buyGas_blockState h, by simp_all⟩
+  · refine ⟨State.TransactionState.blockState_incrementNonce h, fun _ => ?_⟩
     rw [(State.TransactionState.getAccount_incrementNonce h).1]
 
 /-- A transaction with no write yet reads the accounts of the state after the block. -/
@@ -618,7 +618,7 @@ private theorem prepareCall_ok {v : ChainView} {tx : GenericTransaction} {p : Bl
     -- The parameter resolves to a block `r`.
     ∃ r, v.resolve p = .ok (some r) ∧
       -- The prepared state sits on the state after `r`, with no writes.
-      s.state.parent = ⟨r.state, ∅, ∅, ∅, ∅⟩ ∧
+      s.state.blockState = ⟨r.state, ∅, ∅, ∅, ∅⟩ ∧
       -- The sender is that of the request, or the chosen one.
       s.sender = tx.sender.getD c.sender ∧
       -- The message comes from the sender.
@@ -834,14 +834,14 @@ A call to a recipient carries the input of the request as its data. -/
 theorem prepareCall_message {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
     {c : CallChoices} {r : BlockRecord} {s : CallSetup} (hr : v.resolve p = .ok (some r))
     (h : v.prepareCall tx p c = .ok s) :
-    s.state.parent = ⟨r.state, ∅, ∅, ∅, ∅⟩ ∧ s.sender = tx.sender.getD c.sender ∧
+    s.state.blockState = ⟨r.state, ∅, ∅, ∅, ∅⟩ ∧ s.sender = tx.sender.getD c.sender ∧
       s.message.caller = s.sender ∧ s.message.target = tx.to ∧ s.message.depth = 0 ∧
       s.message.value.toNat = tx.value.getD 0 ∧
       (tx.to.isSome → s.message.data = tx.input.getD .empty) := by
-  obtain ⟨r', hr', hparent, hsender, hcaller, htarget, hdepth, hvalue, hdata, -⟩ :=
+  obtain ⟨r', hr', hblockState, hsender, hcaller, htarget, hdepth, hvalue, hdata, -⟩ :=
     prepareCall_ok h
   obtain rfl : r' = r := Option.some.inj (Except.ok.inj (hr'.symm.trans hr))
-  exact ⟨hparent, hsender, hcaller, htarget, hdepth, hvalue, hdata⟩
+  exact ⟨hblockState, hsender, hcaller, htarget, hdepth, hvalue, hdata⟩
 
 /-- A call that names no fee takes no wei from its sender before its message runs. -/
 theorem prepareCall_balance_of_namesFee_false {v : ChainView} {tx : GenericTransaction}

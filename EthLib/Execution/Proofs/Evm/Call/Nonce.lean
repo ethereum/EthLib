@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Call.Parent
+public import EthLib.Execution.Proofs.Evm.Call.BlockState
 
 /-!
 # Proofs: no message lowers a nonce
@@ -48,9 +48,9 @@ theorem StaticStep.nonceLe {a b : Evm fork Meter} (h : StaticStep a b) :
     NonceLe a.state b.state :=
   NonceLe.of_sameOutside h.state
 
-/-- A rollback to a snapshot of the same block lowers no nonce of the snapshot. -/
+/-- A rollback to a snapshot on the same block state lowers no nonce of the snapshot. -/
 theorem nonceLe_restoreTxState {tx snapshot : TransactionState}
-    (h : tx.parent = snapshot.parent) : NonceLe snapshot (tx.restoreTxState snapshot) :=
+    (h : tx.blockState = snapshot.blockState) : NonceLe snapshot (tx.restoreTxState snapshot) :=
   NonceLe.of_getAccountOptional (TransactionState.getAccountOptional_restoreTxState h)
 
 /-! ## The writes of the state
@@ -223,9 +223,9 @@ theorem nonceLe_runFrame [LawfulGasMeter Meter] {bound : Nat}
 
 /-- A successful deposit of code keeps or raises every nonce of the state before the creation.
 
-The frame that ends the init code must have those nonces and the block of that state. -/
+The frame that ends the init code must have those nonces and the same block state. -/
 theorem nonceLe_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
-    (hle : NonceLe snapshot evm.state) (hp : evm.state.parent = snapshot.parent)
+    (hle : NonceLe snapshot evm.state) (hp : evm.state.blockState = snapshot.blockState)
     (h : depositCode fork snapshot evm = .ok after) : NonceLe snapshot after.state := by
   rcases (depositCode_cases h).2.2 with hs | hs | hs
   · rw [hs]
@@ -243,23 +243,23 @@ theorem nonceLe_startState (message : Message fork) (state : TransactionState) :
 
 /-- A call that keeps or raises every nonce of the state it enters still does so after its rollback.
 
-It must also keep the block of that state.
+It must also keep that block state.
 
-The call then keeps the block and lowers no nonce from the state it is sent from. -/
+The call then keeps the block state and lowers no nonce from the state it is sent from. -/
 theorem nonceLe_rollbackOnError {message : Message fork} {state entry : TransactionState}
     {substate entrySubstate : Substate} {ended : Evm fork Meter}
     (hentry : Entered fork message state substate entry entrySubstate)
-    (hrun : NonceLe entry ended.state ∧ ended.state.parent = entry.parent) :
+    (hrun : NonceLe entry ended.state ∧ ended.state.blockState = entry.blockState) :
     NonceLe state (rollbackOnError state ended).state ∧
-      (rollbackOnError state ended).state.parent = state.parent := by
-  have h1 : NonceLe state entry ∧ entry.parent = state.parent := by
-    refine ⟨?_, parent_entered hentry⟩
+      (rollbackOnError state ended).state.blockState = state.blockState := by
+  have h1 : NonceLe state entry ∧ entry.blockState = state.blockState := by
+    refine ⟨?_, blockState_entered hentry⟩
     rcases hentry with ⟨-, rfl, -⟩ | ⟨-, hm, -⟩
     · exact nonceLe_startState message state
     · exact (nonceLe_startState message state).trans (nonceLe_moveEther hm)
   obtain ⟨hle, hpar⟩ := hrun
-  have hp : ended.state.parent = state.parent := hpar.trans h1.2
-  refine ⟨?_, (parent_rollbackOnError state ended).trans hp⟩
+  have hp : ended.state.blockState = state.blockState := hpar.trans h1.2
+  refine ⟨?_, (blockState_rollbackOnError state ended).trans hp⟩
   rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   -- A frame that fails rolls back to its snapshot, whose nonces are those at its start.
   · exact nonceLe_restoreTxState hp
@@ -267,18 +267,18 @@ theorem nonceLe_rollbackOnError {message : Message fork} {state entry : Transact
 
 /-- A creation whose init code keeps or raises every nonce does so after its deposit of code.
 
-The init code must also keep the block of the state it runs from.
+The init code must also keep the block state it runs from.
 
-The creation then keeps the block and lowers no nonce from the state it is sent from. -/
+The creation then keeps the block state and lowers no nonce from the state it is sent from. -/
 theorem nonceLe_prepareCreation_depositCode {state prepared : TransactionState}
     {address : Address} {evm after : Evm fork Meter}
     (hp : prepareCreation fork state address = .ok prepared)
-    (hm : NonceLe prepared evm.state ∧ evm.state.parent = prepared.parent)
+    (hm : NonceLe prepared evm.state ∧ evm.state.blockState = prepared.blockState)
     (hd : depositCode fork state evm = .ok after) :
-    NonceLe state after.state ∧ after.state.parent = state.parent :=
+    NonceLe state after.state ∧ after.state.blockState = state.blockState :=
   ⟨nonceLe_depositCode ((nonceLe_prepareCreation hp).trans hm.1)
-      (hm.2.trans (parent_prepareCreation hp)) hd,
-    (parent_depositCode hd).trans (hm.2.trans (parent_prepareCreation hp))⟩
+      (hm.2.trans (blockState_prepareCreation hp)) hd,
+    (blockState_depositCode hd).trans (hm.2.trans (blockState_prepareCreation hp))⟩
 
 /-- Every successful call and creation keeps or raises every nonce, at every fork. -/
 theorem processMessage_nonceLe [LawfulGasMeter Meter]
@@ -300,9 +300,10 @@ theorem processMessage_nonceLe [LawfulGasMeter Meter]
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         -- Every address has in the state of `ended` a nonce at least its starting nonce.
         NonceLe state ended.val.state) := by
-  have both := (stepRules_nonceLe (fork := fork) (Meter := Meter)).and stepRules_parent
+  have both := (stepRules_nonceLe (fork := fork) (Meter := Meter)).and stepRules_blockState
     |>.processMessage
-    (M := fun _ state _ _ ended => NonceLe state ended.state ∧ ended.state.parent = state.parent)
+    (M := fun _ state _ _ ended => NonceLe state ended.state ∧ ended.state.blockState =
+      state.blockState)
     (fun hentry hrun => nonceLe_rollbackOnError hentry hrun)
     (fun hp hm hd => nonceLe_prepareCreation_depositCode hp hm hd)
     (fun h => h) n

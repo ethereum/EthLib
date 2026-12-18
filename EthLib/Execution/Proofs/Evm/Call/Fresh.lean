@@ -124,7 +124,7 @@ structure CreatesFresh (allowed : Address → Prop) (tx tx' : TransactionState) 
   /-- No nonce drops. -/
   nonce : NonceLe tx tx'
   /-- The block stays. -/
-  parent : tx'.parent = tx.parent
+  blockState : tx'.blockState = tx.blockState
   /-- Every account created in the first state stays created. -/
   created : CreatedLe tx tx'
   /-- Each new created account had nonce 0 and no code, or is allowed. -/
@@ -155,7 +155,7 @@ theorem CreatesFresh.trans {allowed allowed' : Address → Prop} {a b c : Transa
         allowed address) :
     CreatesFresh allowed a c where
   nonce := hab.nonce.trans hbc.nonce
-  parent := hbc.parent.trans hab.parent
+  blockState := hbc.blockState.trans hab.blockState
   created address h := hbc.created address (hab.created address h)
   fresh address hc ha := by
     by_cases hb : address ∈ b.createdAccounts
@@ -177,10 +177,10 @@ theorem CreatesFresh.trans {allowed allowed' : Address → Prop} {a b c : Transa
 
 /-- A run that keeps the created accounts and which accounts have code creates only fresh ones. -/
 theorem CreatesFresh.of_noNewCode {allowed : Address → Prop} {a b : TransactionState}
-    (hn : NonceLe a b) (hp : b.parent = a.parent) (h : NoNewCode a b) :
+    (hn : NonceLe a b) (hp : b.blockState = a.blockState) (h : NoNewCode a b) :
     CreatesFresh allowed a b where
   nonce := hn
-  parent := hp
+  blockState := hp
   created address hx := by rw [h.1]; exact hx
   fresh address hx hnot := absurd (h.1 ▸ hx) hnot
   code address _ hc := (h.2 address).mpr hc
@@ -189,10 +189,11 @@ theorem CreatesFresh.of_noNewCode {allowed : Address → Prop} {a b : Transactio
 /-- Each write of a step creates only fresh accounts. -/
 theorem stepRules_createsFresh :
     StepRules fork (fun a b : Evm fork Meter => CreatesFresh (fun _ => False) a.state b.state) :=
-  have T := ((stepRules_nonceLe (fork := fork) (Meter := Meter)).and stepRules_parent).and
+  have T := ((stepRules_nonceLe (fork := fork) (Meter := Meter)).and stepRules_blockState).and
     stepRules_noNewCode
   have conv : ∀ {a b : Evm fork Meter},
-      (NonceLe a.state b.state ∧ b.state.parent = a.state.parent) ∧ NoNewCode a.state b.state →
+      (NonceLe a.state b.state ∧ b.state.blockState = a.state.blockState) ∧ NoNewCode a.state
+        b.state →
         CreatesFresh (fun _ => False) a.state b.state :=
     fun h => .of_noNewCode h.1.1 h.1.2 h.2
   { trans := fun hab hbc => hab.trans hbc fun _ h => h.elim
@@ -226,10 +227,10 @@ theorem createsFresh_entered {message : Message fork} {state entry : Transaction
     (hentry : Entered fork message state substate entry entrySubstate) :
     CreatesFresh (fun _ => False) state entry := by
   rcases hentry with ⟨-, rfl, -⟩ | ⟨-, hm, -⟩
-  · exact .of_noNewCode (nonceLe_startState message state) (parent_startState message state)
+  · exact .of_noNewCode (nonceLe_startState message state) (blockState_startState message state)
       (noNewCode_startState message state)
   · exact .of_noNewCode ((nonceLe_startState message state).trans (nonceLe_moveEther hm))
-      ((TransactionState.parent_moveEther hm).trans (parent_startState message state))
+      ((TransactionState.blockState_moveEther hm).trans (blockState_startState message state))
       ((noNewCode_startState message state).trans (noNewCode_moveEther hm))
 
 /-- A call that creates only fresh accounts from the state it enters does so from its sender.
@@ -241,19 +242,19 @@ theorem createsFresh_rollbackOnError {message : Message fork} {state entry : Tra
     (hrun : CreatesFresh (fun _ => False) entry ended.state) :
     CreatesFresh (fun _ => False) state (rollbackOnError state ended).state := by
   have h := (createsFresh_entered hentry).trans hrun fun _ h => h.elim
-  obtain ⟨hn, hp⟩ := nonceLe_rollbackOnError hentry ⟨hrun.nonce, hrun.parent⟩
+  obtain ⟨hn, hp⟩ := nonceLe_rollbackOnError hentry ⟨hrun.nonce, hrun.blockState⟩
   have hc := (createdAccounts_rollbackOnError state ended).1
   refine ⟨hn, hp, fun x hx => hc ▸ h.created x hx, fun x hx hnot => h.fresh x (hc ▸ hx) hnot,
     fun x hx hcode => ?_, fun x hx hcode => ?_⟩
   · rw [hc] at hx
     rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
     · unfold TransactionState.getAccount
-      rw [TransactionState.getAccountOptional_restoreTxState h.parent]
+      rw [TransactionState.getAccountOptional_restoreTxState h.blockState]
       exact hcode
     · exact h.code x hx hcode
   · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr] at hcode
     · unfold TransactionState.getAccount at hcode
-      rw [TransactionState.getAccountOptional_restoreTxState h.parent] at hcode
+      rw [TransactionState.getAccountOptional_restoreTxState h.blockState] at hcode
       exact hcode
     · exact h.kept x hx hcode
 
@@ -278,7 +279,7 @@ theorem createsFresh_prepareCreation {state prepared : TransactionState} {addres
     CreatesFresh (· = address) state prepared ∧
       ∀ other, other ≠ address → prepared.getAccount other = state.getAccount other := by
   obtain ⟨hc, hother⟩ := prepareCreation_eq hp
-  refine ⟨⟨nonceLe_prepareCreation hp, parent_prepareCreation hp, createdLe_prepareCreation hp,
+  refine ⟨⟨nonceLe_prepareCreation hp, blockState_prepareCreation hp, createdLe_prepareCreation hp,
     fun x hx hnot => ?_, fun x hx hcode => ?_, fun x hx hcode => ?_⟩, hother⟩
   · rw [hc, Std.ExtTreeSet.mem_insert] at hx
     rcases hx with hx | hx
@@ -305,7 +306,7 @@ theorem createsFresh_depositCode {state prepared : TransactionState} {address : 
     (hd : depositCode fork state evm = .ok after) :
     CreatesFresh (· = address) state after.state := by
   have h := (createsFresh_prepareCreation hp).1.trans hm fun _ h => h.elim
-  obtain ⟨hn, hpar⟩ := nonceLe_prepareCreation_depositCode hp ⟨hm.nonce, hm.parent⟩ hd
+  obtain ⟨hn, hpar⟩ := nonceLe_prepareCreation_depositCode hp ⟨hm.nonce, hm.blockState⟩ hd
   have hc := (createdAccounts_depositCode hd).1
   refine ⟨hn, hpar, fun x hx => hc ▸ h.created x hx, fun x hx hnot => h.fresh x (hc ▸ hx) hnot,
     fun x hx hcode => ?_, fun x hx hcode => ?_⟩
@@ -313,7 +314,7 @@ theorem createsFresh_depositCode {state prepared : TransactionState} {address : 
     rcases (depositCode_cases hd).2.2 with hs | hs | hs
     · rw [hs]
       unfold TransactionState.getAccount
-      rw [TransactionState.getAccountOptional_restoreTxState h.parent]
+      rw [TransactionState.getAccountOptional_restoreTxState h.blockState]
       exact hcode
     · rw [hs]
       exact h.code x hx hcode
@@ -329,7 +330,7 @@ theorem createsFresh_depositCode {state prepared : TransactionState} {address : 
   · rcases (depositCode_cases hd).2.2 with hs | hs | hs
     · rw [hs] at hcode
       unfold TransactionState.getAccount at hcode
-      rw [TransactionState.getAccountOptional_restoreTxState h.parent] at hcode
+      rw [TransactionState.getAccountOptional_restoreTxState h.blockState] at hcode
       exact hcode
     · rw [hs] at hcode
       exact h.kept x hx hcode

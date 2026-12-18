@@ -232,8 +232,8 @@ private theorem callPays_rollbackOnError {message : Message fork}
   have kcall := keepsNonceOrCodeCall_rollbackOnError (meter := meter) hentry hframe
   have cplain : CreatesPlain state ended.state :=
     CreatesPlain.trans kentry (createsPlain_of_eq (createdAccounts_entered hentry)) hc
-  have hpar' : ended.state.parent = state.parent :=
-    hframe.1.2.trans (parent_entered hentry)
+  have hpar' : ended.state.blockState = state.blockState :=
+    hframe.1.2.trans (blockState_entered hentry)
   have hkept : MeterKept meter (rollbackOnError state ended).gas :=
     meterRules_kept.trans hmeter (meterRules_kept.rollbackOnError state ended)
   -- The rest depends on whether the frame failed.
@@ -349,7 +349,7 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
   have kprep := keepsNonceOrCode_prepareCreation hp
   have cevm : CreatesPlain state evm.state :=
     CreatesPlain.trans kprep (createsPlain_prepareCreation hnc hp) hc
-  have pevm : evm.state.parent = state.parent := hpar.trans (parent_prepareCreation hp)
+  have pevm : evm.state.blockState = state.blockState := hpar.trans (blockState_prepareCreation hp)
   have hmeter := meterRules_kept.depositCode hd
   have hnonce_evm : 1 ≤ (evm.state.getAccount evm.message.currentTarget).nonce := by
     rw [hmsg]

@@ -1874,7 +1874,7 @@ theorem sstore_of_accountG
       -- It keeps every code.
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) ∧
       -- It keeps the state of the block.
-      state'.parent = state.parent ∧
+      state'.blockState = state.blockState ∧
       -- The triple is over the steps from frames that are monotone in gas.
       HoareG fork
         -- From the running frame with the key and the new word on top, the steps reach a frame.
@@ -1903,7 +1903,7 @@ theorem sstore_of_accountG
       (U256.toBeBytes key) default).1]; exact hacc)
   refine ⟨state', State.TransactionState.getStorage_setStorage_self hset, fun other slot hne => ?_,
     ?_, fun other => ?_, fun codeHash => ?_,
-    by rw [State.TransactionState.parent_setStorage hset]; rfl,
+    by rw [State.TransactionState.blockState_setStorage hset]; rfl,
     sstoreG hfork hlt hbyte hstatic hcold hstipend hgas hset⟩
   · rw [State.TransactionState.getStorage_setStorage_of_ne hset hne]
     exact (State.TransactionState.recordStorageRead_reads state _ other _ slot default).2.1
@@ -1954,7 +1954,7 @@ theorem sstore_of_account
       -- It keeps every code.
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) ∧
       -- It keeps the state of the block.
-      state'.parent = state.parent ∧
+      state'.blockState = state.blockState ∧
       -- From the running frame with the key and the new word on top, the steps reach a frame.
       Hoare fork (At code message pc (key :: new :: rest) memory gas state substate returnData)
         -- That frame is at the next instruction, with the key and the new word popped.

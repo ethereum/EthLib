@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Call.Parent
+public import EthLib.Execution.Proofs.Evm.Call.BlockState
 public import EthLib.Execution.Proofs.State.CodeAvailability
 
 /-!
@@ -63,27 +63,27 @@ private theorem hasCodes_finishSelfdestruct {beneficiary : Address} {refund : Na
 
 /-! ## A step -/
 
-/-- Each part of a step keeps the block, and keeps the code of each account available.
+/-- Each part of a step keeps the block state, and keeps the code of each account available.
 
 That holds for the accounts of the state and for those before the transaction. -/
 theorem stepRules_hasCodes :
-    StepRules fork (fun a b : Evm fork Meter => b.state.parent = a.state.parent ∧
+    StepRules fork (fun a b : Evm fork Meter => b.state.blockState = a.state.blockState ∧
       (HasCodes a.state → HasCodes b.state) ∧ (HasPreCodes a.state → HasPreCodes b.state)) where
   trans hab hbc := ⟨hbc.1.trans hab.1, fun h => hbc.2.1 (hab.2.1 h), fun h => hbc.2.2 (hab.2.2 h)⟩
-  static h := ⟨h.tracker.parent,
+  static h := ⟨h.tracker.blockState,
     hasCodes_of_getCode h.tracker.getCode fun address => .inl (by rw [getAccount_of_staticStep h]),
-    hasPreCodes_of_getCode h.tracker.getCode h.tracker.parent⟩
+    hasPreCodes_of_getCode h.tracker.getCode h.tracker.blockState⟩
   -- A write of storage keeps every code hash.
-  sstore _ _ _ _ h := ⟨TransactionState.parent_setStorage h, hasCodes_setStorage h,
+  sstore _ _ _ _ h := ⟨TransactionState.blockState_setStorage h, hasCodes_setStorage h,
     hasPreCodes_setStorage h⟩
   tstore _ _ _ _ := ⟨rfl, fun h => h, fun h => h⟩
   log _ hs _ _ _ := by
     rw [hs]
     exact ⟨rfl, fun h => h, fun h => h⟩
   -- A move of a balance keeps every code hash.
-  selfdestruct _ _ h := ⟨parent_finishSelfdestruct h, hasCodes_finishSelfdestruct h⟩
+  selfdestruct _ _ h := ⟨blockState_finishSelfdestruct h, hasCodes_finishSelfdestruct h⟩
   -- A rise of a nonce keeps every code hash.
-  incrementNonce _ _ _ h := ⟨TransactionState.parent_incrementNonce h,
+  incrementNonce _ _ _ h := ⟨TransactionState.blockState_incrementNonce h,
     hasCodes_incrementNonce h, hasPreCodes_modifyState h⟩
   incorporate h := by
     rw [state_incorporateChild]
@@ -126,22 +126,23 @@ private theorem hasCodes_prepareCreation {state prepared : TransactionState} {ad
   · exact marked
 
 omit [GasMeter Meter] in
-/-- A rollback to a snapshot of the same block keeps the block and the codes of the snapshot.
+/-- A rollback to a snapshot on the same block state keeps it, and keeps the snapshot's codes.
 
 The frame must keep the codes of the snapshot too.
 
 That holds for the accounts of the state and for those before the transaction. -/
 private theorem hasCodes_rollback {snapshot after : TransactionState} {evm : Evm fork Meter}
-    (parent : evm.state.parent = snapshot.parent)
+    (sameBlockState : evm.state.blockState = snapshot.blockState)
     (h : after = evm.state.restoreTxState snapshot ∨ after = evm.state)
     (codes : HasCodes snapshot → HasCodes evm.state)
     (preCodes : HasPreCodes snapshot → HasPreCodes evm.state) :
-    after.parent = snapshot.parent ∧ (HasCodes snapshot → HasCodes after) ∧
+    after.blockState = snapshot.blockState ∧ (HasCodes snapshot → HasCodes after) ∧
       (HasPreCodes snapshot → HasPreCodes after) := by
   rcases h with rfl | rfl
-  -- A rollback goes back to a snapshot with the same block, which held its codes.
-  · exact ⟨parent, hasCodes_restoreTxState parent, hasPreCodes_restoreTxState parent⟩
-  · exact ⟨parent, codes, preCodes⟩
+  -- A rollback goes back to a snapshot with the same block state, which held its codes.
+  · exact ⟨sameBlockState, hasCodes_restoreTxState sameBlockState,
+    hasPreCodes_restoreTxState sameBlockState⟩
+  · exact ⟨sameBlockState, codes, preCodes⟩
 
 /-- Every successful call and creation keeps the code of each account available. -/
 theorem processMessage_hasCodes [LawfulGasMeter Meter]
@@ -175,26 +176,26 @@ theorem processMessage_hasCodes [LawfulGasMeter Meter]
 
   -- Every step keeps the code of each account available, and so does a run of a frame.
   have keeps := (stepRules_hasCodes (fork := fork) (Meter := Meter)).processMessage
-    (M := fun _ state _ _ ended => ended.state.parent = state.parent ∧
+    (M := fun _ state _ _ ended => ended.state.blockState = state.blockState ∧
       (HasCodes state → HasCodes ended.state) ∧ (HasPreCodes state → HasPreCodes ended.state))
     (fun {message state _ _ _ _ ended} hentry hrun => by
       obtain ⟨codes, preCodes⟩ := hasCodes_entered hentry
-      have parent := hrun.1.trans (parent_entered hentry)
-      refine hasCodes_rollback parent ?_ (fun h => hrun.2.1 (codes h))
+      have sameBlockState := hrun.1.trans (blockState_entered hentry)
+      refine hasCodes_rollback sameBlockState ?_ (fun h => hrun.2.1 (codes h))
         (fun h => hrun.2.2 (preCodes h))
       rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
       · exact .inl rfl
       · exact .inr rfl)
     (fun {message state _ _ _ _ _} hp hm hd => by
       obtain ⟨codes, preCodes⟩ := hasCodes_prepareCreation hp
-      have parent := hm.1.trans (parent_prepareCreation hp)
+      have sameBlockState := hm.1.trans (blockState_prepareCreation hp)
       rcases (depositCode_cases hd).2.2 with hs | hs | hs
-      · exact hasCodes_rollback parent (.inl hs) (fun h => hm.2.1 (codes h))
+      · exact hasCodes_rollback sameBlockState (.inl hs) (fun h => hm.2.1 (codes h))
           (fun h => hm.2.2 (preCodes h))
-      · exact hasCodes_rollback parent (.inr hs) (fun h => hm.2.1 (codes h))
+      · exact hasCodes_rollback sameBlockState (.inr hs) (fun h => hm.2.1 (codes h))
           (fun h => hm.2.2 (preCodes h))
       -- A creation stores its code under the hash that the account receives.
-      · exact ⟨(TransactionState.parent_setCode hs).trans parent,
+      · exact ⟨(TransactionState.blockState_setCode hs).trans sameBlockState,
           fun h => hasCodes_setCode hs (hm.2.1 (codes h)),
           fun h => hasPreCodes_setCode hs (hm.2.2 (preCodes h))⟩)
     (fun h => h) n

@@ -239,16 +239,18 @@ theorem effects_rollbackOnError {change : Change} {caller stopped : Evm fork Nat
       simp [rollbackOnError, herr]
     rw [hrb]
     simp only [incorporateChild_eq, herr, Option.isNone_some, Bool.false_eq_true, ite_false]
-    have hparent : stopped.state.parent = caller.state.parent := hagree.parent
-    refine ⟨⟨fun address key _ => TransactionState.getStorage_restoreTxState hparent address key,
+    have hblockState : stopped.state.blockState = caller.state.blockState := hagree.blockState
+    refine ⟨⟨fun address key _ => TransactionState.getStorage_restoreTxState hblockState address
+      key,
       fun _ _ _ => .rfl, hagree.original,
-      fun address _ _ => TransactionState.getAccountOptional_restoreTxState hparent address,
-      fun address _ => by rw [TransactionState.getAccountOptional_restoreTxState hparent address],
+      fun address _ _ => TransactionState.getAccountOptional_restoreTxState hblockState address,
+      fun address _ => by rw [TransactionState.getAccountOptional_restoreTxState hblockState
+        address],
       fun address _ => by
-        rw [TransactionState.getCode_restoreTxState hparent, TransactionState.getAccount,
-          TransactionState.getAccountOptional_restoreTxState hparent address]
+        rw [TransactionState.getCode_restoreTxState hblockState, TransactionState.getAccount,
+          TransactionState.getAccountOptional_restoreTxState hblockState address]
         rfl,
-      hparent⟩,
+      hblockState⟩,
       fun h => (Bool.false_ne_true h).elim, fun h => (Bool.false_ne_true h).elim,
       fun h => (Bool.false_ne_true h).elim, by simp⟩
 
@@ -318,7 +320,8 @@ private theorem agrees_modifyState_shape {tx tx' : TransactionState} {address : 
   have hshape' : nonceAndCode account = nonceAndCode old := hget ▸ hshape
   have hhash : account.codeHash = old.codeHash := congrArg Prod.snd hshape'
   refine ⟨⟨h1.storage, h1.warm, h1.original, fun other hm _ => h1.account other (by simp) hm,
-    fun other _ => ?_, fun other _ => ?_, h1.parent⟩, by simp [TransactionState.getAccount, hself]⟩
+    fun other _ => ?_, fun other _ => ?_, h1.blockState⟩, by simp [TransactionState.getAccount,
+      hself]⟩
   · by_cases ho : other = address
     · subst ho
       rw [hself, hold]
@@ -539,7 +542,7 @@ private theorem stored_recordAccountRead {evm caller : Evm fork Nat} {address : 
         caller.substate.accessedStorageKeys := by
   rw [hcs, hcss]
   exact ⟨hslots, ⟨hagree.storage, hagree.warm, hagree.original, hagree.account, hagree.shape,
-    hagree.code, hagree.parent⟩⟩
+    hagree.code, hagree.blockState⟩⟩
 
 /-- The frame after a call, from the frame that the call resumes with the effect of its callee. -/
 private theorem afterCall_of_at {evm caller child final : Evm fork Nat} {rest : List U256}

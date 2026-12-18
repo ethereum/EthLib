@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Call.Parent
+public import EthLib.Execution.Proofs.Evm.Call.BlockState
 public import EthLib.Execution.Proofs.Evm.Call.ToDelete
 public import EthLib.Execution.Proofs.State.Supply
 
@@ -261,7 +261,8 @@ theorem supply_entered {message : Message fork} {state entry : TransactionState}
 
 The first case is a creation that fails, and rolls back to the snapshot. -/
 theorem supply_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
-    (hp : evm.state.parent = snapshot.parent) (h : depositCode fork snapshot evm = .ok after) :
+    (hp : evm.state.blockState = snapshot.blockState)
+      (h : depositCode fork snapshot evm = .ok after) :
     after.state.supply = snapshot.supply ∨ after.state.supply = evm.state.supply := by
   rcases (depositCode_cases h).2.2 with hs | hs | hs
   · rw [hs]
@@ -275,7 +276,7 @@ theorem supply_depositCode {snapshot : TransactionState} {evm after : Evm fork M
 
 The frame at the end of the init code must be in this relation to that state, with its block. -/
 theorem supplyLe_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
-    (hle : SupplyLe fork snapshot evm.state) (hp : evm.state.parent = snapshot.parent)
+    (hle : SupplyLe fork snapshot evm.state) (hp : evm.state.blockState = snapshot.blockState)
     (h : depositCode fork snapshot evm = .ok after) : SupplyLe fork snapshot after.state := by
   have created : CreatedLe snapshot after.state :=
     fun x hx => (createdAccounts_depositCode h).1 ▸ hle.2.1 x hx
@@ -333,7 +334,7 @@ theorem processMessage_supplyLe [LawfulGasMeter Meter]
         -- The supply does not rise, created accounts stay, and it stays when no step can burn.
         SupplyLe fork state ended.val.state ∧
           -- The block of the state stays.
-          ended.val.state.parent = state.parent) ∧
+          ended.val.state.blockState = state.blockState) ∧
     -- A successful creation with gas `n` is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
@@ -341,18 +342,18 @@ theorem processMessage_supplyLe [LawfulGasMeter Meter]
         -- The supply does not rise, created accounts stay, and it stays when no step can burn.
         SupplyLe fork state ended.val.state ∧
           -- The block of the state stays.
-          ended.val.state.parent = state.parent) :=
-  (stepRules_supplyLe (fork := fork) (Meter := Meter)).and stepRules_parent
+          ended.val.state.blockState = state.blockState) :=
+  (stepRules_supplyLe (fork := fork) (Meter := Meter)).and stepRules_blockState
     |>.processMessage
     (M := fun _ state _ _ ended =>
-      SupplyLe fork state ended.state ∧ ended.state.parent = state.parent)
+      SupplyLe fork state ended.state ∧ ended.state.blockState = state.blockState)
     (fun {message state state1 _ _ _ ended} hentry hrun => by
-      have h1 : SupplyLe fork state state1 ∧ state1.parent = state.parent :=
+      have h1 : SupplyLe fork state state1 ∧ state1.blockState = state.blockState :=
         ⟨SupplyLe.of_eq (supply_entered hentry) (createdAccounts_entered hentry),
-          parent_entered hentry⟩
+          blockState_entered hentry⟩
       obtain ⟨hle, hpar⟩ := hrun
-      have hp : ended.state.parent = state.parent := hpar.trans h1.2
-      refine ⟨?_, (parent_rollbackOnError state ended).trans hp⟩
+      have hp : ended.state.blockState = state.blockState := hpar.trans h1.2
+      refine ⟨?_, (blockState_rollbackOnError state ended).trans hp⟩
       -- A frame that fails rolls back to its snapshot, which gives back the supply of its start.
       rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
       · exact SupplyLe.of_supply_eq (TransactionState.supply_restoreTxState hp)
@@ -361,8 +362,8 @@ theorem processMessage_supplyLe [LawfulGasMeter Meter]
     (fun hp hm hd =>
       -- Preparing a creation keeps the supply, and the deposit of code keeps or lowers it.
       ⟨supplyLe_depositCode ((supplyLe_prepareCreation hp).trans hm.1)
-          (hm.2.trans (parent_prepareCreation hp)) hd,
-        (parent_depositCode hd).trans (hm.2.trans (parent_prepareCreation hp))⟩)
+          (hm.2.trans (blockState_prepareCreation hp)) hd,
+        (blockState_depositCode hd).trans (hm.2.trans (blockState_prepareCreation hp))⟩)
     (fun h => h) n
 
 /-- A call that returns a frame keeps or lowers the supply, at every fork.

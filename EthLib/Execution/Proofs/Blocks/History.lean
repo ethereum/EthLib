@@ -123,8 +123,8 @@ theorem stateTransition_historyOk {chain : BlockChain} {block : Block fork Trans
     HistoryOk (chain.addBlock block post) := by
   obtain ⟨hlinked, last, hlast, hlen⟩ := hok
   obtain ⟨run, -⟩ := stateTransition_steps h
-  obtain ⟨parent, hparent, hnumber, hhash⟩ := checkBlock_link run.checksOk
-  obtain rfl : parent = last := Option.some.inj (hparent.symm.trans hlast)
+  obtain ⟨parent, hblockState, hnumber, hhash⟩ := checkBlock_link run.checksOk
+  obtain rfl : parent = last := Option.some.inj (hblockState.symm.trans hlast)
   have hnew : Linked parent ⟨fork, block.header, block.ommers⟩ :=
     ⟨hnumber, block.header.parentHash, hhash, rfl⟩
   refine ⟨?_, ⟨fork, block.header, block.ommers⟩, BlockChain.addBlock_getLast?, ?_⟩
@@ -270,11 +270,11 @@ theorem blockHash_ancestor {chain : BlockChain} {hashes : List Hash32} {last : R
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hb
     have hnj := hok.number_getElem hlast hj
     have hj1 : j + 1 < chain.recent.length := by omega
-    obtain ⟨-, h', hh', hparent⟩ := hok.1.linked_getElem hj1
+    obtain ⟨-, h', hh', hblockState⟩ := hok.1.linked_getElem hj1
     have hsame : chain.recent[j + 1] = chain.recent[chain.recent.length - (k + 1)] := by
       simp only [show j + 1 = chain.recent.length - (k + 1) by omega]
-    rw [hsame] at hparent
-    rw [hparent]
+    rw [hsame] at hblockState
+    rw [hblockState]
     exact hh'
 
 /-! ## Along a run of blocks -/
@@ -299,13 +299,13 @@ theorem stateTransition_window {chain : BlockChain} {block : Block fork Transact
     (h : stateTransition chain block checkSeal = .ok post) :
     Window chain block.header.number := by
   obtain ⟨run, -⟩ := stateTransition_steps h
-  obtain ⟨parent, hparent, hnumber, -⟩ := checkBlock_link run.checksOk
+  obtain ⟨parent, hblockState, hnumber, -⟩ := checkBlock_link run.checksOk
   intro hashes hhashes n hlt hwin
   rw [hnumber] at hlt hwin ⊢
-  obtain ⟨h, hget, hhash, hwhich, hall⟩ := blockHash_ancestor hok hparent hhashes hlt hwin
+  obtain ⟨h, hget, hhash, hwhich, hall⟩ := blockHash_ancestor hok hblockState hhashes hlt hwin
   refine ⟨h, hget, hhash, ?_, hall⟩
   rcases hwhich with ⟨hn, hh⟩ | hb
-  · exact .inl ⟨parent, hparent, hn, hh⟩
+  · exact .inl ⟨parent, hblockState, hn, hh⟩
   · exact .inr hb
 
 /-- Every block of a run has its window, on the chain that it runs on.

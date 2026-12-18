@@ -34,9 +34,10 @@ private def AllCodes (state : TransactionState) : Prop :=
 private theorem AllCodes.of_same {state state' : TransactionState}
     (code : ∀ hash, state'.getCode hash = state.getCode hash)
     (account : ∀ address, state'.getAccount address = state.getAccount address)
-    (parent : state'.parent = state.parent) (available : AllCodes state) : AllCodes state' :=
+    (sameBlockState : state'.blockState = state.blockState) (available : AllCodes state) :
+    AllCodes state' :=
   ⟨hasCodes_of_getCode code (fun address => .inl (by rw [account])) available.1,
-    hasPreCodes_of_getCode code parent available.2⟩
+    hasPreCodes_of_getCode code sameBlockState available.2⟩
 
 /-- A record of a read keeps every code. -/
 private theorem AllCodes.recordAccountRead {state : TransactionState} (address : Address)

@@ -92,15 +92,15 @@ theorem delegate_isOk (state : TransactionState) :
 
 /-- Taking an authorization changes no account, storage or transient storage but the authority's.
 
-It also keeps the block of the state. -/
+It also keeps the block state. -/
 theorem sameOutside_delegate {state state' : TransactionState} {refund : Nat}
     (h : delegate fork state authority auth = .ok (state', refund)) :
-    SameOutside [authority] state state' ∧ state'.parent = state.parent := by
+    SameOutside [authority] state state' ∧ state'.blockState = state.blockState := by
   obtain ⟨coded, hcode, h⟩ := bind_ok_iff.mp h
   obtain ⟨bumped, hnonce, h⟩ := bind_ok_iff.mp h
   cases h
   exact ⟨((sameOutside_setCode hcode).trans (sameOutside_incrementNonce hnonce)).mono (by simp),
-    (parent_incrementNonce hnonce).trans (parent_setCode hcode)⟩
+    (blockState_incrementNonce hnonce).trans (blockState_setCode hcode)⟩
 
 /-- Taking an authorization keeps the code under every hash but the hash of the code it sets. -/
 theorem getCode_delegate_of_ne {state state' : TransactionState} {refund : Nat}

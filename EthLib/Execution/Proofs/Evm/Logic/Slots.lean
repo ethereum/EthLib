@@ -87,7 +87,7 @@ structure Agrees (touched : List (Address × U256)) (moved remade : List Address
   code : ∀ address, address ∉ remade → state.getCode (state.getAccount address).codeHash =
     base.getCode (base.getAccount address).codeHash
   /-- The block is that of the base state. -/
-  parent : state.parent = base.parent
+  blockState : state.blockState = base.blockState
 
 namespace Agrees
 
@@ -113,7 +113,7 @@ theorem mono (h : Agrees touched moved remade base accessed state keys)
     fun address hm hr => h.account address (fun hm' => hm (subMoved address hm'))
       fun hr' => hr (subRemade address hr'),
     fun address hr => h.shape address fun hr' => hr (subRemade address hr'),
-    fun address hr => h.code address fun hr' => hr (subRemade address hr'), h.parent⟩
+    fun address hr => h.code address fun hr' => hr (subRemade address hr'), h.blockState⟩
 
 /-- Agreement composes, outside both lists of slots and both lists of addresses of each kind. -/
 theorem trans (h : Agrees touched moved remade base accessed state keys)
@@ -136,7 +136,7 @@ theorem trans (h : Agrees touched moved remade base accessed state keys)
       (h.shape address fun hr' => hr (List.mem_append_right _ hr')),
     fun address hr => (h'.code address fun hr' => hr (List.mem_append_left _ hr')).trans
       (h.code address fun hr' => hr (List.mem_append_right _ hr')),
-    h'.parent.trans h.parent⟩
+    h'.blockState.trans h.blockState⟩
 
 /-- Outside the remade addresses, an account exists exactly when it does in the base state. -/
 theorem isSome (h : Agrees touched moved remade base accessed state keys) {address : Address}
@@ -299,7 +299,7 @@ theorem Agrees.touch {fact' : SlotFact} {moved remade : List Address}
     -- The code of every hash stays.
     (hcode : ∀ hash, state'.getCode hash = state.getCode hash)
     -- The block stays.
-    (hparent : state'.parent = state.parent) :
+    (hblockState : state'.blockState = state.blockState) :
     -- After the access, the state agrees with the base outside the slots of the new facts.
     Agrees ((touch fact' slots).map SlotFact.slot) moved remade base accessed state' keys' :=
   ⟨fun address key hu => by
@@ -315,7 +315,7 @@ theorem Agrees.touch {fact' : SlotFact} {moved remade : List Address}
     fun address hr => by
       rw [TransactionState.getAccount, haccount, hcode]
       exact h.code address hr,
-    hparent.trans h.parent⟩
+    hblockState.trans h.blockState⟩
 
 /-- From Berlin, SLOAD of the key of a fact of the account of the frame pushes its word now. -/
 theorem sload_stored
@@ -416,7 +416,7 @@ theorem sstore_stored
     simp
   have hacc : (evm.state.getAccountOptional message.currentTarget).isSome = true := by
     rw [hagree.isSome (List.not_mem_nil)]; exact hbase
-  obtain ⟨state', hnew, hothers, horig, haccount, hcode, hparent, hrule⟩ := sstore_of_account
+  obtain ⟨state', hnew, hothers, horig, haccount, hcode, hblockState, hrule⟩ := sstore_of_account
     hfork hlt hbyte hstatic hcold hstipend
     (by rw [sstoreTotalCost_of_lt hglam, ho, hc]; exact hgas) hacc
   rw [sstoreTotalCost_of_lt hglam] at hrule
@@ -450,7 +450,7 @@ theorem sstore_stored
         rw [← haddress]; exact h.imp Ne.symm Ne.symm))
       (fun _ _ h => mem_insert_getD_of_ne evm.substate
         ((by rw [← haddress]; exact h : _ ∨ _).imp Ne.symm Ne.symm))
-      horig haccount hcode hparent)⟩
+      horig haccount hcode hblockState)⟩
 
 /-- From Byzantium, RETURNDATASIZE pushes the size of the return data, for 2 gas.
 

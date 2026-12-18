@@ -33,7 +33,7 @@ structure SystemCallOutput where
 
 /-- The block state, with the writes of the call. -/
 def SystemCallOutput.block (output : SystemCallOutput) : BlockState :=
-  output.state.incorporateTxIntoBlock.parent
+  output.state.incorporateTxIntoBlock.blockState
 
 /-- Make a system call to `target` with the data `data`, on the block state `block` at `fork`.
 

@@ -140,8 +140,8 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
   rw [processCreateMessage_unfold] at h
   obtain ⟨prepared, hp, h⟩ := bind_ok_iff.mp h
   obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-  have hparent : evm.state.parent = state.parent :=
-    (parent_processMessage hrun).trans (parent_prepareCreation hp)
+  have hblockState : evm.state.blockState = state.blockState :=
+    (blockState_processMessage hrun).trans (blockState_prepareCreation hp)
   dsimp only at h
   split at h
   · cases h
@@ -153,7 +153,7 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
   -- Each way the deposit fails rolls back to the snapshot, code included.
   --
   -- The one way that writes the code ends with no error.
-  have restored := State.TransactionState.readsAs_restoreTxState hparent
+  have restored := State.TransactionState.readsAs_restoreTxState hblockState
   split at hdeposit
   · cases hdeposit
     exact restored
@@ -1281,16 +1281,17 @@ theorem block_of_output
     out.block.applyChanges.getStorage address key = out.state.getStorage address key ∧
     -- It holds each code that the transaction leaves.
     out.block.applyChanges.getCode codeHash = out.state.getCode codeHash := by
-  have hparent : State.TransactionState.ofBlock out.block = out.state.incorporateTxIntoBlock := rfl
+  have hblockState : State.TransactionState.ofBlock out.block = out.state.incorporateTxIntoBlock :=
+    rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hparent, getAccountOptional_incorporateTxIntoBlock]
-  · rw [hparent, getStorage_incorporateTxIntoBlock]
-  · rw [hparent, getCode_incorporateTxIntoBlock]
-  · rw [hparent, getTransientStorage_incorporateTxIntoBlock]
-  · rw [State.BlockState.getAccountOptional_applyChanges, hparent,
+  · rw [hblockState, getAccountOptional_incorporateTxIntoBlock]
+  · rw [hblockState, getStorage_incorporateTxIntoBlock]
+  · rw [hblockState, getCode_incorporateTxIntoBlock]
+  · rw [hblockState, getTransientStorage_incorporateTxIntoBlock]
+  · rw [State.BlockState.getAccountOptional_applyChanges, hblockState,
       getAccountOptional_incorporateTxIntoBlock]
-  · rw [State.BlockState.getStorage_applyChanges, hparent, getStorage_incorporateTxIntoBlock]
-  · rw [State.BlockState.getCode_applyChanges, hparent, getCode_incorporateTxIntoBlock]
+  · rw [State.BlockState.getStorage_applyChanges, hblockState, getStorage_incorporateTxIntoBlock]
+  · rw [State.BlockState.getCode_applyChanges, hblockState, getCode_incorporateTxIntoBlock]
 
 /-- A transaction whose message fails changes the block only at a few addresses. -/
 theorem processTransaction_block_sameOutside_of_error {env : BlockEnvironment fork}
@@ -1307,11 +1308,12 @@ theorem processTransaction_block_sameOutside_of_error {env : BlockEnvironment fo
       (State.TransactionState.ofBlock block) (State.TransactionState.ofBlock out.block) := by
   intro address hnot
   obtain ⟨haccount, hstorage, -⟩ := processTransaction_sameOutside_of_error h failed address hnot
-  have hparent : State.TransactionState.ofBlock out.block = out.state.incorporateTxIntoBlock := rfl
+  have hblockState : State.TransactionState.ofBlock out.block = out.state.incorporateTxIntoBlock :=
+    rfl
   refine ⟨?_, fun key => ?_, fun key => ?_⟩
-  · rw [hparent, getAccountOptional_incorporateTxIntoBlock, haccount]
-  · rw [hparent, getStorage_incorporateTxIntoBlock, hstorage key]
-  · rw [hparent, getTransientStorage_incorporateTxIntoBlock]
+  · rw [hblockState, getAccountOptional_incorporateTxIntoBlock, haccount]
+  · rw [hblockState, getStorage_incorporateTxIntoBlock, hstorage key]
+  · rw [hblockState, getTransientStorage_incorporateTxIntoBlock]
     rfl
 
 end EthLib.Execution.Transactions

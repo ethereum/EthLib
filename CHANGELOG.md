@@ -5198,6 +5198,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the state of a transaction names the block state that it runs on ([#6712](https://github.com/ethereum/EthLib/pull/6712)).
+  The field `TransactionState.parent` (`Execution/State/Tracker.lean`) becomes `TransactionState.blockState`, and the binder of `TransactionState.ofBlock` becomes `blockState`.
+  Each theorem named `parent_X` about a transaction state becomes `blockState_X`, such as `TransactionState.parent_setStorage` → `TransactionState.blockState_setStorage` and `parent_runFrame` → `blockState_runFrame`; `buyGas_parent`, `processMessage_parent` and `stepRules_parent` become `buyGas_blockState`, `processMessage_blockState` and `stepRules_blockState`.
+  `TransactionState.ReadsMore.parent` and `StaticStep.parent` become `TransactionState.ReadsMore.blockState` and `StaticStep.blockState`, and `KeepsParent` becomes `KeepsBlockState`.
+  `ParentResult`, `parentResult_step` and `keepsParent_processRunner` become `BlockStateResult`, `blockStateResult_step` and `keepsBlockState_processRunner`, and the module `Execution/Proofs/Evm/Call/Parent.lean` becomes `Execution/Proofs/Evm/Call/BlockState.lean`.
+  The `parent` fields of `TransactionState.AgreesOn`, `StaticTouchStep`, `CreatesFresh`, `RebuildEnd`, `Followable`, `KeepsIf` and `Agrees` become `blockState`.
+  The explicit hypothesis named `parent` of the rollback and certificate lemmas, and of the `RunBurns` rules, becomes `sameBlockState`.
+  No definition computes anything new, and no statement changes, up to these names.
 - In Lean, the counts of the votes of the payload committee for a block come as a structure with named fields ([#6718](https://github.com/ethereum/EthLib/pull/6718)).
   `PtcCounts` (new, `Consensus/BeaconApi/Debug.lean`) holds `attesterCount`, `availabilityYesCount` and `dataAvailabilityYesCount`, which `ptcCounts` returns in place of a triple.
   A caller reads them by name instead of `.1`, `.2.1` and `.2.2`.

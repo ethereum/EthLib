@@ -230,7 +230,7 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     exact ⟨(kc.1.2 hne).trans (hrun.1.trans htail.1), fun hx =>
       htail.2 (unmarked_incorporateChild (kc.2.2 hne hx) (hrun.2 (kc.2.2 hne hx)))⟩
   | bodyFrame selected _ ih => exact ih (fun r hr => away r (.body selected hr)) trivial
-  | @call message state entry substate entrySubstate meter ended log entered _ parent ih =>
+  | @call message state entry substate entrySubstate meter ended log entered _ sameBlockState ih =>
     have hrun := ih (fun r hr => away r (.call entered hr)) trivial
     simp only [BurnStart.state, BurnStart.substate, startFrame] at hrun ⊢
     have hentry := keptOrWipedEmpty_entered entered funded
@@ -241,10 +241,10 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     refine ⟨?_, hrun.2⟩
     rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
     · -- A call that fails gives back the state it was sent from.
-      exact .of_sameOutside (sameOutside_restoreTxState parent) List.not_mem_nil
+      exact .of_sameOutside (sameOutside_restoreTxState sameBlockState) List.not_mem_nil
     · exact hentry.trans hrun.1
   | @createRollback message state prepared substate meter evm after log preparation run deposit
-      rolled parent ih =>
+      rolled sameBlockState ih =>
     obtain ⟨frame, hm, hreach⟩ := run.reaches_initFrame preparation funded.2
     have htarget : message.currentTarget ≠ address := hm ▸ away frame hreach
     have hrun := ih (fun r hr => away r (.create preparation hr)) fun ht hv hc => by
@@ -252,7 +252,7 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
       exact funded.1 ht hv hc
     simp only [BurnStart.state, BurnStart.substate] at hrun ⊢
     rw [rolled, (createdAccounts_depositCode deposit).2]
-    exact ⟨.of_sameOutside (sameOutside_restoreTxState parent) List.not_mem_nil, hrun.2⟩
+    exact ⟨.of_sameOutside (sameOutside_restoreTxState sameBlockState) List.not_mem_nil, hrun.2⟩
   | @createKeep message state prepared substate meter evm after log preparation run deposit
       kept ih =>
     obtain ⟨frame, hm, hreach⟩ := run.reaches_initFrame preparation funded.2

@@ -55,13 +55,13 @@ theorem keepsFollowable_rebuildReady {fork : Fork} (hfork : .dencun ≤ fork) (p
   refine ⟨?_, ?_, ?_⟩
   · intro block target data out ready h
     have valid := systemCall_rebuildState hsd ready.code ready.delegations h
-    exact ⟨valid.parent, valid.rebuildReady ready, valid.followable ready.plain⟩
+    exact ⟨valid.blockState, valid.rebuildReady ready, valid.followable ready.plain⟩
   · intro gas block tx included out ready _ h
     have valid := processTransaction_rebuildEnd hfork ready.code ready.delegations h
-    exact ⟨valid.parent, valid.rebuildReady ready, valid.followable ready.plain⟩
+    exact ⟨valid.blockState, valid.rebuildReady ready, valid.followable ready.plain⟩
   · intro block withdrawals tx ready h
     have valid := withdrawalState_rebuildState ready.code ready.delegations h
-    exact ⟨valid.parent, valid.rebuildReady ready, valid.followable ready.plain⟩
+    exact ⟨valid.blockState, valid.rebuildReady ready, valid.followable ready.plain⟩
 
 /-- From Glamsterdam, the list that the header commits to rebuilds the state after the block. -/
 theorem stateTransition_rebuild_of_wipeAllowed

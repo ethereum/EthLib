@@ -80,7 +80,7 @@ namespace TransactionState
 
 /-- Two transaction states carry the same writes, wipes, transient storage, creations and reads.
 
-Only their parent block states may differ. -/
+Only their block states may differ. -/
 structure SameTracker (tx other : TransactionState) : Prop where
   /-- Both states have the same written accounts. -/
   accountWrites : other.accountWrites = tx.accountWrites
@@ -128,11 +128,11 @@ end SameTracker
 
 /-- Two transaction states agree on three sets of addresses, slots and code hashes.
 
-Their parent block states agree there, and both states carry the same tracker. -/
+Their block states agree there, and both states carry the same tracker. -/
 structure AgreesOn (account : Address → Prop) (slot : Address → Bytes32 → Prop)
     (code : Hash32 → Prop) (tx other : TransactionState) : Prop where
-  /-- Their parent block states agree on the three sets. -/
-  parent : BlockState.AgreesOn account slot code tx.parent other.parent
+  /-- Their block states agree on the three sets. -/
+  blockState : BlockState.AgreesOn account slot code tx.blockState other.blockState
   /-- Both transaction states carry the same tracker. -/
   tracker : SameTracker tx other
 
@@ -151,19 +151,19 @@ variable {account : Address → Prop} {slot : Address → Bytes32 → Prop}
 theorem refl (account : Address → Prop) (slot : Address → Bytes32 → Prop)
     (code : Hash32 → Prop) (tx : TransactionState) :
     AgreesOn account slot code tx tx :=
-  ⟨.refl account slot code tx.parent, .refl tx⟩
+  ⟨.refl account slot code tx.blockState, .refl tx⟩
 
 /-- Agreement of transaction states is symmetric. -/
 theorem symm (h : AgreesOn account slot code tx other) :
     AgreesOn account slot code other tx :=
-  ⟨h.parent.symm, h.tracker.symm⟩
+  ⟨h.blockState.symm, h.tracker.symm⟩
 
 /-- Agreement of transaction states is transitive. -/
 theorem trans {a b c : TransactionState}
     (hab : AgreesOn account slot code a b)
     (hbc : AgreesOn account slot code b c) :
     AgreesOn account slot code a c :=
-  ⟨hab.parent.trans hbc.parent, hab.tracker.trans hbc.tracker⟩
+  ⟨hab.blockState.trans hbc.blockState, hab.tracker.trans hbc.tracker⟩
 
 /-- Agreement on some sets implies agreement on any of their subsets. -/
 theorem mono {account' : Address → Prop} {slot' : Address → Bytes32 → Prop}
@@ -171,7 +171,7 @@ theorem mono {account' : Address → Prop} {slot' : Address → Bytes32 → Prop
     (ha : ∀ x, account' x → account x) (hs : ∀ x k, slot' x k → slot x k)
     (hc : ∀ x, code' x → code x) :
     AgreesOn account' slot' code' tx other :=
-  ⟨h.parent.mono ha hs hc, h.tracker⟩
+  ⟨h.blockState.mono ha hs hc, h.tracker⟩
 
 /-- Two fresh transaction states agree when their block states do. -/
 theorem ofBlock {block block' : BlockState}
@@ -188,8 +188,8 @@ Lookups inside the agreed sets, or at what the tracker wrote, give the same valu
 theorem getPreStateAccountOptional_eq (h : AgreesOn account slot code tx other)
     {address : Address} (ha : account address) :
     other.getPreStateAccountOptional address = tx.getPreStateAccountOptional address := by
-  have hparent := h.parent.account address ha
-  simpa [getAccountOptional, TransactionState.ofBlock, getPreStateAccountOptional] using hparent
+  have hblockState := h.blockState.account address ha
+  simpa [getAccountOptional, TransactionState.ofBlock, getPreStateAccountOptional] using hblockState
 
 /-- At an agreed address, both states read the same account before the transaction. -/
 theorem getPreStateAccount_eq (h : AgreesOn account slot code tx other)
@@ -249,13 +249,13 @@ theorem getStorage_eq (h : AgreesOn account slot code tx other)
     by_cases hc : address ∈ tx.storageClears
     · simp [hc]
     · simp only [hc, ↓reduceIte]
-      change (TransactionState.ofBlock other.parent).getStorage address key =
-        (TransactionState.ofBlock tx.parent).getStorage address key
+      change (TransactionState.ofBlock other.blockState).getStorage address key =
+        (TransactionState.ofBlock tx.blockState).getStorage address key
       rcases hs with hmem | hmem | hs
       · rw [hw] at hmem
         cases hmem
       · exact absurd hmem hc
-      · exact h.parent.slot address key hs
+      · exact h.blockState.slot address key hs
 
 /-- At an agreed slot or a created account, both read the same word from before the transaction. -/
 theorem getStorageOriginal_eq (h : AgreesOn account slot code tx other)
@@ -267,11 +267,11 @@ theorem getStorageOriginal_eq (h : AgreesOn account slot code tx other)
   by_cases hc : address ∈ tx.createdAccounts
   · simp [hc]
   · simp only [hc, ↓reduceIte]
-    change (TransactionState.ofBlock other.parent).getStorage address key =
-      (TransactionState.ofBlock tx.parent).getStorage address key
+    change (TransactionState.ofBlock other.blockState).getStorage address key =
+      (TransactionState.ofBlock tx.blockState).getStorage address key
     rcases hs with hmem | hs
     · exact absurd hmem hc
-    · exact h.parent.slot address key hs
+    · exact h.blockState.slot address key hs
 
 /-- Both states read the same transient storage word at every address and key. -/
 theorem getTransientStorage_eq (h : AgreesOn account slot code tx other)
@@ -294,7 +294,7 @@ theorem getCode_eq (h : AgreesOn account slot code tx other) {codeHash : Hash32}
       · exact absurd he hempty
       · rw [Std.ExtTreeMap.mem_iff_isSome_getElem?, hw] at hmem
         cases hmem
-      · simpa [getCode, TransactionState.ofBlock, hempty] using h.parent.code codeHash hc
+      · simpa [getCode, TransactionState.ofBlock, hempty] using h.blockState.code codeHash hc
 
 /-- At a written or agreed address, deployability agrees, since [EIP-684][eip684] reads the account.
 
@@ -314,7 +314,7 @@ theorem recordAccountRead (h : AgreesOn account slot code tx other)
     (address : Address) :
     AgreesOn account slot code (tx.recordAccountRead address)
       (other.recordAccountRead address) := by
-  refine ⟨h.parent, ?_⟩
+  refine ⟨h.blockState, ?_⟩
   obtain ⟨aw, sw, cw, ca, sc, ts, ar, sr⟩ := h.tracker
   exact ⟨aw, sw, cw, ca, sc, ts, by simp [TransactionState.recordAccountRead, ar], sr⟩
 
@@ -323,7 +323,7 @@ theorem recordStorageRead (h : AgreesOn account slot code tx other)
     (address : Address) (key : Bytes32) :
     AgreesOn account slot code (tx.recordStorageRead address key)
       (other.recordStorageRead address key) := by
-  refine ⟨h.parent, ?_⟩
+  refine ⟨h.blockState, ?_⟩
   obtain ⟨aw, sw, cw, ca, sc, ts, ar, sr⟩ := h.tracker
   exact ⟨aw, sw, cw, ca, sc, ts, ar, by simp [TransactionState.recordStorageRead, sr]⟩
 
@@ -331,7 +331,7 @@ theorem recordStorageRead (h : AgreesOn account slot code tx other)
 theorem withReadsOf {reads reads' : TransactionState}
     (h : AgreesOn account slot code tx other) (hr : SameTracker reads reads') :
     AgreesOn account slot code (tx.withReadsOf reads) (other.withReadsOf reads') := by
-  refine ⟨h.parent, ?_⟩
+  refine ⟨h.blockState, ?_⟩
   obtain ⟨aw, sw, cw, ca, sc, ts, _, _⟩ := h.tracker
   exact ⟨aw, sw, cw, ca, sc, ts, hr.accountReads, hr.storageReads⟩
 
@@ -340,7 +340,7 @@ theorem setAccount (h : AgreesOn account slot code tx other) (address : Address)
     (value : Option Account) :
     AgreesOn account slot code (tx.setAccount address value)
       (other.setAccount address value) := by
-  refine ⟨h.parent, ?_⟩
+  refine ⟨h.blockState, ?_⟩
   obtain ⟨aw, sw, cw, ca, sc, ts, ar, sr⟩ := h.tracker
   exact ⟨by simp [TransactionState.setAccount, aw], sw, cw, ca, sc, ts, ar, sr⟩
 
@@ -349,7 +349,7 @@ theorem markAccountCreated (h : AgreesOn account slot code tx other)
     (address : Address) :
     AgreesOn account slot code (tx.markAccountCreated address)
       (other.markAccountCreated address) := by
-  refine ⟨h.parent, ?_⟩
+  refine ⟨h.blockState, ?_⟩
   obtain ⟨aw, sw, cw, ca, sc, ts, ar, sr⟩ := h.tracker
   exact ⟨aw, sw, cw, by simp [TransactionState.markAccountCreated, ca], sc, ts, ar, sr⟩
 
@@ -358,7 +358,7 @@ theorem setTransientStorage (h : AgreesOn account slot code tx other)
     (address : Address) (key : Bytes32) (value : U256) :
     AgreesOn account slot code (tx.setTransientStorage address key value)
       (other.setTransientStorage address key value) := by
-  refine ⟨h.parent, ?_⟩
+  refine ⟨h.blockState, ?_⟩
   obtain ⟨aw, sw, cw, ca, sc, ts, ar, sr⟩ := h.tracker
   exact ⟨aw, sw, cw, ca, sc, by simp [TransactionState.setTransientStorage, ts], ar, sr⟩
 
@@ -367,7 +367,7 @@ theorem destroyStorage (h : AgreesOn account slot code tx other)
     (address : Address) :
     AgreesOn account slot code (tx.destroyStorage address)
       (other.destroyStorage address) := by
-  refine ⟨h.parent, ?_⟩
+  refine ⟨h.blockState, ?_⟩
   obtain ⟨aw, sw, cw, ca, sc, ts, ar, sr⟩ := h.tracker
   exact ⟨aw, by simp [TransactionState.destroyStorage, sw], cw, ca,
     by simp [TransactionState.destroyStorage, sc], ts, ar,
@@ -428,7 +428,7 @@ theorem setStorage (h : AgreesOn account slot code tx other) {address : Address}
   · simp [hnone]
   · simp only [hnone]
     obtain ⟨aw, sw, cw, ca, sc, ts, ar, sr⟩ := (h.recordAccountRead address).tracker
-    exact ⟨h.parent, aw, by simp [sw], cw, ca, sc, ts, ar, sr⟩
+    exact ⟨h.blockState, aw, by simp [sw], cw, ca, sc, ts, ar, sr⟩
 
 /-- Changing an account at a written or agreed address gives the same outcome and agrees. -/
 theorem modifyState (h : AgreesOn account slot code tx other) (fork : Fork)
@@ -509,7 +509,7 @@ theorem setCode (h : AgreesOn account slot code tx other) (fork : Fork)
   · split
     · exact h
     · obtain ⟨aw, sw, cw, ca, sc, ts, ar, sr⟩ := h.tracker
-      exact ⟨h.parent, aw, sw, by simp [cw], ca, sc, ts, ar, sr⟩
+      exact ⟨h.blockState, aw, sw, by simp [cw], ca, sc, ts, ar, sr⟩
   · split <;> exact ha
 
 /-- Clearing an account at a written or agreed address keeps its balance, outcome and agreement. -/
@@ -525,7 +525,7 @@ theorem restoreTxState {snapshot snapshot' : TransactionState}
     (h : AgreesOn account slot code tx other) (hs : SameTracker snapshot snapshot') :
     AgreesOn account slot code (tx.restoreTxState snapshot)
       (other.restoreTxState snapshot') := by
-  refine ⟨h.parent, ?_⟩
+  refine ⟨h.blockState, ?_⟩
   obtain ⟨_, _, _, ca, _, _, ar, sr⟩ := h.tracker
   exact ⟨hs.accountWrites, hs.storageWrites, hs.codeWrites, ca, hs.storageClears,
     hs.transientStorage, ar, sr⟩

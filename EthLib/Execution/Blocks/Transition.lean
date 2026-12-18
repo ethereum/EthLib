@@ -238,7 +238,7 @@ def runAsTransaction (block : BlockState)
     (step : TransactionState → Except State.StateError TransactionState) :
     Except BlockError BlockState := do
   let tx ← (step (.ofBlock block)).mapError .state
-  return tx.incorporateTxIntoBlock.parent
+  return tx.incorporateTxIntoBlock.blockState
 
 /-- The block state at the start of a body at `fork`, after the DAO transfer if it runs there.
 

@@ -57,7 +57,7 @@ It must keep each nonce or code and the block. -/
 private theorem keepsNonceOrCode_depositCode_of_prepared (hfork : .spuriousDragon ≤ fork)
     {state prepared : TransactionState} {address : Address} {evm after : Evm fork Meter}
     (hp : prepareCreation fork state address = .ok prepared)
-    (hk : KeepsNonceOrCode prepared evm.state) (hpar : evm.state.parent = prepared.parent)
+    (hk : KeepsNonceOrCode prepared evm.state) (hpar : evm.state.blockState = prepared.blockState)
     (htarget : evm.message.currentTarget = address)
     (hd : depositCode fork state evm = .ok after) : KeepsNonceOrCode state after.state := by
   have k0 := keepsNonceOrCode_prepareCreation hp
@@ -68,7 +68,8 @@ private theorem keepsNonceOrCode_depositCode_of_prepared (hfork : .spuriousDrago
   -- So the code it deposits, even empty code, leaves a nonce at the address.
   --
   -- The frame keeps that nonce, so the deposit keeps each nonce or code of the state before.
-  refine keepsNonceOrCode_depositCode (k0.trans hk) (hpar.trans (parent_prepareCreation hp)) ?_ hd
+  refine keepsNonceOrCode_depositCode (k0.trans hk) (hpar.trans
+    (blockState_prepareCreation hp)) ?_ hd
   rw [htarget]
   exact Nat.le_trans hnonce (hk.1 address)
 
@@ -78,7 +79,7 @@ The proofs of the rebuild property and of the slot surplus reuse it.
 
 They also reuse the rules of this relation for a step, a call and a creation. -/
 abbrev KeepsNonceOrCodeFrame (a b : Evm fork Meter) : Prop :=
-  (KeepsNonceOrCode a.state b.state ∧ b.state.parent = a.state.parent) ∧
+  (KeepsNonceOrCode a.state b.state ∧ b.state.blockState = a.state.blockState) ∧
     b.message = a.message ∧ b.code = a.code
 
 /-- A call that keeps each nonce or code and the block, and ends with its own message.
@@ -86,7 +87,7 @@ abbrev KeepsNonceOrCodeFrame (a b : Evm fork Meter) : Prop :=
 It reads no substate and no meter, so it fits the shape of a relation of messages. -/
 abbrev KeepsNonceOrCodeCall (message : Message fork) (state : TransactionState) (_ : Substate)
     (_ : Meter) (ended : Evm fork Meter) : Prop :=
-  (KeepsNonceOrCode state ended.state ∧ ended.state.parent = state.parent) ∧
+  (KeepsNonceOrCode state ended.state ∧ ended.state.blockState = state.blockState) ∧
     ended.message = message
 
 /-- A creation that keeps each nonce or code and the block.
@@ -94,24 +95,25 @@ abbrev KeepsNonceOrCodeCall (message : Message fork) (state : TransactionState) 
 It reads no message, no substate and no meter, so it fits the shape of a relation of messages. -/
 abbrev KeepsNonceOrCodeCreate (_ : Message fork) (state : TransactionState) (_ : Substate)
     (_ : Meter) (ended : Evm fork Meter) : Prop :=
-  KeepsNonceOrCode state ended.state ∧ ended.state.parent = state.parent
+  KeepsNonceOrCode state ended.state ∧ ended.state.blockState = state.blockState
 
 /-- Each write of a step keeps each nonce or code and the block, with the message and the code. -/
 theorem stepRules_keepsNonceOrCodeFrame :
     StepRules fork (KeepsNonceOrCodeFrame (fork := fork) (Meter := Meter)) :=
-  (stepRules_keepsNonceOrCode.and stepRules_parent).and stepRules_messageCode
+  (stepRules_keepsNonceOrCode.and stepRules_blockState).and stepRules_messageCode
 
-/-- A child, a call or a creation, keeps each nonce or code and the block of its caller. -/
+/-- A child, a call or a creation, keeps each nonce or code and the block state of its caller. -/
 private theorem keeps_of_childRelByKind {caller child : Evm fork Meter} {message : Message fork}
     (h : ChildRelByKind (Meter := Meter) KeepsNonceOrCodeCall KeepsNonceOrCodeCreate caller message
       child) :
-    KeepsNonceOrCode caller.state child.state ∧ child.state.parent = caller.state.parent := by
+    KeepsNonceOrCode caller.state child.state ∧
+      child.state.blockState = caller.state.blockState := by
   unfold ChildRelByKind ChildRel at h
   split at h
   · exact h.1
   · exact h
 
-/-- A frame that resumes after a message keeps each nonce or code and the block of the frame before.
+/-- A resumed frame keeps each nonce or code and the block state of the frame before the message.
 
 It also keeps its message and its code. -/
 private theorem keepsNonceOrCodeFrame_resume {evm caller child after : Evm fork Meter}
@@ -160,8 +162,8 @@ theorem keepsNonceOrCodeCall_rollbackOnError {message : Message fork}
     KeepsNonceOrCodeCall message state substate meter (rollbackOnError state ended) :=
   -- A rollback restores the accounts of a snapshot, which kept a nonce or code wherever it had one.
   ⟨⟨keepsNonceOrCode_rollbackOnError ((keepsNonceOrCode_entered hentry).trans hrun.1.1)
-      (hrun.1.2.trans (parent_entered hentry)),
-    (parent_rollbackOnError state ended).trans (hrun.1.2.trans (parent_entered hentry))⟩,
+      (hrun.1.2.trans (blockState_entered hentry)),
+    (blockState_rollbackOnError state ended).trans (hrun.1.2.trans (blockState_entered hentry))⟩,
     (message_rollbackOnError state ended).trans hrun.2.1⟩
 
 /-- From Spurious Dragon, a creation keeps each nonce or code and the block after its deposit.
@@ -176,7 +178,7 @@ theorem keepsNonceOrCodeCreate_depositCode (hfork : .spuriousDragon ≤ fork)
     KeepsNonceOrCodeCreate message state substate meter after :=
   ⟨keepsNonceOrCode_depositCode_of_prepared hfork hp hm.1.1 hm.1.2
       (congrArg (·.currentTarget) hm.2) hd,
-    (parent_depositCode hd).trans (hm.1.2.trans (parent_prepareCreation hp))⟩
+    (blockState_depositCode hd).trans (hm.1.2.trans (blockState_prepareCreation hp))⟩
 
 /-- From Spurious Dragon, every call and creation keeps each nonce or code, whatever the state. -/
 theorem processMessage_keepsNonceOrCode_induction [LawfulGasMeter Meter]

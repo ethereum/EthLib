@@ -35,15 +35,15 @@ variable {fork : Fork} {address : Address} {code : ByteArray} {Inv : (Bytes32 �
 
 /-- A state that joins its block keeps the account and the invariant at `address`. -/
 theorem goodAt_incorporate {tx : TransactionState} (h : GoodAt address code Inv tx) :
-    GoodAt address code Inv (.ofBlock tx.incorporateTxIntoBlock.parent) := by
-  have hacc : (TransactionState.ofBlock tx.incorporateTxIntoBlock.parent).getAccount address =
+    GoodAt address code Inv (.ofBlock tx.incorporateTxIntoBlock.blockState) := by
+  have hacc : (TransactionState.ofBlock tx.incorporateTxIntoBlock.blockState).getAccount address =
       tx.getAccount address := by
     simp only [getAccount]
     exact congrArg (fun o => Option.getD o State.EMPTY_ACCOUNT)
       (getAccountOptional_incorporateTxIntoBlock tx address)
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ := h
   refine ⟨⟨by rw [hacc]; exact hhash, (getCode_incorporateTxIntoBlock tx _).trans hcode⟩, ?_⟩
-  rw [show (TransactionState.ofBlock tx.incorporateTxIntoBlock.parent).getStorage address =
+  rw [show (TransactionState.ofBlock tx.incorporateTxIntoBlock.blockState).getStorage address =
     tx.getStorage address from funext (getStorage_incorporateTxIntoBlock tx address)]
   exact hinv
 

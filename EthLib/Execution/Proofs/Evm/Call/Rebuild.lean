@@ -79,7 +79,7 @@ private theorem DelegationsHaveNonce.congr {tx tx' : TransactionState}
 /-- Incorporating a transaction into its block keeps the delegation property. -/
 theorem DelegationsHaveNonce.ofBlock_incorporateTxIntoBlock {tx : TransactionState}
     (h : DelegationsHaveNonce tx) :
-    DelegationsHaveNonce (.ofBlock tx.incorporateTxIntoBlock.parent) :=
+    DelegationsHaveNonce (.ofBlock tx.incorporateTxIntoBlock.blockState) :=
   h.congr (TransactionState.getAccount_ofBlock_incorporateTxIntoBlock tx)
 
 /-! ## Same writes and the rebuild property -/
@@ -87,7 +87,7 @@ theorem DelegationsHaveNonce.ofBlock_incorporateTxIntoBlock {tx : TransactionSta
 /-- What a transaction state on `block` keeps of the rebuild property, even after its deletions. -/
 structure RebuildEnd (block : BlockState) (tx : TransactionState) : Prop where
   /-- The state runs on `block`. -/
-  parent : tx.parent = block
+  blockState : tx.blockState = block
   /-- Each returned code has the Keccak-256 hash under which it is read. -/
   code : ∀ hash code, tx.getCode hash = .ok code → keccak256 code = hash
   /-- An account with no nonce or code, missing ones too, had none in `block`, wrote no storage. -/
@@ -117,23 +117,23 @@ theorem RebuildState.ofBlock {block : BlockState}
       keccak256 code = hash)
     (delegations : DelegationsHaveNonce (.ofBlock block)) :
     RebuildState block (.ofBlock block) where
-  parent := rfl
+  blockState := rfl
   code := code
   plain _ hnc := ⟨hnc, fun _ => rfl⟩
   clears _ hmem := absurd hmem Std.ExtTreeSet.not_mem_empty
   created _ hmem := absurd hmem Std.ExtTreeSet.not_mem_empty
   delegations := delegations
 
-/-- Same writes on the same block keep the rebuild property, if each created account was plain. -/
+/-- Same writes on the same block state keep the rebuild property, if each creation was plain. -/
 private theorem RebuildState.of_sameWrites_of_created {block : BlockState}
     {tx tx' : TransactionState} (valid : RebuildState block tx) (h : SameWrites tx' tx)
-    (hp : tx'.parent = tx.parent)
+    (hp : tx'.blockState = tx.blockState)
     (hcreated : ∀ address, address ∈ tx'.createdAccounts →
       ¬HasNonceOrCode (TransactionState.ofBlock block) address) :
     RebuildState block tx' where
   created := hcreated
   delegations := valid.delegations.congr (h.getAccount hp)
-  parent := hp.trans valid.parent
+  blockState := hp.trans valid.blockState
   code hash code hread := valid.code hash code ((h.getCode hp hash).symm.trans hread)
   clears address hmem := valid.clears address (h.storageClears ▸ hmem)
   plain address hnc := by
@@ -144,9 +144,9 @@ private theorem RebuildState.of_sameWrites_of_created {block : BlockState}
     rw [h.storageWrites]
     exact hslot key
 
-/-- Same writes on the same block, with the same created accounts, keep the rebuild property. -/
+/-- Same writes and created accounts on the same block state keep the rebuild property. -/
 theorem RebuildState.of_sameWrites {block : BlockState} {tx tx' : TransactionState}
-    (valid : RebuildState block tx) (h : SameWrites tx' tx) (hp : tx'.parent = tx.parent)
+    (valid : RebuildState block tx) (h : SameWrites tx' tx) (hp : tx'.blockState = tx.blockState)
     (hc : tx'.createdAccounts = tx.createdAccounts) : RebuildState block tx' :=
   valid.of_sameWrites_of_created h hp fun address hmem => valid.created address (hc ▸ hmem)
 
@@ -161,7 +161,7 @@ theorem RebuildState.restoreTxState {block : BlockState} {tx snapshot : Transact
     (vsnap : RebuildState block snapshot) (vtx : RebuildState block tx) :
     RebuildState block (tx.restoreTxState snapshot) :=
   vsnap.of_sameWrites_of_created (sameWrites_restoreTxState tx snapshot)
-    (vtx.parent.trans vsnap.parent.symm) vtx.created
+    (vtx.blockState.trans vsnap.blockState.symm) vtx.created
 
 /-- An unwritten storage slot reads its value in the block, if each wipe hid only zero words.
 
@@ -186,7 +186,7 @@ theorem RebuildEnd.getStorage_of_slot_eq_none {block : BlockState} {tx : Transac
     rfl
   rw [hof address key]
   unfold TransactionState.getStorage
-  simp only [hslot, valid.parent]
+  simp only [hslot, valid.blockState]
   split
   · rename_i hmem
     have h0 := hwipe address hmem key
@@ -253,7 +253,7 @@ theorem RebuildEnd.wipes_zero {pre : State.State} {block : BlockState} {tx : Tra
 /-- After a transaction state with the rebuild property, the block state stays ready. -/
 theorem RebuildEnd.rebuildReady {pre : State.State} {block : BlockState} {tx : TransactionState}
     (valid : RebuildEnd block tx) (ready : RebuildReady pre block) :
-    RebuildReady pre tx.incorporateTxIntoBlock.parent := by
+    RebuildReady pre tx.incorporateTxIntoBlock.blockState := by
   refine ⟨fun hash code read => ?_, valid.delegations.ofBlock_incorporateTxIntoBlock,
     fun address hnc => ?_⟩
   · change tx.incorporateTxIntoBlock.getCode hash = .ok code at read
@@ -278,7 +278,7 @@ theorem RebuildEnd.rebuildReady {pre : State.State} {block : BlockState} {tx : T
       unfold TransactionState.getStorage TransactionState.ofBlock
       have hempty : (∅ : State.StorageMap).slot address key = none := rfl
       have hnot : address ∉ (∅ : Std.ExtTreeSet Address) := Std.ExtTreeSet.not_mem_empty
-      simp only [hslot key, hclear, valid.parent, hempty, hnot, ↓reduceIte]
+      simp only [hslot key, hclear, valid.blockState, hempty, hnot, ↓reduceIte]
     rw [hsame]
     exact hword key
 
@@ -320,7 +320,7 @@ theorem RebuildState.setStorage {block : BlockState} {tx tx' : TransactionState}
     simp only [TransactionState.getAccount, TransactionState.getAccountOptional_setStorage h]
   refine ⟨?_, keepsNonceOrCode_setStorage h⟩
   obtain ⟨-, rfl⟩ := (TransactionState.setStorage_eq_ok_iff ..).1 h
-  refine ⟨⟨valid.parent, valid.code, fun other hnot => ?_, valid.clears,
+  refine ⟨⟨valid.blockState, valid.code, fun other hnot => ?_, valid.clears,
     valid.delegations.congr hacc⟩, valid.created⟩
   have hnot' : ¬HasNonceOrCode tx other :=
     fun hc => hnot ((HasNonceOrCode.congr (hacc other)).mpr hc)
@@ -336,7 +336,7 @@ theorem RebuildState.setTransientStorage {block : BlockState} {tx : TransactionS
     (valid : RebuildState block tx) (address : Address) (key : Bytes32) (value : U256) :
     RebuildState block (tx.setTransientStorage address key value) ∧
       KeepsNonceOrCode tx (tx.setTransientStorage address key value) :=
-  ⟨⟨⟨valid.parent, valid.code, valid.plain, valid.clears,
+  ⟨⟨⟨valid.blockState, valid.code, valid.plain, valid.clears,
       valid.delegations.congr fun _ => rfl⟩, valid.created⟩,
     keepsNonceOrCode_setTransientStorage tx address key value⟩
 
@@ -360,7 +360,7 @@ theorem RebuildState.touchAccount {block : BlockState} {tx : TransactionState}
   have hcreated : (tx.touchAccount address).createdAccounts = tx.createdAccounts := by
     unfold TransactionState.touchAccount
     split <;> rfl
-  refine ⟨⟨⟨(TransactionState.parent_touchAccount tx address).trans valid.parent,
+  refine ⟨⟨⟨(TransactionState.blockState_touchAccount tx address).trans valid.blockState,
       fun hash code hread => valid.code hash code
         ((TransactionState.getCode_touchAccount tx address hash).symm.trans hread),
       fun other hnot => by
@@ -387,7 +387,8 @@ theorem RebuildState.incrementNonce {block : BlockState} {tx tx' : TransactionSt
     rw [hself]
     exact Nat.succ_le_succ (Nat.zero_le _)
   refine ⟨?_, keepsNonceOrCode_incrementNonce h, hnc_self⟩
-  have hp : tx'.parent = block := (TransactionState.parent_incrementNonce h).trans valid.parent
+  have hp : tx'.blockState = block :=
+    (TransactionState.blockState_incrementNonce h).trans valid.blockState
   have hclears : tx'.storageClears = tx.storageClears := by subst htx'; rfl
   have hwrites : tx'.storageWrites = tx.storageWrites := by subst htx'; rfl
   have hcreated : tx'.createdAccounts = tx.createdAccounts := by subst htx'; rfl
@@ -417,7 +418,8 @@ theorem RebuildState.createEther {block : BlockState} {tx tx' : TransactionState
     RebuildState block tx' ∧ KeepsNonceOrCode tx tx' := by
   have hk := keepsNonceOrCode_createEther h
   refine ⟨?_, hk⟩
-  have hp : tx'.parent = block := (TransactionState.parent_createEther h).trans valid.parent
+  have hp : tx'.blockState = block :=
+    (TransactionState.blockState_createEther h).trans valid.blockState
   have hempty_of_empty := getAccount_eq_empty_of_createEther h
   refine ⟨⟨hp, fun hash code hread => valid.code hash code
       ((TransactionState.getCode_modifyState h) ▸ hread), ?_, ?_,
@@ -494,7 +496,8 @@ private theorem RebuildState.modifyState_of_hasNonceOrCode {block : BlockState}
     unfold HasNonceOrCode
     rw [hself]
     exact hkeeps account hf
-  have hp : tx'.parent = block := (TransactionState.parent_modifyState h).trans valid.parent
+  have hp : tx'.blockState = block :=
+    (TransactionState.blockState_modifyState h).trans valid.blockState
   have hclears : tx'.storageClears = tx.storageClears := by subst htx'; rfl
   have hwrites : tx'.storageWrites = tx.storageWrites := by subst htx'; rfl
   have hcreated : tx'.createdAccounts = tx.createdAccounts := by subst htx'; rfl
@@ -573,7 +576,7 @@ private theorem RebuildState.destroyStorage_markAccountCreated {block : BlockSta
   have hacc : ∀ other,
       ((tx.destroyStorage address).markAccountCreated address).getAccount other =
         tx.getAccount other := fun _ => rfl
-  refine ⟨⟨valid.parent, valid.code, ?_, ?_, valid.delegations.congr hacc⟩, ?_⟩
+  refine ⟨⟨valid.blockState, valid.code, ?_, ?_, valid.delegations.congr hacc⟩, ?_⟩
   · intro other hnot
     obtain ⟨hb0, hslot⟩ := valid.plain other hnot
     refine ⟨hb0, fun key => ?_⟩
@@ -644,7 +647,7 @@ theorem RebuildState.setCode {block : BlockState} {tx tx' : TransactionState}
     let mid : TransactionState :=
       { tx with codeWrites := tx.codeWrites.insert (keccak256 code) code }
     have hmid : RebuildState block mid :=
-      ⟨⟨valid.parent,
+      ⟨⟨valid.blockState,
         fun hash bytes hread => by
           rw [← TransactionState.getCode_modifyState h] at hread
           exact hcode hash bytes hread,
@@ -664,7 +667,8 @@ theorem RebuildState.depositCode {block : BlockState} {snapshot : TransactionSta
     (hnonce : 1 ≤ (evm.state.getAccount evm.message.currentTarget).nonce)
     (h : depositCode fork snapshot evm = .ok after) :
     RebuildState block after.state ∧ KeepsNonceOrCode snapshot after.state := by
-  refine ⟨?_, keepsNonceOrCode_depositCode hk (vevm.parent.trans vsnap.parent.symm) hnonce h⟩
+  refine ⟨?_, keepsNonceOrCode_depositCode hk
+    (vevm.blockState.trans vsnap.blockState.symm) hnonce h⟩
   obtain ⟨-, -, hcases⟩ := depositCode_cases h
   rcases hcases with hrest | hsame | hset
   · rw [hrest]
@@ -689,7 +693,7 @@ theorem RebuildState.rollbackOnError {block : BlockState} {snapshot : Transactio
     (vended : RebuildState block ended.state) (hk : KeepsNonceOrCode snapshot ended.state) :
     RebuildState block (rollbackOnError snapshot ended).state ∧
       KeepsNonceOrCode snapshot (rollbackOnError snapshot ended).state := by
-  refine ⟨?_, keepsNonceOrCode_rollbackOnError hk (vended.parent.trans vsnap.parent.symm)⟩
+  refine ⟨?_, keepsNonceOrCode_rollbackOnError hk (vended.blockState.trans vsnap.blockState.symm)⟩
   rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   · exact vsnap.restoreTxState vended
   · exact vended
@@ -790,11 +794,12 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
                       exact (SameWrites.recordAccountRead paid.state _).trans
                         ⟨by rw [sc.state], by rw [sc.state], by rw [sc.state], by rw [sc.state],
                           by rw [sc.state]⟩)
-                have hp_e2 : e2.state.parent = evm.state.parent := by
+                have hp_e2 : e2.state.blockState = evm.state.blockState := by
                   rw [sc_all.state]
                   obtain ⟨_, ha⟩ := accessAddress_snd (recordAccountRead
                     { paid with returnData := .empty } paid.message.currentTarget) address
-                  change (recordAccountRead (accessAddress _ address).2 address).state.parent = _
+                  change (recordAccountRead
+                    (accessAddress _ address).2 address).state.blockState = _
                   rw [ha]
                   exact sc.state ▸ rfl
                 obtain ⟨hself, hother⟩ := TransactionState.getAccount_incrementNonce hst'

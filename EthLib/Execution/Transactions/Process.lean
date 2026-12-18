@@ -436,7 +436,7 @@ structure TransactionOutput where
 
 /-- The block state, with the writes of the transaction. -/
 def TransactionOutput.block (output : TransactionOutput) : BlockState :=
-  output.state.incorporateTxIntoBlock.parent
+  output.state.incorporateTxIntoBlock.blockState
 
 /-- The state after the end of a transaction at `fork`: the deletions of its accounts.
 

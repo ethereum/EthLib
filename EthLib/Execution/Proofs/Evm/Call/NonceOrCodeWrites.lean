@@ -75,9 +75,9 @@ theorem keepsNonceOrCode_of_getAccountOptional {tx tx' : TransactionState}
   ⟨NonceLe.of_getAccountOptional h, fun address hc =>
     (HasNonceOrCode.congr (by unfold TransactionState.getAccount; rw [h])).mpr hc⟩
 
-/-- Same writes on the same block lower no nonce and keep each nonce or code. -/
+/-- Same writes on the same block state lower no nonce and keep each nonce or code. -/
 theorem SameWrites.keepsNonceOrCode {tx snapshot : TransactionState}
-    (h : SameWrites snapshot tx) (hp : snapshot.parent = tx.parent) :
+    (h : SameWrites snapshot tx) (hp : snapshot.blockState = tx.blockState) :
     KeepsNonceOrCode tx snapshot := by
   refine ⟨fun address => ?_, fun address hnc => ?_⟩
   · rw [h.getAccount hp address]
@@ -237,11 +237,11 @@ theorem keepsNonceOrCode_prepareCreation {state prepared : TransactionState} {ad
 
 /-- A deposit of code keeps each nonce or code of the snapshot before a creation.
 
-The frame of the creation must keep them, on the block of the snapshot.
+The frame of the creation must keep them, on the block state of the snapshot.
 
 The address of the creation must have a positive nonce when the frame ends. -/
 theorem keepsNonceOrCode_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
-    (hk : KeepsNonceOrCode snapshot evm.state) (hp : evm.state.parent = snapshot.parent)
+    (hk : KeepsNonceOrCode snapshot evm.state) (hp : evm.state.blockState = snapshot.blockState)
     (hnonce : 1 ≤ (evm.state.getAccount evm.message.currentTarget).nonce)
     (h : depositCode fork snapshot evm = .ok after) :
     KeepsNonceOrCode snapshot after.state := by
@@ -273,9 +273,10 @@ theorem keepsNonceOrCode_entered {message : Message fork} {state entry : Transac
 
 /-- A rollback to a snapshot keeps each nonce or code of it, when the frame kept them.
 
-The frame must end on the block of the snapshot. -/
+The frame must end on the block state of the snapshot. -/
 theorem keepsNonceOrCode_rollbackOnError {snapshot : TransactionState} {ended : Evm fork Meter}
-    (hk : KeepsNonceOrCode snapshot ended.state) (hp : ended.state.parent = snapshot.parent) :
+    (hk : KeepsNonceOrCode snapshot ended.state)
+      (hp : ended.state.blockState = snapshot.blockState) :
     KeepsNonceOrCode snapshot (rollbackOnError snapshot ended).state := by
   rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   · -- The restored state has the accounts of the snapshot.

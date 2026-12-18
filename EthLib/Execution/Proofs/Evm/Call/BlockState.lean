@@ -3,9 +3,9 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.StepRules
 
 /-!
-# Proofs: every message keeps the block of the state
+# Proofs: every message keeps the block state
 
-The block of a transaction state is the state before the block, with the writes of the block so far.
+The block state of a transaction is the state before the block, with the block's writes so far.
 -/
 
 @[expose] public section
@@ -19,112 +19,114 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## The writes of the state -/
 
-/-- A successful move of the balance of a destroyed account keeps the block of the state. -/
-theorem parent_selfdestructTransfer {tx tx' : TransactionState} {originator beneficiary : Address}
+/-- A successful move of the balance of a destroyed account keeps the block state. -/
+theorem blockState_selfdestructTransfer {tx tx' : TransactionState}
+    {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
-    tx'.parent = tx.parent := by
+    tx'.blockState = tx.blockState := by
   rcases selfdestructTransfer_eq_ok h with ⟨-, mid, h1, ⟨-, h⟩ | ⟨-, rfl⟩⟩ | ⟨-, mid, h1, h⟩
-  · exact (TransactionState.parent_setAccountBalance h).trans
-      (TransactionState.parent_moveEther h1)
-  · exact TransactionState.parent_moveEther h1
-  · exact (TransactionState.parent_setAccountBalance h).trans
-      (TransactionState.parent_createEther h1)
+  · exact (TransactionState.blockState_setAccountBalance h).trans
+      (TransactionState.blockState_moveEther h1)
+  · exact TransactionState.blockState_moveEther h1
+  · exact (TransactionState.blockState_setAccountBalance h).trans
+      (TransactionState.blockState_createEther h1)
 
-/-- A successful preparation of a creation keeps the block of the state. -/
-theorem parent_prepareCreation {tx tx' : TransactionState} {address : Address}
-    (h : prepareCreation fork tx address = .ok tx') : tx'.parent = tx.parent := by
+/-- A successful preparation of a creation keeps the block state. -/
+theorem blockState_prepareCreation {tx tx' : TransactionState} {address : Address}
+    (h : prepareCreation fork tx address = .ok tx') : tx'.blockState = tx.blockState := by
   rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
-  · exact (TransactionState.parent_incrementNonce h :)
+  · exact (TransactionState.blockState_incrementNonce h :)
   · rfl
 
 omit [GasMeter Meter] in
-/-- The end of a successful SELFDESTRUCT keeps the block of the state. -/
-theorem parent_finishSelfdestruct {beneficiary : Address} {refund : Nat}
+/-- The end of a successful SELFDESTRUCT keeps the block state. -/
+theorem blockState_finishSelfdestruct {beneficiary : Address} {refund : Nat}
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
-    after.state.parent = evm.state.parent := by
+    after.state.blockState = evm.state.blockState := by
   obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
-  exact parent_selfdestructTransfer run.stateOk
+  exact blockState_selfdestructTransfer run.stateOk
 
 /-! ## A step -/
 
-/-- Each write of a step keeps the block of the state, static frame or not. -/
-theorem stepRules_parent :
-    StepRules fork (fun a b : Evm fork Meter => b.state.parent = a.state.parent) where
+/-- Each write of a step keeps the block state, static frame or not. -/
+theorem stepRules_blockState :
+    StepRules fork (fun a b : Evm fork Meter => b.state.blockState = a.state.blockState) where
   trans hab hbc := hbc.trans hab
-  static h := h.parent
-  sstore _ _ _ _ h := TransactionState.parent_setStorage h
+  static h := h.blockState
+  sstore _ _ _ _ h := TransactionState.blockState_setStorage h
   tstore _ _ _ _ := rfl
   log _ hs _ _ _ := by rw [hs]
-  selfdestruct _ _ h := parent_finishSelfdestruct h
-  incrementNonce _ _ _ h := TransactionState.parent_incrementNonce h
+  selfdestruct _ _ h := blockState_finishSelfdestruct h
+  incrementNonce _ _ _ h := TransactionState.blockState_incrementNonce h
   incorporate h := by rw [state_incorporateChild]; exact h
 
-/-- A result of a step from `evm` that keeps the block of the state.
+/-- A result of a step from `evm` that keeps the block state.
 
-The next frame has the block of `evm`.
+The next frame has the block state of `evm`.
 
-A child is sent from a frame with the block of `evm`.
+A child is sent from a frame with the block state of `evm`.
 
-The frame that resumes has it too, when the frame that ends the child has the caller's block. -/
-abbrev ParentResult (evm : Evm fork Meter) : StepResult fork Meter → Prop :=
-  StepResult.Keeps (fun a b => b.state.parent = a.state.parent)
-    (fun caller _ child => child.state.parent = caller.state.parent) evm
+The frame that resumes has it too, when the frame ending the child has the caller's block state.
+-/
+abbrev BlockStateResult (evm : Evm fork Meter) : StepResult fork Meter → Prop :=
+  StepResult.Keeps (fun a b => b.state.blockState = a.state.blockState)
+    (fun caller _ child => child.state.blockState = caller.state.blockState) evm
 
-/-- Every successful step of every frame keeps the block of the state, at every fork.
+/-- Every successful step of every frame keeps the block state, at every fork.
 
 That holds in a static frame too. -/
-theorem parentResult_step {evm : Evm fork Meter} {result : StepResult fork Meter}
-    (h : step fork evm = .ok result) : ParentResult evm result :=
-  stepRules_parent.step h
+theorem blockStateResult_step {evm : Evm fork Meter} {result : StepResult fork Meter}
+    (h : step fork evm = .ok result) : BlockStateResult evm result :=
+  stepRules_blockState.step h
 
 /-! ## A run of a frame -/
 
-/-- A runner of messages that keeps the block of the state.
+/-- A runner of messages that keeps the block state.
 
-It ends each message that it runs successfully with the block of the frame that sends it. -/
-def KeepsParent {bound : Nat} (runChild : MessageRunner fork Meter bound) : Prop :=
-  RunnerEnsures (fun caller _ child => child.state.parent = caller.state.parent) runChild
+It ends each message that it runs successfully with the block state of the frame that sends it. -/
+def KeepsBlockState {bound : Nat} (runChild : MessageRunner fork Meter bound) : Prop :=
+  RunnerEnsures (fun caller _ child => child.state.blockState = caller.state.blockState) runChild
 
-/-- A successful run of a frame keeps the block of the state.
+/-- A successful run of a frame keeps the block state.
 
-The runner of its messages must keep the block. -/
-theorem parent_runFrame [LawfulGasMeter Meter] {bound : Nat}
-    {runChild : MessageRunner fork Meter bound} (runs : KeepsParent runChild)
+The runner of its messages must keep the block state. -/
+theorem blockState_runFrame [LawfulGasMeter Meter] {bound : Nat}
+    {runChild : MessageRunner fork Meter bound} (runs : KeepsBlockState runChild)
     {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
-    after.state.parent = evm.state.parent :=
-  stepRules_parent.runFrame runs h
+    after.state.blockState = evm.state.blockState :=
+  stepRules_blockState.runFrame runs h
 
 /-! ## Messages -/
 
-/-- A successful deposit of code keeps the block of the frame that ends the init code. -/
-theorem parent_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
+/-- A successful deposit of code keeps the block state of the frame that ends the init code. -/
+theorem blockState_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
     (h : depositCode fork snapshot evm = .ok after) :
-    after.state.parent = evm.state.parent := by
+    after.state.blockState = evm.state.blockState := by
   rcases (depositCode_cases h).2.2 with hs | hs | hs
   · rw [hs]
     rfl
   · rw [hs]
-  · exact TransactionState.parent_setCode hs
+  · exact TransactionState.blockState_setCode hs
 
-/-- The state that a message starts its frame from has the block of the state it is sent from. -/
-theorem parent_startState (message : Message fork) (state : TransactionState) :
-    (startState fork message state).parent = state.parent := by
+/-- The state that a message starts its frame from has the block state it is sent from. -/
+theorem blockState_startState (message : Message fork) (state : TransactionState) :
+    (startState fork message state).blockState = state.blockState := by
   rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
-  · exact TransactionState.parent_touchAccount _ _
+  · exact TransactionState.blockState_touchAccount _ _
 
-/-- The state that a message enters has the block of the state it is sent from. -/
-theorem parent_entered {message : Message fork} {state entry : TransactionState}
+/-- The state that a message enters has the block state it is sent from. -/
+theorem blockState_entered {message : Message fork} {state entry : TransactionState}
     {substate entrySubstate : Substate}
     (h : Entered fork message state substate entry entrySubstate) :
-    entry.parent = state.parent := by
+    entry.blockState = state.blockState := by
   rcases h with ⟨-, rfl, -⟩ | ⟨-, moved, -⟩
-  · exact parent_startState _ _
-  · exact (TransactionState.parent_moveEther moved).trans (parent_startState _ _)
+  · exact blockState_startState _ _
+  · exact (TransactionState.blockState_moveEther moved).trans (blockState_startState _ _)
 
-/-- The rollback of a frame keeps the block of that frame. -/
-theorem parent_rollbackOnError (snapshot : TransactionState) (evm : Evm fork Meter) :
-    (rollbackOnError snapshot evm).state.parent = evm.state.parent := by
+/-- The rollback of a frame keeps the block state of that frame. -/
+theorem blockState_rollbackOnError (snapshot : TransactionState) (evm : Evm fork Meter) :
+    (rollbackOnError snapshot evm).state.blockState = evm.state.blockState := by
   unfold rollbackOnError
   split <;> rfl
 
@@ -146,8 +148,8 @@ theorem exists_rollbackOnError_processMessage [LawfulGasMeter Meter] {message : 
   simp only at hval
   exact ⟨ended0.val, hval.symm⟩
 
-/-- Every successful call and creation keeps the block of the state, at every fork. -/
-theorem processMessage_parent [LawfulGasMeter Meter]
+/-- Every successful call and creation keeps the block state, at every fork. -/
+theorem processMessage_blockState [LawfulGasMeter Meter]
     -- The gas of the message, the measure of a strong induction over calls and creations together.
     (n : Nat) :
     -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
@@ -155,38 +157,38 @@ theorem processMessage_parent [LawfulGasMeter Meter]
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The call succeeds with a frame `ended` that ends it.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        -- The state of that frame has the block of the starting state.
-        ended.val.state.parent = state.parent) ∧
+        -- The state of that frame has the block state of the starting state.
+        ended.val.state.blockState = state.blockState) ∧
     -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation succeeds with a frame `ended` that ends it.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- The state of that frame has the block of the starting state.
-        ended.val.state.parent = state.parent) :=
-  stepRules_parent.processMessage
-    (M := fun _ state _ _ ended => ended.state.parent = state.parent)
+        -- The state of that frame has the block state of the starting state.
+        ended.val.state.blockState = state.blockState) :=
+  stepRules_blockState.processMessage
+    (M := fun _ state _ _ ended => ended.state.blockState = state.blockState)
     (fun {message state _ _ _ _ _} hentry hrun => by
-      rw [parent_rollbackOnError]
-      exact hrun.trans (parent_entered hentry))
-    (fun hp hm hd => (parent_depositCode hd).trans (hm.trans (parent_prepareCreation hp)))
+      rw [blockState_rollbackOnError]
+      exact hrun.trans (blockState_entered hentry))
+    (fun hp hm hd => (blockState_depositCode hd).trans (hm.trans (blockState_prepareCreation hp)))
     (fun h => h) n
 
-/-- A successful call keeps the block of the state it is sent from, at every fork. -/
-theorem parent_processMessage [LawfulGasMeter Meter] {message : Message fork}
+/-- A successful call keeps the block state it is sent from, at every fork. -/
+theorem blockState_processMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processMessage fork message state substate meter held = .ok ended) :
-    ended.val.state.parent = state.parent :=
-  (processMessage_parent message.gas).1 message state substate meter held rfl ended h
+    ended.val.state.blockState = state.blockState :=
+  (processMessage_blockState message.gas).1 message state substate meter held rfl ended h
 
-/-- A successful creation keeps the block of the state it is sent from, at every fork. -/
-theorem parent_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
+/-- A successful creation keeps the block state it is sent from, at every fork. -/
+theorem blockState_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
-    ended.val.state.parent = state.parent :=
-  (processMessage_parent message.gas).2 message state substate meter held rfl ended h
+    ended.val.state.blockState = state.blockState :=
+  (processMessage_blockState message.gas).2 message state substate meter held rfl ended h
 
 /-- A call that ends with an error reads as the state it is sent from, at every fork.
 
@@ -199,11 +201,11 @@ theorem processMessage_reads_of_error [LawfulGasMeter Meter] {message : Message 
     (h : processMessage fork message state substate meter held = .ok ended)
     (herr : ended.val.error.isSome = true) :
     TransactionState.ReadsAs ended.val.state state := by
-  have hp := parent_processMessage h
+  have hp := blockState_processMessage h
   obtain ⟨last, hl⟩ := exists_rollbackOnError_processMessage h
   rw [hl] at herr hp ⊢
   rcases rollbackOnError_cases state last with ⟨-, hr⟩ | ⟨hn, hr⟩ <;> rw [hr] at herr hp ⊢
-  -- A rollback to a snapshot of the same block gives back the snapshot, code included.
+  -- A rollback to a snapshot on the same block state gives back the snapshot, code included.
   · exact TransactionState.readsAs_restoreTxState hp
   · simp [hn] at herr
 

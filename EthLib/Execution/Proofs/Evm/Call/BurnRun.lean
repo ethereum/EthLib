@@ -130,7 +130,7 @@ inductive RunBurns (fork : Fork) (Meter : Type) [GasMeter Meter] :
       {substate entrySubstate : Substate} {meter : Meter} {ended : Evm fork Meter} {log : BurnLog}
       (entered : Entered fork message state substate entry entrySubstate)
       (run : RunBurns fork Meter (.body (startFrame message entry entrySubstate meter)) ended log)
-      (parent : ended.state.parent = state.parent) :
+      (sameBlockState : ended.state.blockState = state.blockState) :
       RunBurns fork Meter (.call message state substate meter) (rollbackOnError state ended)
         (if ended.error.isSome then .rollback log else log)
   -- A creation prepares its account, runs as a call, and deposits its code.
@@ -142,7 +142,7 @@ inductive RunBurns (fork : Fork) (Meter : Type) [GasMeter Meter] :
       (run : RunBurns fork Meter (.call message prepared substate meter) evm log)
       (deposit : depositCode fork state evm = .ok after)
       (rolled : after.state = evm.state.restoreTxState state)
-      (parent : evm.state.parent = state.parent) :
+      (sameBlockState : evm.state.blockState = state.blockState) :
       RunBurns fork Meter (.create message state substate meter) after (.rollback log)
   -- When that rollback leaves the state as it was, this rule, which keeps the log, applies too.
   --
@@ -460,18 +460,18 @@ private theorem childRelByKind_burns
     {caller : Evm fork Meter} {message : Message fork} {child : Evm fork Meter}
     -- The caller and the ended frame are related by the kind of the message.
     (c : ChildRelByKind
-      -- For a call, a certificate of the run from the call ends in the frame, and the parent stays.
+      -- For a call, a certified run from the call ends in the frame, and the block state stays.
       (fun (message : Message fork) state substate (meter : Meter) ended =>
         (∃ log, RunBurns fork Meter (.call message state substate meter) ended log) ∧
-          ended.state.parent = state.parent)
-      -- For a creation, a certificate from the creation ends in the frame, and the parent stays.
+          ended.state.blockState = state.blockState)
+      -- For a creation, a certified run from it ends in the frame, and the block state stays.
       (fun (message : Message fork) state substate (meter : Meter) ended =>
         (∃ log, RunBurns fork Meter (.create message state substate meter) ended log) ∧
-          ended.state.parent = state.parent) caller message child) :
+          ended.state.blockState = state.blockState) caller message child) :
     -- A certificate of the run from the start of the message ends in the frame `child`.
     (∃ log, RunBurns fork Meter (BurnStart.child caller message) child log) ∧
-      -- The state of that frame has the parent of the state of the caller.
-      child.state.parent = caller.state.parent := by
+      -- The state of that frame has the block state of the caller.
+      child.state.blockState = caller.state.blockState := by
   unfold ChildRelByKind ChildRel at c
   unfold BurnStart.child
   split at c <;> rename_i h <;> simp only [h] <;> exact c
@@ -503,33 +503,33 @@ theorem processMessage_runBurns [LawfulGasMeter Meter]
   -- The proof is by strong induction on the gas of the message, for calls and creations together.
   have key := processMessage_frame_byKind (fork := fork) (Meter := Meter)
     (F := fun a b => (∃ log, RunBurns fork Meter (.body a) b log) ∧
-      b.state.parent = a.state.parent)
+      b.state.blockState = a.state.blockState)
     (Mcall := fun message state substate meter ended =>
       (∃ log, RunBurns fork Meter (.call message state substate meter) ended log) ∧
-        ended.state.parent = state.parent)
+        ended.state.blockState = state.blockState)
     (Mcreate := fun message state substate meter ended =>
       (∃ log, RunBurns fork Meter (.create message state substate meter) ended log) ∧
-        ended.state.parent = state.parent)
+        ended.state.blockState = state.blockState)
     (by
       intro _ _ _ _ _ runs selected h
       have both := fun caller message lt ended hran =>
         childRelByKind_burns (runs caller message lt ended hran)
       obtain ⟨log, run⟩ := runBurns_runFrame (fun c m lt e hr => (both c m lt e hr).1) h
       exact ⟨⟨log, .bodyFrame selected run⟩,
-        parent_runFrame (fun c m lt e hr => (both c m lt e hr).2) h⟩)
+        blockState_runFrame (fun c m lt e hr => (both c m lt e hr).2) h⟩)
     (fun evm selected skipped => ⟨⟨_, .skipPrecompile evm _ selected skipped⟩, rfl⟩)
     (fun selected enabled h =>
-      ⟨⟨_, .precompile selected enabled h⟩, (staticStep_runPrecompile h).parent⟩)
+      ⟨⟨_, .precompile selected enabled h⟩, (staticStep_runPrecompile h).blockState⟩)
     (by
       intro message state entry substate entrySubstate meter ended hentry hrun
       obtain ⟨⟨log, run⟩, hp⟩ := hrun
-      have hp' : ended.state.parent = state.parent := hp.trans (parent_entered hentry)
-      exact ⟨⟨_, .call hentry run hp'⟩, (parent_rollbackOnError state ended).trans hp'⟩)
+      have hp' : ended.state.blockState = state.blockState := hp.trans (blockState_entered hentry)
+      exact ⟨⟨_, .call hentry run hp'⟩, (blockState_rollbackOnError state ended).trans hp'⟩)
     (by
       intro message state prepared substate meter evm after hprep hm hd
       obtain ⟨⟨log, run⟩, hp⟩ := hm
-      have hp' := hp.trans (parent_prepareCreation hprep)
-      refine ⟨?_, (parent_depositCode hd).trans hp'⟩
+      have hp' := hp.trans (blockState_prepareCreation hprep)
+      refine ⟨?_, (blockState_depositCode hd).trans hp'⟩
       rcases (depositCode_cases hd).2.2 with rolled | kept | coded
       · exact ⟨_, .createRollback hprep run hd rolled hp'⟩
       · exact ⟨_, .createKeep hprep run hd (.inl kept)⟩
