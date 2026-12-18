@@ -73,7 +73,7 @@ def readSuccessChunk {ε : Type} (lift : ReqRespError → ε) (maxPayloadSize : 
   -- Then the payload of the message type.
   let (payload, after) ←
     (readPayload maxPayloadSize typeMin typeBound (afterCode.drop contextBytes)).mapError lift
-  return (⟨.success, context, payload⟩, after)
+  return ({ code := .success, context, payload }, after)
 
 /-! ## The requesting side -/
 
@@ -122,23 +122,24 @@ where
   It calls itself last, so its stack does not grow with the number of chunks. -/
   go : Nat → List UInt8 → List ResponseChunk → StreamRead ε
     -- The requester stops, case 2: the responder closed the stream after the last chunk.
-    | _, [], read => ⟨read.reverse, .endOfStream⟩
+    | _, [], read => { chunks := read.reverse, stop := .endOfStream }
     -- Case 4: the requester has read the most chunks it asked for.
-    | 0, _ :: _, read => ⟨read.reverse, .requestedCount⟩
+    | 0, _ :: _, read => { chunks := read.reverse, stop := .requestedCount }
     | left + 1, b :: bs, read =>
       let code := ResponseCode.ofByte b
       if code = .success then
         -- The context bytes of the chunk select the bounds of its payload.
         match readSuccessChunk lift maxPayloadSize contextBytes bounds bs with
         -- Case 3: a part of the chunk fails validation, and the chunks before it are kept.
-        | .error e => ⟨read.reverse, .invalidChunk e⟩
+        | .error e => { chunks := read.reverse, stop := .invalidChunk e }
         | .ok (chunk, rest) => go left rest (chunk :: read)
       -- Case 1: an error code, whose message the requester may read before it stops.
       --
       -- The code alone ends the stream, so the reason has the code even if the message is invalid.
       else
-        ⟨read.reverse,
-          .errorCode code ((readPayload maxPayloadSize 0 MAX_ERROR_MESSAGE_SIZE bs).map (·.1))⟩
+        { chunks := read.reverse
+          stop := .errorCode code
+              ((readPayload maxPayloadSize 0 MAX_ERROR_MESSAGE_SIZE bs).map (·.1)) }
 
 /-! ## The responding side -/
 
@@ -146,7 +147,7 @@ where
 
 Its code is 1, InvalidRequest, and its error message is empty. -/
 def invalidRequestChunk : ResponseChunk :=
-  ⟨.invalidRequest, ByteArray.empty, ByteArray.empty⟩
+  { code := .invalidRequest, context := ByteArray.empty, payload := ByteArray.empty }
 
 /-- What a responder does with the bytes of a request. -/
 inductive RequestHandling where

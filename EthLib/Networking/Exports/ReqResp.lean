@@ -90,7 +90,7 @@ def encodePayloadExport (data : ByteArray) : Result ByteArray :=
 It does not check that the context bytes or the payload fit the code. -/
 @[export eth_reqresp_encode_response_chunk]
 def encodeResponseChunkExport (code : UInt8) (context payload : ByteArray) : Result ByteArray :=
-  pure (encodeResponseChunk ⟨.ofByte code, context, payload⟩)
+  pure (encodeResponseChunk { code := .ofByte code, context, payload })
 
 /-! ## Streams and requests -/
 

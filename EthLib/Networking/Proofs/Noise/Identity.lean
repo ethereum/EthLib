@@ -23,10 +23,18 @@ open EthLib.Cryptography.Secp256k1 (Fn)
 
 The signature verifies on that static key, and the public key decodes to the stored point. -/
 theorem authenticatePayload_ok {staticKey : Key} {bytes : ByteArray} {remote : Remote}
+    -- The payload `bytes` authenticates the static key, with the identity `remote`.
     (h : authenticatePayload staticKey bytes = .ok remote) :
+    -- The remote keeps the static key that the payload authenticates.
     remote.staticKey = staticKey ∧
-      decodePayload bytes = .ok ⟨remote.publicKey, remote.signature, remote.extensions⟩ ∧
+      -- The payload decodes to the encoded identity key, signature and extensions of the remote.
+      decodePayload bytes =
+        .ok { publicKey := remote.publicKey
+              signature := remote.signature
+              extensions := remote.extensions } ∧
+      -- The identity key verifies the signature over the prefixed static key.
       Libp2p.verify remote.publicKey (signedStatic staticKey) remote.signature = true ∧
+      -- The encoded identity key decodes back to the identity key of the remote.
       Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey := by
   unfold authenticatePayload at h
   cases hd : decodePayload bytes with
@@ -84,7 +92,10 @@ theorem readLibp2p_authenticates {s next : Libp2pState} {message : ByteArray}
       -- The static key of the remote is the remote static key that the handshake stores.
       next.handshake.remoteStatic = some remote.staticKey ∧
       -- The payload decodes to the encoded identity key, signature and extensions of the remote.
-      decodePayload payload = .ok ⟨remote.publicKey, remote.signature, remote.extensions⟩ ∧
+      decodePayload payload =
+        .ok { publicKey := remote.publicKey
+              signature := remote.signature
+              extensions := remote.extensions } ∧
       -- The identity key verifies the signature over the prefixed static key of the remote.
       Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
       -- The encoded identity key decodes back to the identity key of the remote.
@@ -280,11 +291,13 @@ private theorem foldl_payload (rs : List Record) :
       -- Any other record leaves the payload as it is.
       | _ => payload) =
     -- The identity key is the last length-delimited value of field 1, or empty without one.
-    ⟨(lenValues rs 1).getLast?.getD .empty,
+    { publicKey := (lenValues rs 1).getLast?.getD .empty
       -- The signature is the last length-delimited value of field 2, or empty without one.
-      (lenValues rs 2).getLast?.getD .empty,
-      -- Without such a value in field 4 there are no extensions, else its values joined in order.
-      if lenValues rs 4 = [] then none else some ((lenValues rs 4).foldl (· ++ ·) .empty)⟩ := by
+      signature := (lenValues rs 2).getLast?.getD .empty
+      -- No length-delimited value in field 4 gives no extensions, else those joined in order.
+      extensions :=
+        if lenValues rs 4 = [] then none
+        else some ((lenValues rs 4).foldl (· ++ ·) .empty) } := by
   induction rs using List.reverseRecOn with
   | nil => rfl
   | append_singleton rs r ih =>
@@ -320,11 +333,13 @@ theorem decodePayload_eq_ok_iff {bytes : ByteArray} {p : Payload} :
       -- The bytes parse as the protobuf records `rs`.
       ∃ rs, records bytes.data.toList = .ok rs ∧
       -- The identity key is the last length-delimited value of field 1, or empty without one.
-      p = ⟨(lenValues rs 1).getLast?.getD .empty,
-        -- The signature is the last length-delimited value of field 2, or empty without one.
-        (lenValues rs 2).getLast?.getD .empty,
-        -- Without such a value in field 4 there are no extensions, else its values in wire order.
-        if lenValues rs 4 = [] then none else some ((lenValues rs 4).foldl (· ++ ·) .empty)⟩ := by
+      p = { publicKey := (lenValues rs 1).getLast?.getD .empty
+            -- The signature is the last length-delimited value of field 2, or empty without one.
+            signature := (lenValues rs 2).getLast?.getD .empty
+            -- No length-delimited value in field 4 gives no extensions, else those joined in order.
+            extensions :=
+              if lenValues rs 4 = [] then none
+              else some ((lenValues rs 4).foldl (· ++ ·) .empty) } := by
   by_cases hs : 65535 < bytes.size
   · simp [decodePayload, hs, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
   · cases hr : records bytes.data.toList with

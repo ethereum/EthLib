@@ -67,10 +67,10 @@ def Transcript.append (transcript : Transcript) (encoded : ByteArray) :
     -- So the bytes become `message_hash || 00 00 Hash.length || Hash(ClientHello1)`.
     --
     -- Then the HelloRetryRequest follows them.
-    return ⟨messageHash transcript.bytes ++ encoded, true⟩
+    return { bytes := messageHash transcript.bytes ++ encoded, retried := true }
   else
     -- §4.1: `M1 || M2 || ... || Mn`, each message appended as received.
-    return ⟨transcript.bytes ++ encoded, transcript.retried⟩
+    return { bytes := transcript.bytes ++ encoded, retried := transcript.retried }
 
 /-- Build a SHA-256 transcript from complete messages, rejecting framing and retry errors. -/
 def transcript (messages : List ByteArray) : Except Error Transcript :=

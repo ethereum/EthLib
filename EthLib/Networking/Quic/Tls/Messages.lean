@@ -45,7 +45,7 @@ def readExtension : Reader Extension := do
   -- `ExtensionType extension_type;`, two bytes, kept even when unrecognized.
   let kind ← codePoint
   -- `opaque extension_data<0..2^16-1>;`, kept opaque.
-  return ⟨kind, (← blob 2 0 65535).toByteArray⟩
+  return { kind, data := (← blob 2 0 65535).toByteArray }
 
 /-- Encode an extension without selecting an algorithm (§4.3). -/
 def encodeExtension (extension : Extension) : Except Error (List UInt8) := do
@@ -160,7 +160,7 @@ def readCertificateEntry : Reader CertificateEntry := do
   -- The X509 case: `opaque cert_data<1..2^24-1>;`.
   let data ← blob 3 1 (2 ^ 24 - 1)
   -- `Extension extensions<0..2^16-1>;`.
-  return ⟨data.toByteArray, ← readExtensions 0⟩
+  return { data := data.toByteArray, extensions := ← readExtensions 0 }
 
 /-- Encode a certificate entry with a nonempty certificate (§4.5.1). -/
 def encodeCertificateEntry (entry : CertificateEntry) : Except Error (List UInt8) := do
@@ -247,7 +247,11 @@ def readBody (hashLength : Nat) (kind : UInt8) : Reader Message := do
     -- The smallest block is one supported versions extension that lists one version.
     --
     -- That is 4 header bytes, 1 length byte and 2 version bytes.
-    return .clientHello ⟨random, session.toByteArray, suites, ← readExtensions 7⟩
+    return .clientHello
+        { random
+          legacySessionId := session.toByteArray
+          cipherSuites := suites
+          extensions := ← readExtensions 7 }
   -- The server hello, type 2, §4.2.3, whose structure a HelloRetryRequest shares.
   | 2 =>
     -- `ProtocolVersion legacy_version = 0x0303;`.
@@ -263,7 +267,11 @@ def readBody (hashLength : Nat) (kind : UInt8) : Reader Message := do
     -- `uint8 legacy_compression_method = 0;`.
     require ((← uint 1) = 0) .constant
     -- `Extension extensions<6..2^16-1>;`.
-    return .serverHello ⟨random, session.toByteArray, suite, ← readExtensions 6⟩
+    return .serverHello
+        { random
+          legacySessionIdEcho := session.toByteArray
+          cipherSuite := suite
+          extensions := ← readExtensions 6 }
   -- Encrypted extensions, type 8, §4.4.1: `Extension extensions<0..2^16-1>;`.
   | 8 => return .encryptedExtensions (← readExtensions 0)
   -- The certificate request, type 13, §4.4.2.
@@ -273,14 +281,17 @@ def readBody (hashLength : Nat) (kind : UInt8) : Reader Message := do
     -- RFC 9846 §4.4.2: `Extension extensions<0..2^16-1>;`, so the block may be empty.
     --
     -- The handshake steps require the signature algorithms extension in it.
-    return .certificateRequest ⟨context.toByteArray, ← readExtensions 0⟩
+    return .certificateRequest
+      { context := context.toByteArray
+        extensions := ← readExtensions 0 }
   -- The certificate, type 11, §4.5.1.
   | 11 =>
     -- `opaque certificate_request_context<0..2^8-1>;`.
     let context ← blob 1 0 255
     -- `CertificateEntry certificate_list<0..2^24-1>;`, each entry in the X509 form.
     return .certificate
-      ⟨context.toByteArray, ← prefixedEntries 3 0 (2 ^ 24 - 1) readCertificateEntry⟩
+      { context := context.toByteArray
+        entries := ← prefixedEntries 3 0 (2 ^ 24 - 1) readCertificateEntry }
   -- The certificate verify, type 15, §4.5.2.
   | 15 =>
     -- `SignatureScheme algorithm;`, unrecognized schemes kept.
