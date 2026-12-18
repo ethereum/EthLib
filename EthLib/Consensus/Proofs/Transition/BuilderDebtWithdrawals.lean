@@ -88,16 +88,16 @@ private theorem getBuilderWithdrawals_loop_paid {prior : Array Withdrawal} {limi
     -- The rest `queue`, the `withdrawals` so far, the `next` index and the count `processed`.
     ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     -- The loop over the queued builder withdrawals gives `result`.
     getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
     -- The loop reads some number `read` of entries, at most the length of the queue.
     ∃ read ≤ queue.length,
       -- The count of the result grows by `read`.
-      result.2.2 = processed + read ∧
+      result.processedCount = processed + read ∧
       -- Under each withdrawal index, the result pays the first `read` entries on top.
       ∀ named,
-      withdrawnFrom result.1 named = withdrawnFrom withdrawals named +
+      withdrawnFrom result.withdrawals named = withdrawnFrom withdrawals named +
         paidUnder named (queue.take read)
   | [], _, _, _, _, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
@@ -126,7 +126,7 @@ private theorem getValidatorsSweepWithdrawals_loop_registry {prior : Array Withd
     -- The `visits` left, the `withdrawals` so far, `next`, `index` and the count `processed`.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (index : ValidatorIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     -- Each withdrawal so far names a position of the registry.
     (∀ withdrawal ∈ withdrawals.toList,
       withdrawal.validatorIndex.toNat < state.validators.data.size) →
@@ -134,7 +134,7 @@ private theorem getValidatorsSweepWithdrawals_loop_registry {prior : Array Withd
     getValidatorsSweepWithdrawals.loop state prior epoch count limit visits withdrawals next index
       processed = .ok result →
     -- Each withdrawal of the result names a position of the registry.
-    ∀ withdrawal ∈ result.1.toList,
+    ∀ withdrawal ∈ result.withdrawals.toList,
       withdrawal.validatorIndex.toNat < state.validators.data.size
   | 0, _, _, _, _, _, inside, computed => by
     simp only [getValidatorsSweepWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
@@ -204,7 +204,7 @@ private theorem getBuildersSweepWithdrawals_withdrawnFrom_zero
     {processed : Nat}
     -- The sweep of builders, after the withdrawals `prior`, gives the withdrawals `swept`.
     (computed : getBuildersSweepWithdrawals state gloas start prior =
-      .ok (swept, next, processed))
+      .ok { withdrawals := swept, withdrawalIndex := next, processedCount := processed })
     -- The registry of builders holds at most 2^40 entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40) {index : BuilderIndex}
     -- The builder at `index` is `builder`.
@@ -240,7 +240,7 @@ private theorem getBuildersSweepWithdrawals_withdrawnFrom_le
     {processed : Nat}
     -- The sweep of builders, after the withdrawals `prior`, gives the withdrawals `swept`.
     (computed : getBuildersSweepWithdrawals state gloas start prior =
-      .ok (swept, next, processed))
+      .ok { withdrawals := swept, withdrawalIndex := next, processedCount := processed })
     -- The registry of builders holds at most 2^40 entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40) {index : BuilderIndex}
     -- The builder at `index` is `builder`.
@@ -300,7 +300,8 @@ private theorem getExpectedWithdrawals_builder
     -- Some withdrawals `before` the sweep of builders, and those `swept` by it.
     ∃ (before swept : Array Withdrawal) (start next : WithdrawalIndex) (processed : Nat),
       -- The sweep of builders, after the withdrawals `before`, gives `swept`.
-      getBuildersSweepWithdrawals state gloas start before = .ok (swept, next, processed) ∧
+      getBuildersSweepWithdrawals state gloas start before =
+        .ok { withdrawals := swept, withdrawalIndex := next, processedCount := processed } ∧
       -- The withdrawals `before` take from the builder what it owes in the read queued withdrawals.
       withdrawnFrom before (convertBuilderIndexToValidatorIndex index) =
         owedBy index ((state.builderPendingWithdrawals gloas).data.toList.take

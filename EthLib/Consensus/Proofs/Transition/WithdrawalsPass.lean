@@ -316,7 +316,7 @@ private theorem getValidatorsSweepWithdrawals_loop_ok
     ∃ result, getValidatorsSweepWithdrawals.loop state prior epoch state.validators.data.size
       limit visits withdrawals next index processed = .ok result ∧
       -- Each withdrawal of the result names a validator of the registry.
-      ∀ other ∈ result.1.toList, other.validatorIndex.toNat < state.validators.data.size
+      ∀ other ∈ result.withdrawals.toList, other.validatorIndex.toNat < state.validators.data.size
   | 0, _, _, _, _, _, _, _, named => ⟨_, rfl, named⟩
   | visits + 1, withdrawals, next, index, processed, inside, room, covered, named => by
     have inside := inside.resolve_left (Nat.succ_ne_zero _)
@@ -380,8 +380,8 @@ private theorem getBuilderWithdrawals_ok {gloas : .glamsterdam ≤ fork}
     (payloadRoom : 0 < preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat) {start : WithdrawalIndex}
     (room : start.toNat + preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat < 2 ^ 64) :
     ∃ result, getBuilderWithdrawals state gloas start #[] = .ok result ∧
-      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) #[] start.toNat result.1
-        result.2.1 := by
+      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) #[] start.toNat result.withdrawals
+        result.withdrawalIndex := by
   have limit := room_of_subChecked (subChecked_one_ok payloadRoom)
   unfold getBuilderWithdrawals
   rw [subChecked_one_ok payloadRoom, ok_bind, ensure_of (by simp), ok_bind]
@@ -414,10 +414,10 @@ private theorem getPendingPartialWithdrawals_ok
     -- The queued partial withdrawals succeed with `result`.
     ∃ result, getPendingPartialWithdrawals state electra start prior = .ok result ∧
       -- They leave a place in the payload and count up from the start.
-      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) prior start.toNat result.1
-        result.2.1 ∧
+      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) prior start.toNat result.withdrawals
+        result.withdrawalIndex ∧
       -- With them, the withdrawals stay within the balances.
-      ValidatorsCovered state (prior ++ result.1) := by
+      ValidatorsCovered state (prior ++ result.withdrawals) := by
   have limit := room_of_subChecked (subChecked_one_ok payloadRoom)
   unfold getPendingPartialWithdrawals
   rw [subChecked_one_ok payloadRoom, ok_bind]
@@ -457,8 +457,8 @@ private theorem getBuildersSweepWithdrawals_ok
     -- The sweep of builders succeeds with `result`.
     ∃ result, getBuildersSweepWithdrawals state gloas start prior = .ok result ∧
       -- It leaves a place in the payload, and its indices count up from the start.
-      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) prior start.toNat result.1
-        result.2.1 := by
+      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) prior start.toNat result.withdrawals
+        result.withdrawalIndex := by
   have limit := room_of_subChecked (subChecked_one_ok payloadRoom)
   unfold getBuildersSweepWithdrawals
   dsimp only
@@ -503,9 +503,11 @@ private theorem getValidatorsSweepWithdrawals_ok
     -- The sweep succeeds with `result`.
     ∃ result, getValidatorsSweepWithdrawals state capella start prior = .ok result ∧
       -- Its withdrawals fit the payload and count up from the start.
-      LoopRun preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat prior start.toNat result.1 result.2.1 ∧
+      LoopRun preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat prior start.toNat result.withdrawals
+        result.withdrawalIndex ∧
       -- Each of them names a validator of the registry.
-      ∀ other ∈ result.1.toList, other.validatorIndex.toNat < state.validators.data.size := by
+      ∀ other ∈ result.withdrawals.toList,
+        other.validatorIndex.toNat < state.validators.data.size := by
   unfold getValidatorsSweepWithdrawals
   dsimp only
   rw [ensure_of within, ok_bind]
@@ -525,13 +527,13 @@ private theorem getBuilderWithdrawals_loop_owed
     -- The rest of the queue, the withdrawals so far, the next withdrawal index and the count.
     ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     -- Each entry of the rest names a builder index below `2^40`.
     (∀ pending ∈ queue, pending.builderIndex.toNat < 2 ^ 40) →
     -- The loop gives `result`.
     getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
     -- The result takes from the builder at most the withdrawals so far plus what the rest owes.
-    withdrawnFrom result.1 (convertBuilderIndexToValidatorIndex index) ≤
+    withdrawnFrom result.withdrawals (convertBuilderIndexToValidatorIndex index) ≤
       withdrawnFrom withdrawals (convertBuilderIndexToValidatorIndex index) + owedBy index queue
   | [], _, _, _, _, _, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
@@ -567,9 +569,9 @@ private theorem getBuilderWithdrawals_loop_owed
 private theorem getBuilderWithdrawals_loop_count {prior : Array Withdrawal} {limit : UInt64} :
     ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
-    result.2.2 + withdrawals.size = processed + result.1.size
+    result.processedCount + withdrawals.size = processed + result.withdrawals.size
   | [], _, _, _, _, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed

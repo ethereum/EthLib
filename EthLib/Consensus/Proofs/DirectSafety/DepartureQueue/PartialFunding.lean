@@ -48,16 +48,16 @@ def floorPartialDebit (i : ValidatorIndex) (event : BalanceEvent preset) : Nat :
           match getBuilderWithdrawals event.before.state gloas
               (event.before.state.nextWithdrawalIndex (Nat.le_trans (by decide) electra))
               #[] with
-          | .ok (builders, index, _) =>
+          | .ok { withdrawals := builders, withdrawalIndex := index, .. } =>
             match getPendingPartialWithdrawals event.before.state electra index builders with
-            | .ok (partials, _, _) => withdrawnFrom partials i
+            | .ok { withdrawals := partials, .. } => withdrawnFrom partials i
             | .error _ => 0
           | .error _ => 0
         else 0
       else
         match getPendingPartialWithdrawals event.before.state electra
             (event.before.state.nextWithdrawalIndex (Nat.le_trans (by decide) electra)) #[] with
-        | .ok (partials, _, _) => withdrawnFrom partials i
+        | .ok { withdrawals := partials, .. } => withdrawnFrom partials i
         | .error _ => 0
     else 0
   else 0
@@ -108,7 +108,7 @@ private theorem partial_withdrawals_total_le {fork : Fork} {state : BeaconState 
     (indexable : state.RegistryIndexable)
     -- The pass over the queued partial withdrawals pays `partials` and reads `count` entries.
     (computed : getPendingPartialWithdrawals state electra start prior =
-      .ok (partials, next, count)) :
+      .ok { withdrawals := partials, withdrawalIndex := next, processedCount := count }) :
     -- The amounts that `partials` pays to all registry positions are bounded.
     (∑ i ∈ Finset.range state.validators.data.size, withdrawnFrom partials (UInt64.ofNat i)) ≤
       -- The bound is the amounts of the first `count` entries of the queue.
@@ -160,7 +160,10 @@ private theorem expected_partial_pass {fork : Fork} {state : BeaconState preset 
       -- From the next withdrawal index, it reads as many entries as `expected` counts.
       getPendingPartialWithdrawals state electra
         (state.nextWithdrawalIndex (Nat.le_trans (by decide) electra)) #[] =
-          .ok (partials, next, expected.processedPartialWithdrawalsCount.toNat) := by
+          .ok
+            { withdrawals := partials
+              withdrawalIndex := next
+              processedCount := expected.processedPartialWithdrawalsCount.toNat } := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   unfold getExpectedWithdrawals at computed
   simp only [notGloas, electra, ↓reduceDIte, pure, Except.pure, bind_ok_iff,
@@ -186,7 +189,7 @@ structure PartialCost (cost : BalanceEvent preset → Nat)
     fork < .glamsterdam →
     getPendingPartialWithdrawals state electra
       (state.nextWithdrawalIndex (Nat.le_trans (by decide) electra)) #[] =
-        .ok (partials, next, count) →
+        .ok { withdrawals := partials, withdrawalIndex := next, processedCount := count } →
     cost ⟨.withdrawals, ⟨fork, state⟩, ⟨fork, finish⟩, credit, debit⟩ ≤
       ((((state.pendingPartialWithdrawals electra).data.toList.take count).filter keep).map
         (·.amount.toNat)).sum
@@ -212,9 +215,9 @@ structure PartialCostGloas (cost : BalanceEvent preset → Nat)
     (credit debit : Nat), state.RegistryIndexable → isParentBlockFull state gloas = true →
     getBuilderWithdrawals state gloas
       (state.nextWithdrawalIndex (Nat.le_trans (by decide) gloas)) #[] =
-        .ok (builders, next, count) →
+        .ok { withdrawals := builders, withdrawalIndex := next, processedCount := count } →
     getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas) next builders =
-      .ok (partials, next', count') →
+      .ok { withdrawals := partials, withdrawalIndex := next', processedCount := count' } →
     cost ⟨.withdrawals, ⟨fork, state⟩, ⟨fork, finish⟩, credit, debit⟩ ≤
       ((((state.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.toList.take
         count').filter keep).map (·.amount.toNat)).sum
@@ -620,10 +623,13 @@ private theorem expected_partial_pass_gloas {fork : Fork} {state : BeaconState p
       -- The pass over the queued builder withdrawals starts at the next withdrawal index.
       getBuilderWithdrawals state gloas
         (state.nextWithdrawalIndex (Nat.le_trans (by decide) gloas)) #[] =
-          .ok (builders, next, count) ∧
+          .ok { withdrawals := builders, withdrawalIndex := next, processedCount := count } ∧
       -- The partial pass starts where the builder pass stops, and reads what `expected` counts.
       getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas) next builders =
-        .ok (partials, next', expected.processedPartialWithdrawalsCount.toNat) := by
+        .ok
+          { withdrawals := partials
+            withdrawalIndex := next'
+            processedCount := expected.processedPartialWithdrawalsCount.toNat } := by
   obtain ⟨prior, partials, start, next, partialsOk, early | ⟨_, count, buildersOk⟩⟩ :=
     getExpectedWithdrawals_partials (Nat.le_trans (by decide) gloas) computed
   · exact absurd early.1 (Nat.not_lt_of_le gloas)
@@ -2011,7 +2017,8 @@ private theorem withdrawals_paid_card (e : BalanceEvent preset) :
   -- The keys of one pass over the queued partial withdrawals fit one sweep.
   have sweep : ∀ {fork : Fork} {state : BeaconState preset fork} {electra : .pectra ≤ fork}
       {start next : WithdrawalIndex} {prior partials : Array Withdrawal} {count : Nat},
-      getPendingPartialWithdrawals state electra start prior = .ok (partials, next, count) →
+      getPendingPartialWithdrawals state electra start prior =
+        .ok { withdrawals := partials, withdrawalIndex := next, processedCount := count } →
       ∃ paid : Finset ValidatorIndex,
         paid.card ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat ∧
         ∀ i : ValidatorIndex, 0 < withdrawnFrom partials i → i ∈ paid := by

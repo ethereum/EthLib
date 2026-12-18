@@ -236,12 +236,12 @@ theorem getValidatorsSweepWithdrawals_loop_processed
     -- The visits left, the withdrawals so far, the next withdrawal index, the validator, the count.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (index : ValidatorIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     -- The loop of the sweep of validators gives `result`.
     getValidatorsSweepWithdrawals.loop state prior epoch count limit visits withdrawals next index
       processed = .ok result →
     -- Its count of visited validators is at most the count so far plus the visits left.
-    result.2.2 ≤ processed + visits
+    result.processedCount ≤ processed + visits
   | 0, _, _, _, _, _, computed => by
     simp only [getValidatorsSweepWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -278,12 +278,12 @@ theorem getBuildersSweepWithdrawals_loop_processed
     -- The visits left, the withdrawals so far, the next withdrawal index, the builder, the count.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (index : BuilderIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     -- The loop of the sweep of builders gives `result`.
     getBuildersSweepWithdrawals.loop state gloas prior epoch count limit visits withdrawals next
       index processed = .ok result →
     -- Its count of visited builders is at most the count so far plus the visits left.
-    result.2.2 ≤ processed + visits
+    result.processedCount ≤ processed + visits
   | 0, _, _, _, _, _, computed => by
     simp only [getBuildersSweepWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -314,12 +314,12 @@ theorem getPendingPartialWithdrawals_loop_processed
     -- The rest of the queue, the withdrawals so far, the next withdrawal index and the count.
     ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     -- The loop of the queued partial withdrawals gives `result`.
     getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next processed =
       .ok result →
     -- Its count of entries read is at most the count so far plus the length of the rest.
-    result.2.2 ≤ processed + queue.length
+    result.processedCount ≤ processed + queue.length
   | [], _, _, _, _, computed => by
     simp only [getPendingPartialWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -346,9 +346,9 @@ theorem getPendingPartialWithdrawals_loop_processed
 theorem getBuilderWithdrawals_loop_processed {prior : Array Withdrawal} {limit : UInt64} :
     ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
-    result.2.2 ≤ processed + queue.length
+    result.processedCount ≤ processed + queue.length
   | [], _, _, _, _, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -453,7 +453,7 @@ private theorem getValidatorsSweepWithdrawals_loop_pays
     -- The visits left, the withdrawals so far, the next withdrawal index, the validator, the count.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (index : ValidatorIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     -- The validator is `processed` places after `start`, wrapping around the registry.
     index.toNat = (start + processed) % state.validators.data.size →
     -- The sweep visits at most as many validators as the registry holds.
@@ -470,10 +470,10 @@ private theorem getValidatorsSweepWithdrawals_loop_pays
     getValidatorsSweepWithdrawals.loop state prior epoch state.validators.data.size limit visits
       withdrawals next index processed = .ok result →
     -- Each withdrawal of the result pays by the rule of the sweep, after those before it.
-    (∀ k (inside : k < result.1.size),
-      SweepPays state epoch (prior ++ result.1.extract 0 k) result.1[k]) ∧
+    (∀ k (inside : k < result.withdrawals.size),
+      SweepPays state epoch (prior ++ result.withdrawals.extract 0 k) result.withdrawals[k]) ∧
     -- The withdrawals of the result name each validator at most once.
-    (result.1.toList.map (·.validatorIndex.toNat)).Nodup
+    (result.withdrawals.toList.map (·.validatorIndex.toNat)).Nodup
   | 0, _, _, _, _, _, _, _, pays, _, distinct, computed => by
     simp only [getValidatorsSweepWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -568,11 +568,11 @@ private theorem getValidatorsSweepWithdrawals_loop_pays
 /-- A sweep that starts past the registry pays nothing, or fails at its first visit. -/
 private theorem getValidatorsSweepWithdrawals_loop_outside {prior : Array Withdrawal}
     {epoch : Epoch} {count limit : Nat} {visits : Nat} {next : WithdrawalIndex}
-    {index : ValidatorIndex} {result : Array Withdrawal × WithdrawalIndex × Nat}
+    {index : ValidatorIndex} {result : WithdrawalsPart}
     (outside : state.validators.data.size ≤ index.toNat)
     (computed : getValidatorsSweepWithdrawals.loop state prior epoch count limit visits #[] next
       index 0 = .ok result) :
-    result.1 = #[] := by
+    result.withdrawals = #[] := by
   cases visits with
   | zero =>
     simp only [getValidatorsSweepWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
@@ -596,7 +596,7 @@ private theorem getValidatorsSweepWithdrawals_sweepPays
     {prior sweep : Array Withdrawal} {next : WithdrawalIndex} {processed : Nat}
     -- The sweep after the prior withdrawals gives `sweep`, the next index and its count.
     (computed : getValidatorsSweepWithdrawals state capella start prior =
-      .ok (sweep, next, processed)) :
+      .ok { withdrawals := sweep, withdrawalIndex := next, processedCount := processed }) :
     -- Each withdrawal of the sweep pays by the rule of the sweep, after those before it.
     (∀ k (inside : k < sweep.size),
       SweepPays state (getCurrentEpoch state) (prior ++ sweep.extract 0 k) sweep[k]) ∧
@@ -625,7 +625,7 @@ theorem getValidatorsSweepWithdrawals_pays
     {prior sweep : Array Withdrawal} {next : WithdrawalIndex} {processed : Nat}
     -- The sweep after the prior withdrawals gives `sweep`, the next index and its count.
     (computed : getValidatorsSweepWithdrawals state capella start prior =
-      .ok (sweep, next, processed)) :
+      .ok { withdrawals := sweep, withdrawalIndex := next, processedCount := processed }) :
     -- For each withdrawal of the sweep, the registry holds the validator `validator` it names.
     (∀ k (inside : k < sweep.size),
       ∃ validator left, getValidator state sweep[k].validatorIndex = .ok validator ∧
@@ -749,7 +749,7 @@ theorem processWithdrawals_sweep
     {start next : WithdrawalIndex} {prior sweep : Array Withdrawal} {processed : Nat}
     -- The sweep of validators after the withdrawals `prior` gives `sweep`.
     (sweepOk : getValidatorsSweepWithdrawals state capella start prior =
-      .ok (sweep, next, processed))
+      .ok { withdrawals := sweep, withdrawalIndex := next, processedCount := processed })
     -- The sweep is the last part of the expected withdrawals, after the withdrawals before it.
     (split : expected.withdrawals = prior ++ sweep) :
     -- For each withdrawal of the sweep, the registry holds the validator `validator` it names.
@@ -814,7 +814,7 @@ private theorem getPendingPartialWithdrawals_loop_pays
     -- The rest of the queue, the withdrawals so far, the next withdrawal index and the count.
     ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     -- Each entry of the rest is an entry of the whole queue.
     (∀ pending ∈ queue, pending ∈ whole) →
     -- Each withdrawal so far pays by the rule, after those before it.
@@ -824,8 +824,8 @@ private theorem getPendingPartialWithdrawals_loop_pays
     getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next processed =
       .ok result →
     -- Each withdrawal of the result pays by the rule, after those before it.
-    ∀ k (inside : k < result.1.size),
-      PartialPays state epoch whole (prior ++ result.1.extract 0 k) result.1[k]
+    ∀ k (inside : k < result.withdrawals.size),
+      PartialPays state epoch whole (prior ++ result.withdrawals.extract 0 k) result.withdrawals[k]
   | [], _, _, _, _, _, pays, computed => by
     simp only [getPendingPartialWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -871,7 +871,7 @@ private theorem getPendingPartialWithdrawals_partialPays
     {prior partials : Array Withdrawal} {next : WithdrawalIndex} {processed : Nat}
     -- The queued partial withdrawals after `prior` give `partials`, the next index and the count.
     (computed : getPendingPartialWithdrawals state electra start prior =
-      .ok (partials, next, processed)) :
+      .ok { withdrawals := partials, withdrawalIndex := next, processedCount := processed }) :
     -- Each of them pays by the rule, at the current epoch, for an entry of the queue of `state`.
     ∀ k (inside : k < partials.size), PartialPays state (getCurrentEpoch state)
       (state.pendingPartialWithdrawals electra).data.toList (prior ++ partials.extract 0 k)
@@ -889,7 +889,7 @@ theorem getPendingPartialWithdrawals_pays
     {prior partials : Array Withdrawal} {next : WithdrawalIndex} {processed : Nat}
     -- The queued partial withdrawals after `prior` give `partials`, the next index and the count.
     (computed : getPendingPartialWithdrawals state electra start prior =
-      .ok (partials, next, processed)) :
+      .ok { withdrawals := partials, withdrawalIndex := next, processedCount := processed }) :
     -- Each of them comes from an entry `pending` of the queue of the state.
     ∀ k (inside : k < partials.size),
       ∃ pending ∈ (state.pendingPartialWithdrawals electra).data.toList, ∃ validator left,
@@ -929,22 +929,25 @@ theorem getExpectedWithdrawals_parts
       expected.processedBuilderWithdrawalsCount.toNat = count1 ∧
       -- From Gloas, the queued builder withdrawals come first.
       (∀ gloas : .glamsterdam ≤ fork, getBuilderWithdrawals state gloas
-        (state.nextWithdrawalIndex capella) #[] = .ok (builders, index1, count1)) ∧
+        (state.nextWithdrawalIndex capella) #[] =
+          .ok { withdrawals := builders, withdrawalIndex := index1, processedCount := count1 }) ∧
       -- Before Gloas this part is empty and keeps the withdrawal index.
       (fork < .glamsterdam → builders = #[] ∧ index1 = state.nextWithdrawalIndex capella) ∧
       -- From Electra, the queued partial withdrawals follow.
       (∀ electra : .pectra ≤ fork, getPendingPartialWithdrawals state electra index1 builders =
-        .ok (partials, index2, count2)) ∧
+        .ok { withdrawals := partials, withdrawalIndex := index2, processedCount := count2 }) ∧
       -- Before Electra this part is empty and keeps the withdrawal index.
       (fork < .pectra → partials = #[] ∧ index2 = index1) ∧
       -- From Gloas, the sweep of builders follows.
       (∀ gloas : .glamsterdam ≤ fork, getBuildersSweepWithdrawals state gloas index2
-        (builders ++ partials) = .ok (buildersSweep, index3, count3)) ∧
+        (builders ++ partials) =
+          .ok
+            { withdrawals := buildersSweep, withdrawalIndex := index3, processedCount := count3 }) ∧
       -- Before Gloas this part is empty and keeps the withdrawal index.
       (fork < .glamsterdam → buildersSweep = #[] ∧ index3 = index2) ∧
       -- The sweep of validators comes last.
       getValidatorsSweepWithdrawals state capella index3 (builders ++ partials ++ buildersSweep) =
-        .ok (sweep, index4, count4) := by
+        .ok { withdrawals := sweep, withdrawalIndex := index4, processedCount := count4 } := by
   unfold getExpectedWithdrawals at computed
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, liftCount_ok_iff] at computed
   obtain ⟨⟨builders, index1, count1⟩, buildersOk, ⟨partials, index2, count2⟩, partialsOk,
@@ -955,15 +958,15 @@ theorem getExpectedWithdrawals_parts
     fun before => ?_, fun gloas => ?_, fun before => ?_, sweepOk⟩
   · simpa only [gloas, ↓reduceDIte] using buildersOk
   · have outside : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-    simp only [outside, ↓reduceDIte, Except.ok.injEq, Prod.mk.injEq] at buildersOk
+    simp only [outside, ↓reduceDIte, Except.ok.injEq, WithdrawalsPart.mk.injEq] at buildersOk
     exact ⟨buildersOk.1.symm, buildersOk.2.1.symm⟩
   · simpa only [electra, ↓reduceDIte] using partialsOk
   · have outside : ¬ .pectra ≤ fork := Nat.not_le_of_lt before
-    simp only [outside, ↓reduceDIte, Except.ok.injEq, Prod.mk.injEq] at partialsOk
+    simp only [outside, ↓reduceDIte, Except.ok.injEq, WithdrawalsPart.mk.injEq] at partialsOk
     exact ⟨partialsOk.1.symm, partialsOk.2.1.symm⟩
   · simpa only [gloas, ↓reduceDIte] using buildersSweepOk
   · have outside : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-    simp only [outside, ↓reduceDIte, Except.ok.injEq, Prod.mk.injEq] at buildersSweepOk
+    simp only [outside, ↓reduceDIte, Except.ok.injEq, WithdrawalsPart.mk.injEq] at buildersSweepOk
     exact ⟨buildersSweepOk.1.symm, buildersSweepOk.2.1.symm⟩
 
 end EthLib.Consensus
