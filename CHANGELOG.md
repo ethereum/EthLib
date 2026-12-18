@@ -5198,6 +5198,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, two execution helpers return structures with named fields in place of tuples, and the callbacks of four others name their parameters ([#6717](https://github.com/ethereum/EthLib/pull/6717)).
+  `HeaderFacts` (new, `Execution/History/HeaderProof.lean`) holds the hash, the number and the proof type of a header, which `headerFacts` returns.
+  `CellBatchEntry` (new, `Execution/Network/CellProofs.lean`) holds the commitment, the cell index and the proof of one cell, and `cellOpenings` returns a list of them.
+  A caller reads their fields by name instead of `.1`, `.2.1` and `.2.2`.
+  `verifyHeaderProof_eq_ok_iff`, `verifyEreProof_genesis_eq_ok_iff` and `verifyE2hsProof_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) state the facts of the header as a structure.
+  `getElem?_cellOpenings`, `mem_of_mem_cellOpenings`, `cellOpenings_of_count_eq`, `verifyBlobBundle_eq_of_count_eq`, `verifyBlobBundle_eq_of_full` and `verifyCellGroup_eq_ok_iff` (`Execution/Proofs/Network/CellProofs.lean`) read the entries by field; their meaning does not change.
+  `TransactionTracer` (new, `Execution/Rpc/Trace.lean`) and `StorageByRoot` (new, `Execution/Network/Snap.lean`) name the types of the tracer of a transaction and of the storage that snap serves.
+  The node composition of the trie and the gas of a call name the parameters of their callbacks; their types do not change.
 - In Lean, two fields of runs, a definition, an argument and two lemmas of the consensus layer get names that say what they hold ([#6713](https://github.com/ethereum/EthLib/pull/6713)).
   The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `ResponseEnvelope.next` → `ResponseEnvelope.mayFollow` (`Consensus/ReqResp/Validity.lean`): whether a payload envelope may follow another in a response by range.
