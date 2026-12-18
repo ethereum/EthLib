@@ -244,11 +244,19 @@ theorem AckMessage.ofItem_append {fields : List Item} (extra : List Item)
 
 /-- An `auth` that the initiator made: its signature, its body and its packet. -/
 theorem makeAuth_eq_ok {keys : Keys} {recipient : Point} {sealing : Sealing} {auth : ByteArray}
+    -- The initiator makes the packet `auth`.
     (h : makeAuth keys recipient sealing = .ok auth) :
+    -- The static key and the recipient's key give the shared secret,
     ∃ shared sig body, ecdh keys.staticKey recipient = .ok shared ∧
+      -- the ephemeral key signs the shared secret XOR the nonce,
       Ecdsa.sign keys.ephemeralKey (xorBytes shared keys.nonce) = .ok sig ∧
-      Codec.encode (⟨signatureBytes sig, encodePublicKey (mul keys.staticKey generator), keys.nonce,
-        HANDSHAKE_VERSION⟩ : AuthMessage) = .ok body ∧
+      -- the signature, the static public key, the nonce and the version encode to `body`,
+      Codec.encode
+          ({ signature := signatureBytes sig
+             initiatorPubkey := encodePublicKey (mul keys.staticKey generator)
+             initiatorNonce := keys.nonce
+             version := HANDSHAKE_VERSION } : AuthMessage) = .ok body ∧
+      -- and sealing `body` for the recipient gives the packet.
       sealPacket recipient sealing.r sealing.iv body sealing.padding = .ok auth := by
   unfold makeAuth at h
   cases hs : ecdh keys.staticKey recipient with
@@ -267,8 +275,10 @@ theorem makeAuth_eq_ok {keys : Keys} {recipient : Point} {sealing : Sealing} {au
 /-- An `ack` that the recipient made: its body and its packet. -/
 theorem makeAck_eq_ok {keys : Keys} {initiator : Point} {sealing : Sealing} {ack : ByteArray}
     (h : makeAck keys initiator sealing = .ok ack) :
-    ∃ body, Codec.encode (⟨encodePublicKey (mul keys.ephemeralKey generator), keys.nonce,
-        HANDSHAKE_VERSION⟩ : AckMessage) = .ok body ∧
+    ∃ body, Codec.encode
+        ({ ephemeralPubkey := encodePublicKey (mul keys.ephemeralKey generator)
+           recipientNonce := keys.nonce
+           version := HANDSHAKE_VERSION } : AckMessage) = .ok body ∧
       sealPacket initiator sealing.r sealing.iv body sealing.padding = .ok ack := by
   unfold makeAck at h
   cases hb : Codec.encode (⟨encodePublicKey (mul keys.ephemeralKey generator), keys.nonce,

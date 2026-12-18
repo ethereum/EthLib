@@ -196,7 +196,7 @@ def decode (bytes : ByteArray) : Except EnrError Enr := do
     -- All keys except `id` are optional, so a record without `id` is refused.
     unless pairs.any (·.1 = KEY_ID) do throw .missingId
     -- The signature is left to the identity scheme, which validates it.
-    return ⟨signature, seq, pairs⟩
+    return { signature, seq, pairs }
   -- A list in the place of the signature is no signature.
   | .list (.list _ :: _ :: _) => throw .signatureNotBytes
   -- The signature and `seq` must both be present.

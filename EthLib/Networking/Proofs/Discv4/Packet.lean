@@ -317,7 +317,10 @@ Each packet reads back from its bytes.
 The sender is the public key of the private key that signed it.
 -/
 theorem decode_encode {key : Fn} {p : Packet} {packet : ByteArray} (h : encode key p = .ok packet) :
-    decode packet = .ok ⟨p, mul key generator, keccak (packet.data.toList.drop 32)⟩ := by
+    decode packet = .ok
+        { packet := p
+          sender := mul key generator
+          hash := keccak (packet.data.toList.drop 32) } := by
   unfold encode at h
   cases hdata : Serialization.Rlp.encode (.list p.fields) with
   | error e => simp [hdata, Except.mapError, bind, Except.bind] at h

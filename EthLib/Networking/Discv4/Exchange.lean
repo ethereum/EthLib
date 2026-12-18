@@ -55,7 +55,7 @@ abbrev Remote := Point × ByteArray
 abbrev PeerState := Remote → Peer
 
 /-- The state of a node that has met no other node. -/
-def PeerState.empty : PeerState := fun _ => ⟨none, none⟩
+def PeerState.empty : PeerState := fun _ => { lastPingHash := none, lastPongTime := none }
 
 /-- The state with the peer of one node at one IP address replaced. -/
 def PeerState.set (state : PeerState) (remote : Remote) (peer : Peer) : PeerState :=
@@ -146,8 +146,8 @@ def receive (node : LocalNode) (now : Nat) (state : PeerState) (address : Addres
     --
     -- Its TCP port is the one that the Ping gives in `from`.
     | .ping _ sender _ _ _ =>
-      (state, [.pong ⟨address.ip, address.port, sender.tcpPort⟩ received.hash node.expiration
-        node.enrSeq])
+      (state, [.pong { ip := address.ip, udpPort := address.port, tcpPort := sender.tcpPort }
+          received.hash node.expiration node.enrSeq])
     -- Pong: a Pong with the hash of the most recent Ping proves the endpoint from now.
     --
     -- That Ping went to the key that signed the Pong, at the IP address that the Pong came from.

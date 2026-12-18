@@ -52,7 +52,7 @@ The hash must have 4 bytes, and the next fork must be a scalar below 2^64. -/
 def ofItem (item : Item) : Except RlpError ForkId := do
   match ← item.fields 2 with
   -- `[FORK_HASH, FORK_NEXT]`: a `[4]byte` and a `uint64`.
-  | [hash, next] => return ⟨← hash.field 0, ← next.field 1⟩
+  | [hash, next] => return { hash := ← hash.field 0, next := ← next.field 1 }
   | items => throw (.wrongFieldCount 2 items.length)
 
 instance : Codec ForkId := ⟨toItem, ofItem⟩

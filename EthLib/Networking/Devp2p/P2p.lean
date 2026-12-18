@@ -75,7 +75,7 @@ instance : Codec Capability where
     -- The name is a byte string, and the version an RLP integer.
     --
     -- Not checked: the source limits the name to eight ASCII characters.
-    | [n, v] => return ⟨← Codec.ofItem n, ← Codec.ofItem v⟩
+    | [n, v] => return { name := ← Codec.ofItem n, version := ← Codec.ofItem v }
     | items => throw (RlpError.wrongFieldCount 2 items.length)
 
 /-- Hello: `[protocolVersion, clientId, capabilities, listenPort, nodeKey, ...]`. -/
@@ -112,8 +112,12 @@ instance : Codec Hello where
     --
     -- The structure keeps the older name of that field.
     | [v, c, caps, p, n] =>
-      return ⟨← Codec.ofItem v, ← Codec.ofItem c, ← Codec.ofItem caps, ← Codec.ofItem p,
-        ← Codec.ofItem n⟩
+      return {
+        protocolVersion := ← Codec.ofItem v
+        clientId := ← Codec.ofItem c
+        capabilities := ← Codec.ofItem caps
+        listenPort := ← Codec.ofItem p
+        nodeId := ← Codec.ofItem n }
     | items => throw (RlpError.wrongFieldCount 5 items.length)
 
 /-- A message of the p2p capability. -/

@@ -540,11 +540,17 @@ theorem walk_binds {lookup1 lookup2 : String → Option String} {domain : String
 /-- A resolved list comes from a signed root at its domain and from the walk of its subtrees. -/
 theorem resolve_ok {lookup : String → Option String} {key : Vector UInt8 33} {seenSeq : Nat}
     {domain : String} {budget : Nat} {list : Nat × Found}
+    -- The resolution of the domain gives `list`.
     (h : resolve lookup key seenSeq domain budget = .ok list) :
+    -- The domain has a text that parses to a root entry,
     ∃ text root found, lookup domain = some text ∧ Entry.parse text = .ok (.root root) ∧
+      -- whose signature verifies under the key, and whose sequence number is at least `seenSeq`,
       root.verify key = true ∧ seenSeq ≤ root.seq ∧
-      walk lookup domain budget [(.records, root.enrRoot), (.links, root.linkRoot)] [] ⟨[], []⟩ =
-        .ok found ∧ list = (root.seq, found) := by
+      -- the walk of its two subtrees finds `found`,
+      walk lookup domain budget [(.records, root.enrRoot), (.links, root.linkRoot)] []
+          { records := [], links := [] } = .ok found ∧
+      -- and the list is the sequence number of the root with what the walk found.
+      list = (root.seq, found) := by
   unfold resolve at h
   rcases hl : lookup domain with _ | text
   · simp [hl, throw, throwThe, MonadExceptOf.throw] at h

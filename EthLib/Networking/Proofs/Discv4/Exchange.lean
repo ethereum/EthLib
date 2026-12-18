@@ -117,7 +117,7 @@ theorem receive_ping {node : LocalNode} {now : Nat} {state : PeerState} {address
     -- The state stays, and the node sends back one Pong that carries the hash of the Ping.
     receive node now state address received = (state,
       -- The Pong names as `to` the source address of the Ping, with its TCP port, then its hash.
-      [.pong ⟨address.ip, address.port, sender.tcpPort⟩ received.hash
+      [.pong { ip := address.ip, udpPort := address.port, tcpPort := sender.tcpPort } received.hash
         -- The Pong carries the node's expiration and its record sequence number.
         node.expiration node.enrSeq]) := by
   have : ¬ expiration < now := Nat.not_lt.mpr fresh

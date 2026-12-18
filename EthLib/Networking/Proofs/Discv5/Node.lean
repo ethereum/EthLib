@@ -322,9 +322,13 @@ theorem answerIn_keys (node : LocalNode) (rand : Randoms) (now : Nat) (state : N
 theorem decode_makeWhoareyou {nodeId : NodeId} {maskingIv : Vector UInt8 16}
     {nonce : Vector UInt8 12} {idNonce : Vector UInt8 16} {enrSeq : UInt64}
     {bytes challengeData : ByteArray}
+    -- The node makes the WHOAREYOU packet `bytes`, with its challenge data.
     (h : makeWhoareyou nodeId maskingIv nonce idNonce enrSeq = .ok (bytes, challengeData)) :
+    -- The packet decodes to its masking IV, its nonce and its WHOAREYOU data, with no message.
     Packet.decode nodeId bytes =
-      .ok ⟨maskingIv, ⟨nonce, .whoareyou idNonce enrSeq⟩, .empty⟩ := by
+      .ok { maskingIv
+            header := { nonce, authdata := .whoareyou idNonce enrSeq }
+            message := .empty } := by
   unfold makeWhoareyou at h
   cases ha : (Packet.messageAd ⟨maskingIv, ⟨nonce, .whoareyou idNonce enrSeq⟩, .empty⟩) with
   | error err => simp [ha, Except.mapError, bind, Except.bind] at h
@@ -341,10 +345,14 @@ theorem decode_makeWhoareyou {nodeId : NodeId} {maskingIv : Vector UInt8 16}
 theorem decode_sealHandshake {e a : Fn} {challengeData : ByteArray} {nodeIdA nodeIdB : NodeId}
     {destKey : Point} {maskingIv : Vector UInt8 16} {nonce : Vector UInt8 12}
     {record plaintext bytes : ByteArray} {keys : SessionKeys}
+    -- Node A seals the handshake packet `bytes` for node B, with the session keys `keys`.
     (h : sealHandshake e a challengeData nodeIdA nodeIdB destKey maskingIv nonce record
       plaintext = .ok (bytes, keys)) :
+    -- It decodes to its masking IV and nonce, A's ID and record, and a signature, key and message.
     ∃ signature ephemeral message, Packet.decode nodeIdB bytes =
-      .ok ⟨maskingIv, ⟨nonce, .handshake nodeIdA signature ephemeral record⟩, message⟩ := by
+      .ok { maskingIv
+            header := { nonce, authdata := .handshake nodeIdA signature ephemeral record }
+            message } := by
   unfold sealHandshake at h
   cases hi : initiateHandshake e a challengeData nodeIdA nodeIdB destKey with
   | error err => simp [hi, bind, Except.bind] at h
@@ -364,9 +372,15 @@ theorem decode_sealHandshake {e a : Fn} {challengeData : ByteArray} {nodeIdA nod
 /-- A message sealed in a session decodes back to a header with the nonce of its counter. -/
 theorem decode_sealInSession {node : LocalNode} {rand : Randoms} {peer : NodeId}
     {session next : Session} {plaintext bytes : ByteArray}
+    -- The node seals the message packet `bytes` in the session.
     (h : sealInSession node rand peer session plaintext = .ok (bytes, next)) :
-    ∃ message, Packet.decode peer bytes = .ok ⟨rand.maskingIv,
-      ⟨counterNonce session.counter rand.nonceTail, .message node.nodeId⟩, message⟩ := by
+    -- The packet decodes to the masking IV, the nonce of the counter, the node ID and a message.
+    ∃ message, Packet.decode peer bytes =
+      .ok { maskingIv := rand.maskingIv
+            header :=
+              { nonce := counterNonce session.counter rand.nonceTail
+                authdata := .message node.nodeId }
+            message } := by
   unfold sealInSession at h
   cases hs : sealMessage session.outgoingKey node.nodeId peer rand.maskingIv
     (counterNonce session.counter rand.nonceTail) plaintext with
@@ -413,7 +427,8 @@ theorem receiveMessage_new {node : LocalNode} {rand : Randoms} {now : Nat} {stat
     -- The node stores the challenge for the peer at this endpoint, sent now.
     receiveMessage node rand now state key nonce packet =
       ({ state with
-          challenges := putChallenge state.challenges key ⟨whoareyou, challengeData, now⟩ },
+          challenges := putChallenge state.challenges key
+            { packet := whoareyou, challengeData, sentAt := now } },
         -- The node sends the new WHOAREYOU.
         [whoareyou]) := by
   cases hs : state.session? key with
@@ -552,9 +567,9 @@ theorem receivePacket_resend {node : LocalNode} {rand : Randoms} {now : Nat} {st
     -- The packet is an ordinary message packet from `srcId`.
     (message : packet.header.authdata = .message srcId)
     -- No session of `srcId` at this endpoint opens the packet.
-    (noOpen : NoOpen state ⟨srcId, endpoint⟩ packet)
+    (noOpen : NoOpen state { nodeId := srcId, endpoint } packet)
     -- The challenge `challenge` is pending for `srcId` at this endpoint at `now`.
-    (pending : state.challenge? now ⟨srcId, endpoint⟩ = some challenge) :
+    (pending : state.challenge? now { nodeId := srcId, endpoint } = some challenge) :
     -- The state stays, and the node sends the WHOAREYOU of that challenge again.
     receivePacket node rand now state endpoint bytes = (state, [challenge.packet]) := by
   simp only [receivePacket, decoded, message]
@@ -571,9 +586,9 @@ theorem receivePacket_endpoint {node : LocalNode} {rand : Randoms} {now : Nat} {
     -- The packet is an ordinary message packet from `srcId`.
     (message : packet.header.authdata = .message srcId)
     -- The peer `srcId` has no session at this endpoint, whatever it holds at other endpoints.
-    (noSession : state.session? ⟨srcId, endpoint⟩ = none)
+    (noSession : state.session? { nodeId := srcId, endpoint } = none)
     -- No challenge for `srcId` at this endpoint is pending at `now`.
-    (noChallenge : state.challenge? now ⟨srcId, endpoint⟩ = none)
+    (noChallenge : state.challenge? now { nodeId := srcId, endpoint } = none)
     -- The WHOAREYOU for `srcId`, which mirrors the packet's nonce, is `whoareyou` with its data.
     (made : makeWhoareyou srcId rand.maskingIv packet.header.nonce rand.idNonce
       (node.knownSeq srcId) = .ok (whoareyou, challengeData)) :
@@ -581,7 +596,8 @@ theorem receivePacket_endpoint {node : LocalNode} {rand : Randoms} {now : Nat} {
     receivePacket node rand now state endpoint bytes =
       ({ state with
           challenges :=
-            putChallenge state.challenges ⟨srcId, endpoint⟩ ⟨whoareyou, challengeData, now⟩ },
+            putChallenge state.challenges { nodeId := srcId, endpoint }
+                { packet := whoareyou, challengeData, sentAt := now } },
         -- The node sends the new WHOAREYOU.
         [whoareyou]) := by
   simp only [receivePacket, decoded, message]
@@ -672,16 +688,16 @@ theorem handshake_agree {nodeA nodeB : LocalNode} {randA randB : Randoms} {nowA 
     (made : makeWhoareyou nodeA.nodeId maskingIv request.nonce idNonce seq =
       .ok (whoareyou, challengeData))
     -- Node B still has that challenge pending for node A at `endpointA` at `nowB`.
-    (kept : stateB.challenge? nowB ⟨nodeA.nodeId, endpointA⟩ =
-      some ⟨whoareyou, challengeData, sentAt⟩)
+    (kept : stateB.challenge? nowB { nodeId := nodeA.nodeId, endpoint := endpointA } =
+      some { packet := whoareyou, challengeData, sentAt })
     -- Node A steps on the WHOAREYOU and sends the one handshake packet `handshake`.
     (stepA : receivePacket nodeA randA nowA stateA endpointB whoareyou = (stateA', [handshake]))
     -- Node B steps on the handshake packet.
     (stepB : receivePacket nodeB randB nowB stateB endpointA handshake = (stateB', replies))
     -- After its step, node A holds the session `session` with node B at `endpointB`.
-    (sessionA : stateA'.session? ⟨nodeB.nodeId, endpointB⟩ = some session) :
+    (sessionA : stateA'.session? { nodeId := nodeB.nodeId, endpoint := endpointB } = some session) :
     -- After its step, node B holds a session with node A at `endpointA`.
-    (stateB'.session? ⟨nodeA.nodeId, endpointA⟩).map
+    (stateB'.session? { nodeId := nodeA.nodeId, endpoint := endpointA }).map
         (fun s => (s.incomingKey, s.outgoingKey)) =
       -- Node B opens under the key that node A seals with, and seals under the one A opens with.
       some (session.outgoingKey, session.incomingKey) := by

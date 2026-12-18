@@ -144,9 +144,9 @@ theorem endpoints_eq_ok {r : Enr} {e4 : Option (Endpoint 4)} {e6 : Option (Endpo
       readPort r KEY_QUIC = .ok quic ∧
       readPort r KEY_QUIC6 = .ok quic6 ∧
       -- The IPv4 endpoint is present exactly when `ip` is, with the ports `tcp`, `udp` and `quic`.
-      e4 = ip.map (⟨·, tcp, udp, quic⟩) ∧
+      e4 = ip.map ({ ip := ·, tcp, udp, quic }) ∧
       -- The IPv6 endpoint is present exactly when `ip6` is, with the IPv4 TCP and UDP fallbacks.
-      e6 = ip6.map (⟨·, tcp6 <|> tcp, udp6 <|> udp, quic6⟩) := by
+      e6 = ip6.map ({ ip := ·, tcp := tcp6 <|> tcp, udp := udp6 <|> udp, quic := quic6 }) := by
   simp only [Enr.endpoints, EthLib.Base.bind_ok_iff, pure, Except.pure, Except.ok.injEq,
     Prod.mk.injEq] at h
   obtain ⟨ip, hip, ip6, hip6, tcp, htcp, tcp6, htcp6, udp, hudp, udp6, hudp6, quic, hquic,

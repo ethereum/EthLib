@@ -56,7 +56,7 @@ def decodeDigit (c : Char) : Option Nat :=
 
 /-- The radix 58 and the alphabet of §2 of the draft. -/
 def alphabet : BaseX.Alphabet :=
-  ⟨58, by decide, encodeDigit, decodeDigit⟩
+  { radix := 58, two_le_radix := by decide, encodeDigit, decodeDigit }
 
 /-- The base58btc text of a byte string, §3 of the draft. -/
 def encode (bytes : ByteArray) : String :=
