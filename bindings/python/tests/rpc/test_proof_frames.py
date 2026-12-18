@@ -332,7 +332,7 @@ def test_block_with_the_proof_is_served() -> None:
 def test_validated_block_includes_system_calls_at_a_low_gas_limit() -> None:
     """At Hegotá, even an empty block touches the six request contracts."""
     # EIP-8483 gives a fixed allowance even when every contract returns no requests.
-    # The same gas limit permits zero items in test_simulate.test_item_cap_with_validation.
+    # At Glamsterdam this gas limit permits no item: test_simulate.test_item_cap_with_validation.
     overrides = {"gasLimit": hex(1004)}
     payload = {"blockStateCalls": [{"blockOverrides": overrides}], "validation": True}
     [answer] = _serve(_block(), [_request("eth_simulateV1", [payload])])

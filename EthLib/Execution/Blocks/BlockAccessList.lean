@@ -352,7 +352,7 @@ def itemCount (bal : BlockAccessList) : Nat :=
 
 /-- Check a block access list alone at `fork`, in a block with the gas limit `gasLimit`.
 
-The order and uniqueness rules are in [EIP-7928][order].
+The order and uniqueness rules are in [EIP-7928][order], and the size must fit the item limit.
 
 [order]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#ordering-uniqueness-and-determinism -/
 def check (fork : Fork) (bal : BlockAccessList) (gasLimit : Nat) : Except Error Unit := do

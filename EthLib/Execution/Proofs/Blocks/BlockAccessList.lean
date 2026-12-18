@@ -150,7 +150,7 @@ theorem itemLimit_of_hegota_le {fork : Fork} (h : .hegota ≤ fork) (gasLimit : 
     itemLimit fork gasLimit = gasLimit / 2000 + 12000 := by
   simp [itemLimit, h, ITEM_COST, BAL_SYSTEM_ITEMS]
 
-/-- The list must pass the same order and uniqueness checks at every fork and fit its limit. -/
+/-- A list passes exactly when its accounts and their order pass and it fits the item limit. -/
 theorem check_eq_ok_iff (fork : Fork) (bal : BlockAccessList) (gasLimit : Nat) :
     check fork bal gasLimit = .ok () ↔ (∀ a ∈ bal, checkAccount a = .ok ()) ∧
       ascending (bal.map (addressKey ·.address)) = true ∧

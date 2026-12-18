@@ -176,7 +176,7 @@ ACCOUNT_ANSWER = {
             BlockError,
             10,
             "block access list rejected: EthLib.Serialization.Rlp.RlpError.bytesAsList",
-            lambda: blocks.check_block_access_list(b"\x80", 0),
+            lambda: blocks.check_block_access_list("glamsterdam", b"\x80", 0),
             id="block-access-list",
         ),
         # No fork has the name nofork.
@@ -813,7 +813,7 @@ ACCOUNT_ANSWER = {
                 "0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]"
             ),
             lambda: blocks.check_block_access_list(
-                rlp.encode([[bytes(20), [], [], [], [], []]] * 2), 0
+                "glamsterdam", rlp.encode([[bytes(20), [], [], [], [], []]] * 2), 0
             ),
             id="block-access-list-invalid",
         ),
