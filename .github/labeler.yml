@@ -314,6 +314,7 @@
       - any-glob-to-any-file:
           - 'EthLib/Networking/Enr/**'
           - 'EthLib/Networking/Proofs/Enr/**'
+          - 'EthLib/Networking/Proofs/Models/**'
           - 'EthLib/Networking/Exports/Enr*.lean'
           - 'bindings/python/tests/enr/**'
 

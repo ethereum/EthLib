@@ -27,6 +27,7 @@ The v4 signature checks, 300-byte limit and discovery acceptance rules remain th
 `Record` reuses `UInt64`, `Bytes32` and the ENR key/value representation.
 Its pairs can contain endpoint claims and arbitrary metadata.
 They are untrusted data, without a wire-format validity claim.
+Record equality is structural: pair order and duplicate keys are not normalised, so the model's exact-record check is stricter than ENR's sorted, unique-key rule.
 `Discv5.Endpoint` denotes the observed IP address and UDP port, independently of those pairs.
 The abstract contact check must validate the endpoint and authenticate possession of the key there.
 Knowing a public key, a matching hash, a certificate hash or receiving an unauthenticated PONG does not supply that evidence.
@@ -86,4 +87,5 @@ The executable tests use small mock keys and exact-match evidence, including a d
 Their expected results follow from the documented trust boundaries; they are not PQ test vectors.
 The v4 regression uses the pinned EIP-778 vector, then rejects a changed sequence, an absent signature, the draft scheme name and an oversized record.
 CI runs this executable and the scoped audit separately from the default build.
+The `doc-names` executable loads this model by default to check this README, so a compile error here also fails `doc-names`; nothing else depends on it.
 No test opens a socket or contacts a discovery endpoint.
