@@ -69,7 +69,7 @@ def percentile : Json → Read Percentile
   | .num ⟨m, e⟩ =>
     if m < 0 then reject "rewardPercentile: below 0"
     else if scaledLt 100 e m.toNat 0 then reject "rewardPercentile: above 100"
-    else pure ⟨m.toNat, e⟩
+    else pure { num := m.toNat, exponent := e }
   | _ => reject "rewardPercentile: not a number"
 
 /-- Whether each percentile of a list is below the next one. -/

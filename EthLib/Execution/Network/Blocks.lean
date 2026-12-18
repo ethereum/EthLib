@@ -110,7 +110,11 @@ def HeaderRequest.toItem (r : HeaderRequest) : Item :=
 def HeaderRequest.ofItem (item : Item) : Except RlpError HeaderRequest := do
   -- `[startblock: {P, B_32}, limit: P, skip: P, reverse: {0, 1}]`.
   match ← item.fields 4 with
-  | [s, l, k, r] => return ⟨← s.field 0, ← l.field 1, ← k.field 2, ← r.field 3⟩
+  | [s, l, k, r] =>
+    return { start := ← s.field 0
+             limit := ← l.field 1
+             skip := ← k.field 2
+             reverse := ← r.field 3 }
   | items => throw (.wrongFieldCount 4 items.length)
 
 instance : Codec HeaderRequest := ⟨HeaderRequest.toItem, HeaderRequest.ofItem⟩
@@ -131,7 +135,7 @@ def BlockAnnouncement.toItem (a : BlockAnnouncement) : Item :=
 def BlockAnnouncement.ofItem (item : Item) : Except RlpError BlockAnnouncement := do
   -- `[blockhash: B_32, number: P]`.
   match ← item.fields 2 with
-  | [h, n] => return ⟨← h.field 0, ← n.field 1⟩
+  | [h, n] => return { hash := ← h.field 0, number := ← n.field 1 }
   | items => throw (.wrongFieldCount 2 items.length)
 
 instance : Codec BlockAnnouncement := ⟨BlockAnnouncement.toItem, BlockAnnouncement.ofItem⟩

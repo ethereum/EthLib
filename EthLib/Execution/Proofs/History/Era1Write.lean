@@ -25,7 +25,8 @@ private def blockTuple (block : Era1Block) : E2store.Record × E2store.Record ×
     E2store.Record :=
   match era1BlockRecords block with
   | [h, b, r, t] => (h, b, r, t)
-  | _ => (⟨0, .empty⟩, ⟨0, .empty⟩, ⟨0, .empty⟩, ⟨0, .empty⟩)
+  | _ => ({ type := 0, data := .empty }, { type := 0, data := .empty },
+      { type := 0, data := .empty }, { type := 0, data := .empty })
 
 /-- A read block has the parts of the decompressed records and the 32 bytes of the difficulty. -/
 private theorem readBlock_parts {start i : Nat} {h b r t : E2store.Record}

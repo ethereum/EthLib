@@ -243,7 +243,7 @@ namespace ChainView
 def forkIdSchedule? (v : ChainView) : Option ForkSchedule :=
   -- EIP-6122: the fork hash starts from the genesis hash, and a fork at genesis is no fork.
   v.genesis.map fun (genesisHash, genesisTime) =>
-    ⟨genesisHash, genesisTime, v.config, v.mergeForkBlock⟩
+    { genesisHash, genesisTime, config := v.config, mergeForkBlock := v.mergeForkBlock }
 
 /-- The configuration report at the head, which EIP-7910 requires to reflect the latest header.
 
@@ -275,12 +275,12 @@ def configReport (v : ChainView) : Except RpcError ConfigReport := do
     throw (internalError.toRpcError (some "eth_config: activation time is unknown"))
   match configFutureTimes s number timestamp with
   -- EIP-7910: no supported fork after the head, so the next and the last are null.
-  | [] => return ⟨current, none, none⟩
+  | [] => return { current, next := none, last := none }
   -- Else the first and the last supported fork times after the head.
   | first :: rest =>
     let next ← configObject s number first
     let last ← configObject s number ((first :: rest).getLast (by simp))
-    return ⟨current, some next, some last⟩
+    return { current, next := some next, last := some last }
 
 /-- The JSON result of `eth_config`. -/
 def ethConfig (v : ChainView) : Except RpcError Json :=

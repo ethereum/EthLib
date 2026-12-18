@@ -118,7 +118,7 @@ theorem wireHash_networkForm {b bytes body : ByteArray} {rest : List UInt8}
     {fields others : List Item} (hb : b.data.toList = BLOB_TX_TYPE :: rest)
     (hd : Serialization.Rlp.decode ⟨rest.toArray⟩ = .ok (.list (.list fields :: others)))
     (he : encode (.list fields) = .ok body) :
-    wireHash ⟨.bytes b, bytes⟩ =
+    wireHash { item := .bytes b, bytes } =
       Cryptography.Hash.Keccak.keccak256 (⟨#[BLOB_TX_TYPE]⟩ ++ body) := by
   -- The network form is the encoding of what it decodes to.
   have hForm := Serialization.Rlp.encode_decode _ _ hd

@@ -97,7 +97,7 @@ def prepareTraceCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
   -- The moves of precompiles must name precompiles of the fork, as in a simulation.
   checkMoves ce.fork config.stateOverrides
   -- The overrides of the block, then those of the accounts, as a simulation applies them.
-  let ce : CallEnvironment := ⟨ce.fork, config.blockOverrides.apply ce.env⟩
+  let ce : CallEnvironment := { fork := ce.fork, env := config.blockOverrides.apply ce.env }
   let state := overrideState ce.fork r.state config.stateOverrides
   prepareCallIn tx ce state choices (simulatedPrecompiles config.stateOverrides)
 

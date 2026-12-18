@@ -60,7 +60,7 @@ def rootExport (secured : UInt8) (input : ByteArray) : Result ByteArray := do
   let .ok pairs := (← readList input "pairs").mapM ofPairItem
     | rejectArgument none "a pair is not a list of a key and a value"
   -- The trie that sets the pairs in order, built in one pass.
-  let trie : Trie := ⟨secured != 0, setPairs pairs⟩
+  let trie : Trie := { secured := secured != 0, data := setPairs pairs }
   match root Cryptography.Hash.Keccak.keccak256 trie with
   | .ok hash => return ⟨hash.toArray⟩
   | .error e => toResult "trie has no root" (.error e)

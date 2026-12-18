@@ -154,7 +154,20 @@ structure CallTracer where
 
 The frame of the transaction gets its header once the run ends. -/
 def CallTracer.start (firstLogIndex : Nat) : CallTracer :=
-  { stack := [⟨⟨.call, 0, none, none, 0, 0, .empty, .empty, none, [], []⟩, firstLogIndex⟩] }
+  { stack :=
+      [{ frame :=
+           { kind := .call
+             sender := 0
+             to := none
+             value := none
+             gas := 0
+             gasUsed := 0
+             input := .empty
+             output := .empty
+             error := none
+             logs := []
+             calls := [] }
+         firstLogIndex }] }
 
 /-- The tracer once the innermost frame has a new frame or a new log. -/
 def CallTracer.update (f : OpenFrame → OpenFrame) (t : CallTracer) : CallTracer :=

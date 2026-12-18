@@ -210,7 +210,11 @@ theorem Valid.applyTransaction_at
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
       -- The DAO Fork transfer, run only at its block, gives `state` from the block before.
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
-        ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
+        { preState := v.canonical[i].state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ } = .ok state ∧
       -- The system calls at the start of the block, from `state`, give the body `body`.
       startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧
@@ -256,7 +260,11 @@ theorem Valid.transactionInfo_inclusion
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
       -- The DAO Fork transfer, run only at its block, gives `state` from the block before.
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
-        ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
+        { preState := v.canonical[i].state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ } = .ok state ∧
       -- The system calls at the start of the block, from `state`, give the body `body`.
       startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧

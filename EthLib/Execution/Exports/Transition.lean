@@ -33,9 +33,10 @@ def recentOf (config : ChainConfig) (block : String × ByteArray × List ByteArr
     Result RecentBlock := do
   let (name, header, ommers) := block
   let fork ← forkUpTo .glamsterdam name.toUTF8
-  return ⟨fork, ← toResult "recent header rejected" (Codec.decode header),
-    ← toResult "recent ommers rejected" (ommers.mapM fun ommer => do
-      Header.ofItemAtNumber (forkAtBlock config) (← decode ommer))⟩
+  return { fork
+           header := ← toResult "recent header rejected" (Codec.decode header)
+           ommers := ← toResult "recent ommers rejected" (ommers.mapM fun ommer => do
+             Header.ofItemAtNumber (forkAtBlock config) (← decode ommer)) }
 
 /-- The chain that a configuration, a state and recent blocks give, as the exports take them.
 
@@ -50,7 +51,7 @@ def chainOf (config : PyValue) (state : ByteArray)
     ((State.Exports.ofInput state).mapError fun e => UnreadArgument.mk e.message)
   let recent ← toResult none
     ((recent.mapM (recentOf config)).mapError fun (_, m) => UnreadArgument.mk m)
-  return ⟨config, pre, recent⟩
+  return { config, state := pre, recent }
 
 /-- The accounts of a state as entries of the state root export, or the error of a missing code. -/
 def accountsItem (state : Execution.State.State) : Except Execution.State.StateError Item :=
