@@ -230,8 +230,9 @@ def checkNewPayload (config : ChainConfig) (version : Nat) (params : Json) :
       --
       -- Version 2, step 2: `INVALID` supplants it.
       | .wrongBlockHash .. =>
-        (⟨if version = 1 then .invalidBlockHash else .invalid, none⟩, e)
-      | _ => (⟨.invalid, none⟩, e)
+        ({ status := if version = 1 then .invalidBlockHash else .invalid
+           latestValidHash := none }, e)
+      | _ => ({ status := .invalid, latestValidHash := none }, e)
     -- Version 1, steps 1 and 2, with the additions of versions 4 and 5: the block of the payload.
     --
     -- The module of the block marks those steps.
@@ -249,7 +250,7 @@ def checkNewPayload (config : ChainConfig) (version : Nat) (params : Json) :
         if block.blobVersionedHashes ≠ hashes then
           let actual := block.blobVersionedHashes
           return .error (invalidStatus (.wrongVersionedHashes hashes actual))
-      return .ok ⟨fork, hAccepted, block⟩
+      return .ok { fork, accepted := hAccepted, block }
   else throw (.unsupportedFork (some fork))
 
 /-- The status of `engine_newPayload` from an execution layer without the parent's state. -/
@@ -261,7 +262,7 @@ def newPayloadWithoutState (config : ChainConfig) (version : Nat) (params : Json
   -- Steps 3 and 6: validation needs the parent's state, which is missing, so `SYNCING`.
   --
   -- EthLib never answers `ACCEPTED` here, which needs the ancestors of the payload.
-  | .ok _ => return (⟨.syncing, none⟩, none)
+  | .ok _ => return ({ status := .syncing, latestValidHash := none }, none)
 
 /-- Whether the parent of a payload passes the terminal block check, given its total difficulty.
 
@@ -300,14 +301,15 @@ def newPayloadOnChain (transition : TransitionConfiguration) (totalDifficulty : 
     -- The chain holds the state after its last recent block, whose total difficulty is given.
     --
     -- Steps 3 and 6: without the parent's state, the payload is `SYNCING`.
-    let some parent := chain.recent.getLast? | return (⟨.syncing, none⟩, none, none)
+    let some parent := chain.recent.getLast?
+      | return ({ status := .syncing, latestValidHash := none }, none, none)
     -- The chain holds only the state after its last block, so another parent is `SYNCING` too.
     --
     -- The method holds no invalid block, so a child of an invalid payload is syncing here.
     --
     -- A node that keeps its invalid blocks answers that such a child is invalid.
     unless parent.header.hash.toOption = some header.parentHash do
-      return (⟨.syncing, none⟩, none, none)
+      return ({ status := .syncing, latestValidHash := none }, none, none)
     -- Payload validation, step 2: the most recent PoW ancestor satisfies the terminal conditions.
     --
     -- Else `INVALID`, with the zero hash as the latest valid hash.
@@ -316,7 +318,8 @@ def newPayloadOnChain (transition : TransitionConfiguration) (totalDifficulty : 
     --
     -- Version 2, step 1 lets a node skip the check, and EthLib runs it for every version.
     unless passesTerminalCheck transition totalDifficulty parent do
-      return (⟨.invalid, some 0⟩, some (.invalidTerminalBlock header.parentHash), none)
+      return ({ status := .invalid, latestValidHash := some 0 },
+          some (.invalidTerminalBlock header.parentHash), none)
     -- Version 1, step 4 and payload validation, step 3: the block runs on the parent's state.
     --
     -- No seal check: the block validity of EIP-3675 removes the Ethash checks.
@@ -325,14 +328,16 @@ def newPayloadOnChain (transition : TransitionConfiguration) (totalDifficulty : 
     --
     -- A valid payload also gives its block, as the new last recent block, and the state after it.
     | .ok post =>
-      return (⟨.valid, header.hash.toOption⟩, none, some (⟨checked.fork, header, []⟩, post))
+      return ({ status := .valid, latestValidHash := header.hash.toOption }, none,
+          some ({ fork := checked.fork, header, ommers := [] }, post))
     -- An execution that aborts, such as on missing code, gives no verdict, so `SYNCING`.
-    | .error (.aborted _) => return (⟨.syncing, none⟩, none, none)
+    | .error (.aborted _) => return ({ status := .syncing, latestValidHash := none }, none, none)
     -- Payload validation, step 3: `INVALID`, with the latest valid ancestor, here the parent.
     --
     -- A parent before Paris is a PoW block, so the hash is zero.
     | .error e =>
       let ancestor : Hash32 := if parent.fork < .paris then 0 else header.parentHash
-      return (⟨.invalid, some ancestor⟩, some (.invalidBlock e), none)
+      return ({ status := .invalid, latestValidHash := some ancestor },
+          some (.invalidBlock e), none)
 
 end EthLib.Engine

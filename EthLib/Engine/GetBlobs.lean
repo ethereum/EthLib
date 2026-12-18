@@ -102,7 +102,7 @@ def toV1 (p : PooledBlob) : Option BlobAndProofV1 := do
   -- Version 1, step 2: a missing blob is `null`.
   --
   -- EthLib also counts a blob without its blob proof as missing, since the answer needs both.
-  return ⟨← p.blob, ← p.blobProof⟩
+  return { blob := ← p.blob, proof := ← p.blobProof }
 
 /-- The proof of each cell, if the pool holds every cell. -/
 def cellProofs (p : PooledBlob) : Option (Vector KZGProof CELLS_PER_EXT_BLOB) :=
@@ -117,7 +117,7 @@ def cellProofs (p : PooledBlob) : Option (Vector KZGProof CELLS_PER_EXT_BLOB) :=
 /-- The blob and the proof of each cell, if the pool holds all of them. -/
 def toV2 (p : PooledBlob) : Option BlobAndProofV2 := do
   -- Version 2, step 2: a blob is missing when the pool lacks it or one of its cell proofs.
-  return ⟨← p.blob, ← p.cellProofs⟩
+  return { blob := ← p.blob, proofs := ← p.cellProofs }
 
 /-- Whether the pool holds one of the cells of the blob. -/
 def holdsAnyCell (p : PooledBlob) : Bool :=

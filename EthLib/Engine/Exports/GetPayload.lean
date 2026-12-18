@@ -55,7 +55,10 @@ def storedPayloadOf (entry : PayloadEntry) : Result (PayloadId × StoredPayload)
     toResult none ((decodeNetwork fork bytes).mapError fun e =>
       UnreadArgument.mk s!"store: network error {e.code}")
   let built : BuiltPayload fork :=
-    { block := ⟨items.header, transactions, items.ommers, items.withdrawals⟩
+    { block := { header := items.header
+                 transactions
+                 ommers := items.ommers
+                 withdrawals := items.withdrawals }
       state, requests, blockValue, blockAccessList }
   return (id, { fork, built, bundle := .ofNetwork network, shouldOverrideBuilder })
 

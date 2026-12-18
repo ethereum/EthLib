@@ -294,7 +294,7 @@ theorem forkchoiceUpdated_of_not_terminal {p : KnownPayload}
     (hp : tree[state.headBlockHash]? = some p)
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = false) :
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.invalid, some ZERO_HASH⟩, none) := by
+      .ok ({ status := .invalid, latestValidHash := some ZERO_HASH }, none) := by
   simp [forkchoiceUpdated, hp, hTerminal, pure, Except.pure]
 
 /-- A head of proof of work that is not terminal is invalid, with the zero hash.
@@ -306,7 +306,7 @@ theorem forkchoiceUpdated_of_pow_not_terminal {p : KnownPayload}
     (hPow : p.powTotalDifficulty = some (totalDifficulty, parentTotalDifficulty))
     (hTerminal : isTerminalPowBlock transition totalDifficulty parentTotalDifficulty = false) :
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.invalid, some ZERO_HASH⟩, none) := by
+      .ok ({ status := .invalid, latestValidHash := some ZERO_HASH }, none) := by
   exact forkchoiceUpdated_of_not_terminal hp
     (by rw [chainPassesTerminalCheck_of_lookup hp hPow, hTerminal])
 
@@ -326,7 +326,7 @@ theorem forkchoiceUpdated_of_parent_not_terminal {p q : KnownPayload}
     (hTerminal : isTerminalPowBlock transition totalDifficulty parentTotalDifficulty = false) :
     -- The update is invalid with a zero latest valid hash, and the head does not change.
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.invalid, some ZERO_HASH⟩, none) :=
+      .ok ({ status := .invalid, latestValidHash := some ZERO_HASH }, none) :=
   forkchoiceUpdated_of_not_terminal hp
     (by simp [chainPassesTerminalCheck, latestPow_of_parent hp hPayload hq hPow, hTerminal])
 
@@ -345,7 +345,8 @@ theorem forkchoiceUpdated_valid {result : PayloadStatus × Option Hash32}
       -- Once the transition block is finalized, neither the safe nor the finalized hash is zero.
       zeroAfterTransition tree finalized state = false ∧
       -- The result is valid, with the head as its latest valid hash and as the new head.
-      result = (⟨.valid, some state.headBlockHash⟩, some state.headBlockHash) ∧
+      result = ({ status := .valid, latestValidHash := some state.headBlockHash },
+          some state.headBlockHash) ∧
       -- The safe block is zero, which stands for no block, or on the chain of the head.
       zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash = true ∧
       -- The finalized block is zero, which stands for no block, or on the chain of the head.
@@ -387,7 +388,7 @@ theorem forkchoiceUpdated_of_belowFinalized {p : KnownPayload}
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true)
     (hBelow : belowFinalized tree finalized state.headBlockHash = true) :
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.valid, some state.headBlockHash⟩, none) := by
+      .ok ({ status := .valid, latestValidHash := some state.headBlockHash }, none) := by
   simp [forkchoiceUpdated, hp, hValid, hTerminal, hBelow, pure, Except.pure]
 
 /-- An update is valid with no new head exactly for a valid head below the known finalized block.
@@ -401,7 +402,7 @@ theorem forkchoiceUpdated_valid_none_iff {result : PayloadStatus × Option Hash3
       (∃ p, tree[state.headBlockHash]? = some p ∧ p.valid = true) ∧
         chainPassesTerminalCheck transition tree state.headBlockHash = true ∧
         belowFinalized tree finalized state.headBlockHash = true ∧
-        result = (⟨.valid, some state.headBlockHash⟩, none) := by
+        result = ({ status := .valid, latestValidHash := some state.headBlockHash }, none) := by
   unfold forkchoiceUpdated
   cases hp : tree[state.headBlockHash]? with
   | none =>
@@ -442,12 +443,14 @@ theorem forkchoiceUpdated_of_invalid {p : KnownPayload}
     (hp : tree[state.headBlockHash]? = some p) (hInvalid : p.valid = false)
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true) :
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.invalid, latestValidHash tree state.headBlockHash⟩, none) := by
+      .ok ({ status := .invalid, latestValidHash := latestValidHash tree state.headBlockHash },
+          none) := by
   simp [forkchoiceUpdated, hp, hInvalid, hTerminal, pure, Except.pure]
 
 /-- An update of a head that the tree does not hold is syncing, and the head does not change. -/
 theorem forkchoiceUpdated_of_unknown (hNone : tree[state.headBlockHash]? = none) :
-    forkchoiceUpdated transition tree finalized state = .ok (⟨.syncing, none⟩, none) := by
+    forkchoiceUpdated transition tree finalized state =
+        .ok ({ status := .syncing, latestValidHash := none }, none) := by
   simp [forkchoiceUpdated, hNone, pure, Except.pure]
 
 /-- A valid head with its safe and finalized blocks zero or on its chain becomes the head. -/
@@ -468,7 +471,8 @@ theorem forkchoiceUpdated_of_zeroOrOnChainOf {p : KnownPayload}
     (hFinalized : zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash = true) :
     -- The update is valid, with the head as its latest valid hash and as the new head.
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.valid, some state.headBlockHash⟩, some state.headBlockHash) := by
+      .ok ({ status := .valid, latestValidHash := some state.headBlockHash },
+          some state.headBlockHash) := by
   simp [forkchoiceUpdated, hp, hValid, hTerminal, hAbove, hZero, hSafe, hFinalized, pure,
     Except.pure]
 

@@ -55,8 +55,9 @@ structure BlobsBundle where
 
 /-- Join the sidecars of the network transactions in payload order. -/
 def BlobsBundle.ofNetwork (transactions : List NetworkBlobTransaction) : BlobsBundle :=
-  ⟨transactions.flatMap (·.blobs), transactions.flatMap (·.commitments),
-    transactions.flatMap (·.proofs)⟩
+  { blobs := transactions.flatMap (·.blobs)
+    commitments := transactions.flatMap (·.commitments)
+    proofs := transactions.flatMap (·.proofs) }
 
 /-- A completed build, with the fields that the method returns beside its payload. -/
 structure StoredPayload where
@@ -213,7 +214,7 @@ def getPayload (config : ChainConfig) (setup : TrustedSetup) (store : PayloadSto
   if 3 ≤ version then
     (validateBlobs setup stored.fork block.blobVersionedHashes
       stored.bundle.blobs stored.bundle.commitments stored.bundle.proofs).mapError .bundle
-  return ⟨stored, payload⟩
+  return { stored, payload }
 
 /-- The single eight-byte payload ID of the request. -/
 def getPayloadParams (params : Lean.Json) : Json.Decode PayloadId := do
@@ -386,7 +387,13 @@ def getPayloadResultOfJson (version : Nat) (fork : Fork) (j : Lean.Json) :
   -- Version 1: the result is `ExecutionPayloadV1`.
   if version = 1 then
     let (payload, blockAccessList, slotNumber) ← resultPayloadOfJson false fork j
-    return ⟨payload, blockAccessList, slotNumber, none, none, none, none⟩
+    return { payload
+             blockAccessList
+             slotNumber
+             blockValue := none
+             blobsBundle := none
+             shouldOverrideBuilder := none
+             executionRequests := none }
   -- From version 2: an object with the fields of the version.
   --
   -- Not in the source: EthLib rejects any other member.
@@ -413,7 +420,12 @@ def getPayloadResultOfJson (version : Nat) (fork : Fork) (j : Lean.Json) :
   -- Version 4, step 2: each element is longer than 1 byte, in ascending order of unique types.
   if let some requests := executionRequests then
     unless validRequests requests do Json.invalid "executionRequests: out of order or too short"
-  return ⟨payload, blockAccessList, slotNumber, some blockValue, blobsBundle,
-    shouldOverrideBuilder, executionRequests⟩
+  return { payload
+           blockAccessList
+           slotNumber
+           blockValue := some blockValue
+           blobsBundle
+           shouldOverrideBuilder
+           executionRequests }
 
 end EthLib.Engine

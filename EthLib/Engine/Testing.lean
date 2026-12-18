@@ -160,7 +160,13 @@ def buildBlockResult : (Σ fork, BuiltPayload fork) → Except RpcError Json
     let some payload := payloadOfBlock built.block
       | throw (internalError.toRpcError (some "the block has no payload form"))
     -- EthLib never asks to override a builder.
-    let response : GetPayloadResponse := ⟨⟨fork, built, ⟨[], [], []⟩, false⟩, payload⟩
+    let response : GetPayloadResponse :=
+      { stored :=
+          { fork
+            built
+            bundle := { blobs := [], commitments := [], proofs := [] }
+            shouldOverrideBuilder := false }
+        payload }
     -- The four fields that the result requires, and the execution requests from Pectra.
     return getPayloadResultJson (response.result (if .pectra ≤ fork then 4 else 3))
 

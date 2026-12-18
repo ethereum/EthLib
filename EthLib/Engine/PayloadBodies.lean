@@ -111,7 +111,7 @@ def toV1 (b : StoredBody) : ExecutionPayloadBodyV1 :=
   -- By hash, version 1, step 5, and by range, version 1, step 5.
   --
   -- The withdrawals are `null` for a block before Shanghai, here Shapella.
-  ⟨b.transactions, sinceValue b.withdrawals⟩
+  { transactions := b.transactions, withdrawals := sinceValue b.withdrawals }
 
 /-- The body as version 2 answers it. -/
 def toV2 (b : StoredBody) : ExecutionPayloadBodyV2 :=

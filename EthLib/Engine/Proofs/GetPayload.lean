@@ -575,7 +575,7 @@ theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
         -- The requests of the build go from version 4.
         r.stored.built.requests) =
       -- The checks give the stored block, at the fork of the build.
-      .ok (.ok ⟨r.stored.fork, accepts, r.stored.built.block⟩) := by
+      .ok (.ok { fork := r.stored.fork, accepted := accepts, block := r.stored.built.block }) := by
   obtain ⟨-, hActive, hServes, hReq, -, hPay, -, -⟩ := of_getPayload_eq_ok h
   obtain ⟨-, -, -, -, -, three, four, five⟩ :=
     (acceptsNewPayloadFork_eq_true_iff version' r.stored.fork).mp accepts
