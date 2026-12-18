@@ -31,6 +31,7 @@ class RunBuildChecksTests(unittest.TestCase):
             "module system regression",
             "rule history fixtures",
             "document name fixtures",
+            "named field fixtures",
             "export proof regression",
             "proof coverage fixtures",
             "accessor check fixtures",

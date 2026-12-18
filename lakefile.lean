@@ -239,6 +239,14 @@ lean_exe «doc-names» where
   root := `DocNames
   supportInterpreter := true
 
+/-- Lists the anonymous constructors that build an EthLib structure in a Lean file.
+
+`scripts/check_named_fields.py` runs it after `lake build`. -/
+lean_exe «named-fields» where
+  srcDir := "scripts"
+  root := `NamedFields
+  supportInterpreter := true
+
 /-- Declarations that the document check must resolve, in two files.
 
 Not a default target: `scripts/test_doc_names.sh` builds and checks it. -/

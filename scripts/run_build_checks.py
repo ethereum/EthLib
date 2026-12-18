@@ -42,6 +42,7 @@ def build_checks(*, with_bindings: bool = False) -> list[Check]:
         Check("module system regression", ("bash", "scripts/test_module_system.sh")),
         Check("rule history fixtures", ("bash", "scripts/test_rule_history.sh")),
         Check("document name fixtures", ("bash", "scripts/test_doc_names.sh")),
+        Check("named field fixtures", ("bash", "scripts/test_named_fields.sh")),
         Check("export proof regression", ("bash", "scripts/test_export_proofs.sh")),
         Check("proof coverage fixtures", ("bash", "scripts/test_proof_coverage.sh")),
         Check("accessor check fixtures", ("bash", "scripts/test_check_accessors.sh")),

@@ -736,6 +736,27 @@ With `--all` in place of `--base`, the check reads every line of every Lean file
 `--rule wrap` runs only the check of wrapped sentences; the other rules are `length`, `statement` and `touching`.
 CI also runs `--all --rule wrap`, so no Lean file in the tree may hold a wrapped sentence.
 
+Then check that the definitions and theorem statements that your branch adds build structures with named fields:
+
+```bash
+lake build named-fields
+uv run --no-project --python 3.12 python scripts/check_named_fields.py --base origin/master
+```
+
+Run it after `lake build`, because the tool elaborates each changed file under `EthLib/` that adds a `⟨` again.
+So it knows what each anonymous constructor builds.
+It fails on an anonymous constructor that starts on an added line and builds a structure of the library.
+It reads theorem statements and the bodies of `def`, `abbrev`, `instance` and `opaque`, inside a `mutual` block too.
+Proofs, proof terms inside a definition, tactic blocks and patterns can keep `⟨…⟩`.
+It skips the cases that [Library code](#library-code) allows: a value with its proof, a dependent pair and a wrapper of a single field.
+It skips fields that only number their positions when there are four or more, numbered from 0, such as `a0` to `a24`.
+It also skips an instance of a class, and `⟨p.a, p.b⟩`, which rebuilds `p` itself.
+A constructor whose text the branch also removes, as when it moves or rewraps a line, does not count.
+`scripts/check_named_fields.py` lists the files that it skips, each with its reason.
+With file paths in place of `--base`, it reads every line of those files.
+
+When you change the check, also run `scripts/test_named_fields.sh` and `uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_named_fields.py'`.
+
 These commands use uv and Python 3.12, with only the standard library.
 See [prerequisites](README.md#prerequisites) for setup.
 

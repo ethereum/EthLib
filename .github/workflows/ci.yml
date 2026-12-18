@@ -524,7 +524,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           lake build --wfail KernelVectors Exports:shared known-answers check-decls \
-            check-accessors rule-history doc-names check-theorems proof-coverage \
+            check-accessors rule-history doc-names named-fields check-theorems proof-coverage \
             CheckAccessorsTest RuleHistoryTest DocNamesTest CheckTheoremsTest \
             CheckTheoremsAttributesTest ProofCoverageTest
           # `CheckDeclsTest` plants intentional `sorry` findings, so build it without `--wfail`.
@@ -572,6 +572,13 @@ jobs:
             fi
           fi
           uv run --no-project --python 3.12 python scripts/check_theorems_baseline.py --base "$baseline_base"
+
+      # Each definition and theorem statement that a pull request adds builds a structure with
+      # its named fields, as CONTRIBUTING.md asks, and not with the anonymous constructor.
+      # The tool elaborates each changed file that adds a `⟨`, so it knows what each one builds.
+      - name: named fields
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: uv run --no-project --python 3.12 python scripts/check_named_fields.py --base HEAD^1 --github
 
       # Run the other checkers, fixture scripts and regressions concurrently.
       # No Lean check here builds in the root package; a fixture package builds in a temporary one.
