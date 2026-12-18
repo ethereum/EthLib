@@ -54,14 +54,20 @@ def Desc.byteSequence : Desc → Option ByteShape
 def placedFields (active : List Bool) (names : List String) : List (Nat × String) :=
   (active.zipIdx.filterMap fun (present, position) => if present then some position else none).zip names
 
-/--
-The ordinal each field of a layout takes among the fields, paired with its position.
+/-- A field of a progressive container, with its place in the layout and among the fields. -/
+structure PlacedField where
+  /-- The index of the field in the active fields of the layout, which picks its leaf. -/
+  position : Nat
+  /-- The name of the field. -/
+  name : String
+  /-- The index of the field among the fields, which indexes the field names and types. -/
+  ordinal : Nat
+  deriving DecidableEq, Repr
 
-Both are needed: the position addresses the tree, and the ordinal indexes the field list.
--/
-def placedOrdinals (active : List Bool) (names : List String) : List (Nat × String × Nat) :=
+/-- Each field of a layout, with its position and its index among the fields. -/
+def placedOrdinals (active : List Bool) (names : List String) : List PlacedField :=
   (placedFields active names).zipIdx.map fun ((position, name), ordinal) =>
-    (position, name, ordinal)
+    { position, name, ordinal }
 
 mutual
 
@@ -181,18 +187,18 @@ Shared positions require the same name and compatible types.
 Distinct positions require distinct names.
 -/
 def layoutPairAgree (budget : Nat) (leftFields rightFields : List Desc)
-    (left right : Nat × String × Nat) : Bool :=
+    (left right : PlacedField) : Bool :=
   -- A position set in both layouts holds one field name, of compatible types.
-  if left.1 == right.1 then
-    left.2.1 == right.2.1 &&
-      match leftFields[left.2.2]?, rightFields[right.2.2]? with
+  if left.position == right.position then
+    left.name == right.name &&
+      match leftFields[left.ordinal]?, rightFields[right.ordinal]? with
       | some leftField, some rightField => compatibleAt budget leftField rightField
       | _, _ => false
   else
     -- EIP-8016: no other field name is shared across both types.
     --
     -- Moving a field name changes its generalized index even when its type stays the same.
-    left.2.1 != right.2.1
+    left.name != right.name
 termination_by (budget, 1, 0)
 
 

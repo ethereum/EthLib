@@ -40,7 +40,7 @@ private theorem unionOptionsAgree_symm {budget : Nat}
 
 private theorem layoutPairAgree_symm {budget : Nat}
     (inner : ∀ left right, compatibleAt budget left right = compatibleAt budget right left)
-    (leftFields rightFields : List Desc) (left right : Nat × String × Nat) :
+    (leftFields rightFields : List Desc) (left right : PlacedField) :
     layoutPairAgree budget leftFields rightFields left right =
       layoutPairAgree budget rightFields leftFields right left := by
   -- Compare shared positions separately from distinct positions, since they enforce different rules.
@@ -113,16 +113,16 @@ theorem layoutsAgree_name_position
     -- The two layouts agree.
     (agree : layoutsAgree budget leftActive leftNames leftFields
       rightActive rightNames rightFields = true)
-    -- Fix two placed fields, each a position, a name and a field number.
-    {left right : Nat × String × Nat}
+    -- Fix two placed fields, each a position, a name and an ordinal.
+    {left right : PlacedField}
     -- The left field is placed by the left layout.
     (leftIn : left ∈ placedOrdinals leftActive leftNames)
     -- The right field is placed by the right layout.
     (rightIn : right ∈ placedOrdinals rightActive rightNames)
     -- The two fields have the same name.
-    (named : left.2.1 = right.2.1) :
+    (named : left.name = right.name) :
     -- The two fields sit at the same position.
-    left.1 = right.1 := by
+    left.position = right.position := by
   rw [layoutsAgree.eq_def] at agree
   -- The selected pair inherits the condition imposed on every cross-layout field pair.
   have pair := List.all_eq_true.mp (List.all_eq_true.mp agree left leftIn) right rightIn
@@ -137,29 +137,29 @@ theorem layoutsAgree_shared_position
     -- The two layouts agree.
     (agree : layoutsAgree budget leftActive leftNames leftFields
       rightActive rightNames rightFields = true)
-    -- Fix two placed fields, each a position, a name and a field number.
-    {left right : Nat × String × Nat}
+    -- Fix two placed fields, each a position, a name and an ordinal.
+    {left right : PlacedField}
     -- The left field is placed by the left layout.
     (leftIn : left ∈ placedOrdinals leftActive leftNames)
     -- The right field is placed by the right layout.
     (rightIn : right ∈ placedOrdinals rightActive rightNames)
     -- The two fields sit at the same position.
-    (position : left.1 = right.1) :
+    (position : left.position = right.position) :
     -- The two fields have the same name.
-    left.2.1 = right.2.1 ∧
+    left.name = right.name ∧
       -- There are two field types.
       ∃ leftType rightType,
-        -- The left field number has the type `leftType` in the left layout.
-        leftFields[left.2.2]? = some leftType ∧
-        -- The right field number has the type `rightType` in the right layout.
-        rightFields[right.2.2]? = some rightType ∧
+        -- The left field has the type `leftType` in the left layout.
+        leftFields[left.ordinal]? = some leftType ∧
+        -- The right field has the type `rightType` in the right layout.
+        rightFields[right.ordinal]? = some rightType ∧
         -- The two field types are compatible at `budget`.
         compatibleAt budget leftType rightType = true := by
   rw [layoutsAgree.eq_def] at agree
   -- The selected pair inherits the condition imposed on every cross-layout field pair.
   have pair := List.all_eq_true.mp (List.all_eq_true.mp agree left leftIn) right rightIn
   -- A shared position cannot be compatible if either declared field type is missing.
-  cases leftType : leftFields[left.2.2]? <;> cases rightType : rightFields[right.2.2]? <;>
+  cases leftType : leftFields[left.ordinal]? <;> cases rightType : rightFields[right.ordinal]? <;>
     simp_all [layoutPairAgree]
 
 end EthLib.Serialization.Ssz

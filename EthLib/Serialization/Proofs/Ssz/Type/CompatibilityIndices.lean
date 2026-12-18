@@ -101,7 +101,7 @@ theorem placedOrdinals_mem {active : List Bool} {names : List String}
     {ordinal position : Nat} {name : String}
     (placed : activePosition active ordinal = some position)
     (named : names[ordinal]? = some name) :
-    (position, name, ordinal) ∈ placedOrdinals active names := by
+    { position, name, ordinal } ∈ placedOrdinals active names := by
   -- Read the entry off at the field's own ordinal, one list at a time.
   have slot : (activeSlots active 0)[ordinal]? = some position := by
     rw [activeSlots_getElem?, placed]
@@ -109,7 +109,7 @@ theorem placedOrdinals_mem {active : List Bool} {names : List String}
   have paired : (placedFields active names)[ordinal]? = some (position, name) := by
     rw [placedFields_eq]
     exact List.getElem?_zip_eq_some.mpr ⟨slot, named⟩
-  have mapped : (placedOrdinals active names)[ordinal]? = some (position, name, ordinal) := by
+  have mapped : (placedOrdinals active names)[ordinal]? = some { position, name, ordinal } := by
     rw [placedOrdinals, List.getElem?_map, List.getElem?_zipIdx, paired]
     simp
   exact List.mem_of_getElem? mapped
