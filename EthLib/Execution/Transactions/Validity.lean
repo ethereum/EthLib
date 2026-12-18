@@ -173,7 +173,7 @@ inductive BaseCostCase where
   /-- A contract creation. -/
   | creation
   /-- A call to the sender. -/
-  | self
+  | selfCall
   /-- A call to another address with zero value. -/
   | otherNoValue
   /-- A call to another address with nonzero value. -/
@@ -188,7 +188,7 @@ def baseCostCase (fork : Fork) (sender : Address) (tx : Transaction) : BaseCostC
     match tx.to with
     | none => .creation
     | some to =>
-      if to = sender then .self
+      if to = sender then .selfCall
       else if tx.value = 0 then .otherNoValue
       else .otherValue
   else .fixed
@@ -205,7 +205,7 @@ def BaseCostCase.cost (baseCase : BaseCostCase) (fork : Fork) : Nat :=
   -- A creation pays `CREATE_ACCESS`, 12000 gas, which also covers the write of its value.
   | .creation => TX_BASE_COST + CREATE_ACCESS
   -- A call to the sender pays only for the sender, even if it sends value.
-  | .self => TX_BASE_COST
+  | .selfCall => TX_BASE_COST
   -- A call to another account pays `COLD_ACCOUNT_ACCESS`, 3000 gas.
   | .otherNoValue => TX_BASE_COST + (gasSchedule fork).COLD_ACCOUNT_ACCESS
   -- For a call to another account with nonzero value, add `TX_VALUE_COST`, 6000 gas.

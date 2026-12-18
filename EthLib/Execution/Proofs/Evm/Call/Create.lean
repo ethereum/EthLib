@@ -129,7 +129,7 @@ structure CreateStepRun (create2 : Bool) (evm : Evm fork Meter) where
   /-- The value that the creation sends. -/
   value : U256
   /-- The offset of the init code in memory. -/
-  start : U256
+  memoryStart : U256
   /-- The size of the init code. -/
   size : U256
   /-- The salt of CREATE2, unconstrained for CREATE. -/
@@ -138,8 +138,8 @@ structure CreateStepRun (create2 : Bool) (evm : Evm fork Meter) where
   rest : List U256
   /-- At every fork, the stack before the step holds the operands on top of the rest. -/
   stackOk :
-    -- The value, the start and the size come first, then the salt for CREATE2 only.
-    evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest)
+    -- The value, the memory start and the size come first, then the salt for CREATE2 only.
+    evm.stack.val = value :: memoryStart :: size :: ((if create2 then [salt] else []) ++ rest)
   /-- The frame after the pops and the charge of the price and the growth of memory. -/
   paid : Evm fork Meter
   /-- At every fork, that frame keeps the context of the frame before the step. -/
@@ -149,7 +149,8 @@ structure CreateStepRun (create2 : Bool) (evm : Evm fork Meter) where
   /-- At every fork, its memory is the memory before the step, grown to cover the init code. -/
   memoryOk :
     -- An init code of size 0 grows nothing.
-    paid.memory = memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy
+    paid.memory =
+      memoryExtend evm.memory (extendMemory evm.memory.size [(memoryStart, size)]).expandBy
   /-- At every fork, the frame before the step is not static. -/
   dynamicOk :
     -- By EIP-214, a creation fails in a static frame.
@@ -160,11 +161,11 @@ structure CreateStepRun (create2 : Bool) (evm : Evm fork Meter) where
     evm.message.isStatic = false
   /-- From Shanghai, the init code fits the limit of EIP-3860. -/
   initCodeOk :
-    -- The init code is the bytes of the grown memory at the start and the size.
+    -- The init code is the bytes of the grown memory at the memory start and the size.
     --
     -- Before Shanghai, the step checks no limit.
     fork ≥ .shapella →
-      (memoryReadBytes paid.memory start.toNat size.toNat).size ≤ maxInitCodeSize fork
+      (memoryReadBytes paid.memory memoryStart.toNat size.toNat).size ≤ maxInitCodeSize fork
 
 /-- With any handler, a successful step of CREATE or CREATE2 gives a run.
 
@@ -176,9 +177,9 @@ theorem createStepUsing_run {α : Type}
     {evm : Evm fork Meter} {r : α} (h : createStepUsing finish create2 evm = .ok r) :
     ∃ run : CreateStepRun create2 evm,
       launchCreateUsing finish run.paid run.value
-        (memoryReadBytes run.paid.memory run.start.toNat run.size.toNat)
+        (memoryReadBytes run.paid.memory run.memoryStart.toNat run.size.toNat)
         (if create2 then some run.salt else none) = .ok r := by
-  obtain ⟨value, start, size, salt, e1, e2, e3, e4, paid, _, h1, h2, h3, h4, h5, h⟩ :=
+  obtain ⟨value, memoryStart, size, salt, e1, e2, e3, e4, paid, _, h1, h2, h3, h4, h5, h⟩ :=
     createStepUsing_steps h
   obtain ⟨⟨word, hsalt, s4⟩, sc4, m4⟩ := popSalt_eq_ok h4
   obtain ⟨hlim, hstatic, hlaunch⟩ := genericCreateUsing_eq_ok h
@@ -190,9 +191,9 @@ theorem createStepUsing_run {α : Type}
     (chargeGasAndMemory_sameContext h5))
   have hm4 : e4.memory = evm.memory := m4.trans (m3.trans (m2.trans m1))
   have hmem : paid.memory =
-      memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy := by
+      memoryExtend evm.memory (extendMemory evm.memory.size [(memoryStart, size)]).expandBy := by
     rw [memory_chargeGasAndMemory h5, hm4]
-  refine ⟨⟨value, start, size, word, e4.stack.val, ?_, paid, sc, hmem, sc.message ▸ hstatic,
+  refine ⟨⟨value, memoryStart, size, word, e4.stack.val, ?_, paid, sc, hmem, sc.message ▸ hstatic,
     hlim⟩, hsalt ▸ hlaunch⟩
   rw [s1, s2, s3, s4]
 
@@ -289,7 +290,7 @@ theorem createStepWithCharges_collision
   obtain ⟨named, deployable⟩ := launchCreateUsing_collision launched
   rw [run.sameContext.message, run.sameContext.state, run.memoryOk] at named
   rw [run.sameContext.state] at deployable
-  exact ⟨run.value, run.start, run.size, run.salt, run.rest, run.stackOk, named, deployable⟩
+  exact ⟨run.value, run.memoryStart, run.size, run.salt, run.rest, run.stackOk, named, deployable⟩
 
 /-! ## The refill -/
 
@@ -408,7 +409,7 @@ theorem memoryAligned_createStep {create2 : Bool} {evm : Evm fork Meter}
     (h : createStep create2 evm = .ok result) : result.MemoryAligned := by
   obtain ⟨run, launched⟩ := createStepUsing_run h
   -- The memory after the charge, grown from aligned memory, has a size that is a multiple of 32.
-  have aligned := run.memoryOk ▸ size_memoryExtend_mod hmod [(run.start, run.size)]
+  have aligned := run.memoryOk ▸ size_memoryExtend_mod hmod [(run.memoryStart, run.size)]
   exact memoryAligned_launchCreate aligned launched
 
 /-- Each instruction that may send a message keeps the size of memory a multiple of 32.
