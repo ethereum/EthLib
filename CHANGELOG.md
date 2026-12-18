@@ -5198,7 +5198,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, four consensus results come as structures with named fields in place of tuples ([#6741](https://github.com/ethereum/EthLib/pull/6741)).
+- In Lean, five consensus results come as structures with named fields in place of tuples ([#6741](https://github.com/ethereum/EthLib/pull/6741)).
   `WeightedNode` (`Consensus/ForkChoice/Head.lean`) is now a structure with `node`, `weight` and `tiebreaker`, in place of a triple.
   `CommitteeAssignment` (new, `Consensus/HonestValidator.lean`) holds the `committee`, its `committeeIndex` and its `slot`, which `findCommitteeOf` and `getCommitteeAssignment` return.
   `RequestedBlock` and `RequestedVote` (new, `Consensus/RemoteSigningApi/Endpoints.lean`) hold the `pubkey`, the `slot` or `data`, and the `signingRoot` that a call names, which `blockOfCall?`, `voteOfCall?`, `signedBlocks` and `signedVotes` return.

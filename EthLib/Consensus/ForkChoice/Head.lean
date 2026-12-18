@@ -82,7 +82,7 @@ def computeProposerScore (config : Config) (state : BeaconState preset fork) :
 structure WeightedNode where
   /-- The node of the fork-choice tree that is weighed. -/
   node : ForkChoiceNode
-  /-- The weight of the node: the balances of its votes, plus the proposer boost when it applies. -/
+  /-- The weight that the store gives the node. -/
   weight : Gwei
   /-- The tiebreaker of the payload status of the node, `0` before Gloas. -/
   tiebreaker : UInt8
