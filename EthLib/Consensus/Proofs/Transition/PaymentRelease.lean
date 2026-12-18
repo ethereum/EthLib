@@ -172,7 +172,9 @@ theorem openWithdrawal_congr {gloas : .glamsterdam ≤ fork}
   simp only [openWithdrawal, positions, read, latestBidWithdrawal_congr bid]
 
 /-- A step that keeps what the payments read releases no payment. -/
-theorem PaymentRelease.of_fields {gloas : .glamsterdam ≤ fork}
+theorem PaymentRelease.of_fields
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The slot does not go back.
     (forward : state.slot ≤ after.slot)
     -- The position of each slot among the payments stays.
@@ -349,31 +351,29 @@ theorem paymentOpen_latestBlock {gloas : .glamsterdam ≤ fork}
   · exact Or.inl window
   · exact Or.inr ⟨rfl, bidSlot, latePaymentOpen_of_not_paymentInWindow window, value⟩
 
-/-- The payment of the parent queues at most the withdrawal of the parent's slot, if it is open.
-
-The parent slot may stay open through the late path, until the header moves. -/
-theorem settleParentPayment_release {gloas : .glamsterdam ≤ fork}
-    -- The parent must be older than the slot of the state, as it is when the parent payload runs.
-    --
-    -- This hypothesis is an assumption, which a later step proves.
+/-- The payment of the parent queues at most the withdrawal of the parent's slot, if it is open. -/
+theorem settleParentPayment_release
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- Assume the parent is older than the state's slot, as a later step proves for the payload.
     (older : state.latestBlockHeader.slot < state.slot)
-    -- The parent payment must also have no weight, and pay the latest bid or have no amount.
-    --
-    -- This hypothesis is part of the builder debt invariant.
+    -- Assume the debt invariant: the parent payment is weightless and pays the latest bid or none.
     (fresh : ParentPaymentFresh state gloas)
-    -- A latest bid with a value must be at the slot of the parent, as it is when the payload runs.
-    --
-    -- This hypothesis is an assumption, which a later step proves.
+    -- Assume a latest bid with a value is at the parent's slot, as a later step proves.
     (bidMatches : ValuedBidAtLatestBlock state gloas)
+    -- The step that settles the payment of the parent succeeds with the state `after`.
     (computed : settleParentPayment state gloas = .ok after) :
+    -- The step releases the payments of some list `released`, with no slot twice.
     ∃ released : List Slot, PaymentRelease state after gloas released ∧
+      -- That list holds at most the slot of the parent.
       released.Sublist [state.latestBlockHeader.slot] ∧
       -- The step queues the payment of the parent when the window holds it with a positive amount.
-      --
-      -- It also queues it when the window has left it with the bid open.
       (PaymentInWindow state gloas state.latestBlockHeader.slot ∨
+          -- It also queues it when the window has no position for the slot of the parent.
           (slotPaymentPosition state state.latestBlockHeader.slot = none ∧
+            -- That payment is still open, as the late path allows until the header moves.
             PaymentOpen state gloas state.latestBlockHeader.slot) →
+        -- In both cases, the step releases exactly the payment of the parent.
         released = [state.latestBlockHeader.slot]) ∧
       -- After the step, the window does not hold the payment of the parent with a positive amount.
       ¬ PaymentInWindow after gloas state.latestBlockHeader.slot := by
@@ -478,21 +478,27 @@ theorem settleParentPayment_release {gloas : .glamsterdam ≤ fork}
         rw [atParent] at found
         cases found
 
-/-- With a positive quorum, the epoch step of the payments queues the withdrawals of open payments.
-
-The positive quorum is an assumption on the preset, which both presets meet. -/
-theorem processBuilderPendingPayments_release (positive : preset.PaymentQuorumPositive)
-    -- The hypothesis on the parent payment is part of the builder debt invariant.
-    {gloas : .glamsterdam ≤ fork} (fresh : ParentPaymentFresh state gloas)
-    -- The hypotheses on the weights and the genesis epoch hold along a chain.
-    --
-    -- That chain starts at the upgrade to Gloas.
-    (paid : WeightedPaymentsFunded state gloas) (genesis : GenesisFirstHalfEmpty state gloas)
+/-- With a positive quorum, the epoch step of the payments queues withdrawals of open payments. -/
+theorem processBuilderPendingPayments_release
+    -- Assume the preset has a payment quorum of at least one gwei, as both presets do.
+    (positive : preset.PaymentQuorumPositive)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- Assume the parent payment is fresh, as the builder debt invariant gives.
+    (fresh : ParentPaymentFresh state gloas)
+    -- Assume a payment with a positive weight has a positive amount, as on a chain from Gloas.
+    (paid : WeightedPaymentsFunded state gloas)
+    -- Assume the window's first half is empty in the genesis epoch, as on a chain from Gloas.
+    (genesis : GenesisFirstHalfEmpty state gloas)
+    -- The epoch step of the payments succeeds with the state `after`.
     (computed : processBuilderPendingPayments state gloas = .ok after) {next : Slot}
-    -- The state after the step is read at the next slot, the first of the next epoch.
-    (advance : next.toNat = state.slot.toNat + 1) (first : next % preset.SLOTS_PER_EPOCH = 0) :
+    -- The state after the step is read at the next slot, one after the slot of the state.
+    (advance : next.toNat = state.slot.toNat + 1)
+    -- That next slot is the first of an epoch.
+    (first : next % preset.SLOTS_PER_EPOCH = 0) :
+    -- The quorum that the step computes on the state before it is some `quorum`.
     ∃ quorum, ∃ released : List Slot, getBuilderPaymentQuorumThreshold state = .ok quorum ∧
-      -- The slots it pays are distinct.
+      -- Read at the next slot, the step releases the payments of `released`, with no slot twice.
       PaymentRelease state { after with slot := next } gloas released ∧
       -- Each payment it pays is closed after it.
       (∀ slot ∈ released, ¬ PaymentOpen { after with slot := next } gloas slot) ∧
@@ -755,19 +761,20 @@ theorem processBlockHeader_release {gloas : .glamsterdam ≤ fork} {block : Beac
   · simp only [openWithdrawal, paymentAt, latestBidWithdrawal]
     rfl
 
-/-- With a positive quorum, the bid of a block releases no payment.
-
-The positive quorum is an assumption on the preset, which both presets meet.
-
-The bid step reads it only for the bounds on the slots of an epoch that it gives. -/
-theorem processExecutionPayloadBid_release (positive : preset.PaymentQuorumPositive)
-    {gloas : .glamsterdam ≤ fork} {signed : SignedExecutionPayloadBid preset fork}
-    -- The payment of the slot of the state must not be open before the step.
-    --
-    -- That hypothesis is an assumption, which a later step proves for the bid inside a block.
+/-- With a positive quorum, the bid of a block releases no payment. -/
+theorem processExecutionPayloadBid_release
+    -- Assume the preset has a payment quorum of at least one gwei, as both presets do.
+    (positive : preset.PaymentQuorumPositive)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {signed : SignedExecutionPayloadBid preset fork}
+    -- Assume the payment of the slot of the state is not open, as a later step proves in a block.
     (fresh : ¬ PaymentOpen state gloas state.slot)
+    -- The bid step succeeds with the state `after`.
     (computed : processExecutionPayloadBid config checks state gloas signed = .ok after) :
+    -- The step releases no payment and queues no withdrawal.
     PaymentRelease state after gloas [] := by
+  -- The bid step reads the positive quorum only for the bounds on the slots of an epoch.
   have bounds := positive.slotsPerEpoch_bounds
   obtain ⟨checked, recorded, record, rfl⟩ := processExecutionPayloadBid_ok computed
   obtain ⟨-, -, bidSlot, -⟩ := checkExecutionPayloadBid_ok_iff.mp checked

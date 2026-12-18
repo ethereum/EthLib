@@ -552,19 +552,20 @@ theorem validatorKeys_setValidator {index : ValidatorIndex} {validator old : Val
 
 /-- Replacing a validator at a plain position forms a mutator frame, under four conditions on it. -/
 theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validator}
+    -- The write of `validator` at the position takes `state` to `after`.
     (set : state.setValidatorAt position validator = .ok after)
+    -- The validator it replaces is `old`.
     (found : getValidatorAt state position = .ok old)
-    -- The new one must keep the public key of the old one.
+    -- The new validator keeps the public key of the old one.
     (key : validator.pubkey = old.pubkey)
-    -- It must be slashed when the old one is.
+    -- The new validator is slashed when the old one is.
     (slashed : old.slashed = true → validator.slashed = true)
-    -- It must exit no later than it withdraws.
+    -- The new validator exits no later than it withdraws, when every validator of `state` does.
     (le : ExitsOrdered state → validator.exitEpoch ≤ validator.withdrawableEpoch)
-    -- Let the largest values of the preset and the effective balances before be aligned.
-    --
-    -- Then the new one must have an aligned effective balance.
+    -- The new effective balance is aligned when the preset and `state` are aligned.
     (whole : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0) :
+    -- The write forms a mutator frame.
     MutatorFrame state after := by
   have keys := validatorKeys_setValidatorAt set found key
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
@@ -595,18 +596,20 @@ theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validato
 
 /-- Replacing a validator forms a mutator frame if the new one exits no later than it withdraws. -/
 theorem frame_setValidator_of_whole {index : ValidatorIndex} {validator old : Validator}
+    -- The write of `validator` at the validator index takes `state` to `after`.
     (set : state.setValidator index validator = .ok after)
+    -- The validator it replaces is `old`.
     (found : getValidator state index = .ok old)
-    -- The new one must keep the public key of the old one.
+    -- The new validator keeps the public key of the old one.
     (key : validator.pubkey = old.pubkey)
-    -- It must be slashed when the old one is.
+    -- The new validator is slashed when the old one is.
     (slashed : old.slashed = true → validator.slashed = true)
+    -- The new validator exits no later than it withdraws, when every validator of `state` does.
     (le : ExitsOrdered state → validator.exitEpoch ≤ validator.withdrawableEpoch)
-    -- Let the largest values of the preset and the effective balances before be aligned.
-    --
-    -- Then the new one must have an aligned effective balance.
+    -- The new effective balance is aligned when the preset and `state` are aligned.
     (whole : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0) :
+    -- The write forms a mutator frame.
     MutatorFrame state after :=
   frame_setValidatorAt_of_whole (by rwa [← setValidator_eq_setValidatorAt])
     (by rwa [← getValidator_eq_getValidatorAt]) key slashed le whole
@@ -1032,17 +1035,21 @@ theorem foldlM {α ε : Type} {step : BeaconState preset fork → α → Except 
 
 /-- A validator write follows the relation when it meets the four conditions of a write. -/
 theorem setValidator {index : ValidatorIndex} {validator old : Validator}
+    -- The write of `validator` at the validator index takes `state` to `after`.
     (set : state.setValidator index validator = .ok after)
+    -- The validator it replaces is `old`.
     (found : getValidator state index = .ok old)
-    -- It keeps the public key of the old validator.
-    --
-    -- It keeps the slashed flag of the old validator.
-    (key : validator.pubkey = old.pubkey) (flag : validator.slashed = old.slashed)
+    -- The new validator keeps the public key of the old validator.
+    (key : validator.pubkey = old.pubkey)
+    -- The new validator keeps the slashed flag of the old validator.
+    (flag : validator.slashed = old.slashed)
     -- Its exit comes no later than its withdrawal, when the exits of the state are ordered.
     (le : ExitsOrdered state → validator.exitEpoch ≤ validator.withdrawableEpoch)
     -- Its effective balance is a whole number of increments, when the preset and state are aligned.
     (whole : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
-      validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0) : R state after :=
+      validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0) :
+    -- The write follows the relation.
+    R state after :=
   laws.setValidatorAt (by rwa [← setValidator_eq_setValidatorAt])
     (by rwa [← getValidator_eq_getValidatorAt]) key flag le whole
 
@@ -1468,10 +1475,14 @@ theorem updateNextWithdrawalValidatorIndex_of
     -- The write need only relate its states when the new start is inside the registry.
     (setIndex : ∀ (s : BeaconState preset fork) (value : ValidatorIndex),
       value.toNat < s.validators.data.size →
-      R s { s with nextWithdrawalValidatorIndex := fun _ => value }) {capella : .shapella ≤ fork}
+      R s { s with nextWithdrawalValidatorIndex := fun _ => value })
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
     {withdrawals : Array Withdrawal}
+    -- Moving the start of the validator sweep after `withdrawals` takes `state` to `after`.
     (computed : Consensus.updateNextWithdrawalValidatorIndex state capella withdrawals =
       .ok after) :
+    -- `R` relates `state` to `after`.
     R state after := by
   unfold Consensus.updateNextWithdrawalValidatorIndex at computed
   simp only [bind_ok_iff] at computed
@@ -1495,13 +1506,18 @@ theorem updateNextWithdrawalValidatorIndex {capella : .shapella ≤ fork}
     (fun s _ inside => keep (frame_setSweepStart s inside) rfl) computed
 
 omit laws keep in
-private theorem updateNextWithdrawalBuilderIndex_of (refl : ∀ s, R s s)
+private theorem updateNextWithdrawalBuilderIndex_of
+    -- `R` relates each state to itself.
+    (refl : ∀ s, R s s)
     -- The write need only relate its states when the new start is inside the registry of builders.
     (setIndex : ∀ (s : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
       (value : BuilderIndex), value.toNat < (s.builders gloas).data.size →
       R s { s with nextWithdrawalBuilderIndex := fun _ => value })
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {count : UInt64}
+    -- Moving the start of the builder sweep by `count` takes `state` to `after`.
     (computed : Consensus.updateNextWithdrawalBuilderIndex state gloas count = .ok after) :
+    -- `R` relates `state` to `after`.
     R state after := by
   unfold Consensus.updateNextWithdrawalBuilderIndex at computed
   dsimp only at computed
@@ -1528,34 +1544,46 @@ end EpochFrameLaws
 
 /-- A relation that records the partial-queue update holds across the expected withdrawals. -/
 theorem applyExpectedWithdrawals_of_partialUpdate
-    -- `R` holds across each step except the partial-queue update.
-    --
-    -- `S` records that update, or that no update happens before Electra.
+    -- `R` holds across each step but the partial-queue update, and `S` records that update.
     (R S : BeaconState preset fork → BeaconState preset fork → Prop)
-    (refl : ∀ s, R s s) (trans : ∀ {s m t}, R s m → R m t → R s t)
+    -- `R` relates each state to itself.
+    (refl : ∀ s, R s s)
+    -- `R` is transitive.
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    -- An `R` step followed by an `S` step is an `S` step.
     (beforePartials : ∀ {s m t}, R s m → S m t → S s t)
+    -- An `S` step followed by an `R` step is an `S` step.
     (afterPartials : ∀ {s m t}, S s m → R m t → S s t)
+    -- Each applied withdrawal is an `R` step.
     (withdraw : ∀ {s t} {w : Withdrawal}, applyWithdrawal s w = .ok t → R s t)
+    -- Each write of the next withdrawal index is an `R` step.
     (setIndex : ∀ (s : BeaconState preset fork) value,
       R s { s with nextWithdrawalIndex := value })
-    -- For the start of the sweep, it need only hold when the new start is inside the registry.
+    -- A write of the validator sweep start is an `R` step when it is inside the registry.
     (setValidatorIndex : ∀ (s : BeaconState preset fork) (value : ValidatorIndex),
       value.toNat < s.validators.data.size →
       R s { s with nextWithdrawalValidatorIndex := fun _ => value })
-    -- For the start of the sweep of builders, the new start is inside their registry.
+    -- From Gloas, a write of the builder sweep start inside the builder registry is an `R` step.
     (setBuilderIndex : ∀ (s : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
       (value : BuilderIndex), value.toNat < (s.builders gloas).data.size →
       R s { s with nextWithdrawalBuilderIndex := fun _ => value })
+    -- Each write of the withdrawals that the next payload must carry is an `R` step.
     (setPayload : ∀ (s : BeaconState preset fork) value,
       R s { s with payloadExpectedWithdrawals := value })
+    -- Each write of the queue of builder withdrawals is an `R` step.
     (setBuilders : ∀ (s : BeaconState preset fork) value,
       R s { s with builderPendingWithdrawals := value })
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
     {expected : ExpectedWithdrawals}
+    -- From Electra, dropping the queued partial withdrawals that `expected` read is an `S` step.
     (dropPartials : ∀ (s : BeaconState preset fork) (electra : .pectra ≤ fork),
       S s (updatePendingPartialWithdrawals s electra expected.processedPartialWithdrawalsCount))
+    -- Before Electra, where no update happens, `S` relates each state to itself.
     (beforeElectra : ¬ .pectra ≤ fork → ∀ s, S s s)
+    -- Applying the expected withdrawals takes `state` to `after`.
     (computed : Consensus.applyExpectedWithdrawals state capella expected = .ok after) :
+    -- `S` relates `state` to `after`.
     S state after := by
   unfold Consensus.applyExpectedWithdrawals at computed
   simp only [bind_ok_iff] at computed
@@ -1839,32 +1867,34 @@ theorem frame_settleParentPayment {gloas : .glamsterdam ≤ fork}
   rw [settleParentPayment_eq computed]
   exact BlockFrame.of_validators ⟨rfl, rfl⟩
 
-/-- A relation holds across the payload of the parent when it holds across each validator request.
-
-The validator requests are the withdrawal requests and the consolidation requests. -/
+/-- A relation holds across the parent payload when it holds across each validator request. -/
 theorem processParentExecutionPayload_step_of
+    -- `step` is a relation between two states.
     (step : BeaconState preset fork → BeaconState preset fork → Prop)
-    -- The relation must hold of each state to itself, and chain.
+    -- The relation holds from each state to itself.
     (refl : ∀ state, step state state)
+    -- The relation is transitive.
     (trans : ∀ {first second third}, step first second → step second third → step first third)
-    -- It must hold across each step that keeps the registry and forms a block frame.
-    --
-    -- The other steps of the payload are such steps.
-    --
-    -- They pay the builder, queue the deposits, serve the builders and record the payload.
+    -- Each block frame that keeps the registry relates its states.
     (keep : ∀ {state after}, BlockFrame state after → after.validators = state.validators →
       step state after)
+    -- From Electra, each withdrawal request relates its states.
     (withdrawal : ∀ {state after} {electra : .pectra ≤ fork} {request : WithdrawalRequest},
       processWithdrawalRequest config state electra request = .ok after → step state after)
+    -- From Electra, each consolidation request relates its states.
     (consolidation : ∀ {state after} {electra : .pectra ≤ fork} {request : ConsolidationRequest},
       processConsolidationRequest config state electra request = .ok after → step state after)
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
+    -- The payload of the parent, as the body names it, takes `state` to `after`.
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    -- The relation holds from `state` to `after`.
     step state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
     ⟨-, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
       exitsOk, -, rfl⟩
   · exact refl _
+  -- The other steps pay the builder, queue the deposits, serve the builders and record the payload.
   · exact trans (keep (frame_settleParentPayment settledOk)
         (by rw [settleParentPayment_eq settledOk])) <|
       trans (foldlM_ok_rel step refl trans (fun _ _ _ ok => keep
@@ -1897,7 +1927,7 @@ theorem frame_processExecutionPayloadBid {gloas : .glamsterdam ≤ fork}
 
 /-- The execution part preserves a relation when withdrawals and registry-preserving frames do. -/
 theorem processBlockExecution_step_of
-    -- A relation between two states.
+    -- `step` is a relation between two states.
     (step : BeaconState preset fork → BeaconState preset fork → Prop)
     -- The relation holds from each state to itself.
     (refl : ∀ state, step state state)
@@ -1910,8 +1940,9 @@ theorem processBlockExecution_step_of
     (withdrawals : ∀ {state after} {capella : .shapella ≤ fork}
       {payload : Until .glamsterdam fork (ExecutionPayload preset fork)},
       processWithdrawals state capella payload = .ok after → step state after)
-    -- From Bellatrix, the execution part of the body takes `state` to `after`.
+    -- The fork is Bellatrix or later.
     {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
+    -- The execution part of the body takes `state` to `after`.
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
     -- The relation holds from `state` to `after`.
     step state after :=
@@ -2042,45 +2073,42 @@ theorem processOperations_preGloas_folds
   exact ⟨expected, proposers, slashings, attested, deposited, exited, changed, countOk,
     counted, proposersOk, slashingsOk, attestedOk, depositedOk, exitedOk, changedOk, requestsOk⟩
 
-/-- The operations of a block run three folds in order, then the steps after the attestations.
-
-The folds are its proposer slashings, its attester slashings and its attestations.
-
-The steps after them are a step of the relation. -/
+/-- The operations of a block run three folds in order, then a step of the relation. -/
 theorem processOperations_folds_of
+    -- `step` is a relation between two states.
     (step : BeaconState preset fork → BeaconState preset fork → Prop)
-    -- The relation must hold of each state to itself, and chain.
+    -- The relation holds from each state to itself.
     (refl : ∀ state, step state state)
+    -- The relation is transitive.
     (trans : ∀ {first second third}, step first second → step second third → step first third)
-    -- The relation must hold of each kind of operation after the attestations.
-    --
-    -- Before Gloas those are the deposits, the exits, the changes of credentials and the requests.
-    --
-    -- The changes of credentials run from Capella.
-    --
-    -- The requests run from Electra.
-    --
-    -- From Gloas they are the exits and the changes of credentials.
+    -- Each deposit before Heze relates its states; the operations run deposits before Gloas.
     (deposit : ∀ {state after} {before : fork < .hegota} {deposit : Deposit},
       processDeposit config checks before state deposit = .ok after → step state after)
+    -- Each voluntary exit relates its states, and the exits run at every fork.
     (exit : ∀ {state after} {signed : SignedVoluntaryExit},
       processVoluntaryExit config checks state signed = .ok after → step state after)
+    -- Each credential change relates its states, and the credential changes run from Capella.
     (change : ∀ {state after} {signed : SignedBLSToExecutionChange},
       processBlsToExecutionChange config checks state signed = .ok after → step state after)
+    -- From Electra and before Gloas, the execution requests of each body relate their states.
     (requests : ∀ {state after} {body : BeaconBlockBody preset fork}
       {electra : .pectra ≤ fork ∧ fork < .glamsterdam},
       processExecutionRequests config state body electra = .ok after → step state after)
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
+    -- The operations of the body, read with the parent slot `parentSlot`, take `state` to `after`.
     (computed : processOperations config checks state body parentSlot = .ok after) :
-    -- The folds name the states that the computation passes through.
+    -- The states between the folds exist.
     ∃ proposersDone slashingsDone attested,
+      -- The proposer slashings take `state` to `proposersDone`.
       body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks) state =
         .ok proposersDone ∧
+      -- The attester slashings take `proposersDone` to `slashingsDone`.
       body.attesterSlashings.data.toList.foldlM (processAttesterSlashing config checks)
         proposersDone = .ok slashingsDone ∧
-      -- The attestations read the slot of the parent block.
+      -- The attestations, which read the parent slot, take `slashingsDone` to `attested`.
       body.attestations.data.toList.foldlM (processAttestation config checks · parentSlot ·)
         slashingsDone = .ok attested ∧
+      -- The rest of the operations, from `attested` to `after`, form a step of the relation.
       step attested after := by
   have folds {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
       (each : ∀ s x t, f s x = .ok t → step s t) {items : List α} {s t : BeaconState preset fork}
@@ -2127,39 +2155,46 @@ theorem processOperations_folds {body : BeaconBlockBody preset fork} {parentSlot
     frame_processDeposit frame_processVoluntaryExit frame_processBlsToExecutionChange
     frame_processExecutionRequests computed
 
-/-- The operations relate their states under a relation, apart from the deposits and requests.
-
-From Gloas the operations have none of them, so the relation holds across all of them.
-
-Before Gloas the deposits of the block sit between two parts in the relation.
-
-From Electra, before Gloas, the requests of the block come last. -/
+/-- The operations relate their states under a relation, apart from the deposits and requests. -/
 theorem processOperations_cut_of
+    -- `step` is a relation between two states.
     (step : BeaconState preset fork → BeaconState preset fork → Prop)
-    -- The relation must hold of each state to itself, and chain.
+    -- The relation holds from each state to itself.
     (refl : ∀ state, step state state)
+    -- The relation is transitive.
     (trans : ∀ {first second third}, step first second → step second third → step first third)
-    -- It must hold across the slashings, the attestations, the exits and the credential changes.
+    -- Each proposer slashing relates its states.
     (proposer : ∀ {state after} {slashing : ProposerSlashing},
       processProposerSlashing config checks state slashing = .ok after → step state after)
+    -- Each attester slashing relates its states.
     (attester : ∀ {state after} {slashing : AttesterSlashing preset fork},
       processAttesterSlashing config checks state slashing = .ok after → step state after)
+    -- Each attestation relates its states.
     (attestation : ∀ {state after} {parentSlot : Slot} {attestation : Attestation preset fork},
       processAttestation config checks state parentSlot attestation = .ok after →
         step state after)
+    -- Each voluntary exit relates its states.
     (exit : ∀ {state after} {signed : SignedVoluntaryExit},
       processVoluntaryExit config checks state signed = .ok after → step state after)
+    -- Each credential change relates its states.
     (change : ∀ {state after} {signed : SignedBLSToExecutionChange},
       processBlsToExecutionChange config checks state signed = .ok after → step state after)
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
+    -- The operations of the body, read with the parent slot `parentSlot`, take `state` to `after`.
     (computed : processOperations config checks state body parentSlot = .ok after) :
+    -- Either the fork is Gloas or later, with no deposits or requests, and the relation holds.
     (.glamsterdam ≤ fork ∧ step state after) ∨
+      -- Or the fork is before Gloas, and three states split the operations.
       ∃ (early : ¬ .glamsterdam ≤ fork) (attested deposited changed : BeaconState preset fork),
+        -- The slashings and the attestations relate `state` to `attested`.
         step state attested ∧
+        -- The deposits of the block take `attested` to `deposited`.
         (body.deposits (Nat.lt_trans (Nat.lt_of_not_le early) (by decide))).data.toList.foldlM
           (processDeposit config checks (Nat.lt_trans (Nat.lt_of_not_le early) (by decide)))
           attested = .ok deposited ∧
+        -- The exits and the credential changes relate `deposited` to `changed`.
         step deposited changed ∧
+        -- From Electra the requests take `changed` to `after`; before, `after` is `changed`.
         (if electra : .pectra ≤ fork then
             processExecutionRequests config changed body ⟨electra, Nat.lt_of_not_le early⟩
           else (pure changed : Except TransitionError _)) = .ok after := by
@@ -2186,7 +2221,7 @@ theorem processOperations_cut_of
 
 /-- The operations of a block are a step, its attestations in order, then a block frame. -/
 theorem processOperations_split_of
-    -- A relation between two states.
+    -- `step` is a relation between two states.
     (step : BeaconState preset fork → BeaconState preset fork → Prop)
     -- The relation holds from each state to itself.
     (refl : ∀ state, step state state)
@@ -2299,32 +2334,35 @@ def SlashingTurn (config : Config) (checks : SignatureChecks) {fork : Fork}
     (block.body.attesterSlashings.data.toList.take j).foldlM
       (processAttesterSlashing config checks) proposed = .ok turn
 
-/-- The steps of a block before its operations are a step.
-
-The step holds of each part of the block that runs before its operations.
-
-Those are the payload of the parent from Gloas, the header and the execution part from Bellatrix.
-
-They also include the RANDAO reveal and, before Heze, the vote on the deposit contract. -/
+/-- The steps of a block before its operations are a step of the relation. -/
 theorem OperationsInput.step_of
+    -- `step` is a relation between two states.
     (step : BeaconState preset fork → BeaconState preset fork → Prop)
-    -- The step must hold of each state to itself, and chain.
+    -- The relation holds from each state to itself.
     (refl : ∀ state, step state state)
+    -- The relation is transitive.
     (trans : ∀ {first second third}, step first second → step second third → step first third)
     {engine : ExecutionEngine preset fork} {state input : BeaconState preset fork}
     {block : BeaconBlock preset fork}
+    -- From Gloas, the payload of the parent that the block names relates its states.
     (paid : ∀ {state after} (gloas : .glamsterdam ≤ fork),
       processParentExecutionPayload config checks state gloas block.body = .ok after →
         step state after)
+    -- The header of the block relates its states.
     (header : ∀ {state after}, processBlockHeader state block = .ok after → step state after)
+    -- From Bellatrix, the execution part of the block relates its states.
     (execution : ∀ {state after} (bellatrix : .bellatrix ≤ fork),
       processBlockExecution config checks engine state block.body bellatrix = .ok after →
         step state after)
+    -- The RANDAO reveal of the block relates its states.
     (randao : ∀ {state after},
       processRandao config checks state block.body = .ok after → step state after)
+    -- Before Heze, the vote on the deposit contract relates its states.
     (eth1 : ∀ {state after} (before : fork < .hegota),
       processEth1Data before state block.body = .ok after → step state after)
+    -- From `state`, the block starts its operations at `input`.
     (started : OperationsInput config checks engine state block input) :
+    -- The relation holds from `state` to `input`.
     step state input := by
   obtain ⟨run, rfl⟩ := started.exists_run
   -- From Gloas the payload of the parent runs before the header.
@@ -2491,19 +2529,19 @@ theorem BlockRun.syncAggregate_ok {block : BeaconBlock preset fork}
     rw [run.result_of_lt_altair (Nat.lt_of_not_le altair)]
     rfl
 
-/-- A block fails when one of its attester slashings fails.
-
-The slashing fails at the state that the steps before it reach. -/
+/-- A block fails when one of its attester slashings fails at the state of the steps before it. -/
 theorem processBlock_ne_ok_of_processAttesterSlashing {config : Config}
     {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
     {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
     {slashing : AttesterSlashing preset fork}
     -- The steps before the slashing at the position succeed and reach a state.
     (turned : SlashingTurn config checks engine state block j turn)
+    -- The attester slashing at position `j` of the block is `slashing`.
     (atJ : block.body.attesterSlashings.data.toList[j]? = some slashing)
     -- The slashing fails at that state.
     (rejected : ∀ after, processAttesterSlashing config checks turn slashing ≠ .ok after)
     (after : BeaconState preset fork) :
+    -- The block does not take `state` to `after`.
     processBlock config checks engine state block ≠ .ok after := by
   intro computed
   obtain ⟨run, -⟩ := processBlock_ok computed
@@ -2915,7 +2953,9 @@ private theorem epochTrace {stages : List EpochStage}
     (fun k member _ _ ok => laws.epochEdge (ordinary k member) ok)
 
 /-- From Altair, the epoch transition splits around the builder payments and the flag rotation. -/
-theorem processEpochAltair_paymentSplit {altair : .altair ≤ fork}
+theorem processEpochAltair_paymentSplit
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     -- The epoch transition from Altair takes `state` to `after`.
     (computed : Consensus.processEpochAltair config checks state altair = .ok after) :
     -- The states between the parts exist.

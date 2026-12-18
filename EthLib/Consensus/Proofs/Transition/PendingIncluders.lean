@@ -39,8 +39,8 @@ theorem PendingWellFormed.signer_active
     (before : fork < .altair) {current : Bool} {attestation : PendingAttestation preset}
     -- The attestation is in the list that `current` selects.
     (member : attestation ∈ recentPending state before current)
-    -- The attesting indices of the attestation are `attesters`.
     {attesters : List ValidatorIndex}
+    -- The attesting indices of the attestation are `attesters`.
     (computed : getPendingAttestingIndices state attestation = .ok attesters)
     -- The validator index `attester` is one of them.
     {attester : ValidatorIndex} (signer : attester ∈ attesters) :
@@ -398,8 +398,8 @@ theorem Run.pending_signer_active {g x : ForkedBeaconState preset}
     (before : x.fork < .altair) {current : Bool} {attestation : PendingAttestation preset}
     -- The attestation is in the list that `current` selects.
     (member : attestation ∈ recentPending x.state before current)
-    -- The attesting indices of the attestation are `attesters`.
     {attesters : List ValidatorIndex}
+    -- The attesting indices of the attestation are `attesters`.
     (computed : getPendingAttestingIndices x.state attestation = .ok attesters)
     -- The validator index `attester` is one of them.
     {attester : ValidatorIndex} (signer : attester ∈ attesters) :

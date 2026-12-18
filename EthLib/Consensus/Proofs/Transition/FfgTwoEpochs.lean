@@ -88,23 +88,26 @@ theorem weighJustificationAndFinalization_finalizesCurrent {total previous curre
     simpa [Except.mapError, liftAccessor, bind, Except.bind] using oneBackOk.symm
   simp [justified]
 
-/-- Honest validators with two thirds of the active stake pass the test of the current epoch.
-
-The active stake is that of the current epoch, with effective balances.
-
-Every target index that justification counts for the epoch must include the honest set. -/
+/-- Honest validators with two thirds of the active stake pass the test of the current epoch. -/
 private theorem weighJustificationAndFinalization_of_honest
+    -- Justification takes `state` to `after`.
     (computed : processJustificationAndFinalization state = .ok after)
+    -- The epoch must be past the first two, so that justification runs.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch state)
     {honest : Finset ValidatorIndex}
     -- From Altair, justification counts the unslashed validators with the timely target flag.
     (counted : ∀ indices, targetIndices state (getCurrentEpoch state) = .ok indices →
+      -- The target indices of the epoch, once computed, include all of the honest set.
       honest ⊆ indices.toFinset)
+    -- The honest set holds at least two thirds of the active effective balance of the epoch.
     (quorum : 2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
       3 * stake (fun index => balanceAt state index.toNat) honest) :
+    -- There are three balances `total`, `previous` and `current`.
     ∃ total previous current : Gwei,
+      -- Weighing them as the total active and the two target balances gives `after`.
       weighJustificationAndFinalization state total previous current = .ok after ∧
+        -- Twice `total` is at most three times `current`.
         2 * total.toNat ≤ 3 * current.toNat := by
   rcases processJustificationAndFinalization_reads computed with ⟨early, -⟩ | ⟨-, _, indices, total,
     previousBalance, currentBalance, -, currentOk, totalOk, -, balanceOk, weighed⟩
@@ -120,14 +123,15 @@ private theorem weighJustificationAndFinalization_of_honest
 
 /-- Honest validators with two thirds of the active stake justify the current epoch at its end. -/
 theorem processJustificationAndFinalization_justifiesCurrent
-    -- Justification runs, after the first two epochs.
+    -- Justification takes `state` to `after`.
     (computed : processJustificationAndFinalization state = .ok after)
+    -- The epoch must be past the first two, so that justification runs.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch state)
     {honest : Finset ValidatorIndex}
-    -- Every target index that justification counts for the epoch must include the honest set.
+    -- The target indices of the epoch, once computed, must include all of the honest set.
     (counted : ∀ indices, targetIndices state (getCurrentEpoch state) = .ok indices →
       honest ⊆ indices.toFinset)
-    -- The honest set holds two thirds of the active stake of the epoch, with effective balances.
+    -- The honest set holds at least two thirds of the active effective balance of the epoch.
     (quorum : 2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
       3 * stake (fun index => balanceAt state index.toNat) honest) :
@@ -140,44 +144,42 @@ theorem processJustificationAndFinalization_justifiesCurrent
     weighJustificationAndFinalization_of_honest computed late counted quorum
   exact weighJustificationAndFinalization_currentPassed weighed passed
 
-/-- Two epochs of honest target votes justify both epochs and finalize the first.
-
-The first step ends an epoch, and the second step ends the next one.
-
-Between them the current justified checkpoint and the bits of justification stay as they are.
-
-In each step, honest validators with two thirds of the active stake count for the target.
-
-Justification must run in the first step, after the first two epochs.
-
-Then the second step finalizes the checkpoint of the first epoch.
-
-The current justified checkpoint after the second step is that of the second epoch.
-
-The two states may be at different forks, as when an upgrade comes between the two steps. -/
+/-- Two epochs of honest target votes justify both epochs and finalize the first. -/
 theorem processJustificationAndFinalization_finalizesTwoEpochs {fork' : Base.Fork}
+    -- The two states may be at different forks, as when an upgrade comes between the two steps.
     {first firstAfter : BeaconState preset fork} {second secondAfter : BeaconState preset fork'}
     {firstHonest secondHonest : Finset ValidatorIndex}
+    -- Justification takes `first` to `firstAfter`.
     (firstComputed : processJustificationAndFinalization first = .ok firstAfter)
     -- Justification must run in the first step, after the first two epochs.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch first)
+    -- The target indices of the first epoch, once computed, include all of `firstHonest`.
     (firstCounted : ∀ indices, targetIndices first (getCurrentEpoch first) = .ok indices →
       firstHonest ⊆ indices.toFinset)
+    -- The set `firstHonest` holds at least two thirds of the active stake of the first epoch.
     (firstQuorum : 2 * stake (fun index => balanceAt first index.toNat)
         (getActiveValidatorIndices first (getCurrentEpoch first)).toFinset ≤
       3 * stake (fun index => balanceAt first index.toNat) firstHonest)
-    -- Between the steps the current justified checkpoint and the bits of justification stay.
+    -- Between the steps the current justified checkpoint stays.
     (justifiedKept : second.currentJustifiedCheckpoint = firstAfter.currentJustifiedCheckpoint)
+    -- Between the steps the bits of justification stay.
     (bitsKept : second.justificationBits = firstAfter.justificationBits)
+    -- The current epoch of `second`, the second epoch, follows the first epoch.
     (next : (getCurrentEpoch second).toNat = (getCurrentEpoch first).toNat + 1)
+    -- Justification takes `second` to `secondAfter`.
     (secondComputed : processJustificationAndFinalization second = .ok secondAfter)
+    -- The target indices of the second epoch, once computed, include all of `secondHonest`.
     (secondCounted : ∀ indices, targetIndices second (getCurrentEpoch second) = .ok indices →
       secondHonest ⊆ indices.toFinset)
+    -- The set `secondHonest` holds at least two thirds of the active stake of the second epoch.
     (secondQuorum : 2 * stake (fun index => balanceAt second index.toNat)
         (getActiveValidatorIndices second (getCurrentEpoch second)).toFinset ≤
       3 * stake (fun index => balanceAt second index.toNat) secondHonest) :
+    -- The finalized checkpoint after the second step is the current justified one after the first.
     secondAfter.finalizedCheckpoint = firstAfter.currentJustifiedCheckpoint ∧
+      -- The epoch of that finalized checkpoint is the first epoch.
       secondAfter.finalizedCheckpoint.epoch = getCurrentEpoch first ∧
+      -- The current justified checkpoint after the second step is that of the second epoch.
       secondAfter.currentJustifiedCheckpoint.epoch = getCurrentEpoch second := by
   obtain ⟨firstBit, firstEpoch, -⟩ := processJustificationAndFinalization_justifiesCurrent
     firstComputed late firstCounted firstQuorum

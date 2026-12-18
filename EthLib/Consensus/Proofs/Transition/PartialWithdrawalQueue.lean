@@ -341,6 +341,7 @@ theorem withdrawals_departureQueues {fork : Fork} {s t : BeaconState preset fork
 /-- From Electra, the execution part of a block keeps both departure queues. -/
 theorem blockExecution_departureQueues {fork : Fork}
     {engine : ExecutionEngine preset fork} {s t : BeaconState preset fork}
+    -- The fork is Bellatrix or later.
     {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)

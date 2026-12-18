@@ -257,40 +257,41 @@ theorem SlackStepBounds.of_toChainRoot {first last : ForkedBeaconState preset}
   ⟨large forked after reach step rest,
     fun _ member => Relation.ReflTransGen.single ⟨after, reach.tail step, member⟩⟩
 
-/-- Along a run of steps of a chain from genesis, both justified checkpoints are slack-justified.
-
-The sets of a checkpoint are the active sets of its epoch and the next one, in the last state.
-
-Its weights are the effective balances of each state at the end of its epoch or the next one.
-
-The votes are those that the block steps between genesis and the last state cast.
-
-Each step on any run between them must meet the bounds on the stake and the blocks.
-
-The genesis block of the model is the block of the zero root. -/
+/-- Along a run of steps of a chain from genesis, both justified checkpoints are slack-justified. -/
 theorem slackJustifiedCheckpoints_activeSetAt_of_chainSteps
-    -- An epoch must have at least one slot, and the buffer of roots must cover two epochs.
+    -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {state : BeaconState preset fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- Genesis from the Eth1 block hash, its timestamp and the deposits gives `state`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state)
     {last : ForkedBeaconState preset}
+    -- Steps of the chain take the genesis state to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
-    -- The order of the blocks is an assumption on the map from roots to blocks.
+    -- Each step on any run from genesis to the last state must meet the bounds on stake and blocks.
     (meets : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ forked →
       ChainStep config checks forked after →
       Relation.ReflTransGen (ChainStep config checks) after last →
+      -- The step meets the bounds on the stake and the order of the blocks of the model.
       SlackStepBounds block forked after) :
+    -- Both justified checkpoints are slack-justified, with the active set of an epoch in `last`.
     SlackJustifiedCheckpoints (fun c => activeSetAt last.state c.epoch)
+      -- The second set of a checkpoint is the active set of the next epoch, in the last state.
       (fun c => activeSetAt last.state (c.epoch + 1))
-      (justifyingBalances config checks block ⟨fork, state⟩ last) (block (Vector.replicate 32 0))
+      -- The weights of a checkpoint are effective balances at the end of its epoch or the next.
+      (justifyingBalances config checks block ⟨fork, state⟩ last)
+      -- The genesis block of the model is the block of the zero root.
+      (block (Vector.replicate 32 0))
+      -- The votes are those that the block steps between genesis and the last state cast.
       (ffgVotes block (runVotes config checks ⟨fork, state⟩ last)) block last.state :=
   -- The validator set of a checkpoint is the active set of its epoch in the last state.
   --
@@ -308,26 +309,24 @@ theorem slackJustifiedCheckpoints_activeSetAt_of_chainSteps
   slackJustifiedCheckpoints_of_chainSteps positive window apart computed steps
     (SlackStepHypotheses.of_activeSetAt_of_chainSteps meets)
 
-/-- Along a run of steps of a chain from genesis, both justified checkpoints are slack-justified.
-
-The blocks of the model are the roots, ordered by the links of the states that genesis reaches.
-
-The sets are the active sets, the weights the effective balances, and the votes those of the run.
-
-The genesis block of the model is the zero root. -/
+/-- Along a run of steps of a chain from genesis, both justified checkpoints are slack-justified. -/
 theorem slackJustifiedCheckpoints_chainRoot_of_chainSteps
-    -- An epoch must have at least one slot, and the buffer of roots must cover two epochs.
+    -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {state : BeaconState preset fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- Genesis from the Eth1 block hash, its timestamp and the deposits gives `state`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state)
     {last : ForkedBeaconState preset}
+    -- Steps of the chain take the genesis state to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
     -- Each step on any run between genesis and the last state must meet the bound on the stake.
     (large : ∀ forked after,
@@ -339,13 +338,19 @@ theorem slackJustifiedCheckpoints_chainRoot_of_chainSteps
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * stake (fun index => balanceAt forked.state index.toNat)
           (getActiveValidatorIndices forked.state (getCurrentEpoch forked.state)).toFinset) :
+    -- Both justified checkpoints are slack-justified, with the active set of an epoch in `last`.
     SlackJustifiedCheckpoints (fun c => activeSetAt last.state c.epoch)
+      -- The second set of a checkpoint is the active set of the next epoch, in the last state.
       (fun c => activeSetAt last.state (c.epoch + 1))
+      -- The weights of a checkpoint are effective balances at the end of its epoch or the next.
       (justifyingBalances config checks (toChainRoot config checks ⟨fork, state⟩)
         ⟨fork, state⟩ last)
+      -- The genesis block of the model is the zero root.
       (toChainRoot config checks ⟨fork, state⟩ (Vector.replicate 32 0))
+      -- The votes are those that the block steps between genesis and the last state cast.
       (ffgVotes (toChainRoot config checks ⟨fork, state⟩)
         (runVotes config checks ⟨fork, state⟩ last))
+      -- The blocks are the roots, ordered by the links of the states that genesis reaches.
       (toChainRoot config checks ⟨fork, state⟩) last.state :=
   slackJustifiedCheckpoints_activeSetAt_of_chainSteps positive window apart computed steps
     -- Two roots are linked when a state that genesis reaches records them at consecutive slots.

@@ -956,27 +956,32 @@ private theorem registry_exact_early (before : fork < .pectra)
 
 end WithdrawalKept
 
-/-- A queued consolidation assigns its source an exit epoch and pushes one entry on the queue.
-
-The exit epoch is assigned when the withdrawal delay is positive.
-
-The reason is that the withdrawal epoch is the exit epoch plus that delay, and fits in 64 bits. -/
-theorem queueConsolidation_queued {electra : .pectra ≤ fork}
+/-- A queued consolidation assigns its source an exit epoch and pushes one entry on the queue. -/
+theorem queueConsolidation_queued
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
+    -- The withdrawal delay is positive, which the exit epoch needs to be assigned.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- Queueing the consolidation from the source to the target succeeds with the state `after`.
     (ok : queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
+    -- The step goes through states `churned` and `written`, with epochs `epoch` and `withdrawal`.
     ∃ (churned written : BeaconState preset fork) (epoch withdrawal : Epoch),
       -- The exit epoch comes from the consolidation churn.
       computeConsolidationEpochAndUpdateChurn config state electra source.effectiveBalance =
         .ok (churned, epoch) ∧
+      -- That exit epoch is not the far future.
+      epoch ≠ FAR_FUTURE_EPOCH ∧
       -- That exit epoch is after the current epoch.
-      epoch ≠ FAR_FUTURE_EPOCH ∧ getCurrentEpoch state < epoch ∧
+      getCurrentEpoch state < epoch ∧
+      -- The withdrawal epoch is the exit epoch plus the withdrawal delay, and fits in 64 bits.
       withdrawal.toNat = epoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ∧
       -- The source is written over the state the churn returns.
       churned.setValidator sourceIndex
         { source with exitEpoch := epoch, withdrawableEpoch := withdrawal } = .ok written ∧
       -- The new state keeps the validators of the written state.
       after.validators = written.validators ∧
+      -- The queue of consolidations gains one entry, from the source to the target, at its end.
       (after.pendingConsolidations electra).data.toList =
         (state.pendingConsolidations electra).data.toList ++ [⟨sourceIndex, targetIndex⟩] := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
@@ -1706,8 +1711,8 @@ private theorem epoch
   exact ⟨done.2.2.1 List.not_mem_nil, done.2.2.2⟩
 
 private theorem executionRequests
-    -- A block body, at a fork from Electra and before Gloas.
     {body : BeaconBlockBody preset fork}
+    -- The fork of the block body is Electra or later, and before Gloas.
     {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
     -- The queue is ordered at the current epoch of `state`.
     (holds : PendingConsolidationsOrdered config (getCurrentEpoch state).toNat state ∧

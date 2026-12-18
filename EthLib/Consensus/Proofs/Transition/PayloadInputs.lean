@@ -553,27 +553,34 @@ theorem randaoMixes_processBlockExecution {body : BeaconBlockBody preset fork}
     (fun one two => two.trans one) (fun ok => (payloadInputs_processWithdrawals ok).randaoMixes)
     (fun _ _ => rfl) computed
 
-/-- From Gloas, a block that succeeds runs each of its steps, each on the state of the last one.
-
-The parent payload runs first, then the header, the withdrawals, the bid and the RANDAO reveal.
-
-The operations and the sync aggregate come last. -/
-theorem processBlock_gloas_ok (gloas : .glamsterdam ≤ fork) {block : BeaconBlock preset fork}
+/-- From Gloas, a block that succeeds runs each of its steps, each on the state of the last one. -/
+theorem processBlock_gloas_ok
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The states after the steps, and the payload the withdrawals read, exist.
     ∃ parented headed withdrawn bidded revealed voted operated, ∃ payload,
+      -- The step on the parent payload runs first and takes `state` to `parented`.
       processParentExecutionPayload config checks state gloas block.body = .ok parented ∧
+      -- The header takes `parented` to `headed`.
       processBlockHeader parented block = .ok headed ∧
+      -- The withdrawals take `headed` to `withdrawn`.
       processWithdrawals headed (Nat.le_trans (by decide) gloas) payload = .ok withdrawn ∧
+      -- The bid of the block takes `withdrawn` to `bidded`.
       processExecutionPayloadBid config checks withdrawn gloas
         (block.body.signedExecutionPayloadBid gloas) = .ok bidded ∧
+      -- The RANDAO reveal takes `bidded` to `revealed`.
       processRandao config checks bidded block.body = .ok revealed ∧
-      -- Before Heze the vote on the deposit contract follows.
+      -- Before Heze the vote on the deposit contract takes `revealed` to `voted`.
       (∀ before : fork < .hegota, processEth1Data before revealed block.body = .ok voted) ∧
       -- From Heze no step runs in its place.
       (.hegota ≤ fork → voted = revealed) ∧
-      -- The operations read the slot of the parent from the latest block header before the block.
+      -- The operations, with the latest header slot of `state`, take `voted` to `operated`.
       processOperations config checks voted block.body state.latestBlockHeader.slot =
         .ok operated ∧
+      -- The sync aggregate runs last and takes `operated` to `after`.
       processSyncAggregate config checks operated (Nat.le_trans (by decide) gloas)
         (block.body.syncAggregate (Nat.le_trans (by decide) gloas)) = .ok after := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas

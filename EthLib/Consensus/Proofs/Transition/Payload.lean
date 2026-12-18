@@ -40,7 +40,9 @@ theorem latestExecutionPayloadBid_processExecutionPayloadBid
 
 /-- A bid passes its checks exactly when each of them holds. -/
 theorem checkExecutionPayloadBid_ok_iff {signed : SignedExecutionPayloadBid preset fork} :
+    -- The bid passes its checks exactly when all below hold.
     checkExecutionPayloadBid config checks state gloas signed = .ok () ↔
+      -- The name `bid` stands for the message of the signed bid.
       let bid := signed.message
       -- Its builder passes its checks.
       checkBidBuilder config checks state gloas signed = .ok () ∧
@@ -50,9 +52,9 @@ theorem checkExecutionPayloadBid_ok_iff {signed : SignedExecutionPayloadBid pres
       -- It is for the slot of the state, after genesis.
       bid.slot = state.slot ∧ GENESIS_SLOT < state.slot ∧
       -- It builds on the latest block hash.
-      --
+      bid.parentBlockHash = state.latestBlockHash gloas ∧
       -- Its block hash differs from that parent hash.
-      bid.parentBlockHash = state.latestBlockHash gloas ∧ bid.blockHash ≠ bid.parentBlockHash ∧
+      bid.blockHash ≠ bid.parentBlockHash ∧
       -- It builds on the root of the block at the slot before.
       getBlockRootAtSlot state (state.slot - 1) = .ok bid.parentBlockRoot ∧
       -- It builds on the RANDAO mix of the current epoch.
@@ -98,16 +100,20 @@ theorem builderPendingPayments_processExecutionPayloadBid_selfBuild
 
 /-- A bid with a value records one payment to the proposer of the slot. -/
 theorem recordBidPayment_of_pos {bid : ExecutionPayloadBid preset fork}
-    {recorded : BeaconState preset fork} (paid : 0 < bid.value)
+    {recorded : BeaconState preset fork}
+    -- The bid has a positive value.
+    (paid : 0 < bid.value)
+    -- Recording the payment of the bid takes `state` to `recorded`.
     (record : recordBidPayment state gloas bid = .ok recorded) :
+    -- A proposer and a position in the list of pending payments exist.
     ∃ proposer, ∃ position : Fin (2 * preset.SLOTS_PER_EPOCH.toNat),
+      -- The proposer of the slot of the state is `proposer`.
       getBeaconProposerIndex state = .ok proposer ∧
-      -- The payment sits at the position of the bid's slot in the second epoch of the list.
-      --
-      -- That second epoch is the half of the pending payments for the current epoch.
+      -- The position lies in the second epoch of the list, the half for the current epoch.
       position.val = preset.SLOTS_PER_EPOCH.toNat +
+        -- Within that half, the position is the offset of the slot of the bid in its epoch.
         (bid.slot % preset.SLOTS_PER_EPOCH).toNat ∧
-      -- Every other field of the state is unchanged.
+      -- The payment of the bid to `proposer` is set at that position, and nothing else changes.
       recorded = { state with builderPendingPayments := fun _ =>
         (state.builderPendingPayments gloas).set position (bidPayment bid proposer) } := by
   unfold recordBidPayment at record
@@ -145,9 +151,13 @@ theorem bidPayment_withdrawal (bid : ExecutionPayloadBid preset fork) (proposer 
 /-- An envelope passes its checks exactly when each of them holds. -/
 theorem verifyExecutionPayloadEnvelope_ok_iff {engine : ExecutionEngine preset fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} :
+    -- The envelope passes its checks exactly when all below hold.
     verifyExecutionPayloadEnvelope config checks engine state gloas signed = .ok () ↔
+      -- The name `envelope` stands for the message of the signed envelope.
       let envelope := signed.message
+      -- The name `payload` stands for the payload of the envelope.
       let payload := envelope.payload
+      -- The name `bid` stands for the latest bid of the state.
       let bid := state.latestExecutionPayloadBid gloas
       -- Its signer signed it.
       verifyExecutionPayloadEnvelopeSignature config checks state gloas signed = .ok true ∧
@@ -173,11 +183,11 @@ theorem verifyExecutionPayloadEnvelope_ok_iff {engine : ExecutionEngine preset f
           (payload.withdrawals (Nat.le_trans (by decide) gloas)) = .ok root ∧
         Serialization.Ssz.SszType.hashTreeRoot (state.payloadExpectedWithdrawals gloas) =
           .ok root) ∧
-      -- The bid commits to a bounded number of blobs.
-      --
-      -- The execution layer accepts the request.
-      ∃ bound, engine.verifyAndNotifyNewPayload
-        (envelope.newPayloadRequest bid.blobKzgCommitments.data bound) = .ok true := by
+      -- The bid commits to at most `MAX_BLOB_COMMITMENTS_PER_BLOCK` blobs, as `bound` shows.
+      ∃ bound,
+        -- The execution layer accepts the request.
+        engine.verifyAndNotifyNewPayload
+          (envelope.newPayloadRequest bid.blobKzgCommitments.data bound) = .ok true := by
   unfold verifyExecutionPayloadEnvelope
   simp only [bind_ok_iff, ensure_ok_iff, liftSsz_ok, liftAccessor_ok, liftArith, mapError_ok_iff,
     exists_const]

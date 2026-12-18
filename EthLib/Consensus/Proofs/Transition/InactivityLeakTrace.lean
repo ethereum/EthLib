@@ -33,46 +33,40 @@ private theorem balance_of_processEffectiveBalanceUpdates
     ∃ balance, state.balances.data[index]? = some balance :=
   processEffectiveBalanceUpdates_owned computed (Array.getElem?_eq_getElem inside)
 
-/-- One leak epoch of a validator, from Altair: its balance does not rise.
-
-The epoch must not raise the finalized epoch.
-
-No pending deposit or consolidation may name the validator.
-
-If it is eligible and lacks the timely target, it also loses at least the inactivity penalty. -/
-theorem leakEpoch_processEpoch (altair : .altair ≤ fork)
+/-- One leak epoch of a validator, from Altair: its balance does not rise. -/
+theorem leakEpoch_processEpoch
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
     -- The epoch transition succeeds.
     (computed : processEpoch config checks state = .ok after)
     -- The registry is within its limit.
-    --
+    (within : state.RegistryWithinLimit)
     -- The state before the epoch leaks.
-    (within : state.RegistryWithinLimit) (leak : isInInactivityLeak state = .ok true)
+    (leak : isInInactivityLeak state = .ok true)
     -- The epoch transition does not raise the finalized epoch.
     (stalled : after.finalizedCheckpoint.epoch ≤ state.finalizedCheckpoint.epoch)
+    -- Before the epoch, the registry holds `validator` at `index`.
     {index : Nat} {validator : Validator} (found : state.validators.data[index]? = some validator)
-    -- No pending deposit carries the key of the validator.
+    -- From Electra, no pending deposit carries the key of the validator.
     (unnamed : ∀ electra : .pectra ≤ fork, ∀ deposit ∈ (state.pendingDeposits electra).data,
       deposit.pubkey ≠ validator.pubkey)
-    -- No pending consolidation targets it.
+    -- From Electra, no pending consolidation targets the validator.
     (untargeted : ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ (state.pendingConsolidations electra).data,
         consolidation.targetIndex.toNat ≠ index) :
-    -- The trace bound reads the balance and the score before each epoch transition.
-    --
-    -- It reads the effective balance there too.
-    --
-    -- It also reads the balance at the update of the effective balances.
-    --
     -- The step is the state after the epoch: its balance, its effective balance and its score.
     ∃ balance settled effective now,
+      -- The trace bound reads its balance `balance`, score and effective balance before the epoch.
       state.balances.data[index]? = some balance ∧
+      -- After the epoch it is `settled`, the balance the trace bound reads at the effective update.
+      after.balances.data[index]? = some settled ∧
       -- In a leak the balance does not rise, for any validator: after the epoch it is no higher.
-      after.balances.data[index]? = some settled ∧ settled ≤ balance ∧
-      -- Its new effective balance is the update of the old one from that balance.
-      --
+      settled ≤ balance ∧
       -- The update uses the largest effective balance of the validator before the epoch.
       updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator) settled
+        -- From that balance, it takes the old effective balance to `effective`.
         validator.effectiveBalance = .ok effective ∧
+      -- After the epoch the validator is `now`, with effective balance `effective`.
       after.validators.data[index]? = some now ∧ now.effectiveBalance = effective ∧
       -- It keeps its key and its withdrawal credentials.
       now.pubkey = validator.pubkey ∧
@@ -82,20 +76,17 @@ theorem leakEpoch_processEpoch (altair : .altair ≤ fork)
         -- Suppose also that its flags of the previous epoch lack the timely target.
         (∀ flags, (state.previousEpochParticipation altair).data[index]? = some flags →
           hasFlag flags TIMELY_TARGET_FLAG_INDEX = false) →
+        -- Its score is `score` before the epoch and `score'` after it.
         ∃ score score',
           (state.inactivityScores altair).data[index]? = some score ∧
           (after.inactivityScores altair).data[index]? = some score' ∧
           -- Then its score gains the score bias.
           score'.toNat = score.toNat + config.INACTIVITY_SCORE_BIAS.toNat ∧
           -- Its balance falls by at least its old effective balance times the new score.
-          --
-          -- That product is divided by the score bias times the penalty quotient of the fork.
-          --
-          -- The quotient rounds down.
-          --
-          -- The subtraction stops at zero.
           settled.toNat ≤ balance.toNat - validator.effectiveBalance.toNat * score'.toNat /
+            -- That product is divided by the score bias times the penalty quotient, rounding down.
             (config.INACTIVITY_SCORE_BIAS.toNat *
+              -- The penalty quotient is that of the fork, and the subtraction stops at zero.
               (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)) := by
   have altairRun : processEpochAltair config checks state altair = .ok after := by
     rwa [← processEpoch_of_altair altair]

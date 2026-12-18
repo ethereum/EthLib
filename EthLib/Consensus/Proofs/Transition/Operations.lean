@@ -214,9 +214,10 @@ theorem balanceSum_applyExpectedWithdrawals {state after : BeaconState preset fo
 
 /-! ## Attestations -/
 
-/-- Recording a pending attestation appends it to the list of its epoch, and changes nothing else.
--/
-theorem recordPendingAttestation_ok {before : fork < .altair} {current : Bool}
+/-- Recording a pending attestation appends it to its epoch's list, and changes nothing else. -/
+theorem recordPendingAttestation_ok
+    -- The fork is before Altair.
+    {before : fork < .altair} {current : Bool}
     {pending : PendingAttestation preset}
     -- Recording the pending attestation in the current epoch, or the previous, gives `after`.
     (computed : recordPendingAttestation state before current pending = .ok after) :
@@ -246,7 +247,9 @@ theorem sameSizes_recordPendingAttestation {before : fork < .altair} {current : 
 
 /-- Before Altair, what a valid attestation satisfies. -/
 theorem processAttestation_checks {attestation : Attestation preset fork}
+    -- The fork is before Altair.
     (before : fork < .altair)
+    -- The attestation, read with the parent slot `parentSlot`, takes `state` to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
       -- Its target is the current or the previous epoch.
       (attestation.data.target.epoch = getPreviousEpoch state ∨
@@ -602,7 +605,9 @@ theorem recordPaymentWeight_other {gloas : .glamsterdam ≤ fork} {data : Attest
   simp [Ne.symm other]
 
 /-- From Gloas, a payment gains no weight unless the vote is for the block of its own slot. -/
-theorem recordPaymentWeight_of_noWeight {gloas : .glamsterdam ≤ fork} {data : AttestationData}
+theorem recordPaymentWeight_of_noWeight
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {data : AttestationData}
     -- The epoch of the vote, current or previous, the flags before and after it, and the attesters.
     {current : Bool} {before updated : EpochParticipation preset fork}
     {attesters : List ValidatorIndex}
@@ -664,18 +669,17 @@ theorem recordPaymentWeight_of_noWeight {gloas : .glamsterdam ≤ fork} {data : 
 /-- From Gloas, the weight of a payment after one attester. -/
 theorem addPaymentWeight_eq_ok_iff {before updated : EpochParticipation preset fork}
     {weight result : Gwei} {index : ValidatorIndex} :
+    -- Adding the attester at `index` to `weight` gives `result` exactly in the cases below.
     addPaymentWeight state before updated weight index = .ok result ↔
-      -- The attester must have an entry in both participation lists.
-      --
-      -- Without either entry, the index is out of range.
+      -- The attester has an entry in both participation lists, else the index is out of range.
       ∃ old new, before.data[index.toNat]? = some old ∧ updated.data[index.toNat]? = some new ∧
         -- It adds its effective balance exactly when it had no flag before and has one after.
         if old = 0 ∧ new ≠ 0 then
-          -- It must then be in the registry.
-          --
-          -- The sum must be below `2^64`, else it is an overflow.
+          -- The attester is then a validator of the registry.
           ∃ validator, state.validators.data[index.toNat]? = some validator ∧
+            -- The weight plus its effective balance is less than `2^64`, else it is an overflow.
             weight.toNat + validator.effectiveBalance.toNat < 2 ^ 64 ∧
+            -- The result is that sum.
             result.toNat = weight.toNat + validator.effectiveBalance.toNat
         -- An attester that had a flag before, or has none after, leaves the weight as it was.
         else result = weight := by
@@ -735,7 +739,9 @@ theorem foldlM_addPaymentWeight {before updated : EpochParticipation preset fork
       simp only [notFresh, value, ite_false, Nat.add_zero]
 
 /-- From Gloas, an attestation weighs the payment of its slot by the balances of new attesters. -/
-theorem recordPaymentWeight_weight {gloas : .glamsterdam ≤ fork} {data : AttestationData}
+theorem recordPaymentWeight_weight
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {data : AttestationData}
     -- The epoch of the vote, current or previous, and the flags before and after it.
     {current : Bool} {before updated : EpochParticipation preset fork}
     -- The attesters, whether the vote is for the block of its own slot, and a payment.
@@ -962,19 +968,16 @@ theorem processAttestationAltair_eq_result {attestation : Attestation preset for
     run.raisedOk, run.weigh_ok⟩
   exact UInt64.le_iff_toNat_le.mpr (by rw [toNat_add_of_lt fits]; exact run.delayOk)
 
-/-- From Altair, an attestation passes exactly when its checks pass and each step succeeds.
-
-It writes the flags of its target epoch, then raises the balance of the proposer.
-
-From Gloas it then weighs a builder payment. -/
+/-- From Altair, an attestation passes exactly when its checks pass and each step succeeds. -/
 theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} :
+    -- With the parent slot, the attestation takes `state` to `after` exactly when all below hold.
     processAttestationAltair config checks state attestation altair parentSlot = .ok after ↔
-      -- The checks are one conjunct, so a new check moves none of the reads after them.
-      --
-      -- Its target is the previous or the current epoch, and the epoch of its slot.
+      -- Its target is the previous or the current epoch.
       ((attestation.data.target.epoch = getPreviousEpoch state ∨
           attestation.data.target.epoch = getCurrentEpoch state) ∧
+        -- Its target is the epoch of its slot.
         attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
         -- It is included at least the least inclusion delay after its slot.
         attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
@@ -982,36 +985,40 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
         -- It meets the inclusion deadline, and its bits fit its committees.
         checkInclusionDeadline state attestation.data.slot = .ok () ∧
         checkAttestationCommittees state attestation = .ok ()) ∧
+      -- The reads follow the checks, which form one conjunct so that a new check moves no read.
       ∃ earned indexed total attesters updated numerator proposer raised,
+        -- It earns the flags `earned`, from its inclusion delay and the parent slot.
         getAttestationParticipationFlagIndices state attestation.data
           (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
-        -- Its indexed form passes the signature check.
+        -- Its indexed form is valid: nonempty, strictly increasing indices and a valid signature.
         getIndexedAttestation state attestation = .ok indexed ∧
         isValidIndexedAttestation config checks state indexed = .ok true ∧
+        -- The total active balance is `total`.
         getTotalActiveBalance state = .ok total ∧
+        -- Its attesters are `attesters`.
         getAttestingIndices state attestation = .ok attesters ∧
         -- Each attester gets the flags it earned in the epoch of the target.
-        --
-        -- The numerator sums the rewards of the new flags.
         attesters.foldlM (addAttesterFlags state total earned)
+          -- The numerator starts at zero and sums the rewards of the new flags.
           ((if attestation.data.target.epoch == getCurrentEpoch state then
             state.currentEpochParticipation altair
           else state.previousEpochParticipation altair), 0) = .ok (updated, numerator) ∧
-        -- The proposer earns the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
+        -- The proposer of the slot is `proposer`.
         getBeaconProposerIndex state = .ok proposer ∧
+        -- The new flags are written, and the proposer reward then gives `raised`.
         increaseBalance (setEpochParticipation state
             (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
+          -- The reward is the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
           (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
             PROPOSER_WEIGHT)) = .ok raised ∧
-        -- From Gloas the new attesters weigh a builder payment.
-        --
-        -- Before Gloas the step ends with the proposer reward.
+        -- From Gloas the new attesters weigh a builder payment, which takes `raised` to `after`.
         if gloas : .glamsterdam ≤ fork then
           recordPaymentWeight raised gloas attestation.data
             (attestation.data.target.epoch == getCurrentEpoch state)
             (if attestation.data.target.epoch == getCurrentEpoch state then
               state.currentEpochParticipation altair
             else state.previousEpochParticipation altair) updated attesters = .ok after
+        -- Before Gloas the step ends with the proposer reward, so `after` is `raised`.
         else raised = after := by
   constructor
   · intro computed
@@ -1039,38 +1046,51 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
       simp only [notGloas, ↓reduceDIte] at final
       exact final.symm
 
-/-- From Altair, an attestation that passes meets its checks, and each of its reads succeeds.
-
-After the proposer reward it writes only the pending payments of the builders. -/
+/-- From Altair, an attestation that passes meets its checks, and each of its reads succeeds. -/
 theorem processAttestationAltair_reads {attestation : Attestation preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork}
+    -- The attestation, read with the parent slot, takes `state` to `after`.
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after) :
-    -- The checks and the reads are those of the equivalence, in the same order.
+    -- Its target is the previous or the current epoch.
     ((attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
+      -- Its target is the epoch of its slot.
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
+      -- It is included at least the least inclusion delay after its slot.
       attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
         state.slot.toNat ∧
+      -- It meets the inclusion deadline, and its bits fit its committees.
       checkInclusionDeadline state attestation.data.slot = .ok () ∧
       checkAttestationCommittees state attestation = .ok ()) ∧
+    -- The reads follow the checks, in the order of the equivalence.
     ∃ earned indexed total attesters updated numerator proposer raised,
+      -- It earns the flags `earned`, from its inclusion delay and the parent slot.
       getAttestationParticipationFlagIndices state attestation.data
         (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
+      -- Its indexed form is valid: nonempty, strictly increasing indices and a valid signature.
       getIndexedAttestation state attestation = .ok indexed ∧
       isValidIndexedAttestation config checks state indexed = .ok true ∧
+      -- The total active balance is `total`.
       getTotalActiveBalance state = .ok total ∧
+      -- Its attesters are `attesters`.
       getAttestingIndices state attestation = .ok attesters ∧
+      -- Each attester gets the flags it earned in the epoch of the target.
       attesters.foldlM (addAttesterFlags state total earned)
+        -- The numerator starts at zero and sums the rewards of the new flags.
         ((if attestation.data.target.epoch == getCurrentEpoch state then
           state.currentEpochParticipation altair
         else state.previousEpochParticipation altair), 0) = .ok (updated, numerator) ∧
+      -- The proposer of the slot is `proposer`.
       getBeaconProposerIndex state = .ok proposer ∧
+      -- The new flags are written, and the proposer reward then gives `raised`.
       increaseBalance (setEpochParticipation state
           (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
+        -- The reward is the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
         (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
           PROPOSER_WEIGHT)) = .ok raised ∧
-      -- The steps after the proposer reward write only the pending payments.
+      -- The steps after the proposer reward write only the pending payments of the builders.
       after = { raised with builderPendingPayments := after.builderPendingPayments } := by
   obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
   exact ⟨⟨run.recentOk, run.slotEpochOk, run.delayOk, run.deadlineOk, run.committeesOk⟩,
@@ -1096,36 +1116,50 @@ theorem processAttestationAltair_writes {attestation : Attestation preset fork}
   obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
   exact ⟨run.updated, run.proposer, _, run.raised, run.raisedOk, run.result_writes⟩
 
-/-- Before Gloas, an attestation that passes meets its checks, and each of its reads succeeds.
-
-It ends with the proposer reward, so a step that a later fork adds leaves this statement true. -/
+/-- Before Gloas, an attestation that passes meets its checks, and each of its reads succeeds. -/
 theorem processAttestationAltair_reads_of_lt_gloas {attestation : Attestation preset fork}
-    {altair : .altair ≤ fork} (early : fork < .glamsterdam)
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The attestation, read with the parent slot, takes `state` to `after`.
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after) :
-    -- The checks and the reads are those of the equivalence, in the same order.
+    -- Its target is the previous or the current epoch.
     ((attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
+      -- Its target is the epoch of its slot.
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
+      -- It is included at least the least inclusion delay after its slot.
       attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
         state.slot.toNat ∧
+      -- It meets the inclusion deadline, and its bits fit its committees.
       checkInclusionDeadline state attestation.data.slot = .ok () ∧
       checkAttestationCommittees state attestation = .ok ()) ∧
+    -- The reads follow the checks, in the order of the equivalence.
     ∃ earned indexed total attesters updated numerator proposer,
+      -- It earns the flags `earned`, from its inclusion delay and the parent slot.
       getAttestationParticipationFlagIndices state attestation.data
         (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
+      -- Its indexed form is valid: nonempty, strictly increasing indices and a valid signature.
       getIndexedAttestation state attestation = .ok indexed ∧
       isValidIndexedAttestation config checks state indexed = .ok true ∧
+      -- The total active balance is `total`.
       getTotalActiveBalance state = .ok total ∧
+      -- Its attesters are `attesters`.
       getAttestingIndices state attestation = .ok attesters ∧
+      -- Each attester gets the flags it earned in the epoch of the target.
       attesters.foldlM (addAttesterFlags state total earned)
+        -- The numerator starts at zero and sums the rewards of the new flags.
         ((if attestation.data.target.epoch == getCurrentEpoch state then
           state.currentEpochParticipation altair
         else state.previousEpochParticipation altair), 0) = .ok (updated, numerator) ∧
+      -- The proposer of the slot is `proposer`.
       getBeaconProposerIndex state = .ok proposer ∧
-      -- The proposer reward is the last step.
+      -- The new flags are written, and the proposer reward, the last step, gives `after`.
       increaseBalance (setEpochParticipation state
           (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
+        -- The reward is the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
         (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
           PROPOSER_WEIGHT)) = .ok after := by
   obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
@@ -1894,19 +1928,18 @@ theorem applyPendingDeposit_new_cases {deposit : PendingDeposit}
 
 /-- A pending deposit changes nothing, raises a balance, or adds a fresh key. -/
 theorem applyPendingDeposit_cases {deposit : PendingDeposit}
+    -- The pending deposit takes `state` to `after`.
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
-    -- The first case covers a deposit to a new key with an invalid signature.
-    --
-    -- From Heze it also covers a new key with BLS withdrawal credentials.
+    -- The first case covers a new key with an invalid signature or, from Heze, BLS credentials.
     after = state ∨
     -- The second case is a deposit to a known key.
     (∃ index : ValidatorIndex, increaseBalance state index deposit.amount = .ok after) ∨
-    -- The third case adds a validator at the end of the registry.
-    --
-    -- No other validator has its key, and the deposit check accepts the deposit.
+    -- In the third case, no validator of `state` has the key.
     ((deposit.pubkey ∉ validatorKeys state ∧
+        -- The deposit check accepts the deposit.
         isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
           deposit.amount deposit.signature = .ok true) ∧
+      -- The deposit adds a validator at the end of the registry.
       addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials deposit.amount =
         .ok after) := by
   cases found : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) with
@@ -2238,7 +2271,9 @@ theorem depositRequestsStartIndex_processDepositRequest_of_fusaka {electra : .pe
   exact run.startOk fulu
 
 /-- A deposit succeeds exactly when its data has a root and its Merkle branch checks. -/
-theorem processDeposit_eq_ok_iff {before : fork < .hegota} {deposit : Deposit} :
+theorem processDeposit_eq_ok_iff
+    -- The fork is before Heze.
+    {before : fork < .hegota} {deposit : Deposit} :
     -- Before Heze, the deposit takes `state` to `after` exactly when the following holds.
     processDeposit config checks before state deposit = .ok after ↔
     -- The root of the deposit data is `leaf`.
@@ -2256,7 +2291,9 @@ theorem processDeposit_eq_ok_iff {before : fork < .hegota} {deposit : Deposit} :
     mapError_ok_iff, exists_const, exists_and_left]
 
 /-- A valid deposit lies in the deposit tree, at the next deposit index. -/
-theorem processDeposit_ok {before : fork < .hegota} {deposit : Deposit}
+theorem processDeposit_ok
+    -- The fork is before Heze.
+    {before : fork < .hegota} {deposit : Deposit}
     -- Before Heze, the deposit takes `state` to `after`.
     (computed : processDeposit config checks before state deposit = .ok after) :
     -- The root of the deposit data is `leaf`.
@@ -2286,7 +2323,9 @@ theorem balancesMatch_processDeposit {before : fork < .hegota} {deposit : Deposi
   exact balancesMatch_applyDeposit applied holds
 
 /-- A deposit fails exactly when one step fails after the earlier steps pass. -/
-theorem processDeposit_eq_error_iff {before : fork < .hegota} {deposit : Deposit}
+theorem processDeposit_eq_error_iff
+    -- The fork is before Heze.
+    {before : fork < .hegota} {deposit : Deposit}
     {e : TransitionError} :
     -- Before Heze, the deposit fails with `e` exactly when one of four cases holds.
     processDeposit config checks before state deposit = .error e ↔

@@ -87,13 +87,16 @@ private theorem processBlock_targetFlag {fork : Fork}
     {block : BeaconBlock preset fork}
     -- A block from Altair succeeds.
     (computed : processBlock config checks engine state block = .ok after)
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork) {attestation : Attestation preset fork}
-    -- It includes a vote for the current epoch.
+    -- The block includes the vote `attestation`.
     (listed : attestation ∈ block.body.attestations.data)
+    -- The vote is for the current epoch.
     (current : attestation.data.target.epoch = getCurrentEpoch state)
-    -- The voter is among its attesters at the state before the block.
     {attesters : List ValidatorIndex}
+    -- The attesters of the vote, read at the state before the block, are `attesters`.
     (attestersOk : getAttestingIndices state attestation = .ok attesters)
+    -- The voter is among its attesters at the state before the block.
     {voter : ValidatorIndex} (member : voter ∈ attesters) :
     -- The voter is active in the target epoch.
     voter ∈ getActiveValidatorIndices state attestation.data.target.epoch ∧
@@ -275,13 +278,14 @@ def Run.IncludesTargetVote {first last : ForkedBeaconState preset}
 theorem Run.counted_of_included {first last : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- A run stays in one epoch, from Altair.
+    -- The run goes from `first` to `last`, and `last` is in Altair or a later fork.
     (run : Run config checks first last) (altair : .altair ≤ last.fork)
+    -- It stays in one epoch.
     (sameEpoch : getCurrentEpoch first.state = getCurrentEpoch last.state)
     -- The last state reads `root` as the block root of its epoch.
     {root : Root} (rootOk : getBlockRoot last.state (getCurrentEpoch last.state) = .ok root)
-    -- A block of the run includes a vote of each voter for the epoch at `root`.
     {voters : Finset ValidatorIndex}
+    -- A block of the run includes a vote of each voter for the epoch at `root`.
     (included : ∀ v ∈ voters, run.IncludesTargetVote ⟨getCurrentEpoch last.state, root⟩ v)
     -- No voter is slashed at the last state.
     (unslashed : ∀ v ∈ voters,
@@ -344,16 +348,18 @@ theorem Run.counted_of_included {first last : ForkedBeaconState preset}
 theorem Run.currentJustified_of_included {first last after : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- A run stays in one epoch, from Altair.
+    -- The run goes from `first` to `last`, and `last` is in Altair or a later fork.
     (run : Run config checks first last) (altair : .altair ≤ last.fork)
+    -- It stays in one epoch.
     (sameEpoch : getCurrentEpoch first.state = getCurrentEpoch last.state)
-    -- It ends at the last slot of that epoch, which is past the first two epochs.
+    -- It ends at the last slot of that epoch.
     (lastSlot : (last.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- That epoch is past the first two.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch last.state)
     -- The last state reads `root` as the block root of its epoch.
     {root : Root} (rootOk : getBlockRoot last.state (getCurrentEpoch last.state) = .ok root)
-    -- A block of the run includes a vote of each voter for the epoch at `root`.
     {voters : Finset ValidatorIndex}
+    -- A block of the run includes a vote of each voter for the epoch at `root`.
     (included : ∀ v ∈ voters, run.IncludesTargetVote ⟨getCurrentEpoch last.state, root⟩ v)
     -- No voter is slashed at the last state.
     (unslashed : ∀ v ∈ voters,
@@ -379,7 +385,7 @@ theorem Run.finalized_of_included
     {first last nextFirst nextLast after : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- A first run, from Altair.
+    -- The first run goes from `first` to `last`, and `last` is in Altair or a later fork.
     (run : Run config checks first last) (altair : .altair ≤ last.fork)
     -- It stays in one epoch.
     (sameEpoch : getCurrentEpoch first.state = getCurrentEpoch last.state)
@@ -389,8 +395,8 @@ theorem Run.finalized_of_included
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch last.state)
     -- Its last state reads `root` as the block root of its epoch.
     {root : Root} (rootOk : getBlockRoot last.state (getCurrentEpoch last.state) = .ok root)
-    -- Its blocks include a vote of each voter for that epoch at `root`.
     {voters : Finset ValidatorIndex}
+    -- Its blocks include a vote of each voter for that epoch at `root`.
     (included : ∀ v ∈ voters, run.IncludesTargetVote ⟨getCurrentEpoch last.state, root⟩ v)
     -- No voter is slashed at its last state.
     (unslashed : ∀ v ∈ voters,
@@ -401,17 +407,17 @@ theorem Run.finalized_of_included
       3 * stake (fun index => balanceAt last.state index.toNat) voters)
     -- The slot step at its last slot starts the next epoch.
     (advanced : advanceSlotAcross config checks last = .ok nextFirst)
-    -- A second run, from the state after that step.
+    -- The second run starts from the state after that step.
     (nextRun : Run config checks nextFirst nextLast)
     -- It stays in that next epoch.
     (nextSame : getCurrentEpoch nextFirst.state = getCurrentEpoch nextLast.state)
     -- It ends at the last slot of the next epoch.
     (nextLastSlot : (nextLast.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
-    -- Its last state reads `nextRoot` as the block root of its epoch.
     {nextRoot : Root}
+    -- Its last state reads `nextRoot` as the block root of its epoch.
     (nextRootOk : getBlockRoot nextLast.state (getCurrentEpoch nextLast.state) = .ok nextRoot)
-    -- Its blocks include a vote of each next voter for that epoch at `nextRoot`.
     {nextVoters : Finset ValidatorIndex}
+    -- Its blocks include a vote of each next voter for that epoch at `nextRoot`.
     (nextIncluded : ∀ v ∈ nextVoters,
       nextRun.IncludesTargetVote ⟨getCurrentEpoch nextLast.state, nextRoot⟩ v)
     -- No next voter is slashed at its last state.
