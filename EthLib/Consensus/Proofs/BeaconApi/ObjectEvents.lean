@@ -239,6 +239,7 @@ theorem blockEvent_gloas {signed : SignedBeaconBlock preset fork}
       .ok (after, events))
     -- The block event `event` is among them.
     (emitted : .block event ∈ events) :
+    -- The bid of the event is the value below.
     event.bid =
       -- With a store and a block from Gloas, the event names the builder and hash of the bid.
       if gloas : .glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config signed.message then
@@ -255,7 +256,9 @@ theorem blockEvent_gloas {signed : SignedBeaconBlock preset fork}
   · simp [known] at emitted
 
 /-- From Gloas, the handler accepted an imported envelope. -/
-theorem eventsOfEnvelopeImport_ok {gloas : .glamsterdam ≤ fork}
+theorem eventsOfEnvelopeImport_ok
+    -- The store is from Gloas.
+    {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork}
     {events : List (ObjectEvent preset fork)}
     -- The import of the envelope gives the store `after` and the events.
@@ -396,7 +399,9 @@ theorem publishEnvelope_eventsOfEnvelopeImport {gloas : .glamsterdam ≤ fork}
 
 /-- From Gloas, an envelope that a publish endpoint integrates gives its gossip and payload events.
 -/
-theorem publishEnvelopeEvents_integrated {gloas : .glamsterdam ≤ fork}
+theorem publishEnvelopeEvents_integrated
+    -- The store is from Gloas.
+    {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork}
     -- The endpoint integrates the envelope into the fork choice store.
     (integrated : (publishEnvelope context sources seen level gloas signed).1 = .integrated) :

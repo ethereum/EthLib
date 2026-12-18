@@ -463,7 +463,10 @@ theorem selectPayload_map {feeRecipient : ExecutionAddress} {targetGasLimit : UI
 
 /-- A bid that passes the proposer's checks gives a candidate fitting the preferences they read. -/
 theorem bidEligible_ofBid_of_validateBid {config : Config} {checks : SignatureChecks}
-    {store : Store preset fork} {gloas : .glamsterdam ≤ fork} {parentHash : Hash32}
+    {store : Store preset fork}
+    -- The store is from Gloas.
+    {gloas : .glamsterdam ≤ fork}
+    {parentHash : Hash32}
     {preferences : Slot × Root → Option ProposerPreferences} {parentGasLimit : UInt64}
     {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {terms : BidTerms} {bid : CandidateBid}

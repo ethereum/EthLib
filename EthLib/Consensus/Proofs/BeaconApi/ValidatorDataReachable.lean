@@ -44,26 +44,27 @@ namespace BeaconApi
 variable {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork}
 
-/-- A forward store with a head never answers the attestation data with code 500.
-
-That holds for every request.
-
-It assumes the one step it does not prove: the empty slots from the state of the head. -/
+/-- A forward store with a head never answers the attestation data with code 500. -/
 theorem produceAttestationData_ne_internal_of_forwardReachable
+    -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     -- A slot lasts a positive time.
     (positive : 0 < config.SLOT_DURATION_MS)
-    -- An epoch has a slot, and at most as many as the recorded block roots.
+    -- An epoch has a slot.
     (epochPositive : 0 < preset.SLOTS_PER_EPOCH)
+    -- An epoch has at most as many slots as the recorded block roots.
     (covered : preset.SLOTS_PER_EPOCH ≤ preset.SLOTS_PER_HISTORICAL_ROOT)
     -- Every slot that a clock reaches, plus the number of recorded block roots, fits in 64 bits.
     (room : (2 ^ 64 - 1) / config.SLOT_DURATION_MS.toNat +
       preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The optimistic store and the request are any.
     {optimistic : OptimisticStore preset fork} {slot : Slot} {committeeIndex : CommitteeIndex}
+    -- The store has the head `head`.
     {head : ForkChoiceNode} (found : store.getHead config = .ok head)
-    -- The empty slots from the state of the head up to the slot succeed, when there are any.
+    -- The one step assumed, not proved: the empty slots from the head state, if any, succeed.
     (advances : ∀ headState, store.blockStates[head.root]? = some headState →
       headState.slot < slot → ∃ after, processSlots config .bls headState slot = .ok after) :
+    -- The answer never refuses with code 500, the code of an internal error.
     ¬ ∃ error, produceAttestationData config store optimistic slot committeeIndex =
       .error error ∧ error.code = 500 := by
   intro refused

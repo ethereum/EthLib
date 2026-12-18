@@ -61,6 +61,7 @@ theorem stateFork_mem_forkSchedule_of_reachable {checks : SignatureChecks} {gene
     {genesis : BeaconState preset genesisFork}
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The fork of the genesis state is Phase 0.
     {phase0 : genesisFork = .phase0}
     -- The genesis state is the Phase 0 state that the deposits build from an Eth1 block.
     (initialized :
@@ -83,6 +84,7 @@ theorem stateFork_mem_forkSchedule_of_resolveStateId {checks : SignatureChecks}
     {deposits : Array Deposit} {genesis : BeaconState preset genesisFork}
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The fork of the genesis state is Phase 0.
     {phase0 : genesisFork = .phase0}
     -- The genesis state is the Phase 0 state that the deposits build from an Eth1 block.
     (initialized :

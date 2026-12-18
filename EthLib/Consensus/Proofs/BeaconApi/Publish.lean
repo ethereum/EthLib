@@ -33,6 +33,7 @@ variable {preset : Preset} {fork : Fork} {context : SubmitContext preset fork} {
 
 /-- The loop that searches a list for a match gives whether some element matches. -/
 private theorem list_any_forIn {α : Type} (l : List α) (q : α → Bool) :
+    -- The search below, run in the identity monad, gives a Boolean result.
     (do
       -- The loop runs over the list, with no answer at the start.
       let s ← forIn l ((none : Option Bool), ()) fun x _ =>
@@ -40,9 +41,11 @@ private theorem list_any_forIn {α : Type} (l : List α) (q : α → Bool) :
         if q x = true then pure (ForInStep.done (some true, ()))
         -- At any other element, it goes on with no answer.
         else pure (ForInStep.yield (none, ()))
-      -- The result is the answer of the loop, or false when it has none.
+      -- The result is read from the answer of the loop.
       match s.fst with
+        -- When the loop has an answer, the result is that answer.
         | some r => pure r
+        -- When the loop has no answer, the result is false.
         | none => pure false : Id Bool) =
       -- That result is whether some element of the list matches.
       l.any q := by
@@ -108,17 +111,20 @@ theorem publish_refused {reason : String}
   | none => cases h : integrate () <;> simp [hl, h] at refused
   | some reason => simp
 
-/-- An object that passes its level is integrated exactly when the handler succeeds on it.
-
-It is then answered with the store of the handler, and otherwise with the store as it was. -/
+/-- An object that passes its level is integrated exactly when the handler succeeds on it. -/
 theorem publish_of_pass {after : Seen}
+    -- The gossip checks of its topic accept the object, with the messages seen `after` them.
     (gossip : validateGossipMessage context.config context.checks context.setup context.blockHashOf
         seen
       context.store context.statuses context.currentTimeMs message = .ok (.accept, after))
+    -- With no gossip failure, the later checks of its level pass.
     (passes : levelFailure level none consensus rival = none) :
+    -- The answer, the store and the messages seen after the publish depend on the handler.
     publish context seen level message consensus rival integrate =
       match integrate () with
+      -- When the handler succeeds, the object is integrated with the store of the handler.
       | .ok store => (.integrated, store, after)
+      -- When it fails, the object is broadcast but not integrated, and the store stays.
       | .error _ => (.broadcastNotIntegrated, context.store, after) := by
   have hm := messageFailure_of_ok gossip
   simp only [failureReason] at hm

@@ -201,6 +201,7 @@ theorem isFinalizedRoot_of_slot_le {store : Store preset fork} {head root : Root
     (le : block.slot ≤ finalSlot)
     -- The ancestor of the head at the slot of the block is that block.
     (onChain : store.getAncestor ⟨head, .pending⟩ block.slot = .ok ancestor)
+    -- That ancestor has the root `root`.
     (ancestorRoot : ancestor.root = root) :
     -- The block is reported finalized.
     isFinalizedRoot store root = true := by

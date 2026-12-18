@@ -391,23 +391,28 @@ private theorem chainHeads_leaves {heads : List ChainHead}
   obtain ⟨_, -, _, -, rfl⟩ := step
   rfl
 
-/-- When some leaf below the justified block is viable, the head is a chain head.
-
-That chain head has the root of the head and the status that the API names for the head.
-
-The store must be before Gloas, or the head block from Gloas, or a block that no block builds on.
-
-Otherwise the head can be the empty node of a block before Gloas that a block builds on full. -/
+/-- When some leaf below the justified block is viable, the head is a chain head. -/
 theorem chainHeads_head {head : ForkChoiceNode} {heads : List ChainHead}
+    -- The head computation of the store gives the node `head`.
     (found : store.getHead config = .ok head)
+    -- The read of the filtered tree does not give the empty list.
     (viable : store.getFilteredNodeTree config ≠ .ok [])
-    -- The shown tree has a leaf for the head's block.
-    (shape : fork < .glamsterdam ∨ isGloasBlock store config head.root = true ∨
+    -- One of three cases holds, so the shown tree has a leaf for the head's block.
+    (shape :
+      -- The store is before Gloas.
+      fork < .glamsterdam ∨
+      -- The store and the head block are from Gloas.
+      isGloasBlock store config head.root = true ∨
+      -- No held block has the head block as its parent.
       ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
         block.parentRoot ≠ head.root)
+    -- The chain heads of the store are `heads`.
     (listed : chainHeads config store optimistic = .ok heads) :
+    -- Some chain head of `heads` has the root of the head.
     ∃ chainHead ∈ heads, chainHead.root = head.root ∧
+      -- Its status is the one that the API names for the head.
       chainHead.payloadStatus = viewStatus store config head := by
+  -- Otherwise the head can be the empty node of a block before Gloas that a block builds on full.
   obtain ⟨nodes, children, tree, childrenOk, leaf⟩ := Store.getHead_leaf found
   have nonempty : nodes ≠ [] := fun nil => viable (nil ▸ tree)
   -- The head is one of the viable nodes.

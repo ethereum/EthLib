@@ -345,9 +345,11 @@ theorem IsIdentitiesAnswer.mem_iff {state : BeaconState preset fork} {ids : List
 /-! ## Builders -/
 
 /-- The builders answer holds each requested builder whose status passes the filter. -/
-theorem stateBuilders_mem {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+theorem stateBuilders_mem {state : BeaconState preset fork}
+    -- The state is from Gloas.
+    {gloas : .glamsterdam ≤ fork}
     {ids : List ValidatorId} {filter : List BuilderStatus} {entry : BuilderResponse} :
-    -- From Gloas, the answer holds the entry exactly when the parts below hold.
+    -- The answer holds the entry exactly when the parts below hold.
     entry ∈ stateBuilders state gloas ids filter ↔
       -- With no identifiers, any index of the registry is requested; else one names the index.
       ((ids = [] ∧ entry.index.toNat < (state.builders gloas).data.size) ∨
@@ -405,9 +407,11 @@ theorem resolveBuilderId_index {state : BeaconState preset fork} {gloas : .glams
     intro h; subst h; omega
 
 /-- A public key names the first position of the registry whose builder holds it. -/
-theorem resolveBuilderId_pubkey {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+theorem resolveBuilderId_pubkey {state : BeaconState preset fork}
+    -- The state is from Gloas.
+    {gloas : .glamsterdam ≤ fork}
     {pubkey : BLSPubkey} {index : BuilderIndex} :
-    -- From Gloas, the key names the index exactly when the parts below hold.
+    -- The key names the index exactly when the parts below hold.
     resolveBuilderId state gloas (.pubkey pubkey) = some index ↔
       -- The registry of builders holds a builder at some position.
       ∃ position builder, (state.builders gloas).data[position]? = some builder ∧

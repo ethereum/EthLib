@@ -229,19 +229,15 @@ private theorem le_prEvent_drawAccepts {preset : Preset} {fork : Base.Fork}
     gcongr
     exact_mod_cast Nat.succ_pos _
 
-/-- The search fails with probability at most `n * (1 - 2^-b)^⌊(2^64 - 1) / n⌋` for `n` members.
-
-Here `b` is the number of random bits that a draw reads.
-
-The seed, the candidates, their balances and their order are fixed before the draws are answered.
-
-The bound holds for every order, so the shuffle that gives it is not modelled. -/
+/-- The search fails with probability at most `n * (1 - 2^-b)^⌊(2^64 - 1) / n⌋` for `n` members. -/
 theorem prEvent_querySearch_fails_le (preset : Preset) (fork : Base.Fork)
-    -- The products of a draw must fit in 64 bits, and the cap must be positive.
-    --
-    -- The draw bounds also bound the rounds of the shuffle, which this theorem does not use.
-    (fits : DrawFits preset fork) (positive : 0 < drawCap preset fork)
+    -- The products of a draw fit in 64 bits, and the shuffle has at most 256 rounds, unused here.
+    (fits : DrawFits preset fork)
+    -- The cap must be positive.
+    (positive : 0 < drawCap preset fork)
+    -- The bound holds for every order, so the shuffle that gives the order is not modelled.
     (indices : Array ValidatorIndex) (balances : Array Gwei) (order : Nat → Nat)
+    -- The seed, candidates, balances and order are fixed before the draws are answered.
     (seed : Bytes32) (size : Nat) (cache : (ByteArray →ₒ Bytes32).QueryCache)
     -- There must be at least one candidate.
     (nonempty : 0 < indices.size)
@@ -249,8 +245,10 @@ theorem prEvent_querySearch_fails_le (preset : Preset) (fork : Base.Fork)
     (capped : ∀ j < indices.size, (balances.getD (order j) 0).toNat ≤ drawCap preset fork)
     -- The cache must hold no draw input of the seed.
     (fresh : ∀ i < 2 ^ 64, cache (drawInput seed (i / drawsPerHash fork)) = none) :
+    -- The left side is the chance that the search of `size` members fails, from that cache.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (querySearch preset fork indices balances order seed size)).run' cache}[z.isOk = false] ≤
+      -- That chance is at most `size * (1 - 2^-b)^⌊(2^64 - 1) / size⌋`, for `b` bits per draw.
       size * (1 - (2 ^ drawBits fork : ℝ≥0∞)⁻¹) ^ ((2 ^ 64 - 1) / size) := by
   rw [querySearch, simulateQ_map, StateT.run'_map', prEvent_map,
     (run_queryDraws_evalDistEq preset fork seed _ (2 ^ 64) cache le_rfl fresh).prEvent_eq]
