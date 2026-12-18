@@ -141,7 +141,11 @@ theorem blockReplay_sync_split {fork : Fork} {a t : BeaconState preset fork}
     ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset))
       (aggregate : SyncAggregate preset) (credit debit : ℕ),
       -- The events are `rest`, then one sync event from `c` to `t` with those limits.
-      events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
+      events = rest ++ [{ source := .sync
+                          before := ⟨fork, c⟩
+                          after := ⟨fork, t⟩
+                          creditLimit := credit
+                          debitLimit := debit }] ∧
       -- The sync debits of each key over `rest` sum to 0.
       (∀ i, (rest.map (PinDrift.Internal.syncDebit i)).sum = 0) ∧
       -- The sync credits of each key over `rest` sum to 0.
@@ -212,7 +216,11 @@ theorem gloasBlockReplay_sync_split {fork : Fork} {a t : BeaconState preset fork
     ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset))
       (aggregate : SyncAggregate preset) (credit debit : ℕ),
       -- The events are `rest`, then one sync event from `c` to `t` with those limits.
-      events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
+      events = rest ++ [{ source := .sync
+                          before := ⟨fork, c⟩
+                          after := ⟨fork, t⟩
+                          creditLimit := credit
+                          debitLimit := debit }] ∧
       -- The sync debits of each key over `rest` sum to 0.
       (∀ i, (rest.map (PinDrift.Internal.syncDebit i)).sum = 0) ∧
       -- The sync credits of each key over `rest` sum to 0.
@@ -284,7 +292,11 @@ theorem blockStep_sync_split {fork : Fork} {a t : BeaconState preset fork}
     ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset))
       (aggregate : SyncAggregate preset) (credit debit : ℕ),
       -- The events are `rest`, then one sync event from `c` to `t` with those limits.
-      events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
+      events = rest ++ [{ source := .sync
+                          before := ⟨fork, c⟩
+                          after := ⟨fork, t⟩
+                          creditLimit := credit
+                          debitLimit := debit }] ∧
       -- The sync debits of each key over `rest` sum to 0.
       (∀ i, (rest.map (PinDrift.Internal.syncDebit i)).sum = 0) ∧
       -- The sync credits of each key over `rest` sum to 0.

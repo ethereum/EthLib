@@ -311,9 +311,11 @@ theorem getHead_anchor_of_epoch {config : Config} {store : Store preset fork}
     (states : store.blockStates =
       (∅ : Std.TreeMap Root (BeaconState preset fork)).insert anchorRoot anchorState)
     -- The justified checkpoint is the anchor root at the current epoch of the anchor state.
-    (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
+    (justified : store.justifiedCheckpoint =
+      { epoch := getCurrentEpoch anchorState, root := anchorRoot })
     -- The finalized checkpoint is that same checkpoint.
-    (finalized : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
+    (finalized : store.finalizedCheckpoint =
+      { epoch := getCurrentEpoch anchorState, root := anchorRoot })
     -- The clock of the store is in epoch zero.
     (epoch : store.getCurrentStoreEpoch config = .ok 0)
     -- The anchor state sits at slot zero.
@@ -365,9 +367,11 @@ theorem getHead_anchor {config : Config} {store : Store preset fork}
     (states : store.blockStates =
       (∅ : Std.TreeMap Root (BeaconState preset fork)).insert anchorRoot anchorState)
     -- The justified checkpoint is the anchor root at the current epoch of the anchor state.
-    (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
+    (justified : store.justifiedCheckpoint =
+      { epoch := getCurrentEpoch anchorState, root := anchorRoot })
     -- The finalized checkpoint is that same checkpoint.
-    (finalized : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
+    (finalized : store.finalizedCheckpoint =
+      { epoch := getCurrentEpoch anchorState, root := anchorRoot })
     -- The clock of the store is at slot zero.
     (current : store.getCurrentSlot config = .ok 0)
     -- The anchor state sits at slot zero.
@@ -474,14 +478,20 @@ def tickSendEvents {ν μ σ : Type*} (tickTime : ℕ) (v : ν) (ticked : σ) (m
 theorem worldAt_tickSend_two {ν μ σ : Type*} [DecidableEq ν] {time tickTime : ℕ}
     {state : ν → σ} {v : ν} {ticked : σ} {m : μ} :
     worldAt (World.initial time state) (tickSendEvents tickTime v ticked m) 2 =
-      ⟨tickTime, ∅, fun _ => ∅, Function.update state v ticked⟩ := by
+      { time := tickTime
+        sent := ∅
+        view := fun _ => ∅
+        state := Function.update state v ticked } := by
   simp [worldAt, tickSendEvents, World.initial, World.apply]
 
 /-- After the send, only that message is sent, and the clock moves on by one at each event. -/
 theorem worldAt_tickSend {ν μ σ : Type*} [DecidableEq ν] {time tickTime : ℕ}
     {state : ν → σ} {v : ν} {ticked : σ} {m : μ} (n : ℕ) :
     worldAt (World.initial time state) (tickSendEvents tickTime v ticked m) (n + 3) =
-      ⟨tickTime + n, {m}, Function.update (fun _ => ∅) v {m}, Function.update state v ticked⟩ := by
+      { time := tickTime + n
+        sent := {m}
+        view := Function.update (fun _ => ∅) v {m}
+        state := Function.update state v ticked } := by
   induction n with
   | zero =>
     rw [worldAt, worldAt_tickSend_two]

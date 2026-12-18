@@ -546,7 +546,10 @@ private theorem prefix_account_regime
         -- The slashing quotient is the guarded one.
         (minSlashingPenaltyQuotient preset (preElectraEpochs config x high))
         -- The trace starts at the balance at `x`, no debt, the effective balance as mark, no slash.
-        ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ account ∧
+        { balance := actualBalanceAt x i.toNat
+          debt := 0
+          high := effectiveAt x i.toNat
+          slashedHigh := none } account ∧
       -- The account holds the balance at `outer`.
       account.balance = actualBalanceAt outer i.toNat ∧
       -- Its debt is the penalty and partial withdrawal debits of the key in the events.

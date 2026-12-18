@@ -251,11 +251,19 @@ private theorem operationReplay_execution {x : ForkedBeaconState preset} {high :
     -- The execution part of the block leads from `s` to `t`.
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t)
     -- No balance grows from `s` to `t`.
-    (bounded : (⟨.withdrawals, ⟨fork, s⟩, ⟨fork, t⟩, 0, debit⟩ : BalanceEvent preset).credits ≤
+    (bounded : ({ source := .withdrawals
+                  before := ⟨fork, s⟩
+                  after := ⟨fork, t⟩
+                  creditLimit := 0
+                  debitLimit := debit } : BalanceEvent preset).credits ≤
       0) :
     -- It replays as one withdrawals event with no credit and the debit limit `debit`, no site.
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨.withdrawals, ⟨fork, s⟩, ⟨fork, t⟩, 0, debit⟩] [] := by
+      [{ source := .withdrawals
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := 0
+         debitLimit := debit }] [] := by
   intro queue owned eventPosition paymentPosition callPosition reserve assignment erasure _
     retired cover future _ _ _ _ _ slashed fresh
   let e : BalanceEvent preset := ⟨.withdrawals, ⟨fork, s⟩, ⟨fork, t⟩, 0, debit⟩
@@ -335,11 +343,19 @@ private theorem operationReplay_credit {x : ForkedBeaconState preset} {high : Na
     -- If the registry and the balances have one entry per validator at `s`, so do they at `t`.
     (sizes : BalancesMatch s → BalancesMatch t)
     -- The balance gains from `s` to `t` are at most the credit limit `credit`.
-    (bounded : (⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ : BalanceEvent preset).credits ≤
+    (bounded : ({ source
+                  before := ⟨fork, s⟩
+                  after := ⟨fork, t⟩
+                  creditLimit := credit
+                  debitLimit := debit } : BalanceEvent preset).credits ≤
       credit) :
     -- The operation replays as that one event, with no site; the ownership grows by its credit.
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] [] := by
+      [{ source
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit }] [] := by
   intro queue owned eventPosition paymentPosition callPosition reserve assignment erasure prior
     retired cover future matchedS _ _ _ _ slashed fresh
   let e : BalanceEvent preset := ⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩
@@ -400,10 +416,18 @@ private theorem GuardedReplay.recordFold {guard : Ownership → Prop}
       -- Its action leads from `a` to `b`.
       action item a = .ok b →
       -- Its balance gains are at most `credit`.
-      (⟨source, ⟨fork, a⟩, ⟨fork, b⟩, credit, debit⟩ : BalanceEvent preset).credits ≤ credit →
+      ({ source
+         before := ⟨fork, a⟩
+         after := ⟨fork, b⟩
+         creditLimit := credit
+         debitLimit := debit } : BalanceEvent preset).credits ≤ credit →
       -- The step replays as its one event, recorded at its input, with the sites `wide`.
       GuardedReplay (config := config) (checks := checks) guard x high rounding electra a b
-        [⟨source, ⟨fork, a⟩, ⟨fork, b⟩, credit, debit⟩] wide ∧
+        [{ source
+           before := ⟨fork, a⟩
+           after := ⟨fork, b⟩
+           creditLimit := credit
+           debitLimit := debit }] wide ∧
       -- The step keeps the current epoch.
       getCurrentEpoch b = getCurrentEpoch a ∧
       -- Matched sizes, ordered exits and the registry's growth from `x` carry from `a` to `b`.
@@ -556,11 +580,19 @@ private theorem operationReplay_sync {x : ForkedBeaconState preset} {high : Nat}
     -- The sync aggregate leads from `s` to `t`.
     (ok : processSyncAggregate config checks s altair aggregate = .ok t)
     -- The balance gains from `s` to `t` are at most the credit limit `credit`.
-    (bounded : (⟨.sync, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ : BalanceEvent preset).credits ≤
+    (bounded : ({ source := .sync
+                  before := ⟨fork, s⟩
+                  after := ⟨fork, t⟩
+                  creditLimit := credit
+                  debitLimit := debit } : BalanceEvent preset).credits ≤
       credit) :
     -- The aggregate replays as one sync event with the limits `credit` and `debit`, and no site.
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨.sync, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] [] := by
+      [{ source := .sync
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit }] [] := by
   have frame := frame_processSyncAggregate ok
   obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok
   exact operationReplay_credit electra (fun same => by cases same) (fun same => by cases same)
@@ -571,9 +603,19 @@ theorem recordBalance_single {fork : Fork} {source : BalanceSource}
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
     {s t : BeaconState preset fork} {prior events : List (BalanceEvent preset)}
+    -- Recording takes the state `s` with events `prior` to the state `t` with events `events`.
     (ok : recordBalance source limits action (s, prior) = .ok (t, events)) :
-    ∃ credit debit, limits s = .ok (credit, debit) ∧ action s = .ok t ∧
-      events = prior ++ [⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] := by
+    -- The limits at `s` are some credit limit `credit` and debit limit `debit`.
+    ∃ credit debit, limits s = .ok (credit, debit) ∧
+      -- The action takes `s` to `t`.
+      action s = .ok t ∧
+      -- The events are `prior` and one event of `source` from `s` to `t` with those limits.
+      events = prior ++
+        [{ source
+           before := ⟨fork, s⟩
+           after := ⟨fork, t⟩
+           creditLimit := credit
+           debitLimit := debit }] := by
   simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨⟨credit, debit⟩, limitsOk, post, actionOk, same⟩ := ok
   simp only [Prod.mk.injEq] at same
@@ -636,12 +678,18 @@ private theorem guardedReplay_consolidationRequest {x : ForkedBeaconState preset
     -- Its request bound comes from the block's bound.
     GuardedReplay (config := config) (checks := checks) (BlockAssigned rounding S T) x high
       rounding electra a b
-      [⟨.excess, ⟨fork, a⟩, ⟨fork, b⟩, 0,
-        match findValidatorByPubkey a request.sourcePubkey with
-        -- With no source in the registry, the debit limit is zero.
-        | none => 0
-        -- Otherwise it is the balance of the source above the activation balance.
-        | some i => actualBalanceAt ⟨fork, a⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat⟩]
+      [{ source := .excess
+         before := ⟨fork, a⟩
+         after := ⟨fork, b⟩
+         creditLimit := 0
+         debitLimit :=
+           match findValidatorByPubkey a request.sourcePubkey with
+           -- With no source in the registry, the debit limit is zero.
+           | none => 0
+           -- Otherwise it is the balance of the source above the activation balance.
+           | some i =>
+             actualBalanceAt ⟨fork, a⟩ i.val -
+               preset.MIN_ACTIVATION_BALANCE.toNat }]
       wide := by
   intro queue owned eventPosition paymentPosition callPosition held reserve assignment erasure
     _ retired cover future _ _ life _ _ slashed fresh

@@ -134,7 +134,7 @@ public theorem link_of_anchored_duty {anchor : Store preset fork}
     (atBoundary : ∀ block : BeaconBlock preset fork,
       ((e.world k).state v).blocks[root]? = some block → block.slot = boundary) :
     -- The target of the vote is the root at the epoch.
-    data.target = ⟨epoch, root⟩ ∧
+    data.target = { epoch, root } ∧
       -- Its source is the current justified checkpoint of the state of the root in that store.
       ∃ rootState, ((e.world k).state v).blockStates[root]? = some rootState ∧
         data.source = rootState.currentJustifiedCheckpoint := by

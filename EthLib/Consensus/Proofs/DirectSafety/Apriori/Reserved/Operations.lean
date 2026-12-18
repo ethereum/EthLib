@@ -1484,8 +1484,12 @@ private theorem pendingTransfer_paying {fork : Fork} {next : Epoch}
     -- The source and the target are different indices.
     (apart : c.sourceIndex ≠ c.targetIndex) :
     -- The payment moves exactly that amount from the source to the target.
-    Paying (⟨c.sourceIndex.toNat, c.targetIndex.toNat, (min b v.effectiveBalance).toNat,
-      next.toNat, ⟨fork, s⟩, ⟨fork, u⟩⟩ : Payment preset) := by
+    Paying ({ source := c.sourceIndex.toNat
+              target := c.targetIndex.toNat
+              amount := (min b v.effectiveBalance).toNat
+              epoch := next.toNat
+              before := ⟨fork, s⟩
+              after := ⟨fork, u⟩ } : Payment preset) := by
   have apartNat : c.sourceIndex.toNat ≠ c.targetIndex.toNat :=
     fun same => apart (UInt64.toNat_inj.mp same)
   have read := getValidator_eq_ok_iff.mp found
@@ -2680,7 +2684,11 @@ private theorem processPendingDeposits_reserve_covers {fork : Fork}
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) suffix before) :
     -- The event is a deposit from `s` to `t`, credit limit the consumed deposits, debit limit `0`.
     let event : BalanceEvent preset :=
-      ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩
+      { source := .deposits
+        before := ⟨fork, s⟩
+        after := ⟨fork, t⟩
+        creditLimit := consumedDeposits s t electra
+        debitLimit := 0 }
     -- The reserve cut holds at `t` with the minted credit.
     ReserveCut x high ⟨fork, t⟩ (getCurrentEpoch s) suffix
         (creditOwnership position event before) ∧
@@ -2785,7 +2793,11 @@ private theorem reservedEvent_processPendingDeposits_cover {fork : Fork}
     (assignment : AssignmentCut rounding queue before) :
     -- The event is a deposit credit from `s` to `t`, bounded by the consumed deposits.
     let event : BalanceEvent preset :=
-      ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩
+      { source := .deposits
+        before := ⟨fork, s⟩
+        after := ⟨fork, t⟩
+        creditLimit := consumedDeposits s t electra
+        debitLimit := 0 }
     -- The event is a reserved event that pays nothing, keeps the queue and mints its credit.
     ReservedEvent x high eventPosition paymentPosition rounding event queue queue [] [] before
       (creditOwnership eventPosition event before) ∧
@@ -2867,11 +2879,20 @@ theorem deposit_prefix_facts {fork : Fork} {s t : BeaconState preset fork}
   exact finish.2
 
 private theorem tagEvent_processPendingDeposits {fork : Fork} {s t : BeaconState preset fork}
-    {queue : List TaggedEntry} (electra : .pectra ≤ fork)
+    {queue : List TaggedEntry}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The pass of pending deposits takes `s` to `t`.
     (ok : processPendingDeposits config checks s electra = .ok t)
+    -- The entries of `queue` are the pending queue of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :
+    -- The deposit event from `s` to `t` keeps `queue` and has no consumed entry, payment or call.
     TagEvent (config := config)
-      ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩
+      { source := .deposits
+        before := ⟨fork, s⟩
+        after := ⟨fork, t⟩
+        creditLimit := consumedDeposits s t electra
+        debitLimit := 0 }
       position queue queue [] [] [] := by
   have same : pendingQueue (⟨fork, t⟩ : ForkedBeaconState preset) = pendingQueue ⟨fork, s⟩ := by
     simp only [pendingQueue, fundingSources, electra, ↓reduceDIte,
@@ -3080,7 +3101,8 @@ theorem queueConsolidation_pendingConsolidations {fork : Fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
     (t.pendingConsolidations electra).data.toList =
-      (s.pendingConsolidations electra).data.toList ++ [⟨sourceIndex, targetIndex⟩] := by
+      (s.pendingConsolidations electra).data.toList ++
+        [{ sourceIndex := sourceIndex, targetIndex := targetIndex }] := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
   -- The churn update and the registry write keep the queue.
   obtain ⟨_, written⟩ := setValidator_ok run.writtenOk
@@ -3671,24 +3693,48 @@ theorem reservedReplay_processPendingDeposits_frame {fork : Fork}
     -- The deposit pass, as one credit event, is a reserved replay from `start` to `t`.
     ReservedReplay (config := config) (checks := checks) x high rounding start startEpoch
       ⟨fork, t⟩ (getCurrentEpoch t) eventPosition paymentPosition callPosition
-      [⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩]
+      [{ source := .deposits
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := consumedDeposits s t electra
+         debitLimit := 0 }]
       queue queue [] [] [] before (creditOwnership eventPosition
-        ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩ eventOwned) ∧
+        { source := .deposits
+          before := ⟨fork, s⟩
+          after := ⟨fork, t⟩
+          creditLimit := consumedDeposits s t electra
+          debitLimit := 0 } eventOwned) ∧
       -- The state `t` is a reserved frame to itself with the minted credit.
       ReservedFrame (config := config) (checks := checks) x high rounding
         ⟨fork, t⟩ ⟨fork, t⟩ (getCurrentEpoch t) (getCurrentEpoch t) queue
         (creditOwnership eventPosition
-          ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩ eventOwned)
+          { source := .deposits
+            before := ⟨fork, s⟩
+            after := ⟨fork, t⟩
+            creditLimit := consumedDeposits s t electra
+            debitLimit := 0 } eventOwned)
         (creditOwnership eventPosition
-          ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩ eventOwned) ∧
+          { source := .deposits
+            before := ⟨fork, s⟩
+            after := ⟨fork, t⟩
+            creditLimit := consumedDeposits s t electra
+            debitLimit := 0 } eventOwned) ∧
       -- The endpoint cover carries from `s` to `t`.
       (EndpointCoverAll x ⟨fork, s⟩ eventOwned →
         EndpointCoverAll x ⟨fork, t⟩ (creditOwnership eventPosition
-          ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩ eventOwned)) ∧
+          { source := .deposits
+            before := ⟨fork, s⟩
+            after := ⟨fork, t⟩
+            creditLimit := consumedDeposits s t electra
+            debitLimit := 0 } eventOwned)) ∧
       -- The future cover carries from `s` to `t`.
       (FutureEffectiveCover x ⟨fork, s⟩ eventOwned →
         FutureEffectiveCover x ⟨fork, t⟩ (creditOwnership eventPosition
-          ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩ eventOwned)) := by
+          { source := .deposits
+            before := ⟨fork, s⟩
+            after := ⟨fork, t⟩
+            creditLimit := consumedDeposits s t electra
+            debitLimit := 0 } eventOwned)) := by
   have fresh := (prior.frame frame.2.2.1).credit_fresh (Nat.le_refl eventPosition)
   obtain ⟨_, _, _, _, assignment, _, erasure, _, reserve⟩ := id frame
   have queueIn : ∀ c ∈ queue.map (·.entry),
@@ -4525,22 +4571,48 @@ private theorem reservedReplay_slashings_frame {fork : Fork} {s t : BeaconState 
     -- The slashings, as one debit event within `limit`, are a reserved replay to `t`.
     ReservedReplay (config := config) (checks := checks) x high rounding
       start startEpoch ⟨fork, t⟩ (getCurrentEpoch t) eventPosition paymentPosition callPosition
-      [⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, 0, limit⟩] queue queue [] [] []
+      [{ source := .slashings
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := 0
+         debitLimit := limit }] queue queue [] [] []
       before (creditOwnership eventPosition
-        ⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, 0, limit⟩ eventOwned) ∧
+        { source := .slashings
+          before := ⟨fork, s⟩
+          after := ⟨fork, t⟩
+          creditLimit := 0
+          debitLimit := limit } eventOwned) ∧
       -- The state `t` is a reserved frame to itself with the resulting ownership.
       ReservedFrame (config := config) (checks := checks) x high rounding
         ⟨fork, t⟩ ⟨fork, t⟩ (getCurrentEpoch t) (getCurrentEpoch t) queue
-        (creditOwnership eventPosition ⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, 0, limit⟩ eventOwned)
-        (creditOwnership eventPosition ⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, 0, limit⟩ eventOwned) ∧
+        (creditOwnership eventPosition
+          { source := .slashings
+            before := ⟨fork, s⟩
+            after := ⟨fork, t⟩
+            creditLimit := 0
+            debitLimit := limit } eventOwned)
+        (creditOwnership eventPosition
+          { source := .slashings
+            before := ⟨fork, s⟩
+            after := ⟨fork, t⟩
+            creditLimit := 0
+            debitLimit := limit } eventOwned) ∧
       -- The endpoint cover carries from `s` to `t`.
       (EndpointCoverAll x ⟨fork, s⟩ eventOwned →
         EndpointCoverAll x ⟨fork, t⟩ (creditOwnership eventPosition
-          ⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, 0, limit⟩ eventOwned)) ∧
+          { source := .slashings
+            before := ⟨fork, s⟩
+            after := ⟨fork, t⟩
+            creditLimit := 0
+            debitLimit := limit } eventOwned)) ∧
       -- The future cover carries from `s` to `t`.
       (FutureEffectiveCover x ⟨fork, s⟩ eventOwned →
         FutureEffectiveCover x ⟨fork, t⟩ (creditOwnership eventPosition
-          ⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, 0, limit⟩ eventOwned)) := by
+          { source := .slashings
+            before := ⟨fork, s⟩
+            after := ⟨fork, t⟩
+            creditLimit := 0
+            debitLimit := limit } eventOwned)) := by
   have records := processSlashings_frame ok
   obtain ⟨limit', computed, credits, _⟩ :=
     delayed_slashing_bounds s t indexable ok
@@ -4616,25 +4688,49 @@ theorem reservedReplay_registrySlashings_frame {fork : Fork}
     ReservedReplay (config := config) (checks := checks) x high rounding
       start startEpoch ⟨fork, slashed⟩ (getCurrentEpoch slashed)
       eventPosition paymentPosition callPosition
-      [⟨.slashings, ⟨fork, registered⟩, ⟨fork, slashed⟩, 0, limit⟩]
+      [{ source := .slashings
+         before := ⟨fork, registered⟩
+         after := ⟨fork, slashed⟩
+         creditLimit := 0
+         debitLimit := limit }]
       queue queue [] [] [] before
       (creditOwnership eventPosition
-        ⟨.slashings, ⟨fork, registered⟩, ⟨fork, slashed⟩, 0, limit⟩ eventOwned) ∧
+        { source := .slashings
+          before := ⟨fork, registered⟩
+          after := ⟨fork, slashed⟩
+          creditLimit := 0
+          debitLimit := limit } eventOwned) ∧
       -- The state `slashed` is a reserved frame to itself with the resulting ownership.
       ReservedFrame (config := config) (checks := checks) x high rounding
         ⟨fork, slashed⟩ ⟨fork, slashed⟩ (getCurrentEpoch slashed) (getCurrentEpoch slashed) queue
         (creditOwnership eventPosition
-          ⟨.slashings, ⟨fork, registered⟩, ⟨fork, slashed⟩, 0, limit⟩ eventOwned)
+          { source := .slashings
+            before := ⟨fork, registered⟩
+            after := ⟨fork, slashed⟩
+            creditLimit := 0
+            debitLimit := limit } eventOwned)
         (creditOwnership eventPosition
-          ⟨.slashings, ⟨fork, registered⟩, ⟨fork, slashed⟩, 0, limit⟩ eventOwned) ∧
+          { source := .slashings
+            before := ⟨fork, registered⟩
+            after := ⟨fork, slashed⟩
+            creditLimit := 0
+            debitLimit := limit } eventOwned) ∧
       -- The endpoint cover carries from `s` to `slashed`.
       (EndpointCoverAll x ⟨fork, s⟩ eventOwned →
         EndpointCoverAll x ⟨fork, slashed⟩ (creditOwnership eventPosition
-          ⟨.slashings, ⟨fork, registered⟩, ⟨fork, slashed⟩, 0, limit⟩ eventOwned)) ∧
+          { source := .slashings
+            before := ⟨fork, registered⟩
+            after := ⟨fork, slashed⟩
+            creditLimit := 0
+            debitLimit := limit } eventOwned)) ∧
       -- The future cover carries from `s` to `slashed`.
       (FutureEffectiveCover x ⟨fork, s⟩ eventOwned →
         FutureEffectiveCover x ⟨fork, slashed⟩ (creditOwnership eventPosition
-          ⟨.slashings, ⟨fork, registered⟩, ⟨fork, slashed⟩, 0, limit⟩ eventOwned)) := by
+          { source := .slashings
+            before := ⟨fork, registered⟩
+            after := ⟨fork, slashed⟩
+            creditLimit := 0
+            debitLimit := limit } eventOwned)) := by
   have registryFrame := reservedFrame_registry (checks := checks) electra registry retired startLife
     startFinite ordered finite frame.2.2.2.2.2.2.2.2 frame.2.2.2.2.1 frame.2.2.2.2.2.2.1
   have epoch : getCurrentEpoch registered = getCurrentEpoch s := by
@@ -4866,8 +4962,12 @@ theorem endpointCover_pendingTransfer {x : ForkedBeaconState preset} {fork : For
     (credited : increaseBalance d c.targetIndex (min b w.effectiveBalance) = .ok t)
     -- The payment is an owned transfer from `before` to `after`.
     (transfer : OwnedTransfer position
-      ⟨c.sourceIndex.toNat, c.targetIndex.toNat, (min b w.effectiveBalance).toNat, next.toNat,
-        ⟨fork, u⟩, ⟨fork, t⟩⟩ allocation before after)
+      { source := c.sourceIndex.toNat
+        target := c.targetIndex.toNat
+        amount := (min b w.effectiveBalance).toNat
+        epoch := next.toNat
+        before := ⟨fork, u⟩
+        after := ⟨fork, t⟩ } allocation before after)
     -- The source differs from the target.
     (apart : c.sourceIndex ≠ c.targetIndex)
     -- The epoch `next` is the current epoch of `u` plus one, without overflow.
@@ -5090,8 +5190,12 @@ theorem reserveCut_pendingTransfer {x : ForkedBeaconState preset} {fork : Fork}
     (credited : increaseBalance d c.targetIndex (min b w.effectiveBalance) = .ok t)
     -- The payment is an owned transfer from `before` to `after`.
     (transfer : OwnedTransfer position
-      ⟨c.sourceIndex.toNat, c.targetIndex.toNat, (min b w.effectiveBalance).toNat, next.toNat,
-        ⟨fork, u⟩, ⟨fork, t⟩⟩ allocation before after)
+      { source := c.sourceIndex.toNat
+        target := c.targetIndex.toNat
+        amount := (min b w.effectiveBalance).toNat
+        epoch := next.toNat
+        before := ⟨fork, u⟩
+        after := ⟨fork, t⟩ } allocation before after)
     -- The source and the target are different indices.
     (apart : c.sourceIndex ≠ c.targetIndex)
     -- Each validator exits no later than it can withdraw.
@@ -5192,8 +5296,12 @@ theorem payment_ownedTransfer_exists {x : ForkedBeaconState preset} {fork : Fork
         (before.original c.sourceIndex.toNat) ∧
       -- The payment of `c` at `next` is an owned transfer with that release.
       OwnedTransfer position
-        ⟨c.sourceIndex.toNat, c.targetIndex.toNat, (min b w.effectiveBalance).toNat,
-          next.toNat, ⟨fork, s⟩, ⟨fork, t⟩⟩ allocation before after := by
+        { source := c.sourceIndex.toNat
+          target := c.targetIndex.toNat
+          amount := (min b w.effectiveBalance).toNat
+          epoch := next.toNat
+          before := ⟨fork, s⟩
+          after := ⟨fork, t⟩ } allocation before after := by
   obtain ⟨unretired, funded⟩ := reserveCut_payment_funded reserve found balance due cap
   exact ownedTransfer_exists before
     ⟨c.sourceIndex.toNat, c.targetIndex.toNat, (min b w.effectiveBalance).toNat,

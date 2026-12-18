@@ -52,7 +52,8 @@ def singleAttesterSlashing (index : ValidatorIndex) (first second : AttestationD
   let indices : ForkList .glamsterdam fork ValidatorIndex (maxAttesters preset fork)
       (some (maxAttesters preset fork)) :=
     .ofSszList ⟨#[index], attesters⟩
-  ⟨⟨indices, first, firstSignature⟩, ⟨indices, second, secondSignature⟩⟩
+  { attestation1 := { attestingIndices := indices, data := first, signature := firstSignature }
+    attestation2 := { attestingIndices := indices, data := second, signature := secondSignature } }
 
 /-- Slashing a key by two signed conflicting data returns what slashing its validator returns. -/
 theorem processAttesterSlashing_single_eq_slashValidator {config : Config}
@@ -194,11 +195,13 @@ theorem processAttesterSlashing_eq_noneSlashed_iff_of_signerKeys_atFork {config 
     (root2 : state.genesisValidatorsRoot = two.genesisValidatorsRoot) :
     -- The slashing fails at its last check, with the count of the indices in both attestations.
     processAttesterSlashing config checks state
-        ⟨attestation1.atFork fits1, attestation2.atFork fits2⟩ =
+        { attestation1 := attestation1.atFork fits1, attestation2 := attestation2.atFork fits2 } =
         .error (.noneSlashed (slashingIndices
-          ⟨attestation1.atFork fits1, attestation2.atFork fits2⟩).length) ↔
+          { attestation1 := attestation1.atFork fits1
+            attestation2 := attestation2.atFork fits2 }).length) ↔
       -- That holds exactly when each validator of the state at an index in both is as stated next.
-      ∀ index ∈ slashingIndices ⟨attestation1.atFork fits1, attestation2.atFork fits2⟩,
+      ∀ index ∈ slashingIndices
+          { attestation1 := attestation1.atFork fits1, attestation2 := attestation2.atFork fits2 },
         ∀ validator, getValidator state index = .ok validator →
           -- That validator is not slashable at the epoch of the state.
           isSlashableValidator validator (getCurrentEpoch state) = false :=

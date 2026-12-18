@@ -73,7 +73,7 @@ def apply (w : World ν μ σ) : Event ν μ σ → World ν μ σ
 
 /-- The world at a time, before any message: every view is empty. -/
 def initial (time : ℕ) (state : ν → σ) : World ν μ σ :=
-  ⟨time, ∅, fun _ => ∅, state⟩
+  { time, sent := ∅, view := fun _ => ∅, state }
 
 end World
 
@@ -321,7 +321,7 @@ private def floodEvents (time : ℕ) (v : ν) (m : μ) : ℕ → Event ν μ σ
 
 private theorem worldAt_flood {time : ℕ} {state : ν → σ} {v : ν} {m : μ} (n : ℕ) :
     worldAt (World.initial time state) (floodEvents (σ := σ) time v m) (n + 2) =
-      ⟨time + n, {m}, fun _ => {m}, state⟩ := by
+      { time := time + n, sent := {m}, view := fun _ => {m}, state } := by
   induction n with
   | zero =>
     simp only [worldAt, floodEvents, World.initial, World.apply, Nat.add_zero]
@@ -339,7 +339,7 @@ private theorem worldAt_flood {time : ℕ} {state : ν → σ} {v : ν} {m : μ}
 
 private theorem worldAt_flood_one {time : ℕ} {state : ν → σ} {v : ν} {m : μ} :
     worldAt (World.initial time state) (floodEvents (σ := σ) time v m) 1 =
-      ⟨time, {m}, Function.update (fun _ => ∅) v {m}, state⟩ := by
+      { time, sent := {m}, view := Function.update (fun _ => ∅) v {m}, state } := by
   simp [worldAt, floodEvents, World.initial, World.apply]
 
 /-- A protocol has an execution where an honest message reaches every validator in time. -/

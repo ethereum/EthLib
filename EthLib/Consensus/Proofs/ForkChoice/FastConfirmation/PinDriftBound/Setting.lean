@@ -1839,7 +1839,11 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
     ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset)) (altair : .altair ≤ fork)
       (aggregate : SyncAggregate preset) (credit debit : ℕ),
       -- The events are the earlier ones, then the sync event from `c` to `t`.
-      events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
+      events = rest ++ [{ source := .sync
+                          before := ⟨fork, c⟩
+                          after := ⟨fork, t⟩
+                          creditLimit := credit
+                          debitLimit := debit }] ∧
       -- The proposer that `c` reads is the block's proposer.
       getBeaconProposerIndex c = .ok block.proposerIndex ∧
       -- The sync aggregate applies to `c` and gives `t`.
@@ -2007,7 +2011,11 @@ private theorem gloasBlockReplay_proposer_credits {fork : Fork} {a t : BeaconSta
     ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset)) (altair : .altair ≤ fork)
       (aggregate : SyncAggregate preset) (credit debit : ℕ),
       -- The events are the earlier ones, then the sync event from `c` to `t`.
-      events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
+      events = rest ++ [{ source := .sync
+                          before := ⟨fork, c⟩
+                          after := ⟨fork, t⟩
+                          creditLimit := credit
+                          debitLimit := debit }] ∧
       -- The proposer that `c` reads is the block's proposer.
       getBeaconProposerIndex c = .ok block.proposerIndex ∧
       -- The sync aggregate applies to `c` and gives `t`.
@@ -2158,7 +2166,11 @@ private theorem blockStep_proposer_credits {fork : Fork} {a t : BeaconState pres
     ∃ (c : BeaconState preset fork) (rest : List (BalanceEvent preset)) (altair : .altair ≤ fork)
       (aggregate : SyncAggregate preset) (credit debit : ℕ),
       -- The events are the earlier ones, then the sync event from `c` to `t`.
-      events = rest ++ [⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, credit, debit⟩] ∧
+      events = rest ++ [{ source := .sync
+                          before := ⟨fork, c⟩
+                          after := ⟨fork, t⟩
+                          creditLimit := credit
+                          debitLimit := debit }] ∧
       -- The proposer that `c` reads is the block's proposer.
       getBeaconProposerIndex c = .ok signed.message.proposerIndex ∧
       -- The sync aggregate applies to `c` and gives `t`.

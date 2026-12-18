@@ -226,7 +226,8 @@ noncomputable def depositHashPoint (config : Config) (key : BLSPubkey) (wc : Byt
   -- The 0 is junk: no accepted deposit signature reaches the error branch.
   match do
       let domain ← computeDomain config DOMAIN_DEPOSIT
-      computeSigningRoot (⟨key, wc, amount⟩ : DepositMessage) domain with
+      computeSigningRoot ({ pubkey := key, withdrawalCredentials := wc, amount } : DepositMessage)
+          domain with
   | .ok root => hashPoint (bytesOfVector root)
   | .error _ => 0
 

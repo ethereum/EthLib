@@ -1049,15 +1049,22 @@ private theorem deposit_le_funding {g u v : ForkedBeaconState preset}
     -- The six epoch stages before the pending deposits turn `cached` into `reset`.
     (epoch : EpochPrefix config checks cached reset)
     -- The deposit event from `reset` to `deposited` is one of the events.
-    (member : (⟨.deposits, ⟨u.fork, reset⟩, ⟨u.fork, deposited⟩,
-      consumedDeposits reset deposited electra, 0⟩ : BalanceEvent preset) ∈ events) :
+    (member : ({ source := .deposits
+                 before := ⟨u.fork, reset⟩
+                 after := ⟨u.fork, deposited⟩
+                 creditLimit := consumedDeposits reset deposited electra
+                 debitLimit := 0 } : BalanceEvent preset) ∈ events) :
     -- The base is read at the end of the slot, and each of its keys is not withdrawable then.
     (∑ i ∈ Finset.range v.state.validators.data.size, if pooled v i then
         -- The deposits credit each such key its balance increase from `reset` to `deposited`.
         actualBalanceAt ⟨u.fork, deposited⟩ i - actualBalanceAt ⟨u.fork, reset⟩ i else 0) ≤
       -- That is at most their funding credit: the deposits to keys not withdrawable at the epoch.
-      funding_deposit_credit (⟨.deposits, ⟨u.fork, reset⟩, ⟨u.fork, deposited⟩,
-        consumedDeposits reset deposited electra, 0⟩ : BalanceEvent preset) := by
+      funding_deposit_credit
+        ({ source := .deposits
+           before := ⟨u.fork, reset⟩
+           after := ⟨u.fork, deposited⟩
+           creditLimit := consumedDeposits reset deposited electra
+           debitLimit := 0 } : BalanceEvent preset) := by
   obtain ⟨size, sameEpoch, kept⟩ := prefix_withdrawable electra cachedOk epoch
   obtain ⟨-, -, -, -, matched, -, -⟩ := replay_event_provenance_any_fork shared
     (Run.nil.snoc step) genesis _ (Nat.le_succ _) events (single_balanceEvents step replayed) _
@@ -1122,9 +1129,12 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
     -- The pass of the pending consolidations takes `deposited` to `middle`.
     (passOk : processPendingConsolidations deposited electra = .ok middle)
     -- The events hold the consolidation event of the pass, crediting and debiting what it consumes.
-    (member : (⟨.consolidations, ⟨u.fork, deposited⟩, ⟨u.fork, middle⟩,
-      consumedConsolidations deposited middle electra,
-      consumedConsolidations deposited middle electra⟩ : BalanceEvent preset) ∈ events)
+    (member : ({ source := .consolidations
+                 before := ⟨u.fork, deposited⟩
+                 after := ⟨u.fork, middle⟩
+                 creditLimit := consumedConsolidations deposited middle electra
+                 debitLimit := consumedConsolidations deposited middle
+                                   electra } : BalanceEvent preset) ∈ events)
     -- The pending consolidations of `deposited` are those of `u`.
     (queue : deposited.pendingConsolidations electra = u.state.pendingConsolidations electra)
     -- Each validator of `u` has the same effective balance at `deposited` as at `u`.

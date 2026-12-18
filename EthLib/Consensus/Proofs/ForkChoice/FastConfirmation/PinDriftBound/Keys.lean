@@ -1609,7 +1609,11 @@ private theorem blockReplay_invariant {f : Fork}
     (deposit : ∀ (l : List (BalanceEvent preset)) (s t : BeaconState preset f)
       (before : f < .hegota) (dep : Deposit) (credit debit : ℕ), P l →
       processDeposit config checks before s dep = .ok t →
-      P (l ++ [⟨.deposits, ⟨f, s⟩, ⟨f, t⟩, credit, debit⟩]))
+      P (l ++ [{ source := .deposits
+                 before := ⟨f, s⟩
+                 after := ⟨f, t⟩
+                 creditLimit := credit
+                 debitLimit := debit }]))
     -- The block applies to `s` with the execution engine `engine`.
     (engine : ExecutionEngine preset f) (s : BeaconState preset f)
     (block : BeaconBlock preset f) {post : BalanceReplay preset f}

@@ -131,14 +131,16 @@ theorem Execution.confirmingInduction {J : Set ValidatorIndex}
     (start : ∀ v ∈ J, I v (e.start v))
     -- Every move of a store of the fork choice keeps it.
     (handles : ∀ v ∈ J, ∀ time view s after, I v s →
-      Handles config checks sources time view s.store after → I v ⟨after, s.fcr, s.lastSlot⟩)
+      Handles config checks sources time view s.store after →
+          I v { store := after, fcr := s.fcr, lastSlot := s.lastSlot })
     -- Every run of the rule keeps it, given the conditions of an honest run.
     (confirms : ∀ v ∈ J, ∀ time view s slot fcr optimistic, I v s →
       IsSlotStart config genesisTimeMs slot time → (∀ last, s.lastSlot = some last → last < slot) →
       s.store.genesisTimeMs = genesisTimeMs → UpToDate config checks sources time view s.store →
       s.store.getCurrentSlot config = .ok slot →
       -- If the run returns `fcr`, split in four cases elsewhere, the property holds after it.
-      s.store.onFastConfirmation config optimistic s.fcr = .ok fcr → I v ⟨s.store, fcr, some slot⟩)
+      s.store.onFastConfirmation config optimistic s.fcr = .ok fcr →
+          I v { store := s.store, fcr, lastSlot := some slot })
     (n : ℕ) :
     -- At every event, the property holds of the state of each honest validator.
     ∀ v ∈ J, I v ((e.world n).state v) :=
@@ -162,7 +164,7 @@ variable {ν μ : Type*}
 
 /-- The world of the fork choice inside a world of the rule: each state keeps only its store. -/
 def World.stores (w : World ν μ (ConfirmingState preset fork)) : World ν μ (Store preset fork) :=
-  ⟨w.time, w.sent, w.view, fun v => (w.state v).store⟩
+  { time := w.time, sent := w.sent, view := w.view, state := fun v => (w.state v).store }
 
 open Classical in
 /-- The event of the fork choice that an event of the rule stands for, in a world.
@@ -329,7 +331,8 @@ private theorem getForkchoiceStore_unrealizedJustification
     {store : Store preset fork}
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store)
     {anchorRoot : Root} (hashed : SszType.hashTreeRoot anchorBlock = .ok anchorRoot) :
-    store.unrealizedJustification anchorRoot = .ok ⟨getCurrentEpoch anchorState, anchorRoot⟩ := by
+    store.unrealizedJustification anchorRoot =
+        .ok { epoch := getCurrentEpoch anchorState, root := anchorRoot } := by
   obtain ⟨_, blockRoot, justifications⟩ := getForkchoiceStore_unrealizedJustifications made
   rw [blockRoot, Except.ok.injEq] at hashed
   subst hashed
@@ -440,7 +443,10 @@ variable {ν μ : Type*}
 /-- A world of the fork choice, with the store of the rule and the slot of each last run. -/
 private def liftWorld (extra : ν → FastConfirmationStore × Option Slot)
     (w : World ν μ (Store preset fork)) : World ν μ (ConfirmingState preset fork) :=
-  ⟨w.time, w.sent, w.view, fun u => ⟨w.state u, (extra u).1, (extra u).2⟩⟩
+  { time := w.time
+    sent := w.sent
+    view := w.view
+    state := fun u => { store := w.state u, fcr := (extra u).1, lastSlot := (extra u).2 } }
 
 /-- An event of the fork choice, where a move keeps the store of the rule and the last run. -/
 private def liftEvent (extra : ν → FastConfirmationStore × Option Slot) :
@@ -448,7 +454,8 @@ private def liftEvent (extra : ν → FastConfirmationStore × Option Slot) :
   | .wait time => .wait time
   | .send sender message => .send sender message
   | .deliver received => .deliver received
-  | .move validator state => .move validator ⟨state, (extra validator).1, (extra validator).2⟩
+  | .move validator state =>
+    .move validator { store := state, fcr := (extra validator).1, lastSlot := (extra validator).2 }
 
 /-- A first event, then the events of the fork choice with the extra fields. -/
 private def liftEvents (extra : ν → FastConfirmationStore × Option Slot)
@@ -554,7 +561,7 @@ theorem exists_votes_and_confirmations_execution {store : Store preset fork}
       -- The execution starts at the time of the anchor.
       e.startTime = store.timeMs.toNat ∧
       -- Every validator starts with the anchor store, the rule's store from it, and no last run.
-      e.start = (fun _ => ⟨store, getFastConfirmationStore store, none⟩) ∧
+      e.start = (fun _ => { store, fcr := getFastConfirmationStore store, lastSlot := none }) ∧
       -- The store of the rule starts from the finalized checkpoint of the fork-choice store.
       (∀ u, (e.start u).Initial) ∧
       -- The validator does its duty to vote.

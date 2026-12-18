@@ -220,8 +220,15 @@ private theorem withdrawnConsolidationCredit_le_credits (event : BalanceEvent pr
 Every pending source there withdraws after the current epoch. -/
 private theorem withdrawnConsolidationCredit_eq_zero_of_ordered {s t : BeaconState preset fork}
     {source : BalanceSource} {credit debit : Nat}
+    -- The pending consolidations of `s` are ordered, with the current epoch of `s` as bound.
     (holds : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s) :
-    withdrawnConsolidationCredit ⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ = 0 := by
+    -- The event from `s` to `t`, of any source and limits, credits no withdrawable pending source.
+    withdrawnConsolidationCredit
+        { source
+          before := ⟨fork, s⟩
+          after := ⟨fork, t⟩
+          creditLimit := credit
+          debitLimit := debit } = 0 := by
   unfold withdrawnConsolidationCredit
   split
   · rename_i electra

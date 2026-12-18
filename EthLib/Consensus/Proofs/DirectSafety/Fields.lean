@@ -211,7 +211,7 @@ private def JustificationHistory.extend {g x a : ForkedBeaconState preset}
 -- Append the new call to the source history, or start at the genesis checkpoint.
 private theorem history_of_call {g a : ForkedBeaconState preset}
     {run : Run config checks g a} (call : QuorumCall run)
-    (source : call.source = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
+    (source : call.source = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∨
       Nonempty (JustificationHistory run call.source)) :
     Nonempty (JustificationHistory run call.target) := by
   rcases source with initial | history
@@ -754,7 +754,8 @@ The run starts at a genesis built from deposits. -/
 theorem justified_fields {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (genesis : Genesis config checks g) (c : Checkpoint)
     (field : c = a.state.previousJustifiedCheckpoint ∨ c = a.state.currentJustifiedCheckpoint) :
-    c = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨ Nonempty (JustificationHistory run c) := by
+    c = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∨
+        Nonempty (JustificationHistory run c) := by
   induction run generalizing c with
   | nil =>
     obtain ⟨_, _, _, _, ok⟩ := genesis
@@ -809,7 +810,7 @@ theorem justified_fields {g a : ForkedBeaconState preset} (run : Run config chec
 
 private theorem quorum_source_history {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (genesis : Genesis config checks g) (call : QuorumCall run) :
-    call.source = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
+    call.source = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∨
       Nonempty (JustificationHistory run call.source) := by
   obtain ⟨pre, tail, same, frame, _⟩ := call.toEpochCall.selected_prefix
   have field : call.source = call.before.state.previousJustifiedCheckpoint ∨
@@ -841,7 +842,7 @@ That call met a finalization rule for it.
 The run starts at a genesis built from deposits. -/
 theorem finalized_field {g a : ForkedBeaconState preset} (run : Run config checks g a)
     (genesis : Genesis config checks g) :
-    a.state.finalizedCheckpoint = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
+    a.state.finalizedCheckpoint = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∨
       ∃ call : EpochCall run, call.weighed.finalizedCheckpoint = a.state.finalizedCheckpoint ∧
         FinalizationRule call a.state.finalizedCheckpoint := by
   induction run with
@@ -935,7 +936,7 @@ theorem finalization_rule_quorums {g a : ForkedBeaconState preset} (run : Run co
       (outgoing.target.epoch.toNat = c.epoch.toNat + 1 ∨
         outgoing.target.epoch.toNat = c.epoch.toNat + 2) ∧
       -- The checkpoint is the genesis checkpoint, or has a justification history.
-      (c = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
+      (c = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∨
         Nonempty (JustificationHistory run c)) ∧
       -- With a target two epochs ahead, a checkpoint of the epoch between has a history too.
       (outgoing.target.epoch.toNat = c.epoch.toNat + 2 →
@@ -1239,7 +1240,8 @@ private theorem field_history {g a : ForkedBeaconState preset} (run : Run config
     (genesis : Genesis config checks g) (j : Checkpoint)
     (field : j = a.state.previousJustifiedCheckpoint ∨ j = a.state.currentJustifiedCheckpoint ∨
       j = a.state.finalizedCheckpoint) :
-    j = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨ Nonempty (JustificationHistory run j) := by
+    j = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∨
+        Nonempty (JustificationHistory run j) := by
   rcases field with previous | current | finalized
   · exact justified_fields run genesis j (.inl previous)
   · exact justified_fields run genesis j (.inr current)
@@ -1330,7 +1332,7 @@ theorem view_justified_fields {g a : ForkedBeaconState preset} (run : Run config
     (genesis : Genesis config checks g) (view : TerminalView a) (j : Checkpoint)
     (field : j = view.state.previousJustifiedCheckpoint ∨
       j = view.state.currentJustifiedCheckpoint) :
-    j = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
+    j = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∨
       ∃ quorum : ViewQuorum run view, quorum.target = j := by
   -- A justified field of the last state has a history, whose last call targets it.
   have old {view : TerminalView a} (field : j = a.state.previousJustifiedCheckpoint ∨
@@ -1364,7 +1366,7 @@ theorem view_finalized_quorums {g a : ForkedBeaconState preset} (run : Run confi
     -- The finalized field of the view.
     let f := view.state.finalizedCheckpoint
     -- It is the genesis checkpoint.
-    f = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
+    f = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∨
       -- Or a quorum leaves it; each quorum is a call of the run or the test of the view's step.
       ∃ outgoing : ViewQuorum run view, outgoing.source = f ∧
         -- Its target is one or two epochs after the field.

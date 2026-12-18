@@ -477,10 +477,10 @@ theorem accountable_safety_slack_of_forked_runs {β : Type*} [Preorder β] {bloc
         (ffgVotes block (shared.append toLeft).stepVotes ∪
           ffgVotes block (shared.append toRight).stepVotes) r ∧
       -- Each of `l` and `r` is the genesis checkpoint or has a weight, which fixes its sets.
-      (l = ⟨block (Vector.replicate 32 0), 0⟩ ∨
+      (l = { block := block (Vector.replicate 32 0), epoch := 0 } ∨
         ((shared.append toLeft).checkpointWeights block l ∪
           (shared.append toRight).checkpointWeights block l).Nonempty) ∧
-      (r = ⟨block (Vector.replicate 32 0), 0⟩ ∨
+      (r = { block := block (Vector.replicate 32 0), epoch := 0 } ∨
         ((shared.append toLeft).checkpointWeights block r ∪
           (shared.append toRight).checkpointWeights block r).Nonempty) ∧
       -- The unslashed stake of `x` is at most 3 times their slashable stake, plus twice the error.

@@ -143,7 +143,8 @@ private theorem FloorTrace.replay_deficit_resources
     {low base quotient : Nat} {account : FloorAccount}
     -- A floor trace leads to `account` from the balance and effective balance at `x`.
     (trace : FloorTrace low base quotient
-      ⟨actualBalanceAt x i, 0, effectiveAt x i, none⟩ account)
+      { balance := actualBalanceAt x i, debt := 0, high := effectiveAt x i, slashedHigh := none }
+          account)
     -- It holds no slash mark.
     (clean : account.slashedHigh = none)
     -- Its balance is the balance at `middle`.
@@ -309,7 +310,10 @@ theorem slot_update_deficit_resources {g x m y : ForkedBeaconState preset}
     {low base quotient : Nat} {account : FloorAccount}
     -- A floor trace leads to `account` from the balance and effective balance at `x`.
     (trace : FloorTrace low base quotient
-      ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ account)
+      { balance := actualBalanceAt x i.toNat
+        debt := 0
+        high := effectiveAt x i.toNat
+        slashedHigh := none } account)
     -- Its balance is the balance at `m`.
     (balance : account.balance = actualBalanceAt m i.toNat)
     -- It holds no slash mark.
@@ -924,7 +928,10 @@ private theorem FloorTrace.run_of_le_cap_with_potential
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- A floor trace leads to `last` from the balance and effective balance at `x`, with no debt.
     ∃ last, FloorTrace low base quotient
-        ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ last ∧
+        { balance := actualBalanceAt x i.toNat
+          debt := 0
+          high := effectiveAt x i.toNat
+          slashedHigh := none } last ∧
       -- Its balance is the balance at `y`.
       last.balance = actualBalanceAt y i.toNat ∧
       -- Its debt is the penalty, inactivity and sync debits and partial withdrawals of `events`.
@@ -940,7 +947,10 @@ private theorem FloorTrace.run_of_le_cap_with_potential
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         -- Each state `p` on the balance path has a trace to an account `c`.
         (∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
-            ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
+            { balance := actualBalanceAt x i.toNat
+              debt := 0
+              high := effectiveAt x i.toNat
+              slashedHigh := none } c ∧
           -- Its balance is the balance at `p`, and its debt is at most that of `last`.
           c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           -- It is marked slashed only if the key ends the branch slashed.
@@ -1322,7 +1332,10 @@ theorem FloorTrace.run_of_le_cap_general_any_fork
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- A floor trace leads to `last` from the balance and effective balance at `x`, with no debt.
     ∃ last, FloorTrace low base quotient
-        ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ last ∧
+        { balance := actualBalanceAt x i.toNat
+          debt := 0
+          high := effectiveAt x i.toNat
+          slashedHigh := none } last ∧
       -- Its balance is the balance at `y`.
       last.balance = actualBalanceAt y i.toNat ∧
       -- Its debt is the penalty, inactivity and sync debits and partial withdrawals of `events`.
@@ -1338,7 +1351,10 @@ theorem FloorTrace.run_of_le_cap_general_any_fork
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         -- Each state `p` on the balance path has a trace to an account `c`.
         (∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
-            ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
+            { balance := actualBalanceAt x i.toNat
+              debt := 0
+              high := effectiveAt x i.toNat
+              slashedHigh := none } c ∧
           -- Its balance is the balance at `p`, and its debt is at most that of `last`.
           c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           -- It is marked slashed only if the key ends the branch slashed.
@@ -1407,7 +1423,10 @@ theorem FloorTrace.run_of_le_cap_general
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- A floor trace leads to `last` from the balance and effective balance at `x`, with no debt.
     ∃ last, FloorTrace low base quotient
-        ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ last ∧
+        { balance := actualBalanceAt x i.toNat
+          debt := 0
+          high := effectiveAt x i.toNat
+          slashedHigh := none } last ∧
       -- Its balance is the balance at `y`.
       last.balance = actualBalanceAt y i.toNat ∧
       -- Its debt is the penalty, inactivity and sync debits and partial withdrawals of `events`.
@@ -1423,7 +1442,10 @@ theorem FloorTrace.run_of_le_cap_general
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         -- Each state `p` on the balance path has a trace to an account `c`.
         (∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
-            ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
+            { balance := actualBalanceAt x i.toNat
+              debt := 0
+              high := effectiveAt x i.toNat
+              slashedHigh := none } c ∧
           -- Its balance is the balance at `p`, and its debt is at most that of `last`.
           c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           -- It is marked slashed only if the key ends the branch slashed.
@@ -1489,7 +1511,10 @@ theorem FloorTrace.run_of_le_cap_of_route_any_fork
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- A floor trace leads to `last` from the balance and effective balance at `x`, with no debt.
     ∃ last, FloorTrace low base quotient
-        ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ last ∧
+        { balance := actualBalanceAt x i.toNat
+          debt := 0
+          high := effectiveAt x i.toNat
+          slashedHigh := none } last ∧
       -- Its balance is the balance at `y`.
       last.balance = actualBalanceAt y i.toNat ∧
       -- Its debt is the penalty, inactivity and sync debits and partial withdrawals of `events`.
@@ -1505,7 +1530,10 @@ theorem FloorTrace.run_of_le_cap_of_route_any_fork
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         -- Each state `p` on the balance path has a trace to an account `c`.
         ∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
-            ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
+            { balance := actualBalanceAt x i.toNat
+              debt := 0
+              high := effectiveAt x i.toNat
+              slashedHigh := none } c ∧
           -- Its balance is the balance at `p`, and its debt is at most that of `last`.
           c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           -- It is marked slashed only if the key ends the branch slashed.
@@ -1564,7 +1592,10 @@ theorem FloorTrace.run_of_le_cap_of_route
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- A floor trace leads to `last` from the balance and effective balance at `x`, with no debt.
     ∃ last, FloorTrace low base quotient
-        ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ last ∧
+        { balance := actualBalanceAt x i.toNat
+          debt := 0
+          high := effectiveAt x i.toNat
+          slashedHigh := none } last ∧
       -- Its balance is the balance at `y`.
       last.balance = actualBalanceAt y i.toNat ∧
       -- Its debt is the penalty, inactivity and sync debits and partial withdrawals of `events`.
@@ -1580,7 +1611,10 @@ theorem FloorTrace.run_of_le_cap_of_route
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         -- Each state `p` on the balance path has a trace to an account `c`.
         ∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
-            ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
+            { balance := actualBalanceAt x i.toNat
+              debt := 0
+              high := effectiveAt x i.toNat
+              slashedHigh := none } c ∧
           -- Its balance is the balance at `p`, and its debt is at most that of `last`.
           c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           -- It is marked slashed only if the key ends the branch slashed.
@@ -1941,7 +1975,10 @@ private theorem FloorTrace.run_of_le_cap
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- A floor trace leads to `last` from the balance and effective balance at `x`, with no debt.
     ∃ last, FloorTrace low base quotient
-        ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ last ∧
+        { balance := actualBalanceAt x i.toNat
+          debt := 0
+          high := effectiveAt x i.toNat
+          slashedHigh := none } last ∧
       -- Its balance is the balance at `y`.
       last.balance = actualBalanceAt y i.toNat ∧
       -- Its debt is the penalty, inactivity and sync debits and partial withdrawals of `events`.
@@ -1957,7 +1994,10 @@ private theorem FloorTrace.run_of_le_cap
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         -- Each state `p` on the balance path has a trace to an account `c`.
         ∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
-            ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
+            { balance := actualBalanceAt x i.toNat
+              debt := 0
+              high := effectiveAt x i.toNat
+              slashedHigh := none } c ∧
           -- Its balance is the balance at `p`, and its debt is at most that of `last`.
           c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           -- It is marked slashed only if the key ends the branch slashed.
@@ -2014,7 +2054,10 @@ theorem FloorTrace.run
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- A floor trace leads to `last` from the balance and effective balance at `x`, with no debt.
     ∃ last, FloorTrace low base quotient
-        ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ last ∧
+        { balance := actualBalanceAt x i.toNat
+          debt := 0
+          high := effectiveAt x i.toNat
+          slashedHigh := none } last ∧
       -- Its balance is the balance at `y`.
       last.balance = actualBalanceAt y i.toNat ∧
       -- Its debt is the penalty, inactivity and sync debits and partial withdrawals of `events`.
@@ -2030,7 +2073,10 @@ theorem FloorTrace.run
         (if last.slashedHigh.isSome then 1 else 0) ≤ (if w.slashed then 1 else 0) ∧
         -- Each state `p` on the balance path has a trace to an account `c`.
         ∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
-            ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
+            { balance := actualBalanceAt x i.toNat
+              debt := 0
+              high := effectiveAt x i.toNat
+              slashedHigh := none } c ∧
           -- Its balance is the balance at `p`, and its debt is at most that of `last`.
           c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           -- It is marked slashed only if the key ends the branch slashed.
@@ -2086,7 +2132,10 @@ theorem unslashed_floor_run
     (replayed : tail.balanceEvents high = .ok events) :
     -- A floor trace leads to `last` from the balance and effective balance at `x`, with no debt.
     ∃ last, FloorTrace low base quotient
-        ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ last ∧
+        { balance := actualBalanceAt x i.toNat
+          debt := 0
+          high := effectiveAt x i.toNat
+          slashedHigh := none } last ∧
       -- Its balance is the balance at `y`.
       last.balance = actualBalanceAt y i.toNat ∧
       -- Its debt is the penalty, inactivity and sync debits and partial withdrawals of `events`.
@@ -2102,7 +2151,10 @@ theorem unslashed_floor_run
         max low last.high ≤ (maxEffectiveBalanceAtFork preset y.fork w).toNat) ∧
       -- Each state `p` on the balance path has a trace to an account `c`.
       ∀ p ∈ tail.balancePath, ∃ c, FloorTrace low base quotient
-          ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ c ∧
+          { balance := actualBalanceAt x i.toNat
+            debt := 0
+            high := effectiveAt x i.toNat
+            slashedHigh := none } c ∧
         -- Its balance is the balance at `p`, and its debt is at most that of `last`.
         c.balance = actualBalanceAt p i.toNat ∧ c.debt ≤ last.debt ∧
           -- It holds no slash mark.
@@ -2722,7 +2774,8 @@ theorem effective_loss_le_of_unslashed_traces
     (traces : ∀ p ∈ tail.balancePath, ∃ c,
       -- The floor is the smaller of the effective balance and the balance at `x`.
       FloorTrace (min (effectiveAt x i) (actualBalanceAt x i)) base quotient
-        ⟨actualBalanceAt x i, 0, effectiveAt x i, none⟩ c ∧
+        { balance := actualBalanceAt x i, debt := 0, high := effectiveAt x i, slashedHigh := none }
+            c ∧
       -- The account has the balance at `p`, and a debt of at most `debt`.
       c.balance = actualBalanceAt p i ∧ c.debt ≤ debt ∧
         -- It holds no slash mark.

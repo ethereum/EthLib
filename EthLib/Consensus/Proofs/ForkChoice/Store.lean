@@ -974,7 +974,7 @@ theorem getForkchoiceStore_checkpointStates {config : Config}
       -- The checkpoint states are the anchor state alone, at its current epoch and `anchorRoot`.
       store.checkpointStates =
         (∅ : Std.TreeMap Checkpoint (BeaconState preset fork) Checkpoint.compare).insert
-          ⟨getCurrentEpoch anchorState, anchorRoot⟩ anchorState := by
+          { epoch := getCurrentEpoch anchorState, root := anchorRoot } anchorState := by
   obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
   simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
     pure, Except.pure] at made
@@ -1033,7 +1033,7 @@ theorem getForkchoiceStore_unrealizedJustifications {config : Config}
     (made : getForkchoiceStore config anchorState anchorBlock = .ok store) :
     ∃ anchorRoot, SszType.hashTreeRoot anchorBlock = .ok anchorRoot ∧
       store.unrealizedJustifications = (∅ : Std.TreeMap Root Checkpoint).insert anchorRoot
-        ⟨getCurrentEpoch anchorState, anchorRoot⟩ := by
+        { epoch := getCurrentEpoch anchorState, root := anchorRoot } := by
   obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
   simp [getForkchoiceStore, stateRoot, blockRoot, time, Except.mapError, bind, Except.bind,
     pure, Except.pure] at made

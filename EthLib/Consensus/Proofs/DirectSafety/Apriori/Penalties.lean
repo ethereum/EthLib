@@ -991,7 +991,7 @@ private def retainedSources {fork : Fork} (x : ForkedBeaconState preset)
     (x.state.validators.data[i]?).any (fun old =>
       isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) &&
     (s.validators.data[i]?).any (fun v => decide (cutoff < v.withdrawableEpoch))).map
-    fun i => ⟨i.toUInt64, 0⟩
+    fun i => { sourceIndex := i.toUInt64, targetIndex := 0 }
 
 /-- A position of the registry is a virtual source exactly when it is retained. -/
 private theorem retainedSources_any {fork : Fork} (x : ForkedBeaconState preset)
@@ -1146,7 +1146,11 @@ private theorem retained_pending_funded {fork : Fork} {s t : BeaconState preset 
       -- The bound is that sum at `s`, one epoch of churn and the credit to withdrawn sources.
       retainedFundingPotential x s (fundingSources s) next +
         (s.depositBalanceToConsume electra).toNat + Apriori.depositCapFor config gloas +
-        withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ := by
+        withdrawnConsolidationCredit { source := .deposits
+                                       before := ⟨fork, s⟩
+                                       after := ⟨fork, t⟩
+                                       creditLimit := 0
+                                       debitLimit := 0 } := by
   -- The keys the deposits add are not keys of `x`, so they are never retained.
   --
   -- A retained key cannot withdraw at the current epoch, so the churn applies its deposits.
@@ -1341,7 +1345,12 @@ private theorem retained_pending_balances {fork : Fork} {s t : BeaconState prese
         -- The bound is that sum at `s`, one epoch of churn and the credit to withdrawn sources.
         retainedFundingPotential x s (fundingSources s) next +
           (s.depositBalanceToConsume electra).toNat + Apriori.depositCapFor config gloas +
-          withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, deposited⟩, 0, 0⟩ := by
+          withdrawnConsolidationCredit
+            { source := .deposits
+              before := ⟨fork, s⟩
+              after := ⟨fork, deposited⟩
+              creditLimit := 0
+              debitLimit := 0 } := by
   simp only [processPendingBalances, electra, ↓reduceDIte, bind_ok_iff] at ok
   obtain ⟨deposited, depositedOk, consolidatedOk⟩ := ok
   have deposit := retained_pending_funded x nextEq electra gloas flag indexable matched ordered

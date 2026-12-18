@@ -975,7 +975,7 @@ theorem getCheckpointForBlock_eq_ok_iff {root : Root} {epoch : Epoch}
     {checkpoint : Checkpoint} :
     store.getCheckpointForBlock root epoch = .ok checkpoint ↔
       ∃ block, store.getCheckpointBlock root epoch = .ok block ∧
-        checkpoint = ⟨epoch, block⟩ := by
+        checkpoint = { epoch, root := block } := by
   simp only [getCheckpointForBlock, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
   exact exists_congr fun _ => and_congr_right fun _ => eq_comm
 
@@ -983,7 +983,8 @@ theorem getCheckpointForBlock_eq_ok_iff {root : Root} {epoch : Epoch}
 theorem getCurrentTarget_eq_ok_iff {head : Root} {checkpoint : Checkpoint} :
     store.getCurrentTarget config head = .ok checkpoint ↔
       ∃ epoch block, store.getCurrentStoreEpoch config = .ok epoch ∧
-        store.getCheckpointBlock head epoch = .ok block ∧ checkpoint = ⟨epoch, block⟩ := by
+        store.getCheckpointBlock head epoch = .ok block ∧ checkpoint =
+            { epoch, root := block } := by
   unfold getCurrentTarget
   rw [bind_ok_iff]
   simp only [getCheckpointForBlock_eq_ok_iff]

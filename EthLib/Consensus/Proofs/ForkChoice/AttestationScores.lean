@@ -82,7 +82,8 @@ private theorem scoreFromTally_of_ok {nodes : List ForkChoiceNode}
     -- The check that each node of `nodes` descends from `node` passes.
     (pass : ∀ supported ∈ nodes, ∃ descends, store.isAncestor supported node = .ok descends) :
     -- The count for `node` over the groups of `nodes`, with the error `failure`, is as below.
-    store.scoreFromTally ⟨nodes.map fun supported => (supported, sums.getD supported 0), failure⟩
+    store.scoreFromTally
+        { groups := nodes.map fun supported => (supported, sums.getD supported 0), failure }
         node =
       match failure with
       -- With an error in the tally, the count gives that error.
@@ -102,10 +103,16 @@ private theorem scoreFromTally_of_ok {nodes : List ForkChoiceNode}
 private theorem scoreFromTally_of_error {before after : List ForkChoiceNode}
     {supported : ForkChoiceNode} {sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare}
     {failure : Option ForkChoiceError} {node : ForkChoiceNode} {error : ForkChoiceError}
+    -- The check that each node of `before` descends from `node` passes.
     (pass : ∀ earlier ∈ before, ∃ descends, store.isAncestor earlier node = .ok descends)
+    -- The check that `supported` descends from `node` fails with `error`.
     (fails : store.isAncestor supported node = .error error) :
-    store.scoreFromTally ⟨(before ++ supported :: after).map fun supported =>
-      (supported, sums.getD supported 0), failure⟩ node = .error error := by
+    -- The count for `node` over the groups of `before`, `supported` and `after` gives `error`.
+    store.scoreFromTally
+        { groups := (before ++ supported :: after).map fun supported =>
+            (supported, sums.getD supported 0),
+          failure }
+        node = .error error := by
   unfold scoreFromTally
   rw [List.map_append, List.foldlM_append, foldlM_groups_ok store node sums pass 0]
   simp [List.foldlM_cons, fails, bind, Except.bind]
@@ -198,8 +205,9 @@ private theorem fold_eq_scoreFromTally (node : ForkChoiceNode)
       if 2 ^ 64 ≤ total then throw (.arith .overflow)
       return total.toUInt64 : Except ForkChoiceError Gwei) =
     -- It is the count for `node` over the grouped nodes, their sums and `failure`.
-    store.scoreFromTally ⟨nodes.map fun supported => (supported, grouped.getD supported 0),
-      failure⟩ node := by
+    store.scoreFromTally
+        { groups := nodes.map fun supported => (supported, grouped.getD supported 0), failure }
+        node := by
   induction votes generalizing seen sums start with
   | nil =>
     simp only [groupVotes, Prod.mk.injEq] at group

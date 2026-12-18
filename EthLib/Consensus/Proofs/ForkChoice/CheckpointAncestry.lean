@@ -339,7 +339,7 @@ theorem Store.Reachable.checkpoint_terminalView {config : Config}
     -- Either the anchor block hashes to a root `root`.
     (∃ root, SszType.hashTreeRoot anchorBlock = .ok root ∧
       -- The checkpoint is then the anchor one, which need not be a field of the anchor state.
-      checkpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
+      checkpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
     -- Or a run `tail` leads from the anchor state to a state `state`, with a terminal view `view`.
     ∃ (root : Root) (state : BeaconState preset fork)
       (tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩)

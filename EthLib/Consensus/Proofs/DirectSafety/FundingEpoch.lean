@@ -214,7 +214,12 @@ theorem funding_before_of {fork : Fork} {s t : BeaconState preset fork}
         potential b + (b.depositBalanceToConsume electra).toNat ≤
           potential a + (a.depositBalanceToConsume electra).toNat + cap +
             -- It also gains what the deposits give withdrawable sources of pending consolidations.
-            withdrawnConsolidationCredit ⟨.deposits, ⟨fork, a⟩, ⟨fork, deposited⟩, 0, 0⟩)
+            withdrawnConsolidationCredit
+              { source := .deposits
+                before := ⟨fork, a⟩
+                after := ⟨fork, deposited⟩
+                creditLimit := 0
+                debitLimit := 0 })
     -- The state `s` has one balance for each validator.
     (matched : BalancesMatch s)
     -- Each validator may withdraw no earlier than it exits.

@@ -1977,7 +1977,11 @@ def ProposerSlashingReplay : Prop :=
     slashingLimits [slashing.signedHeader1.message.proposerIndex] s = .ok (credit, debit) →
     processProposerSlashing config checks s slashing = .ok t →
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] []
+      [{ source := .slashings
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit }] []
 
 /-- An attester slashing records one slashings event with its limits read at `s`. -/
 def AttesterSlashingReplay : Prop :=
@@ -1989,7 +1993,11 @@ def AttesterSlashingReplay : Prop :=
     slashingLimits (slashingIndices slashing) s = .ok (credit, debit) →
     processAttesterSlashing config checks s slashing = .ok t →
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] []
+      [{ source := .slashings
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit }] []
 
 /-- The voluntary exits of a block record nothing. -/
 def VoluntaryExitsReplay : Prop :=
@@ -2552,7 +2560,11 @@ private theorem operationReplay_slashing {x : ForkedBeaconState preset} {high : 
     -- It is an operation from `s` to `t` that records one event.
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
       -- The event is a slashings event from `s` to `t`, and no consolidation churn is read.
-      [⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] [] := by
+      [{ source := .slashings
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit }] [] := by
   intro queue owned eventPosition paymentPosition callPosition reserve assignment erasure prior
     retired cover future matched ordered life started finite held fresh
   obtain ⟨registry, sameQueue, earliest, left, balanceSize⟩ := step ordered finite

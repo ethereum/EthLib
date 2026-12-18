@@ -340,7 +340,7 @@ private theorem Execution.held_epoch_le_justified_of_late {Δ : ℕ}
     {checkpoint : Checkpoint}
     -- The checkpoint is the anchor's: the anchor state's epoch and the anchor block's root.
     (origin : (∃ root, Serialization.Ssz.SszType.hashTreeRoot anchorBlock = .ok root ∧
-        checkpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
+        checkpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
       -- Or it is the current justified checkpoint of a state the sender holds.
       (∃ (root : Root) (state : BeaconState preset fork),
         ((e.world m).state u).blockStates[root]? = some state ∧

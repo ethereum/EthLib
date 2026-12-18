@@ -124,7 +124,10 @@ theorem firstUpdate_of_slot_replay_any_fork
     {low base quotient : Nat} {account : FloorAccount}
     -- A floor trace leads from the account of the key at `x`, with no debt, to `account`.
     (trace : FloorTrace low base quotient
-      ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ account)
+      { balance := actualBalanceAt x i.toNat
+        debt := 0
+        high := effectiveAt x i.toNat
+        slashedHigh := none } account)
     -- The balance of the account is that of the key at `outer`.
     (balance : account.balance = actualBalanceAt outer i.toNat)
     -- The account records no slashing.
@@ -230,7 +233,10 @@ theorem firstUpdate_of_slot_replay
     {low base quotient : Nat} {account : FloorAccount}
     -- A floor trace leads from the account of the key at `x`, with no debt, to `account`.
     (trace : FloorTrace low base quotient
-      ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ account)
+      { balance := actualBalanceAt x i.toNat
+        debt := 0
+        high := effectiveAt x i.toNat
+        slashedHigh := none } account)
     -- The balance of the account is that of the key at `outer`.
     (balance : account.balance = actualBalanceAt outer i.toNat)
     -- The account records no slashing.

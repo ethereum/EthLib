@@ -2185,8 +2185,10 @@ private theorem FloorTrace.withdrawal_site {x y : ForkedBeaconState preset}
     (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     -- The trace extends to the balance after, with the partial payments added to the debt.
     FloorTrace low base quotient a
-      ⟨actualBalanceAt event.after i.toNat, b.debt + floorPartialDebit i event,
-        b.high, b.slashedHigh⟩ := by
+      { balance := actualBalanceAt event.after i.toNat
+        debt := b.debt + floorPartialDebit i event
+        high := b.high
+        slashedHigh := b.slashedHigh } := by
   obtain ⟨u, _, cap, floor⟩ := withdrawal_site_floor step caps small holds replayed
     event member source i v w initial final high epoch retained
   apply trace.withdrawal _ (floorPartialDebit i event)
@@ -2233,8 +2235,10 @@ theorem FloorTrace.event_any_fork {x y : ForkedBeaconState preset}
     (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     -- The trace extends to the balance after, adding both debits to the debt and keeping the marks.
     FloorTrace low base quotient a
-      ⟨actualBalanceAt e.after i.toNat,
-        b.debt + floorPenaltyDebit i.toNat e + floorPartialDebit i e, b.high, b.slashedHigh⟩ := by
+      { balance := actualBalanceAt e.after i.toNat
+        debt := b.debt + floorPenaltyDebit i.toNat e + floorPartialDebit i e
+        high := b.high
+        slashedHigh := b.slashedHigh } := by
   have sites := step.balanceEvents_sites_any_fork holds caps.compounding replayed e member
   have inside := (Array.getElem?_eq_some_iff.mp initial).1
   have rise (paid : actualBalanceAt e.before i.toNat ≤ actualBalanceAt e.after i.toNat) :
@@ -2327,8 +2331,10 @@ theorem FloorTrace.event {x y : ForkedBeaconState preset}
     (capped : max low b.high ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     -- The trace extends to the balance after, with the debits of the event added to the debt.
     FloorTrace low base quotient a
-      ⟨actualBalanceAt e.after i.toNat,
-        b.debt + floorPenaltyDebit i.toNat e + floorPartialDebit i e, b.high, b.slashedHigh⟩ :=
+      { balance := actualBalanceAt e.after i.toNat
+        debt := b.debt + floorPenaltyDebit i.toNat e + floorPartialDebit i e
+        high := b.high
+        slashedHigh := b.slashedHigh } :=
   trace.event_any_fork step caps (fun gloas => absurd early (Nat.not_lt_of_le gloas)) holds
     replayed e member ordinary noCrossing i v w initial final high epoch pendingEpoch retained
     balance capped

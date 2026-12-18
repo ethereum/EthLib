@@ -429,7 +429,7 @@ def getForkchoiceStore (config : Config) (anchorState : BeaconState preset fork)
   -- Here `r` is the root of the anchor block.
   let anchorRoot ← (SszType.hashTreeRoot anchorBlock).mapError .ssz
   let anchorEpoch := getCurrentEpoch anchorState
-  let checkpoint : Checkpoint := ⟨anchorEpoch, anchorRoot⟩
+  let checkpoint : Checkpoint := { epoch := anchorEpoch, root := anchorRoot }
   -- The time of the store is the start of the slot of the anchor state, in milliseconds.
   let genesisTimeMs := secondsToMilliseconds anchorState.genesisTime
   let timeMs ← (computeTimeAtSlotMs config genesisTimeMs anchorState.slot).mapError .arith
