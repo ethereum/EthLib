@@ -5219,6 +5219,7 @@ Not yet released.
   - `CallEnvironment.env` and `CallSetup.env` → `blockEnv` (`Execution/Rpc/Call.lean`).
   - `SimulateStep.next` → `SimulateStep.simulateNextBlock` (`Execution/Rpc/Simulate/Blocks.lean`).
   - The lemmas follow: `InstalledFilter.report_seen` → `report_atLastPoll`; `FilterTable.poll_next` → `poll_nextId`; `dispatch_next_le`, `answer_next_le` and `serve_next_le` of `FilterTable` and `SubscriptionTable` → `dispatch_nextId_le`, `answer_nextId_le` and `serve_nextId_le`; `SubscriptionTable.subscribe_next` → `subscribe_nextId` (`Execution/Proofs/Rpc/FilterChanges.lean`, `Execution/Proofs/Rpc/Subscribe.lean`).
+
 - In Lean, the length bounds of a request and response payload are a structure instead of a pair, and one frame of a devp2p session gives a structure instead of a triple ([#6759](https://github.com/ethereum/EthLib/pull/6759)).
   The Python exports keep their arguments and results.
   - `Networking.ReqResp.LengthBounds` (new, `Networking/ReqResp/Encoding.lean`) has the fields `minLength` and `maxLength`.
