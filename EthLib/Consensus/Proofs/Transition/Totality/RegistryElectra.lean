@@ -58,7 +58,7 @@ private theorem placeInChurnQueue_exists_ok
     (churnRoom : amount.toNat + perEpochChurn.toNat ≤ 2 ^ 64) :
     -- Placing the amount in the queue succeeds, with an epoch and the churn left.
     ∃ epoch left,
-      placeInChurnQueue earliestEpoch firstEpoch perEpochChurn churnLeft amount =
+      placeInChurnQueue { epoch := earliestEpoch, churnLeft } firstEpoch perEpochChurn amount =
         .ok { epoch := epoch, churnLeft := left } := by
   unfold placeInChurnQueue
   dsimp only

@@ -36,7 +36,7 @@ structure DepartureQueueCall where
   amount : Gwei
   epoch : Epoch
   left : Gwei
-  computed : placeInChurnQueue earliest first rate available amount =
+  computed : placeInChurnQueue { epoch := earliest, churnLeft := available } first rate amount =
       .ok { epoch := epoch, churnLeft := left }
 
 /-- The capacity still usable through a fixed last epoch. -/
@@ -63,7 +63,8 @@ private theorem DepartureQueueCall.window_spend (call : DepartureQueueCall) (hig
   have ordered := call.epoch_mono
   by_cases inside : call.epoch.toNat ≤ high
   · have before : call.earliest.toNat ≤ high := by omega
-    obtain ⟨_, spent⟩ := placeInChurnQueue_window_le cap [(call.first, call.rate, call.amount)]
+    obtain ⟨_, spent⟩ := placeInChurnQueue_window_le cap
+      [{ firstEpoch := call.first, perEpochChurn := call.rate, amount := call.amount }]
       call.earliest call.available call.epoch call.left
       (by intro c member; simpa using List.mem_singleton.mp member ▸ rateBound)
       (by simpa using call.computed)

@@ -142,12 +142,12 @@ An exit or a consolidation leaves no earlier than a first epoch.
 An epoch, a product or a sum of churn that reaches `2^64` is an error.
 
 So is a churn of zero for an amount that needs a later epoch. -/
-def placeInChurnQueue (earliestEpoch firstEpoch perEpochChurn churnLeft amount : UInt64) :
+def placeInChurnQueue (queue : ChurnQueue) (firstEpoch perEpochChurn amount : UInt64) :
     Except ArithError ChurnQueue := do
   -- The epoch is the later of the earliest open epoch and the first epoch.
-  let epoch := max earliestEpoch firstEpoch
+  let epoch := max queue.epoch firstEpoch
   -- A new epoch opens with the full churn `C`, and else the churn left applies.
-  let available := if earliestEpoch < epoch then perEpochChurn else churnLeft
+  let available := if queue.epoch < epoch then perEpochChurn else queue.churnLeft
   -- An amount `x` within the churn `a` available takes it, and leaves `a - x`.
   if amount ≤ available then return { epoch, churnLeft := available - amount }
   else
@@ -171,8 +171,11 @@ def computeExitEpochAndUpdateChurn (config : Config) (state : BeaconState preset
   let firstEpoch ← liftArith (computeActivationExitEpoch preset (getCurrentEpoch state))
   -- It waits in the queue of exits, with the churn of exits.
   let perEpochChurn ← exitChurnLimitAtFork config state
-  let queue ← liftArith (placeInChurnQueue (state.earliestExitEpoch electra) firstEpoch
-    perEpochChurn (state.exitBalanceToConsume electra) exitBalance)
+  let queue ← liftArith
+    (placeInChurnQueue
+      { epoch := state.earliestExitEpoch electra
+        churnLeft := state.exitBalanceToConsume electra }
+      firstEpoch perEpochChurn exitBalance)
   return ({ state with
     exitBalanceToConsume := fun _ => queue.churnLeft, earliestExitEpoch := fun _ => queue.epoch },
     queue.epoch)
@@ -188,8 +191,10 @@ def computeConsolidationEpochAndUpdateChurn (config : Config) (state : BeaconSta
   -- It waits in the queue of consolidations, with the churn of consolidations.
   let perEpochChurn ← getConsolidationChurnLimit config state
   let queue ← liftArith
-    (placeInChurnQueue (state.earliestConsolidationEpoch electra) firstEpoch
-    perEpochChurn (state.consolidationBalanceToConsume electra) consolidationBalance)
+    (placeInChurnQueue
+      { epoch := state.earliestConsolidationEpoch electra
+        churnLeft := state.consolidationBalanceToConsume electra }
+      firstEpoch perEpochChurn consolidationBalance)
   return ({ state with
     consolidationBalanceToConsume := fun _ => queue.churnLeft,
     earliestConsolidationEpoch := fun _ => queue.epoch },

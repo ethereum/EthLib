@@ -5215,6 +5215,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `placeInChurnQueue` takes the `ChurnQueue` that it updates instead of its epoch and its churn left as two arguments ([#6777](https://github.com/ethereum/EthLib/pull/6777)).
+  Its arguments are now the queue, the first epoch, the churn per epoch and the amount (`Consensus/Churn.lean`).
+  `placeInChurnQueue_window_le` takes a list of `ChurnCall` (new, with fields `firstEpoch`, `perEpochChurn` and `amount`) instead of triples (`Consensus/Proofs/Churn.lean`).
+  The definitions compute the same values, the lemmas state the same facts, and no Python name changes.
 - In Lean, the update, the call and the response of `engine_forkchoiceUpdated` are named structures instead of tuples ([#6774](https://github.com/ethereum/EthLib/pull/6774)).
   The definitions compute the same values, the lemmas state the same facts with the structures, and no Python name changes.
   - `forkchoiceUpdated` returns `ForkchoiceUpdate`, with fields `payloadStatus` and `head` (`Engine/ForkchoiceUpdated.lean`).
