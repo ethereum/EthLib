@@ -441,7 +441,8 @@ One leaf for two different headers is a win of the extraction of whole values, w
 `extractExecution_queryBound` shows that the extraction makes at most four times the count of the header type, and at most 8 more calls, one per climbed node.
 `hashBound_executionPayloadHeader` shows that the header type has a count, `headerHashBound`, at every fork, since none of its fields is a progressive list.
 `prEvent_executionWins_le_of_adversary` states the bound with `Q = q + 4 * n + 8` and `N = 2^256`, for an adversary of `q` queries, with `n` that count.
-On the mainnet preset that count is 23 hashes before Deneb and 39 from Deneb, so `Q` is `q + 100` or `q + 164`; no theorem states these values.
+On the mainnet preset that count is 23 hashes before Deneb and 39 from Deneb, so `Q` is `q + 100` or `q + 164`.
+`prEvent_executionWins_le_mainnet_of_lt_dencun` and `prEvent_executionWins_le_mainnet_of_dencun_le` state the bound with these values.
 With SHA-256 as the answer table, `executionWins_sha256_iff` shows that a win is two different headers whose branches `isValidMerkleBranch` accepts, from the roots of the headers to the body root.
 `executionWins_of_isValidLightClientHeader` gives such a win for two valid headers with one body root and different execution headers.
 It needs both slots from Capella, and from Deneb when the fork is Deneb or later, so that the execution root of each header is the root of its execution header.
@@ -453,7 +454,7 @@ That win is the fixed SHA-256 one.
 In the random oracle model, `prEvent_executionWins_capellaClaim_le` bounds the probability of a win of `capellaClaim`.
 It takes an adversary of at most `q` hash queries that outputs any two headers of a fork from Deneb to Fulu, and gives `Q^2 / 2^256`, with `Q = q + 4 * n + 8`.
 Here `n` is the `headerHashBound` at Capella, an upper bound on the hashes per root of a Capella header.
-On the mainnet preset the count of 23 above makes `Q = q + 100`, and no theorem states that value.
+On the mainnet preset the count of 23 above makes `Q = q + 100`, and `prEvent_executionWins_capellaClaim_le_mainnet` states the bound with that value.
 No theorem covers two headers of which one is at a slot from Capella and before Deneb and the other at a slot from Deneb, in either order: their leaves are the roots of two different header types.
 From Gloas the header carries a block hash instead: the parent block hash at a slot from Gloas, else the block hash of the execution payload.
 It climbs by a normalized branch to the body root.

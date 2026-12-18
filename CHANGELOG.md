@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, with the mainnet preset, two execution headers of one body root win with probability at most `(q + 100)^2 / 2^256` before Deneb and `(q + 164)^2 / 2^256` from Deneb, for an adversary of `q` hash queries ([#6767](https://github.com/ethereum/EthLib/pull/6767), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `prEvent_executionWins_le_mainnet_of_lt_dencun` and `prEvent_executionWins_le_mainnet_of_dencun_le` (new, `Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) state the two bounds.
+  A header root takes at most 23 hashes before Deneb and 39 from Deneb.
+  `prEvent_executionWins_capellaClaim_le_mainnet` (new, same file) states the bound `(q + 100)^2 / 2^256` for the Capella forms of two headers of a fork from Deneb to Fulu.
+  No existing statement changes.
+
 - In Lean, `instruction_cases` (new, `Execution/Evm/Interpreter.lean`) splits `instruction` into its ten groups once, for every proof that needs the split ([#6757](https://github.com/ethereum/EthLib/pull/6757), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   It takes `instruction fork op = some run` and one case for each group that gives `run`, and gives the goal of the cases.
   Seventeen existing proofs read it in place of their own split.
