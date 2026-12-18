@@ -146,7 +146,7 @@ structure BodyOutput (fork : Fork) where
   /-- The logs of the transactions, oldest first. -/
   logs : List Log
   /-- The result of each transaction, oldest first, which no rule of the block reads. -/
-  results : List TransactionResult
+  transactionResults : List TransactionResult
 
 /-- The block state, with the writes of the body so far. -/
 def BodyOutput.block {fork : Fork} (output : BodyOutput fork) : BlockState :=
@@ -202,7 +202,7 @@ def applyTransactionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExc
              before.receipts ++ [(tx.type, makeReceipt outcome cumulativeGasUsed out.logs.toList)]
            logs := before.logs ++ out.logs.toList
            -- The result of the transaction is also recorded.
-           results := before.results ++
+           transactionResults := before.transactionResults ++
              [{ output := out.messageOutput, gasBeforeRefund := out.gasBeforeRefund
                 error := out.error, simulatedLogs := out.simulatedLogs.toList }] }
 
@@ -225,7 +225,8 @@ def applyTransactionsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadEx
     (overrides : BodyOverrides := {}) : N (BodyOutput fork) :=
   transactions.zipIdx.foldlM
     (fun before (tx, index) => applyTransactionWith obs env index before tx overrides)
-    { body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := [], results := [] }
+    { body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := []
+      transactionResults := [] }
 
 /-- Run the transactions of a block in order, from the body so far.
 
@@ -428,13 +429,13 @@ They are the transactions root, the state root and the receipts root.
 From Shapella, the withdrawals root joins them. -/
 structure OutputRoots where
   /-- The root of the transactions. -/
-  transactions : Hash32
+  transactionsRoot : Hash32
   /-- The root of the state after the block. -/
-  state : Hash32
+  stateRoot : Hash32
   /-- The root of the receipts. -/
-  receipts : Hash32
+  receiptRoot : Hash32
   /-- The root of the withdrawals, from Shapella. -/
-  withdrawals : Option Hash32
+  withdrawalsRoot : Option Hash32
 
 /-- The withdrawals root of a block at `fork`, from Shapella, or none before. -/
 def withdrawalsRootOf {fork : Fork} (withdrawals : Since .shapella fork (List Withdrawal)) :
@@ -481,20 +482,20 @@ def outputChecks {fork : Fork} (header : Header fork) (output : BlockOutput fork
   -- The gas used equals that of the header.
   [(decide (gasUsed = header.gasUsed), .wrongGasUsed header.gasUsed gasUsed),
     -- The transactions root equals that of the header.
-    (decide (roots.transactions = header.transactionsRoot),
-      .wrongTransactionsRoot header.transactionsRoot roots.transactions),
+    (decide (roots.transactionsRoot = header.transactionsRoot),
+      .wrongTransactionsRoot header.transactionsRoot roots.transactionsRoot),
     -- The state root equals that of the header.
-    (decide (roots.state = header.stateRoot), .wrongStateRoot header.stateRoot roots.state),
+    (decide (roots.stateRoot = header.stateRoot), .wrongStateRoot header.stateRoot roots.stateRoot),
     -- The receipts root equals that of the header.
-    (decide (roots.receipts = header.receiptRoot),
-      .wrongReceiptRoot header.receiptRoot roots.receipts),
+    (decide (roots.receiptRoot = header.receiptRoot),
+      .wrongReceiptRoot header.receiptRoot roots.receiptRoot),
     -- The logs Bloom equals that of the header.
     (decide (logsBloom output.logs = header.bloom),
       .wrongBloom header.bloom (logsBloom output.logs))] ++
   -- From Shapella, the withdrawals root equals that of the header.
   (if h : .shapella ≤ fork then
-    [(decide (roots.withdrawals = some (header.withdrawalsRoot h)),
-      .wrongWithdrawalsRoot (header.withdrawalsRoot h) roots.withdrawals)]
+    [(decide (roots.withdrawalsRoot = some (header.withdrawalsRoot h)),
+      .wrongWithdrawalsRoot (header.withdrawalsRoot h) roots.withdrawalsRoot)]
   else []) ++
   -- From Dencun, the blob gas used equals that of the header.
   (if h : .dencun ≤ fork then
@@ -570,12 +571,12 @@ def runBody (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
 def fillHeader {fork : Fork} (header : Header fork) (output : BlockOutput fork)
     (roots : OutputRoots) : Header fork :=
   { header with
-    stateRoot := roots.state
-    transactionsRoot := roots.transactions
-    receiptRoot := roots.receipts
+    stateRoot := roots.stateRoot
+    transactionsRoot := roots.transactionsRoot
+    receiptRoot := roots.receiptRoot
     bloom := logsBloom output.logs
     gasUsed := output.gas.gasUsed
-    withdrawalsRoot := fun _ => roots.withdrawals.getD 0
+    withdrawalsRoot := fun _ => roots.withdrawalsRoot.getD 0
     blobGasUsed := fun _ => output.gas.blob.toUInt64
     requestsHash := fun _ => requestsHash output.requests
     blockAccessListHash := fun _ => output.accessListHash.getD 0 }

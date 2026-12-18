@@ -363,7 +363,8 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   let record : BlockRecord :=
     { fork, block, hash, state := result.post, receipts := result.output.receipts
       logs := result.output.logs }
-  return (chain.addBlock block result.post, budget, ⟨record, senders, result.output.results⟩)
+  return (chain.addBlock block result.post, budget,
+    { record, senders, results := result.output.transactionResults })
 
 /-- A simulated block with other transactions in place of its calls, with their root.
 

@@ -208,7 +208,7 @@ theorem outputRoots_state {transactions : List Transaction}
     {withdrawals : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
     {post : State} {roots : OutputRoots}
     (h : outputRoots transactions withdrawals output post = .ok roots) :
-    stateRoot keccak256 post = .ok roots.state := by
+    stateRoot keccak256 post = .ok roots.stateRoot := by
   rw [outputRoots_unfold] at h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨postRoot, hPost, h⟩ := bind_ok_iff.mp h
@@ -222,7 +222,7 @@ theorem outputRoots_state {transactions : List Transaction}
 Its state root and its Bloom filter are also those that its body gave. -/
 theorem of_outputChecks {header : Header fork} {output : BlockOutput fork} {roots : OutputRoots}
     (h : firstFailure (outputChecks header output roots) = .ok ()) :
-    output.gas.gasUsed = header.gasUsed ∧ roots.state = header.stateRoot ∧
+    output.gas.gasUsed = header.gasUsed ∧ roots.stateRoot = header.stateRoot ∧
       -- Its Bloom filter is the filter of its logs.
       logsBloom output.logs = header.bloom := by
   have all := (firstFailure_eq_ok_iff _).mp h
@@ -230,11 +230,12 @@ theorem of_outputChecks {header : Header fork} {output : BlockOutput fork} {root
   -- The first five checks come first in the list, before the checks of later forks.
   have first : ∀ c ∈ [(decide (output.gas.gasUsed = header.gasUsed),
       BlockError.wrongGasUsed header.gasUsed output.gas.gasUsed),
-      (decide (roots.transactions = header.transactionsRoot),
-        .wrongTransactionsRoot header.transactionsRoot roots.transactions),
-      (decide (roots.state = header.stateRoot), .wrongStateRoot header.stateRoot roots.state),
-      (decide (roots.receipts = header.receiptRoot),
-        .wrongReceiptRoot header.receiptRoot roots.receipts),
+      (decide (roots.transactionsRoot = header.transactionsRoot),
+        .wrongTransactionsRoot header.transactionsRoot roots.transactionsRoot),
+      (decide (roots.stateRoot = header.stateRoot),
+        .wrongStateRoot header.stateRoot roots.stateRoot),
+      (decide (roots.receiptRoot = header.receiptRoot),
+        .wrongReceiptRoot header.receiptRoot roots.receiptRoot),
       (decide (logsBloom output.logs = header.bloom),
         .wrongBloom header.bloom (logsBloom output.logs))], c.1 = true :=
     fun c hc => get c (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
@@ -250,7 +251,7 @@ theorem outputRoots_transactions {transactions : List Transaction}
     {withdrawals : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
     {post : State} {roots : OutputRoots}
     (h : outputRoots transactions withdrawals output post = .ok roots) :
-    transactionsRoot transactions = .ok roots.transactions := by
+    transactionsRoot transactions = .ok roots.transactionsRoot := by
   rw [outputRoots_unfold] at h
   obtain ⟨_, htx, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
@@ -264,7 +265,7 @@ theorem outputRoots_receipts {transactions : List Transaction}
     {withdrawals : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
     {post : State} {roots : OutputRoots}
     (h : outputRoots transactions withdrawals output post = .ok roots) :
-    receiptsRoot output.receipts = .ok roots.receipts := by
+    receiptsRoot output.receipts = .ok roots.receiptRoot := by
   rw [outputRoots_unfold] at h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
@@ -278,7 +279,7 @@ theorem outputRoots_withdrawals {transactions : List Transaction}
     {withdrawals : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
     {post : State} {roots : OutputRoots} (hs : .shapella ≤ fork)
     (h : outputRoots transactions withdrawals output post = .ok roots) :
-    ∃ r, withdrawalsRoot (withdrawals hs) = .ok r ∧ roots.withdrawals = some r := by
+    ∃ r, withdrawalsRoot (withdrawals hs) = .ok r ∧ roots.withdrawalsRoot = some r := by
   rw [outputRoots_unfold] at h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
@@ -295,19 +296,19 @@ theorem outputRoots_withdrawals {transactions : List Transaction}
 /-- A block that passes its output checks has the transactions root of its body. -/
 theorem outputChecks_transactions {header : Header fork} {output : BlockOutput fork}
     {roots : OutputRoots} (h : firstFailure (outputChecks header output roots) = .ok ()) :
-    roots.transactions = header.transactionsRoot := by
+    roots.transactionsRoot = header.transactionsRoot := by
   have all := (firstFailure_eq_ok_iff _).mp h
-  have := all (decide (roots.transactions = header.transactionsRoot),
-    .wrongTransactionsRoot header.transactionsRoot roots.transactions) (by simp [outputChecks])
+  have := all (decide (roots.transactionsRoot = header.transactionsRoot),
+    .wrongTransactionsRoot header.transactionsRoot roots.transactionsRoot) (by simp [outputChecks])
   simpa using this
 
 /-- A block that passes its output checks has the receipts root of its body. -/
 theorem outputChecks_receipts {header : Header fork} {output : BlockOutput fork}
     {roots : OutputRoots} (h : firstFailure (outputChecks header output roots) = .ok ()) :
-    roots.receipts = header.receiptRoot := by
+    roots.receiptRoot = header.receiptRoot := by
   have all := (firstFailure_eq_ok_iff _).mp h
-  have := all (decide (roots.receipts = header.receiptRoot),
-    .wrongReceiptRoot header.receiptRoot roots.receipts)
+  have := all (decide (roots.receiptRoot = header.receiptRoot),
+    .wrongReceiptRoot header.receiptRoot roots.receiptRoot)
     (by simp [outputChecks])
   simpa using this
 
@@ -315,10 +316,10 @@ theorem outputChecks_receipts {header : Header fork} {output : BlockOutput fork}
 theorem outputChecks_withdrawals {header : Header fork} {output : BlockOutput fork}
     {roots : OutputRoots} (hs : .shapella ≤ fork)
     (h : firstFailure (outputChecks header output roots) = .ok ()) :
-    roots.withdrawals = some (header.withdrawalsRoot hs) := by
+    roots.withdrawalsRoot = some (header.withdrawalsRoot hs) := by
   have all := (firstFailure_eq_ok_iff _).mp h
-  have := all (decide (roots.withdrawals = some (header.withdrawalsRoot hs)),
-    .wrongWithdrawalsRoot (header.withdrawalsRoot hs) roots.withdrawals)
+  have := all (decide (roots.withdrawalsRoot = some (header.withdrawalsRoot hs)),
+    .wrongWithdrawalsRoot (header.withdrawalsRoot hs) roots.withdrawalsRoot)
     (by simp [outputChecks, hs])
   simpa using this
 
@@ -465,8 +466,9 @@ abbrev ApplyTransactionRun.result {env : BlockEnvironment fork} {index : Nat}
     -- The logs of the block grow by those of the run.
     logs := before.logs ++ run.out.logs.toList
     -- The result holds the message output, the gas before the refund, the error and simulated logs.
-    results := before.results ++ [⟨run.out.messageOutput, run.out.gasBeforeRefund, run.out.error,
-      run.out.simulatedLogs.toList⟩] }
+    transactionResults := before.transactionResults ++
+      [⟨run.out.messageOutput, run.out.gasBeforeRefund, run.out.error,
+        run.out.simulatedLogs.toList⟩] }
 
 /-- A transaction that enters the body gives a run whose result is the output it returns. -/
 theorem applyTransaction_steps {env : BlockEnvironment fork} {index : Nat}
@@ -529,7 +531,7 @@ theorem applyTransaction_receipts {env : BlockEnvironment fork} {index : Nat}
   exact ⟨run.outcome, run.out.logs.toList, rfl⟩
 
 /-- A transaction that enters the body adds one receipt and one result, the result of its run. -/
-theorem applyTransaction_results {env : BlockEnvironment fork} {index : Nat}
+theorem applyTransaction_transactionResults {env : BlockEnvironment fork} {index : Nat}
     -- The outputs of the body before and after the transaction, and the transaction.
     {before after : BodyOutput fork} {tx : Transaction}
     -- The overrides of a simulation, which may be any.
@@ -547,7 +549,7 @@ theorem applyTransaction_results {env : BlockEnvironment fork} {index : Nat}
       -- The body gains one receipt.
       after.receipts.length = before.receipts.length + 1 ∧
       -- It gains the result of its message output, gas before the refund, error and simulated logs.
-      after.results = before.results ++
+      after.transactionResults = before.transactionResults ++
         [⟨out.messageOutput, out.gasBeforeRefund, out.error, out.simulatedLogs.toList⟩] := by
   obtain ⟨run, rfl⟩ := applyTransaction_steps h
   -- The run adds one receipt and one result.
@@ -560,7 +562,7 @@ theorem applyTransaction_status {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
     (hb : .byzantium ≤ fork) (h : applyTransaction env index before tx overrides = .ok after) :
     ∃ (result : TransactionResult) (receipt : Receipt fork),
-      after.results = before.results ++ [result] ∧
+      after.transactionResults = before.transactionResults ++ [result] ∧
       after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
       receipt.outcome = .status hb result.error.isNone := by
   obtain ⟨run, rfl⟩ := applyTransaction_steps h
@@ -568,14 +570,15 @@ theorem applyTransaction_status {env : BlockEnvironment fork} {index : Nat}
   exact ⟨_, _, rfl, rfl, run.outcomeOk hb⟩
 
 /-- The transactions of a body that runs give as many results as receipts. -/
-theorem applyTransactions_results_length {env : BlockEnvironment fork} {body : BodyState}
+theorem applyTransactions_transactionResults_length {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
     (h : applyTransactions env body transactions overrides = .ok output) :
-    output.results.length = output.receipts.length := by
-  refine foldlM_ok_invariant (fun b : BodyOutput fork => b.results.length = b.receipts.length)
+    output.transactionResults.length = output.receipts.length := by
+  refine foldlM_ok_invariant
+    (fun b : BodyOutput fork => b.transactionResults.length = b.receipts.length)
     ?_ rfl h
   rintro before ⟨tx, index⟩ after hBefore hStep
-  obtain ⟨_, _, -, -, hReceipts, hResults⟩ := applyTransaction_results hStep
+  obtain ⟨_, _, -, -, hReceipts, hResults⟩ := applyTransaction_transactionResults hStep
   rw [hResults, List.length_append, hBefore, hReceipts]
   rfl
 
@@ -586,7 +589,7 @@ theorem applyTransactions_receipts_length {env : BlockEnvironment fork} {body : 
     output.receipts.length = transactions.length := by
   have count := foldlM_ok_weighted (fun (b : BodyOutput fork) c => b.receipts.length = c)
     (fun _ => 1) (fun _ _ _ _ hBefore hStep => by
-      obtain ⟨_, _, -, -, hReceipts, -⟩ := applyTransaction_results hStep
+      obtain ⟨_, _, -, -, hReceipts, -⟩ := applyTransaction_transactionResults hStep
       rw [hReceipts, hBefore]) rfl h
   simpa [List.map_const', List.sum_replicate_nat] using count
 
@@ -1201,7 +1204,7 @@ The blob gas used must fit 64 bits.
 From Shapella the withdrawals root must exist, and from Glamsterdam the access list hash. -/
 theorem outputChecks_fillHeader {fork : Fork} {header : Header fork} {output : BlockOutput fork}
     {roots : OutputRoots} (hb : output.gas.blob < 2 ^ 64)
-    (hw : .shapella ≤ fork → roots.withdrawals.isSome)
+    (hw : .shapella ≤ fork → roots.withdrawalsRoot.isSome)
     (ha : .glamsterdam ≤ fork → output.accessListHash.isSome) :
     firstFailure (outputChecks (fillHeader header output roots) output roots) = .ok () := by
   rw [firstFailure_eq_ok_iff]
