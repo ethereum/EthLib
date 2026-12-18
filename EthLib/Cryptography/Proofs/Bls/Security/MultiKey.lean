@@ -40,11 +40,11 @@ structure MultiState (n : ℕ) (F M : Type) where
   calls : ℕ
 
 /-- The empty state, at the start of the game. -/
-def MultiState.init : MultiState n F M := ⟨[], [], 0⟩
+def MultiState.init : MultiState n F M := { table := [], signed := [], calls := 0 }
 
 /-- The state of the game against key `i` alone: the same hashes, and the requests to `i`. -/
 def MultiState.toState (i : Fin n) (st : MultiState n F M) : State F M :=
-  ⟨st.table, (st.signed.filter (·.1 = i)).map Prod.snd, st.calls⟩
+  { table := st.table, signed := (st.signed.filter (·.1 = i)).map Prod.snd, calls := st.calls }
 
 /-- The oracle's hash of a message, read from the table of a state.
 
@@ -59,7 +59,7 @@ variable [DecidableEq M] [CommRing F] [SampleableType F] [AddCommGroup G₁] [Mo
 /-- The random oracle `H` of the game against one key, on the hashes and calls of this state. -/
 def multiHash (g₂ : G₂) (m : M) : StateT (MultiState n F M) ProbComp G₂ := fun st =>
   (fun z => (z.1, { st with table := z.2.table, calls := z.2.calls })) <$>
-    hash g₂ m ⟨st.table, [], st.calls⟩
+    hash g₂ m { table := st.table, signed := [], calls := st.calls }
 
 /-- The signing oracle under the secret keys `a`: key `j` returns `a j • H(m)`. -/
 def multiSign (g₂ : G₂) (a : Fin n → F) (request : Fin n × M) :
@@ -80,7 +80,7 @@ def multiImpl (g₂ : G₂) (a : Fin n → F) :
 theorem multiHash_run (g₂ : G₂) (m : M) (st : MultiState n F M) :
     (multiHash g₂ m).run st =
       (fun z => (z.1, { st with table := z.2.table, calls := z.2.calls })) <$>
-        hash g₂ m ⟨st.table, [], st.calls⟩ :=
+        hash g₂ m { table := st.table, signed := [], calls := st.calls } :=
   rfl
 
 /-- The game answers a hash query with its hash call. -/
@@ -184,8 +184,9 @@ variable {F}
 
 /-- A hash call reads and writes the table and the count, and leaves the signed messages alone. -/
 theorem hash_mk (g₂ : G₂) (m : M) (T : List (M × F)) (S : List M) (c : ℕ) :
-    hash g₂ m (⟨T, S, c⟩ : State F M) =
-      (fun z => (z.1, { z.2 with signed := S })) <$> hash g₂ m (⟨T, [], c⟩ : State F M) := by
+    hash g₂ m ({ table := T, signed := S, calls := c } : State F M) =
+      (fun z => (z.1, { z.2 with signed := S })) <$>
+        hash g₂ m ({ table := T, signed := [], calls := c } : State F M) := by
   cases h : lookup m T with
   | some x =>
     rw [hash_of_lookup_some (st := ⟨T, S, c⟩) h, hash_of_lookup_some (st := ⟨T, [], c⟩) h]

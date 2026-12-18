@@ -258,11 +258,12 @@ private theorem uncompress_ok_cases
           -- The last 48 bytes decode to `c0`.
           Fp.fromBytesBE ((bytesOfVector (b.set 0 (b[0] &&& 0x1f))).extract 48 96) = .ok c0 ∧
           -- The square root of `x^3 + 4 (1 + i)` succeeds with `yPos`.
-          Fp2.sqrt ((⟨c0, c1⟩ : Fp2) * ⟨c0, c1⟩ * ⟨c0, c1⟩ + bTwist) = some yPos ∧
+          Fp2.sqrt (({ c0, c1 } : Fp2) * ({ c0, c1 } : Fp2) * ({ c0, c1 } : Fp2) + bTwist) =
+            some yPos ∧
           -- The point is `(x, y, 1)`, with `y` the root `yPos` or its negation by the sign flag.
-          q = ⟨⟨c0, c1⟩,
-            if (Fp2.signBit yPos = true) = ((b[0] &&& 0x20) ≠ 0) then yPos else -yPos,
-            Fp2.one⟩)) := by
+          q = { x := { c0, c1 }
+                y := if (Fp2.signBit yPos = true) = ((b[0] &&& 0x20) ≠ 0) then yPos else -yPos
+                z := Fp2.one })) := by
   rw [uncompress] at h
   -- A cleared compression flag is rejected.
   split at h
@@ -437,7 +438,7 @@ theorem compress_eq_infinityBytes_iff (p : G2) :
 
 /-- Projecting a point with `z = 1` to affine coordinates leaves `(x, y)` unchanged. -/
 @[simp] theorem toAffine_of_z_one (x y : Fp2) :
-    (⟨x, y, Fp2.one⟩ : G2).toAffine = (x, y) :=
+    ({ x, y, z := Fp2.one } : G2).toAffine = (x, y) :=
   G1.Law.toAffine_mk_one Fp2.embedding x y
 
 private theorem curve_eq_fp2 (x y z w : Fp2) (hw : z * w = 1)
@@ -471,7 +472,7 @@ private theorem yeq_fp2 (y z w : Fp2) (hw : z * w = 1) :
 
 /-- A finite point equals its affine form with `z = 1`, as a projective point. -/
 theorem projectiveEq_toAffine {p : G2} (hinf : ¬ p.isInfinity = true) :
-    projectiveEq ⟨(p.toAffine).1, (p.toAffine).2, Fp2.one⟩ p = true := by
+    projectiveEq { x := (p.toAffine).1, y := (p.toAffine).2, z := Fp2.one } p = true := by
   have hpz : ¬ p.z.isZero = true := hinf
   have hzne : p.z ≠ 0 := fun hz0 => hinf (Fp2.isZero_iff.mpr hz0)
   have hw : p.z * p.z.inverse = 1 := Fp2.mul_inverse_cancel hzne
@@ -532,7 +533,7 @@ private theorem uncompress_of_facts
     -- The squares of `yPos` and `ya` are equal.
     (hysq : yPos * yPos = ya * ya) :
     -- Decompression returns the point `(xa, ya, 1)`.
-    G2.uncompress cb = .ok ⟨xa, ya, Fp2.one⟩ := by
+    G2.uncompress cb = .ok { x := xa, y := ya, z := Fp2.one } := by
   rw [uncompress]
   -- The header byte of the vector is the first byte of its bytes.
   have hhead : cb[0] = (bytesOfVector cb).get! 0 := getElem_eq_get!_bytesOfVector cb 0 (by decide)
@@ -559,7 +560,8 @@ private theorem uncompress_of_facts
 /-- A finite point on the twist decodes back to its affine form with `z = 1`. -/
 theorem uncompress_compress_noninf {p : G2} (h : G2.isOnTwist p = true)
     (hinf : ¬ p.isInfinity = true) :
-    G2.uncompress (G2.compress p) = .ok ⟨(p.toAffine).1, (p.toAffine).2, Fp2.one⟩ := by
+    G2.uncompress (G2.compress p) =
+        .ok { x := (p.toAffine).1, y := (p.toAffine).2, z := Fp2.one } := by
   rcases hpa : p.toAffine with ⟨xa, ya⟩
   set B0 := (fp2ToBytes xa).get! 0 with hB0
   have hb0 : B0 < 0x20 := by

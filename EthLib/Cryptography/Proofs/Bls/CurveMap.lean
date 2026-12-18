@@ -28,14 +28,15 @@ namespace G1
 variable {F G : Type} [FieldOps F] [FieldOps G]
 
 /-- A map of the field operations, applied to the three coordinates. -/
-def map (f : FieldOps.Hom F G) (p : G1 F) : G1 G := ⟨f p.x, f p.y, f p.z⟩
+def map (f : FieldOps.Hom F G) (p : G1 F) : G1 G := { x := f p.x, y := f p.y, z := f p.z }
 
 @[simp] private theorem map_x (f : FieldOps.Hom F G) (p : G1 F) : (map f p).x = f p.x := rfl
 @[simp] private theorem map_y (f : FieldOps.Hom F G) (p : G1 F) : (map f p).y = f p.y := rfl
 @[simp] private theorem map_z (f : FieldOps.Hom F G) (p : G1 F) : (map f p).z = f p.z := rfl
 
 /-- The map of a point given by its coordinates. -/
-theorem map_mk (f : FieldOps.Hom F G) (x y z : F) : map f ⟨x, y, z⟩ = ⟨f x, f y, f z⟩ := rfl
+theorem map_mk (f : FieldOps.Hom F G) (x y z : F) :
+    map f { x, y, z } = { x := f x, y := f y, z := f z } := rfl
 
 theorem map_zero (f : FieldOps.Hom F G) : map f zero = zero := by
   simp only [map, zero, f.map_zero, f.map_one]
@@ -225,7 +226,7 @@ def map (f : Hom F G) (p : G2 F) : G2 G := G1.map (Fp2.hom f) p
 
 /-- The map of a point given by its coordinates. -/
 theorem map_mk (f : Hom F G) (x y z : Fp2 F) :
-    map f ⟨x, y, z⟩ = ⟨x.map f, y.map f, z.map f⟩ := rfl
+    map f { x, y, z } = { x := x.map f, y := y.map f, z := z.map f } := rfl
 
 theorem map_generator (f : Hom F G) : map f generator = generator := by
   simp only [map, G1.map, Fp2.hom, generator, Fp2.ofNats, Fp2.map_mk, f.map_ofNat, Fp2.map_one]

@@ -86,7 +86,7 @@ private theorem two_pow_512_mod_bound :
 /-- An element of `Fp2` as its two coordinates in `ZMod p`. -/
 noncomputable def fp2EquivZMod : Fp2 ≃ ZMod Fp.modulus × ZMod Fp.modulus where
   toFun e := (Fp.toZMod e.c0, Fp.toZMod e.c1)
-  invFun e := ⟨Fp.toZMod.symm e.1, Fp.toZMod.symm e.2⟩
+  invFun e := { c0 := Fp.toZMod.symm e.1, c1 := Fp.toZMod.symm e.2 }
   left_inv e := by simp only [RingEquiv.symm_apply_apply]
   right_inv e := by simp only [RingEquiv.apply_symm_apply]
 

@@ -53,7 +53,7 @@ structure State (F M : Type) where
   calls : ℕ
 
 /-- The empty state, at the start of the game. -/
-def State.init : State F M := ⟨[], [], 0⟩
+def State.init : State F M := { table := [], signed := [], calls := 0 }
 
 variable [DecidableEq M]
 

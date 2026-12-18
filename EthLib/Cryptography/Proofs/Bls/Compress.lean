@@ -323,7 +323,7 @@ private theorem yval_aux (y z w : ZMod Fp.modulus) (hw : z * w = 1) :
 /-- The compressed-then-decompressed point (affine, `z = 1`) denotes the same group element as `p`.
 -/
 theorem toPoint_affine_normalize {p : G1} (hz : ¬ p.z.isZero = true) :
-    toPoint ⟨(p.toAffine).1, (p.toAffine).2, Fp.one⟩ = toPoint p := by
+    toPoint { x := (p.toAffine).1, y := (p.toAffine).2, z := Fp.one } = toPoint p := by
   have hzne : Fp.toZMod p.z ≠ 0 := fun hh => hz (isZero_iff.mpr hh)
   have hw := z_mul_inverse hz
   have hone : rep ⟨(p.toAffine).1, (p.toAffine).2, Fp.one⟩ 2 ≠ 0 := by
@@ -406,7 +406,7 @@ private theorem uncompress_of_facts
     -- The squares of `yPos` and `ya` are equal.
     (hysq : yPos * yPos = ya * ya) :
     -- Decompression returns the point `(xa, ya, 1)`.
-    uncompress cb = .ok ⟨xa, ya, Fp.one⟩ := by
+    uncompress cb = .ok { x := xa, y := ya, z := Fp.one } := by
   rw [uncompress]
   -- The header byte of the vector is the first byte of its bytes.
   have hhead : cb[0] = (bytesOfVector cb).get! 0 := getElem_eq_get!_bytesOfVector cb 0 (by decide)
@@ -641,7 +641,7 @@ private theorem dy_ne_zero_zmod {x y : ZMod Fp.modulus} (h : y * y = x * x * x +
 
 /-- A pair `(x, y)` with `y^2 = x^3 + 4` gives a nonsingular point with `z = 1`. -/
 theorem valid_of_affine_eq {x y : Fp} (h : y * y = x * x * x + Fp.ofNat 4) :
-    Valid ⟨x, y, Fp.one⟩ := by
+    Valid { x, y, z := Fp.one } := by
   -- Read the equation in `ZMod p`.
   have hz : Fp.toZMod y * Fp.toZMod y = Fp.toZMod x * Fp.toZMod x * Fp.toZMod x + 4 := by
     have h' := congrArg Fp.toZMod h
@@ -687,8 +687,9 @@ theorem uncompress_ok_cases
           -- The square root of `x^3 + 4` succeeds with `yPos`.
           Fp.sqrt (x * x * x + Fp.ofNat 4) = .ok yPos ∧
           -- The point is `(x, y, 1)`, with `y` the root `yPos` or its negation by the sign flag.
-          q = ⟨x, if (Fp.signBit yPos = true) = ((b[0] &&& 0x20) ≠ 0) then yPos else -yPos,
-            Fp.one⟩)) := by
+          q = { x
+                y := if (Fp.signBit yPos = true) = ((b[0] &&& 0x20) ≠ 0) then yPos else -yPos
+                z := Fp.one })) := by
   rw [uncompress] at h
   -- A cleared compression flag is rejected.
   split at h
@@ -756,8 +757,9 @@ theorem uncompress_ok_cases_bytes
           -- The square root of `x^3 + 4` succeeds with `yPos`.
           Fp.sqrt (x * x * x + Fp.ofNat 4) = .ok yPos ∧
           -- The point is `(x, y, 1)`, with `y` the root `yPos` or its negation by the sign flag.
-          q = ⟨x, if (Fp.signBit yPos = true) = ((b.get! 0 &&& 0x20) ≠ 0) then yPos else -yPos,
-            Fp.one⟩)) := by
+          q = { x
+                y := if (Fp.signBit yPos = true) = ((b.get! 0 &&& 0x20) ≠ 0) then yPos else -yPos
+                z := Fp.one })) := by
   subst hv
   simpa only [getElem_eq_get!_bytesOfVector, bytesOfVector_set] using uncompress_ok_cases h
 
@@ -780,7 +782,7 @@ theorem uncompress_valid {b : Vector UInt8 48} {q : G1}
 Here `x` decodes from the input without its three flag bits, and `y^2 = x^3 + 4`. -/
 theorem uncompress_eq_zero_or {b : Vector UInt8 48} {q : G1} (h : G1.uncompress b = .ok q) :
     q = zero ∨ ∃ x y : Fp, Fp.fromBytesBE (bytesOfVector (b.set 0 (b[0] &&& 0x1f))) = .ok x ∧
-      y * y = x * x * x + Fp.ofNat 4 ∧ q = ⟨x, y, Fp.one⟩ := by
+      y * y = x * x * x + Fp.ofNat 4 ∧ q = { x, y, z := Fp.one } := by
   obtain ⟨-, ⟨-, -, rfl⟩ | ⟨-, x, yPos, hx, hsqrt, rfl⟩⟩ := uncompress_ok_cases h
   · exact Or.inl rfl
   · refine Or.inr ⟨x, _, hx, ?_, rfl⟩
@@ -791,7 +793,7 @@ theorem uncompress_eq_zero_or {b : Vector UInt8 48} {q : G1} (h : G1.uncompress 
 theorem uncompress_eq_zero_or_bytes {v : Vector UInt8 48} {b : ByteArray} (hv : bytesOfVector v = b)
     {q : G1} (h : G1.uncompress v = .ok q) :
     q = zero ∨ ∃ x y : Fp, Fp.fromBytesBE (b.set! 0 (b.get! 0 &&& 0x1f)) = .ok x ∧
-      y * y = x * x * x + Fp.ofNat 4 ∧ q = ⟨x, y, Fp.one⟩ := by
+      y * y = x * x * x + Fp.ofNat 4 ∧ q = { x, y, z := Fp.one } := by
   subst hv
   simpa only [getElem_eq_get!_bytesOfVector, bytesOfVector_set] using uncompress_eq_zero_or h
 
@@ -838,7 +840,7 @@ private theorem head_reconstruct (head : UInt8)
 
 /-- A point with `z = 1` is already affine. -/
 private theorem toAffine_of_z_one (x y : Fp) :
-    (⟨x, y, Fp.one⟩ : G1).toAffine = (x, y) :=
+    ({ x, y, z := Fp.one } : G1).toAffine = (x, y) :=
   Law.toAffine_mk_one Fp.embedding x y
 
 /-! ### The infinity encoding -/

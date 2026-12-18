@@ -165,11 +165,12 @@ theorem mulByV_eq (a : Fp6) : a.mulByV = a * v := by
 /-! ## Products with sparse elements -/
 
 /-- The product with `b0 + b1 v` is the product with that element. -/
-theorem mulBy01_eq (a : Fp6) (b0 b1 : Fp2) : a.mulBy01 b0 b1 = a * ⟨b0, b1, 0⟩ := by
+theorem mulBy01_eq (a : Fp6) (b0 b1 : Fp2) :
+    a.mulBy01 b0 b1 = a * { c0 := b0, c1 := b1, c2 := 0 } := by
   apply ext <;> simp only [mulBy01, mul_c0, mul_c1, mul_c2, Fp2.mulByOnePlusI_eq] <;> ring
 
 /-- The product with `b1 v` is the product with that element. -/
-theorem mulBy1_eq (a : Fp6) (b1 : Fp2) : a.mulBy1 b1 = a * ⟨0, b1, 0⟩ := by
+theorem mulBy1_eq (a : Fp6) (b1 : Fp2) : a.mulBy1 b1 = a * { c0 := 0, c1 := b1, c2 := 0 } := by
   apply ext <;> simp only [mulBy1, mul_c0, mul_c1, mul_c2, Fp2.mulByOnePlusI_eq] <;> ring
 
 /-! ## Norm over `Fp2` and `Fp6.inverse` soundness -/
@@ -337,14 +338,15 @@ private theorem inverse_eq (a : Fp6) :
       let t0 := a.c0 * a.c0 - xi (a.c1 * a.c2)
       let t1 := xi (a.c2 * a.c2) - a.c0 * a.c1
       let t2 := a.c1 * a.c1 - a.c0 * a.c2
-      ⟨t0 * (norm a).inverse, t1 * (norm a).inverse, t2 * (norm a).inverse⟩ := rfl
+      { c0 := t0 * (norm a).inverse, c1 := t1 * (norm a).inverse, c2 := t2 * (norm a).inverse } :=
+        rfl
 
 private theorem mul_inverse_aux (a : Fp6) (invDet : Fp2) (h : norm a * invDet = 1) :
     let xi := Fp2.mulByOnePlusI
     let t0 := a.c0 * a.c0 - xi (a.c1 * a.c2)
     let t1 := xi (a.c2 * a.c2) - a.c0 * a.c1
     let t2 := a.c1 * a.c1 - a.c0 * a.c2
-    a * ⟨t0 * invDet, t1 * invDet, t2 * invDet⟩ = 1 := by
+    a * { c0 := t0 * invDet, c1 := t1 * invDet, c2 := t2 * invDet } = 1 := by
   have hdet :
       (a.c0 * (a.c0 * a.c0 - a.c1 * a.c2 * Fp2.xi)
         + a.c2 * (a.c2 * a.c2 * Fp2.xi - a.c0 * a.c1) * Fp2.xi

@@ -57,14 +57,15 @@ def generatorY : Nat :=
   0x08b3f481e3aaa0f1a09e30ed741d8ae4fcf5e095d5d00af600db18cb2c04b3edd03cc744a2888ae40caa232946c5e7e1
 
 /-- Affine generator of G1, embedded with `z = 1`. -/
-def generator : G1 F := ⟨BaseField.ofNat generatorX, BaseField.ofNat generatorY, BaseField.one⟩
+def generator : G1 F :=
+  { x := BaseField.ofNat generatorX, y := BaseField.ofNat generatorY, z := BaseField.one }
 
 end BaseField
 
 variable {F : Type} [FieldOps F]
 
 /-- The point at infinity. -/
-def zero : G1 F := ⟨FieldOps.one, FieldOps.one, FieldOps.zero⟩
+def zero : G1 F := { x := FieldOps.one, y := FieldOps.one, z := FieldOps.zero }
 
 @[inline] def isInfinity (p : G1 F) : Bool := FieldOps.isZero p.z
 
@@ -91,7 +92,7 @@ def doubleOf (p : G1 F) (A B E : F) : G1 F :=
   let y' := E * (D - x') - (C4 + C4)
   -- `Z3 = 2*Y1*Z1`.
   let z' := (p.y + p.y) * p.z
-  ⟨x', y', z'⟩
+  { x := x', y := y', z := z' }
 
 /-- Jacobian point doubling for `a = 0` curves.
 
@@ -104,7 +105,7 @@ def double (p : G1 F) : G1 F :=
     doubleOf p A (FieldOps.square p.y) (A + A + A)
 
 /-- Negation: `(x, y, z) ↦ (x, −y, z)`. -/
-@[inline] def neg (p : G1 F) : G1 F := ⟨p.x, -p.y, p.z⟩
+@[inline] def neg (p : G1 F) : G1 F := { x := p.x, y := -p.y, z := p.z }
 
 /-- `p + q` for two finite points, by the `add-2007-bl` formulas of the explicit-formulas database.
 
@@ -140,7 +141,7 @@ def addGeneral (p q : G1 F) : G1 F :=
     let y' := r * (v - x') - (s1 + s1) * j
     -- `Z3 = ((Z1+Z2)^2-Z1Z1-Z2Z2)*H`.
     let z' := (FieldOps.square (p.z + q.z) - z1z1 - z2z2) * h
-    ⟨x', y', z'⟩
+    { x := x', y := y', z := z' }
 
 /-- `p + q` for finite points where `q` has `z = 1`, by the `madd-2007-bl` formulas.
 
@@ -174,7 +175,7 @@ def addMixed (p q : G1 F) : G1 F :=
     let y' := r * (v - x') - (p.y + p.y) * j
     -- `Z3 = (Z1+H)^2-Z1Z1-HH`, which is `2*Z1*H`, computed as such.
     let z' := (p.z + p.z) * h
-    ⟨x', y', z'⟩
+    { x := x', y := y', z := z' }
 
 /-- Jacobian addition. Handles all special cases (infinity, doubling, opposite-sign points).
 
@@ -237,7 +238,7 @@ def beta : F :=
 It keeps a point on `y^2 = x^3 + 4`, since `β^3 = 1`.
 
 In Jacobian coordinates it scales `X` alone, since `x = X / Z^2`. -/
-@[inline] def sigma (p : G1 F) : G1 F := ⟨beta * p.x, p.y, p.z⟩
+@[inline] def sigma (p : G1 F) : G1 F := { x := beta * p.x, y := p.y, z := p.z }
 
 end BaseField
 

@@ -40,7 +40,7 @@ def isOnTwist (p : G2) : Bool :=
 
 /-- A triple with `z = 1` whose coordinates solve the affine equation is on the twist. -/
 theorem isOnTwist_of_z_one {x y : Fp2} (h : y * y = x * x * x + bTwist) :
-    isOnTwist ⟨x, y, Fp2.one⟩ = true := by
+    isOnTwist { x, y, z := Fp2.one } = true := by
   unfold isOnTwist
   have hinf : (⟨x, y, Fp2.one⟩ : G2).isInfinity = false := Fp2.one_isZero
   rw [ite_eq_right (by rw [hinf]; decide)]
@@ -89,7 +89,7 @@ theorem cube_add_bTwist_ne_zero (x : Fp2) :
 -- So every affine solution `(x, y)` has `y ≠ 0`, and its derivative `2 y` in `y` is nonzero.
 /-- Because `x^3 + bTwist` has no root, any affine solution has `2 * y ≠ 0` and is nonsingular. -/
 theorem valid_of_affine_equation {x y : Fp2}
-    (h : y * y = x * x * x + bTwist) : Valid ⟨x, y, Fp2.one⟩ := by
+    (h : y * y = x * x * x + bTwist) : Valid { x, y, z := Fp2.one } := by
   -- Because `x^3 + bTwist ≠ 0`, `y` cannot be zero.
   have hy : y ≠ 0 := by
     intro hy

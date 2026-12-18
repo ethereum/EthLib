@@ -350,12 +350,18 @@ omit [AddCommGroup G₁] [Module F G₁] in
 /-- When every key of the list is in the key table, the verification key hashes are deterministic.
 -/
 private theorem simulateQ_mapM_keyHash_of_cached {g₂ : G₂} {a : F} :
+    -- Take a list of keys and a state of the oracles.
     ∀ (l : List (G₁ × G₂)) (ps : Pop.State F G₁ M),
+      -- The key table holds every key of the list.
       (∀ k ∈ l, ∃ i s, lookup k.1 ps.key.table = some (i, s)) →
+      -- The hash queries of the keys, run on that state,
       (simulateQ (Pop.impl g₂ a)
         (l.mapM fun k => query (spec := Pop.Spec M G₁ G₂) (.inr (.inr k.1)))).run ps =
+        -- return the hash of each key that the table gives,
         pure (l.map (fun k => scalarLookup k.1 ps.key.table • g₂),
-          { ps with key := ⟨ps.key.table, ps.key.signed, ps.key.calls + l.length⟩ })
+          -- and only add the length of the list to the count of hash calls.
+          { ps with key :=
+            { table := ps.key.table, signed := ps.key.signed, calls := ps.key.calls + l.length } })
   | [], ps, _ => by
     simp [simulateQ_pure, StateT.run_pure]
   | k :: rest, ps, hl => by
@@ -484,7 +490,8 @@ def toPopOutcome (g₂ : G₂)
   let ((keys, m, σ), h, _) := w.1
   let (cache, ps) := w.2
   (((scaleProofs cache keys, m, σ), h, keys.map fun k => scalarLookup k.1 ps.key.table • g₂),
-    { ps with key := ⟨ps.key.table, ps.key.signed, ps.key.calls + keys.length⟩ })
+    { ps with key :=
+      { table := ps.key.table, signed := ps.key.signed, calls := ps.key.calls + keys.length } })
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- The transformed forger's run is that output, mapped over a run of the combined oracles. -/

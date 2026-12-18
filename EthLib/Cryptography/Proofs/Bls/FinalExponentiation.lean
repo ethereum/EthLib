@@ -140,10 +140,16 @@ private theorem frobenius2_certificate
   all_goals ac_rfl
 
 private theorem frobenius2_coordinates (a : Fp12) :
+    -- Two Frobenius steps scale each coordinate by a power of the cyclotomic coefficient:
     a.frobenius.frobenius =
-      ⟨⟨a.c0.c0, a.c0.c1 * cyclotomicCoeff ^ 2, a.c0.c2 * cyclotomicCoeff ^ 4⟩,
-        ⟨a.c1.c0 * cyclotomicCoeff, a.c1.c1 * cyclotomicCoeff ^ 3, a.c1.c2 * cyclotomicCoeff ^ 5⟩⟩
-          := by
+      -- the coordinates at `w^0`, `w^2` and `w^4` by its powers 0, 2 and 4,
+      { c0 := { c0 := a.c0.c0
+                c1 := a.c0.c1 * cyclotomicCoeff ^ 2
+                c2 := a.c0.c2 * cyclotomicCoeff ^ 4 }
+        -- and the coordinates at `w^1`, `w^3` and `w^5` by its powers 1, 3 and 5.
+        c1 := { c0 := a.c1.c0 * cyclotomicCoeff
+                c1 := a.c1.c1 * cyclotomicCoeff ^ 3
+                c2 := a.c1.c2 * cyclotomicCoeff ^ 5 } } := by
   have h := frobenius2_certificate Fp2.conjugate Fp2.conjugate_mul
     Fp2.conjugate_conjugate (frobeniusCoeff : Fp2)
     a.c0.c0 a.c0.c1 a.c0.c2 a.c1.c0 a.c1.c1 a.c1.c2
@@ -156,10 +162,16 @@ private theorem cyclotomicCoeff_quadratic :
   decide_eq_at_model [cyclotomicCoeff, frobeniusCoeff]
 
 private theorem frobenius2_power_coordinates (a : Fp12) :
+    -- The power `p^2` scales each coordinate by a power of the cyclotomic coefficient:
     a ^ (Fp.modulus ^ 2) =
-      ⟨⟨a.c0.c0, a.c0.c1 * cyclotomicCoeff ^ 2, a.c0.c2 * cyclotomicCoeff ^ 4⟩,
-        ⟨a.c1.c0 * cyclotomicCoeff, a.c1.c1 * cyclotomicCoeff ^ 3,
-          a.c1.c2 * cyclotomicCoeff ^ 5⟩⟩ := by
+      -- the coordinates at `w^0`, `w^2` and `w^4` by its powers 0, 2 and 4,
+      { c0 := { c0 := a.c0.c0
+                c1 := a.c0.c1 * cyclotomicCoeff ^ 2
+                c2 := a.c0.c2 * cyclotomicCoeff ^ 4 }
+        -- and the coordinates at `w^1`, `w^3` and `w^5` by its powers 1, 3 and 5.
+        c1 := { c0 := a.c1.c0 * cyclotomicCoeff
+                c1 := a.c1.c1 * cyclotomicCoeff ^ 3
+                c2 := a.c1.c2 * cyclotomicCoeff ^ 5 } } := by
   rw [← frobenius2_coordinates, frobenius_eq_pow, frobenius_eq_pow, ← pow_mul, pow_two]
 
 private theorem quadratic_nonzero {K : Type} [Field K]
@@ -321,12 +333,12 @@ private theorem square_coordinates
   · linear_combination 2 * r5
 
 private def frobenius2Form (d : Fp2) (a : Fp12) : Fp12 :=
-  ⟨⟨a.c0.c0, a.c0.c1 * (d - 1), -a.c0.c2 * d⟩,
-    ⟨a.c1.c0 * d, -a.c1.c1, a.c1.c2 * (1 - d)⟩⟩
+  { c0 := { c0 := a.c0.c0, c1 := a.c0.c1 * (d - 1), c2 := -a.c0.c2 * d }
+    c1 := { c0 := a.c1.c0 * d, c1 := -a.c1.c1, c2 := a.c1.c2 * (1 - d) } }
 
 private def frobenius4Form (d : Fp2) (a : Fp12) : Fp12 :=
-  ⟨⟨a.c0.c0, -a.c0.c1 * d, a.c0.c2 * (d - 1)⟩,
-    ⟨a.c1.c0 * (d - 1), a.c1.c1, -a.c1.c2 * d⟩⟩
+  { c0 := { c0 := a.c0.c0, c1 := -a.c0.c1 * d, c2 := a.c0.c2 * (d - 1) }
+    c1 := { c0 := a.c1.c0 * (d - 1), c1 := a.c1.c1, c2 := -a.c1.c2 * d } }
 
 private theorem frobenius2Form_comp (d : Fp2) (hd : d ^ 2 - d + 1 = 0) (a : Fp12) :
     frobenius2Form d (frobenius2Form d a) = frobenius4Form d a := by
@@ -348,8 +360,11 @@ private theorem relations_of_coordinate_relation
     -- The six coordinates of an element of `Fp12`, `ai` at `w^i`.
     {a0 a1 a2 a3 a4 a5 : Fp2}
     -- The element times its `p^4`-th power form is its `p^2`-th power form, both built on `d`.
-    (h : frobenius4Form d ⟨⟨a0, a2, a4⟩, ⟨a1, a3, a5⟩⟩ * ⟨⟨a0, a2, a4⟩, ⟨a1, a3, a5⟩⟩ =
-      frobenius2Form d ⟨⟨a0, a2, a4⟩, ⟨a1, a3, a5⟩⟩) :
+    (h : frobenius4Form d
+        { c0 := { c0 := a0, c1 := a2, c2 := a4 }, c1 := { c0 := a1, c1 := a3, c2 := a5 } } *
+        { c0 := { c0 := a0, c1 := a2, c2 := a4 }, c1 := { c0 := a1, c1 := a3, c2 := a5 } } =
+      frobenius2Form d
+          { c0 := { c0 := a0, c1 := a2, c2 := a4 }, c1 := { c0 := a1, c1 := a3, c2 := a5 } }) :
     -- The relation from the coordinate at `w^0`, with `xi` for `w^6`.
     a0 * a0 + Fp2.xi * a3 * a3 - a0 - Fp2.xi * a1 * a5 - Fp2.xi * a2 * a4 = 0 ∧
       -- The relation from the coordinate at `w^1`.
@@ -403,8 +418,8 @@ private theorem quadratic_scaled_powers {K : Type} [Field K]
   · linear_combination a5 * (d ^ 2 * d + d * d - 1) * hd
 
 private theorem frobenius2Form_of_powers (d : Fp2) (hd : d ^ 2 - d + 1 = 0) (a : Fp12) :
-    (⟨⟨a.c0.c0, a.c0.c1 * d ^ 2, a.c0.c2 * d ^ 4⟩,
-      ⟨a.c1.c0 * d, a.c1.c1 * d ^ 3, a.c1.c2 * d ^ 5⟩⟩ : Fp12) =
+    ({ c0 := { c0 := a.c0.c0, c1 := a.c0.c1 * d ^ 2, c2 := a.c0.c2 * d ^ 4 }
+       c1 := { c0 := a.c1.c0 * d, c1 := a.c1.c1 * d ^ 3, c2 := a.c1.c2 * d ^ 5 } } : Fp12) =
       frobenius2Form d a := by
   have hc := quadratic_scaled_powers d a.c0.c1 a.c0.c2 a.c1.c1 a.c1.c2 hd
   exact congrArg₂ Fp12.mk
@@ -414,8 +429,8 @@ private theorem frobenius2Form_of_powers (d : Fp2) (hd : d ^ 2 - d + 1 = 0) (a :
 private theorem coordinate_relation_of_coefficients (d : Fp2) (hd : d ^ 2 - d + 1 = 0)
     (coordinates : ∀ a : Fp12,
       a ^ (Fp.modulus ^ 2) =
-        ⟨⟨a.c0.c0, a.c0.c1 * d ^ 2, a.c0.c2 * d ^ 4⟩,
-          ⟨a.c1.c0 * d, a.c1.c1 * d ^ 3, a.c1.c2 * d ^ 5⟩⟩)
+        { c0 := { c0 := a.c0.c0, c1 := a.c0.c1 * d ^ 2, c2 := a.c0.c2 * d ^ 4 }
+          c1 := { c0 := a.c1.c0 * d, c1 := a.c1.c1 * d ^ 3, c2 := a.c1.c2 * d ^ 5 } })
     (a : Fp12) (ha : a ^ (Fp.modulus ^ 4) * a = a ^ (Fp.modulus ^ 2)) :
     frobenius4Form d a * a = frobenius2Form d a := by
   have h2 (x : Fp12) : x ^ (Fp.modulus ^ 2) = frobenius2Form d x :=

@@ -54,7 +54,8 @@ So it divides nothing.
 -- The final exponentiation sends it to 1 when `c` is not zero.
 /-- The element `c0 + c2 w^2 + c3 w^3` of `Fp12`. -/
 def lineValue (c0 c2 c3 : Fp2 F) : Fp12 F :=
-  ⟨⟨c0, c2, Fp2.zero⟩, ⟨Fp2.zero, c3, Fp2.zero⟩⟩
+  { c0 := { c0 := c0, c1 := c2, c2 := Fp2.zero }
+    c1 := { c0 := Fp2.zero, c1 := c3, c2 := Fp2.zero } }
 
 /-- The product of `f` with the line value of `c0`, `c2` and `c3`.
 
@@ -66,7 +67,7 @@ def Fp12.mulLine (f : Fp12 F) (c0 c2 c3 : Fp2 F) : Fp12 F :=
   let t0 := f.c0.mulBy01 c0 c2
   let t1 := f.c1.mulBy1 c3
   -- The product of `Fp12`: `f0 l0 + v f1 l1`, and `(f0 + f1)(l0 + l1) - f0 l0 - f1 l1`.
-  ⟨t0 + t1.mulByV, (f.c0 + f.c1).mulBy01 c0 (c2 + c3) - t0 - t1⟩
+  { c0 := t0 + t1.mulByV, c1 := (f.c0 + f.c1).mulBy01 c0 (c2 + c3) - t0 - t1 }
 
 /-- A line of the loop, before the point `P` is known.
 
@@ -110,7 +111,7 @@ def doubleLine (T : G2 F) : G2 F × MillerLine F :=
   -- Away from infinity the `Z` of `2T` is `2 Y Z`, so `2 Y Z^3` is one product more.
   --
   -- At infinity both are 0.
-  (T2, ⟨xx3 * T.x - (yy + yy), -(xx3 * zz), T2.z * zz⟩)
+  (T2, { c0 := xx3 * T.x - (yy + yy), c2 := -(xx3 * zz), c3 := T2.z * zz })
 
 /-- Addition step: `T ↦ T + Q`, with the line through `T` and `Q = (xq, yq)`.
 
@@ -131,7 +132,7 @@ def addLine (T : G2 F) (xq yq : Fp2 F) : G2 F × MillerLine F :=
   -- The line `lambda xq - yq - lambda xp w^2 + yp w^3`, times `D` gives these coefficients.
   --
   -- A.2: `T := T + Q`, with the line `Line_function(T, Q, P)` read before `P` is known.
-  (G2.add T ⟨xq, yq, Fp2.one⟩, ⟨n * xq - d * yq, -n, d⟩)
+  (G2.add T { x := xq, y := yq, z := Fp2.one }, { c0 := n * xq - d * yq, c2 := -n, c3 := d })
 
 /-- The lines of the loop of `s` at `Q = (xq, yq)`, from the point `T`, for bits `n - 1` to `0`.
 
@@ -154,7 +155,7 @@ The initial `T = Q` consumes the leading bit of `s`, so the lines start one bit 
 `Nat.log2 0 = 0`, so `s = 0` has no lines. -/
 def millerLinesOf (s : Nat) (q : Fp2 F × Fp2 F) : List (List (MillerLine F)) :=
   -- A.2: `T := Q`, then the loop from `L - 1`, with `L` the top bit index of `s`.
-  millerLinesFrom s q s.log2 ⟨q.1, q.2, Fp2.one⟩
+  millerLinesFrom s q s.log2 { x := q.1, y := q.2, z := Fp2.one }
 
 /-- One bit of the loop for each pair, after the square of `f`.
 

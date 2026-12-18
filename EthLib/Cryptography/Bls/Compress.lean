@@ -115,7 +115,7 @@ def uncompress (bytes : Vector UInt8 48) : Except BlsError G1 :=
       | .ok yPos =>
         -- Step 8: `P = (x, y)` if `S_bit` equals `Y_bit = sign_GF_p(y)`, else `P = (x, -y)`.
         let y := if Fp.signBit yPos = ySign then yPos else -yPos
-        .ok ⟨x, y, Fp.one⟩
+        .ok { x, y, z := Fp.one }
 
 /-- Subgroup-membership check by the endomorphism `σ(x, y) = (β x, y)`.
 
@@ -218,7 +218,7 @@ def uncompress (bytes : Vector UInt8 96) : Except BlsError G2 :=
     let c0Bytes := cleared.extract 48 96
     match Fp.fromBytesBE c1Bytes, Fp.fromBytesBE c0Bytes with
     | .ok c1, .ok c0 =>
-      let x : Fp2 := ⟨c0, c1⟩
+      let x : Fp2 := { c0, c1 }
       -- Step 7: `y2 = x^3 + 4 * (u + 1)`; INVALID if `y2` is not a square, else `y = sqrt(y2)`.
       let rhs := x * x * x + bTwist
       match Fp2.sqrt rhs with
@@ -227,7 +227,7 @@ def uncompress (bytes : Vector UInt8 96) : Except BlsError G2 :=
         -- Step 8: `P = (x, y)` if `S_bit` equals `Y_bit = sign_GF_p^2(y)`, else `P = (x, -y)`.
         let yNeg := -yPos
         let y := if Fp2.signBit yPos = ySign then yPos else yNeg
-        .ok ⟨x, y, Fp2.one⟩
+        .ok { x, y, z := Fp2.one }
     | _, _ => .error .invalidG2Point
 
 /-- Subgroup-membership check by the endomorphism `psi` of the twist.

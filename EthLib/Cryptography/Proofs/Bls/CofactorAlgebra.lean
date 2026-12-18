@@ -28,13 +28,13 @@ theorem c2Psi_norm : (c2Psi : Fp2) * c2Psi.conjugate = -1 := by
   decide_eq_at_model [map_c2Psi]
 
 private theorem psi_noninf (P : G2) (hz : P.z.isZero = false) :
-    psi P = ⟨c1Psi * P.x.conjugate, c2Psi * P.y.conjugate, P.z.conjugate⟩ := by
+    psi P = { x := c1Psi * P.x.conjugate, y := c2Psi * P.y.conjugate, z := P.z.conjugate } := by
   unfold psi
   rw [hz]
   rfl
 
 private theorem psi2_noninf (P : G2) (hz : P.z.isZero = false) :
-    psi2 P = ⟨c1Psi2 * P.x, -P.y, P.z⟩ := by
+    psi2 P = { x := c1Psi2 * P.x, y := -P.y, z := P.z } := by
   unfold psi2
   rw [hz]
   rfl

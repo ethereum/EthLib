@@ -45,19 +45,19 @@ open HashToCurve
 -- The exposed finite-type instances reduce through these coordinate equivalences.
 def fp2Equiv : Fp2 ≃ Fp × Fp where
   toFun a := (a.c0, a.c1)
-  invFun a := ⟨a.1, a.2⟩
+  invFun a := { c0 := a.1, c1 := a.2 }
   left_inv a := by cases a; rfl
   right_inv a := by cases a; rfl
 
 def fp6Equiv : Fp6 ≃ Fp2 × Fp2 × Fp2 where
   toFun a := (a.c0, a.c1, a.c2)
-  invFun a := ⟨a.1, a.2.1, a.2.2⟩
+  invFun a := { c0 := a.1, c1 := a.2.1, c2 := a.2.2 }
   left_inv a := by cases a; rfl
   right_inv a := by rcases a with ⟨a, b, c⟩; rfl
 
 def fp12Equiv : Fp12 ≃ Fp6 × Fp6 where
   toFun a := (a.c0, a.c1)
-  invFun a := ⟨a.1, a.2⟩
+  invFun a := { c0 := a.1, c1 := a.2 }
   left_inv a := by cases a; rfl
   right_inv a := by cases a; rfl
 
@@ -125,13 +125,13 @@ def fp2ToFp6 : Fp2 →+* Fp6 where
 
 /-- Constant inclusion from `Fp6` into `Fp12`. -/
 def fp6ToFp12 : Fp6 →+* Fp12 where
-  toFun a := ⟨a, 0⟩
+  toFun a := { c0 := a, c1 := 0 }
   map_zero' := rfl
   map_one' := rfl
   map_add' a b := by apply Fp12.ext <;> simp
   map_mul' a b := by apply Fp12.ext <;> simp [Fp6.mulByV_eq]
 
-@[simp] theorem fp6ToFp12_apply (a : Fp6) : fp6ToFp12 a = ⟨a, 0⟩ := rfl
+@[simp] theorem fp6ToFp12_apply (a : Fp6) : fp6ToFp12 a = { c0 := a, c1 := 0 } := rfl
 
 /-- Composite ring homomorphism from `Fp2` into `Fp12`. -/
 def fp2ToFp12 : Fp2 →+* Fp12 := fp6ToFp12.comp fp2ToFp6
@@ -140,16 +140,16 @@ def fp2ToFp12 : Fp2 →+* Fp12 := fp6ToFp12.comp fp2ToFp6
 def fpToFp12 : ZMod Fp.modulus →+* Fp12 := fp2ToFp12.comp fpToFp2
 
 @[simp] theorem fpToFp12_apply (a : Fp) :
-    fpToFp12 (Fp.toZMod a) = ⟨Fp6.ofFp2 (Fp2.ofFp a), Fp6.zero⟩ := by
+    fpToFp12 (Fp.toZMod a) = { c0 := Fp6.ofFp2 (Fp2.ofFp a), c1 := Fp6.zero } := by
   show fp2ToFp12 (fpToFp2 (Fp.toZMod a)) = _
   rw [fpToFp2_apply]
   rfl
 
 @[simp] theorem fp2ToFp12_apply (a : Fp2) :
-    fp2ToFp12 a = ⟨Fp6.ofFp2 a, Fp6.zero⟩ := rfl
+    fp2ToFp12 a = { c0 := Fp6.ofFp2 a, c1 := Fp6.zero } := rfl
 
 /-- Generator `w` of `Fp12 = Fp6[w] / (w^2 - v)`. -/
-def w : Fp12 := ⟨0, 1⟩
+def w : Fp12 := { c0 := 0, c1 := 1 }
 
 theorem w_ne_zero : w ≠ 0 := by
   intro h

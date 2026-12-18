@@ -73,7 +73,7 @@ theorem rep_neg (P : G2) : rep (neg P) = curve.neg (rep P) :=
 open WeierstrassCurve.Jacobian in
 /-- A triple `(Z^2 a, Z^3 b, Z)` is the affine point `(a, b)` scaled by `Z`. -/
 theorem rep_eq_smul (X Y Z a b : Fp2) (hX : X = Z ^ 2 * a) (hY : Y = Z ^ 3 * b) :
-    rep ⟨X, Y, Z⟩ = Z • rep ⟨a, b, Fp2.one⟩ := by
+    rep { x := X, y := Y, z := Z } = Z • rep { x := a, y := b, z := Fp2.one } := by
   subst hX hY
   rw [smul_fin3]
   simp only [rep_x, rep_y, rep_z, Fp2.one_eq_one, mul_one]
@@ -88,7 +88,7 @@ theorem toAffine_eq_mul_inv (P : G2) (hz : P.z.isZero = false) :
 open WeierstrassCurve.Jacobian in
 /-- A finite point is its affine form scaled by `Z`. -/
 theorem rep_eq_smul_toAffine (P : G2) (hz : P.z.isZero = false) :
-    rep P = P.z • rep ⟨P.toAffine.1, P.toAffine.2, Fp2.one⟩ := by
+    rep P = P.z • rep { x := P.toAffine.1, y := P.toAffine.2, z := Fp2.one } := by
   have hz0 : P.z ≠ 0 := fun h0 => by rw [Fp2.isZero_iff.mpr h0] at hz; cases hz
   have hc := mul_inv_cancel₀ hz0
   rw [toAffine_eq_mul_inv P hz]
