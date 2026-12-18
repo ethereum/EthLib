@@ -469,13 +469,13 @@ private noncomputable def WordPair.addWord (w : WordPair) (increment : UInt64) :
 
 /-- Read one signed digit from the two-word scalar. -/
 private noncomputable def recodeWords (window : Window) (w : WordPair) :
-    WordPair × Option (Digit window.entries) :=
+    WordPair × Option (Digit window.tableSize) :=
   let low := (w.lo &&& window.mask).toNat
   let half := w.half
   if he : low % 2 = 0 then (half, none)
   else
-    have hlow : low < 4 * window.entries := by
-      change (w.lo &&& window.mask).toNat < 4 * window.entries
+    have hlow : low < 4 * window.tableSize := by
+      change (w.lo &&& window.mask).toNat < 4 * window.tableSize
       rw [UInt64.toNat_and]
       cases window with
       | width5 =>
@@ -487,9 +487,9 @@ private noncomputable def recodeWords (window : Window) (w : WordPair) :
         rw [Nat.and_two_pow_sub_one_eq_mod]
         exact Nat.mod_lt _ (by decide)
     let down := half.roundDown window.pivot
-    if hr : low < 2 * window.entries then (down, some (⟨low / 2, by omega⟩, false))
+    if hr : low < 2 * window.tableSize then (down, some (⟨low / 2, by omega⟩, false))
     else
-      (down.addWord window.pivot, some (⟨(4 * window.entries - low) / 2, by omega⟩, true))
+      (down.addWord window.pivot, some (⟨(4 * window.tableSize - low) / 2, by omega⟩, true))
 
 /-- Add or subtract the selected odd multiple. -/
 private noncomputable def addDigit {n : Nat} (p : Coordinates) (table : Vector Coordinates n) :
@@ -520,7 +520,7 @@ private noncomputable def addGenerator (p : Coordinates) (q : @& Coordinates) (n
 
 /-- Add the selected generator multiple with the digit's sign. -/
 private noncomputable def addPacked (p : Coordinates) (window : Window)
-    (table : Vector Coordinates window.entries) (digit : UInt64) : Coordinates :=
+    (table : Vector Coordinates window.tableSize) (digit : UInt64) : Coordinates :=
   if digit == 0 then p else
     let i := packedIndex window digit
     let q := table[i.val]
@@ -536,7 +536,7 @@ private structure Stream (n : Nat) where
 
 /-- Run the doubling chain with the given recoder for the fixed generator. -/
 private noncomputable def chainWordsFor (window : Window)
-    (pt qt : Vector Coordinates 8) (rt st : Vector Coordinates window.entries) :
+    (pt qt : Vector Coordinates 8) (rt st : Vector Coordinates window.tableSize) :
     Nat → WordPair → WordPair → WordPair → WordPair → Coordinates
   | 0, _, _, _, _ => Coords.infinity
   | fuel + 1, p, q, r, s =>
@@ -550,7 +550,7 @@ private noncomputable def chainWordsFor (window : Window)
 
 /-- Run the chain with the selected window for the generator. -/
 private noncomputable def chainFor (window : Window) (fuel : Nat) (p q : Stream 8)
-    (r s : Stream window.entries) : Coordinates :=
+    (r s : Stream window.tableSize) : Coordinates :=
   chainWordsFor window p.table q.table r.table s.table
     fuel p.scalar q.scalar r.scalar s.scalar
 
@@ -614,7 +614,7 @@ private noncomputable def addPreparedDigit (p : Coordinates) (table : Vector Pre
 
 /-- Read both variable digits from one table during the shared doubling chain. -/
 private noncomputable def preparedChain (window : Window) (table : Vector Prepared 8)
-    (pn qn : Bool) (rt st : Vector Coordinates window.entries) :
+    (pn qn : Bool) (rt st : Vector Coordinates window.tableSize) :
     Nat → WordPair → WordPair → WordPair → WordPair → Coordinates
   | 0, _, _, _, _ => Coords.infinity
   | fuel + 1, p, q, r, s =>
@@ -637,7 +637,7 @@ private noncomputable def addPackedPrepared (p : Coordinates) (table : Vector Pr
 
 /-- Combine adjacent doublings when the intervening digits are zero. -/
 private noncomputable def packedChain (window : Window) (table : Vector Prepared 8)
-    (pn qn : Bool) (rt st : Vector Coordinates window.entries) :
+    (pn qn : Bool) (rt st : Vector Coordinates window.tableSize) :
     Nat → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → UInt64 → UInt64 → Coordinates
   | 0, _, _, _, _, _, _, _, _ => Coords.infinity
@@ -672,20 +672,20 @@ private noncomputable def digitValue {n : Nat} : Option (Digit n) → Int
 
 /-- The signed digit with natural-number quotient and remainder. -/
 private noncomputable def recode (window : Window) (k : Nat) :
-    Nat × Option (Digit window.entries) :=
+    Nat × Option (Digit window.tableSize) :=
   if he : k % 2 = 0 then (k / 2, none)
   else
-    let r := k % (4 * window.entries)
+    let r := k % (4 * window.tableSize)
     have hpar : r % 2 = k % 2 := Nat.mod_mod_of_dvd k (by cases window <;> decide)
-    if hr : r < 2 * window.entries then ((k - r) / 2, some (⟨r / 2, by omega⟩, false))
-    else ((k + (4 * window.entries - r)) / 2,
-      some (⟨(4 * window.entries - r) / 2, by
-        have hstrict : 2 * window.entries < r := by
+    if hr : r < 2 * window.tableSize then ((k - r) / 2, some (⟨r / 2, by omega⟩, false))
+    else ((k + (4 * window.tableSize - r)) / 2,
+      some (⟨(4 * window.tableSize - r) / 2, by
+        have hstrict : 2 * window.tableSize < r := by
           by_contra! h
-          have hr' : r = 2 * window.entries := by omega
+          have hr' : r = 2 * window.tableSize := by omega
           rw [hr'] at hpar
           omega
-        have hsize : 0 < window.entries := by cases window <;> decide
+        have hsize : 0 < window.tableSize := by cases window <;> decide
         omega⟩, true))
 
 private theorem word_shift_right (x : UInt64) : (x >>> 1).toNat = x.toNat / 2 := by
@@ -707,7 +707,7 @@ private theorem word_half_lo (w : WordPair) :
   omega
 
 private theorem window_pivot (window : Window) :
-    window.pivot.toNat = 2 * window.entries := by
+    window.pivot.toNat = 2 * window.tableSize := by
   cases window <;> decide
 
 private theorem mul_mod_radix (a b k : Nat) (hd : k ∣ 2^64) :
@@ -716,7 +716,7 @@ private theorem mul_mod_radix (a b k : Nat) (hd : k ∣ 2^64) :
   rw [ht, Nat.mul_left_comm b, Nat.add_mul_mod_self_left]
 
 private theorem word_low (window : Window) (w : WordPair) :
-    (w.lo &&& window.mask).toNat = w.toNat % (4 * window.entries) := by
+    (w.lo &&& window.mask).toNat = w.toNat % (4 * window.tableSize) := by
   have h := UInt64.toNat_and w.lo window.mask
   cases window with
   | width5 =>
@@ -743,11 +743,11 @@ private theorem WordPair.half_hi_bound (w : WordPair) : w.half.hi.toNat + 1 < 2^
   omega
 
 private theorem WordPair.roundDown_toNat (window : Window) (w : WordPair) :
-    (w.roundDown window.pivot).toNat = w.toNat - w.toNat % (2 * window.entries) := by
+    (w.roundDown window.pivot).toNat = w.toNat - w.toNat % (2 * window.tableSize) := by
   change (w.lo - w.lo % window.pivot).toNat + w.hi.toNat * 2^64 =
-    w.lo.toNat + w.hi.toNat * 2^64 - (w.lo.toNat + w.hi.toNat * 2^64) % (2 * window.entries)
+    w.lo.toNat + w.hi.toNat * 2^64 - (w.lo.toNat + w.hi.toNat * 2^64) % (2 * window.tableSize)
   rw [Base.Uint64.toNat_sub_mod, window_pivot, mul_mod_radix _ _ _ (by cases window <;> decide)]
-  have := Nat.mod_le w.lo.toNat (2 * window.entries)
+  have := Nat.mod_le w.lo.toNat (2 * window.tableSize)
   omega
 
 private theorem WordPair.addWord_toNat (w : WordPair) (a : UInt64)
@@ -775,19 +775,19 @@ private theorem WordPair.addWord_toNat (w : WordPair) (a : UInt64)
 private theorem recodeWords_eq (window : Window) (w : WordPair) :
     Prod.map WordPair.toNat id (recodeWords window w) = recode window w.toNat := by
   unfold recodeWords recode
-  have hdiv : 2 ∣ 4 * window.entries := by cases window <;> decide
+  have hdiv : 2 ∣ 4 * window.tableSize := by cases window <;> decide
   simp only [word_low, Nat.mod_mod_of_dvd w.toNat hdiv]
   split
   · simp only [Prod.map, id, WordPair.half_toNat]
   · split
     · simp only [Prod.map, id, WordPair.roundDown_toNat, WordPair.half_toNat]
       congr 1
-      cases window <;> simp only [Window.entries] at * <;> omega
+      cases window <;> simp only [Window.tableSize] at * <;> omega
     · have hb : (w.half.roundDown window.pivot).hi.toNat + 1 < 2^64 := w.half_hi_bound
       simp only [Prod.map, id, WordPair.addWord_toNat _ _ hb, WordPair.roundDown_toNat,
         WordPair.half_toNat, window_pivot]
       congr 1
-      cases window <;> simp only [Window.entries] at * <;> omega
+      cases window <;> simp only [Window.tableSize] at * <;> omega
 
 private theorem recodeWords_scalar (window : Window) (w : WordPair) :
     (recodeWords window w).1.toNat = (recode window w.toNat).1 :=
@@ -800,16 +800,16 @@ private theorem recodeWords_digit (window : Window) (w : WordPair) :
 /-- One recoding step removes a signed digit and divides the rest by two. -/
 private theorem recode_eq (window : Window) (k : Nat) :
     (k : Int) = 2 * (recode window k).1 + digitValue (recode window k).2 := by
-  have hmod : (k % (4 * window.entries)) % 2 = k % 2 :=
+  have hmod : (k % (4 * window.tableSize)) % 2 = k % 2 :=
     Nat.mod_mod_of_dvd k (by cases window <;> decide)
-  cases window <;> simp only [Window.entries] at hmod
+  cases window <;> simp only [Window.tableSize] at hmod
   all_goals
     unfold recode
     split
     · simp only [digitValue]
       omega
     · dsimp only
-      split <;> simp only [digitValue, Bool.false_eq_true, ↓reduceIte, Window.entries] <;> omega
+      split <;> simp only [digitValue, Bool.false_eq_true, ↓reduceIte, Window.tableSize] <;> omega
 
 /-- Recoding reduces a bound by a power of two by one bit. -/
 private theorem recode_next_le (window : Window) (k m : Nat) (hk : k ≤ 2 ^ (m + 1)) :
@@ -826,7 +826,7 @@ private theorem recode_next_le (window : Window) (k m : Nat) (hk : k ≤ 2 ^ (m 
       omega
     · rename_i hr
       cases window
-      · simp only [Window.entries] at hr ⊢
+      · simp only [Window.tableSize] at hr ⊢
         by_cases hm : 4 ≤ m
         · have hpow : 2 ^ m = 16 * 2 ^ (m - 4) := calc
             _ = 2 ^ (4 + (m - 4)) := congrArg (2 ^ ·) (by omega)
@@ -835,7 +835,7 @@ private theorem recode_next_le (window : Window) (k m : Nat) (hk : k ≤ 2 ^ (m 
           omega
         · have hsmall : 2 ^ m ≤ 8 := Nat.pow_le_pow_right (by decide) (show m ≤ 3 by omega)
           omega
-      · simp only [Window.entries] at hr ⊢
+      · simp only [Window.tableSize] at hr ⊢
         by_cases hm : 13 ≤ m
         · have hpow : 2 ^ m = 8192 * 2 ^ (m - 13) := calc
             _ = 2 ^ (13 + (m - 13)) := congrArg (2 ^ ·) (by omega)
@@ -1704,7 +1704,7 @@ private noncomputable def selectedTable (table : Vector Coordinates 8) (phi nega
   table.map (fun p => signedPoint negative (selectedPoint phi p))
 
 private noncomputable def decodeDigit (window : Window) (digit : UInt64) :
-    Option (Digit window.entries) :=
+    Option (Digit window.tableSize) :=
   if digit == 0 then none else some (packedIndex window digit, digit >= window.pivot)
 
 private theorem low_bit_eq (word : UInt64) : (word &&& 1 == 0) = decide (word.toNat % 2 = 0) := by
@@ -1714,7 +1714,7 @@ private theorem low_bit_eq (word : UInt64) : (word &&& 1 == 0) = decide (word.to
   rw [Nat.and_two_pow_sub_one_eq_mod]
 
 private theorem window_mask_succ (window : Window) :
-    (window.mask + 1).toNat = 4 * window.entries := by
+    (window.mask + 1).toNat = 4 * window.tableSize := by
   cases window <;> decide
 
 private theorem packedIndex_pos (window : Window) (digit : UInt64)
@@ -1726,9 +1726,9 @@ private theorem packedIndex_pos (window : Window) (digit : UInt64)
   exact Nat.mod_eq_of_lt (by omega)
 
 private theorem packedIndex_neg (window : Window) (digit : UInt64)
-    (h : ¬ digit < window.pivot) (hlt : digit.toNat < 4 * window.entries)
+    (h : ¬ digit < window.pivot) (hlt : digit.toNat < 4 * window.tableSize)
     (ho : digit.toNat % 2 ≠ 0) :
-    (packedIndex window digit).val = (4 * window.entries - digit.toNat) / 2 := by
+    (packedIndex window digit).val = (4 * window.tableSize - digit.toNat) / 2 := by
   unfold packedIndex
   simp only [h, ↓reduceIte, word_shift_right]
   have hd : digit ≤ window.mask + 1 := UInt64.le_iff_toNat_le.mpr (by
@@ -1743,12 +1743,12 @@ private theorem recodeRaw_eq (window : Window) (w : WordPair) :
     let raw := recodeRaw window w.lo w.hi
     let old := recodeWords window w
     raw.lo = old.1.lo ∧ raw.hi = old.1.hi ∧ decodeDigit window raw.digit = old.2 := by
-  have hlt : (w.lo &&& window.mask).toNat < 4 * window.entries := by
+  have hlt : (w.lo &&& window.mask).toNat < 4 * window.tableSize := by
     rw [word_low window w]; exact Nat.mod_lt _ (by cases window <;> decide)
   unfold recodeRaw recodeWords
   dsimp only
   have hp : (w.lo &&& window.mask) < window.pivot ↔
-      (w.lo &&& window.mask).toNat < 2 * window.entries := by
+      (w.lo &&& window.mask).toNat < 2 * window.tableSize := by
     rw [UInt64.lt_iff_toNat_lt, window_pivot]
   simp only [low_bit_eq]
   by_cases he : (w.lo &&& window.mask).toNat % 2 = 0
@@ -1764,7 +1764,7 @@ private theorem recodeRaw_eq (window : Window) (w : WordPair) :
         WordPair.half, WordPair.roundDown, decodeDigit, beq_iff_eq, hd, hsign]
       refine ⟨rfl, rfl, congrArg some (Prod.ext (Fin.ext ?_) rfl)⟩
       exact packedIndex_pos window (w.lo &&& window.mask) hs
-    · have hn : ¬ (w.lo &&& window.mask).toNat < 2 * window.entries := mt hp.mpr hs
+    · have hn : ¬ (w.lo &&& window.mask).toNat < 2 * window.tableSize := mt hp.mpr hs
       have hsign : window.pivot ≤ (w.lo &&& window.mask) := UInt64.le_iff_toNat_le.mpr (by
         rw [window_pivot]; omega)
       simp only [he, hs, hn, decide_false, Bool.false_eq_true, ↓reduceIte,
@@ -1789,7 +1789,7 @@ private theorem addGenerator_eq (p q : Coordinates) (negative : Bool) :
       simp only [Coords.add, hone, ↓reduceIte, Montgomery.square_eq_mul, hassoc]
 
 private theorem addPacked_eq (p : Coordinates) (window : Window)
-    (table : Vector Coordinates window.entries) (digit : UInt64) :
+    (table : Vector Coordinates window.tableSize) (digit : UInt64) :
     addPacked p window table digit = addDigit p table (decodeDigit window digit) := by
   unfold addPacked decodeDigit
   simp only [addGenerator_eq]
@@ -2520,8 +2520,8 @@ private theorem addGenerator_eq_signedPoint (p q : Coordinates) (neg : Bool) :
 
 private theorem addPackedFixed_agrees
     {z : Montgomery} (hz : z ≠ 0) (window : Window)
-    {t : Vector Coordinates window.entries}
-    (ht : ∀ i : Fin window.entries, OnCurve t[i.val])
+    {t : Vector Coordinates window.tableSize}
+    (ht : ∀ i : Fin window.tableSize, OnCurve t[i.val])
     {p q : Coordinates} (hp : PointAgreement (restoreZ z p) q) (digit : UInt64) :
     PointAgreement (restoreZ z (addPackedFixed z p window t digit))
       (addPacked q window t digit) := by
@@ -3531,7 +3531,7 @@ private theorem commonJointTable_spec {p : Coordinates} {P : curve.Point}
 end
 
 private noncomputable def jointChainSingle (window : Window) (z : Montgomery)
-    (table : Vector JointEntry 6) (rt st : Vector Coordinates window.entries) :
+    (table : Vector JointEntry 6) (rt st : Vector Coordinates window.tableSize) :
     Nat → WordPair → WordPair → WordPair → WordPair → Coordinates
   | 0, _, _, _, _ => Coords.infinity
   | n+1, a, b, c, d =>
@@ -3554,7 +3554,7 @@ private theorem recodeJoint_even (a b : WordPair)
   simp only [recodeJoint, h, ↓reduceIte]
 
 private theorem jointChainSingle_even (window : Window) (z : Montgomery)
-    (table : Vector JointEntry 6) (rt st : Vector Coordinates window.entries)
+    (table : Vector JointEntry 6) (rt st : Vector Coordinates window.tableSize)
     (n : Nat) (a b c d : WordPair) (h : ((a.lo ||| b.lo ||| c.lo ||| d.lo) &&& 1) == 0) :
     jointChainSingle window z table rt st (n+1) a b c d =
       double (jointChainSingle window z table rt st n
@@ -3594,7 +3594,7 @@ private theorem signedHalf_twice (lo hi : UInt64) :
   omega
 
 private theorem addPackedFixed_represents {z : Montgomery} (hz : z ≠ 0)
-    (window : Window) {t : Vector Coordinates window.entries}
+    (window : Window) {t : Vector Coordinates window.tableSize}
     {p : Coordinates} {P Q : curve.Point} (hp : Represents (restoreZ z p) P)
     (ht : TableSpec t Q) (d : UInt64) :
     Represents (restoreZ z (addPackedFixed z p window t d))
@@ -3638,7 +3638,7 @@ private theorem jointChainSingle_represents
     -- The denominator `z` of the joint table is nonzero.
     {z : Montgomery} (hz : z ≠ 0)
     -- The joint table and the two fixed tables.
-    {table : Vector JointEntry 6} {rt st : Vector Coordinates window.entries}
+    {table : Vector JointEntry 6} {rt st : Vector Coordinates window.tableSize}
     -- With `z`, the joint table holds the basis multiples of `P`, in each rotation and sign.
     {P G H : curve.Point} (ht : JointTableSpec z table P)
     -- The fixed table `rt` holds the odd multiples of `G`.
@@ -3755,7 +3755,7 @@ private theorem jointAdd_agrees
     -- The denominator `z` of the joint table is nonzero.
     {z : Montgomery} (hz : z ≠ 0)
     -- The joint table and the two fixed tables.
-    {t : Vector JointEntry 6} {rt st : Vector Coordinates window.entries}
+    {t : Vector JointEntry 6} {rt st : Vector Coordinates window.tableSize}
     -- With `z`, the joint table holds the basis multiples of `B`, in each rotation and sign.
     {B R S : curve.Point} (ht : JointTableSpec z t B)
     -- The fixed table `rt` holds the odd multiples of `R`.
@@ -3781,7 +3781,7 @@ private theorem jointAdd_agrees
     (addPackedFixed_represents hz window (addPackedFixed_represents hz window hb hr dr) hs ds)
 
 private theorem packedJointChain_agrees (window : Window) {z : Montgomery} (hz : z ≠ 0)
-    {t : Vector JointEntry 6} {rt st : Vector Coordinates window.entries}
+    {t : Vector JointEntry 6} {rt st : Vector Coordinates window.tableSize}
     {B R S : curve.Point} (ht : JointTableSpec z t B) (hr : TableSpec rt R) (hs : TableSpec st S)
     (fuel : Nat) (a b c d : WordPair) :
     PointAgreement
@@ -3993,7 +3993,7 @@ private theorem addPreparedDigit_eq (p : Coordinates) (table : Vector Coordinate
     rw [signedPoint_twice]
 
 private theorem preparedChain_eq (window : Window) (table : Vector Coordinates 8)
-    (pn qn : Bool) (rt st : Vector Coordinates window.entries)
+    (pn qn : Bool) (rt st : Vector Coordinates window.tableSize)
     (fuel : Nat) (a b c d : WordPair) :
     preparedChain window (table.map prepare) pn qn rt st fuel a b c d =
       chainWordsFor window (selectedTable table false pn) (selectedTable table true qn)
@@ -4019,7 +4019,7 @@ private theorem addPackedPrepared_eq (p : Coordinates) (table : Vector Prepared 
 -- The single-step chain models each grouped doubling.
 
 private noncomputable def packedChainSingle (window : Window) (table : Vector Prepared 8)
-    (pn qn : Bool) (rt st : Vector Coordinates window.entries) :
+    (pn qn : Bool) (rt st : Vector Coordinates window.tableSize) :
     Nat → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → UInt64 → UInt64 → Coordinates
   | 0, _, _, _, _, _, _, _, _ => Coords.infinity
@@ -4035,7 +4035,7 @@ private noncomputable def packedChainSingle (window : Window) (table : Vector Pr
     addPacked (addPacked acc window rt dc) window st dd
 
 private theorem packedChainSingle_eq (window : Window) (table : Vector Prepared 8) (pn qn : Bool)
-    (rt st : Vector Coordinates window.entries) (fuel : Nat) (a b c d : WordPair) :
+    (rt st : Vector Coordinates window.tableSize) (fuel : Nat) (a b c d : WordPair) :
     packedChainSingle window table pn qn rt st fuel a.lo a.hi b.lo b.hi c.lo c.hi d.lo d.hi =
       preparedChain window table pn qn rt st fuel a b c d := by
   induction fuel generalizing a b c d with
@@ -4056,7 +4056,7 @@ private theorem packedChain_even
     -- A window, the prepared table and the signs of the two components.
     (window : Window) (table : Vector Prepared 8) (pn qn : Bool)
     -- The two fixed tables, and the number `n` of steps after the first.
-    (rt st : Vector Coordinates window.entries) (n : Nat)
+    (rt st : Vector Coordinates window.tableSize) (n : Nat)
     -- Four scalars, each in two words.
     (a b c d : Recoded)
     -- All four scalars are even.
@@ -4076,7 +4076,7 @@ private theorem packedChain_even
     addPacked, beq_self_eq_true, ↓reduceIte]
 
 private theorem packedChain_eq_single (window : Window) (table : Vector Prepared 8) (pn qn : Bool)
-    (rt st : Vector Coordinates window.entries) (fuel : Nat)
+    (rt st : Vector Coordinates window.tableSize) (fuel : Nat)
     (a0 a1 b0 b1 c0 c1 d0 d1 : UInt64) :
     packedChain window table pn qn rt st fuel a0 a1 b0 b1 c0 c1 d0 d1 =
       packedChainSingle window table pn qn rt st fuel a0 a1 b0 b1 c0 c1 d0 d1 := by
@@ -4356,7 +4356,7 @@ private theorem packedChain_even_step
     -- A window, the prepared table and the signs of the two components.
     (window : Window) (table : Vector Prepared 8) (pn qn : Bool)
     -- The two fixed tables, and the number `n` of steps after the first.
-    (rt st : Vector Coordinates window.entries) (n : Nat)
+    (rt st : Vector Coordinates window.tableSize) (n : Nat)
     -- Four scalars, each in two words.
     (a b c d : WordPair)
     -- All four scalars are even.
@@ -4382,11 +4382,11 @@ private theorem packedCommonChain_agrees
     -- Each entry carries the denominator 1 and, with `z`, lies on the curve.
     (ht : ∀ i : Fin 8, t[i.val].z = 1 ∧ OnCurve (restoreZ z t[i.val]))
     -- The signs of the two components, and the two fixed tables.
-    (pn qn : Bool) (rt st : Vector Coordinates window.entries)
+    (pn qn : Bool) (rt st : Vector Coordinates window.tableSize)
     -- Each entry of the first fixed table lies on the curve.
-    (hr : ∀ i : Fin window.entries, OnCurve rt[i.val])
+    (hr : ∀ i : Fin window.tableSize, OnCurve rt[i.val])
     -- Each entry of the second fixed table lies on the curve.
-    (hs : ∀ i : Fin window.entries, OnCurve st[i.val])
+    (hs : ∀ i : Fin window.tableSize, OnCurve st[i.val])
     -- The number of steps, and the four scalars in two words each.
     (fuel : Nat) (a0 a1 b0 b1 c0 c1 d0 d1 : UInt64) :
     -- With `z`, the shared-denominator chain agrees with the chain on the table with `z` restored.
@@ -4490,7 +4490,7 @@ private theorem chain_spec
     -- The window and the number `fuel` of steps are given.
     (window : Window) (fuel : Nat)
     -- The streams `p`, `q`, `r` and `s` each hold a scalar with its table of odd multiples.
-    (p q : Stream 8) (r s : Stream window.entries)
+    (p q : Stream 8) (r s : Stream window.tableSize)
     -- The table of `p` holds the odd multiples of `P`.
     (P Q R S : curve.Point) (hp : TableSpec p.table P)
     -- The table of `q` holds the odd multiples of `Q`.

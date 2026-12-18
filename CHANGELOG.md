@@ -5198,6 +5198,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the size of the table of odd multiples of a window of the secp256k1 multiplication gets a name that says what it holds ([#6719](https://github.com/ethereum/EthLib/pull/6719)).
+  `Secp256k1.MulAdd.Window.entries` → `Secp256k1.MulAdd.Window.tableSize` (`Cryptography/Secp256k1/MulAdd.lean`): one entry per positive odd digit, 8 for the 5-bit window and 4096 for the 14-bit window.
+  The definitions and the statements of the lemmas are unchanged up to this name, and no Python name changes.
 - In Lean, the state of a running block body and the builder of its block access list take the names of what they hold, and EIP-7928's own names ([#6704](https://github.com/ethereum/EthLib/pull/6704)).
   `BlockAccessIndex` (new, `Execution/Blocks/BlockAccessList.lean`) is the EIP's 32-bit block access index, and types the builder's position, the keys of the change maps of `AccountRecord` and the field of each change entry.
   The fields `StorageChange.index`, `BalanceChange.index`, `NonceChange.index` and `CodeChange.index` become `blockAccessIndex`; their JSON keys stay `index`.
