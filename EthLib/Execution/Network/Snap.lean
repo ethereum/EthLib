@@ -399,7 +399,7 @@ def readPath (bytes : ByteArray) : Except SnapError TriePath :=
   -- It is read as `HP(x, t)` of Appendix C of the Yellow Paper, and its leaf flag `t` is dropped.
   else if bytes.size < 32 then
     match Trie.compactToNibbleList bytes with
-    | .ok (path, _) => .ok path
+    | .ok decoded => .ok decoded.path
     | .error e => .error (.compactPath e)
   -- A path of more than 32 bytes is an error.
   else .error (.pathLength bytes.size)

@@ -284,7 +284,7 @@ theorem repaid_repay (meter : StateGasMeter) : meter.repay.Repaid := by
 
 /-- A child that never ran gives the caller back its meter, with the gas the call passed on. -/
 theorem cancel_enter (meter : StateGasMeter) (gas : Nat) :
-    cancel (meter.enter gas).1 (meter.enter gas).2 =
+    cancel (meter.enter gas).caller (meter.enter gas).child =
       { meter with gasLeft := meter.gasLeft + gas } := by
   simp only [enter, drain, cancel, start, Nat.zero_add]
 
@@ -305,7 +305,7 @@ theorem stateGasUsed_absorb_sub (caller child : StateGasMeter) (succeeded : Bool
 The child got the whole reservoir of the caller, and committed nothing. -/
 theorem stateGasUsed_absorb (meter child : StateGasMeter) (gas : Nat) (succeeded : Bool)
     (grant : child.grant = meter.reservoir) (committed : child.committed = 0) :
-    (absorb (meter.enter gas).1 child succeeded).stateGasUsed =
+    (absorb (meter.enter gas).caller child succeeded).stateGasUsed =
       meter.stateGasUsed + child.stateGasUsed := by
   -- Entering the call moves the whole reservoir of the caller to the child.
   rw [stateGasUsed_absorb_sub, grant, committed]
