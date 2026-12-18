@@ -134,7 +134,7 @@ theorem encodeEre_ok_iff {ere : Ere} :
       ∀ runs, ereRuns ere.blocks = .ok runs →
         -- each record before the index has fewer than `2^32` data bytes,
         (∀ record ∈ ereFrontRecords ere runs, record.data.size < 2 ^ 32) ∧
-        -- and so has the index, of 24 bytes plus 8 per offset.
+        -- and the index, of 24 bytes plus 8 per offset, has fewer too.
         24 + 8 * (ereOffsets ere runs).flatten.length < 2 ^ 32 := by
   by_cases start : ere.startingNumber < 2 ^ 64
   · simp only [encodeEre, start, ↓reduceIte, true_and, Base.bind_ok_iff, Base.mapError_ok_iff]
