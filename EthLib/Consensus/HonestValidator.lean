@@ -141,6 +141,16 @@ instance : ToString ValidatorDutyError where
 
 /-! ## Assignments -/
 
+/-- The committee of a validator in an epoch, with the index and the slot of the committee. -/
+structure CommitteeAssignment where
+  /-- The validators of the committee, in order. -/
+  committee : Array ValidatorIndex
+  /-- The index of the committee in its slot. -/
+  committeeIndex : CommitteeIndex
+  /-- The slot of the committee. -/
+  slot : Slot
+  deriving DecidableEq, Repr
+
 /-- The first committee of some slots and indices that holds a validator.
 
 It comes with its index and its slot.
@@ -152,15 +162,14 @@ Each committee is cut with the given count of committees per slot.
 A caller computes the shuffle and the count once, for all the committees of an epoch. -/
 def findCommitteeOf (preset : Preset) (validatorIndex : ValidatorIndex) (perSlot : UInt64)
     (active : Array ValidatorIndex) (shuffled : Array UInt64) :
-    List (Slot × CommitteeIndex) →
-      Except ValidatorDutyError (Option (Array ValidatorIndex × CommitteeIndex × Slot))
+    List (Slot × CommitteeIndex) → Except ValidatorDutyError (Option CommitteeAssignment)
   -- No listed committee holds the validator.
   | [] => return none
   | (slot, index) :: rest => do
     -- The committee of the index at the slot, cut from the shuffle with the count per slot.
     let committee ← (beaconCommitteeOf preset slot index perSlot active shuffled).mapError .accessor
     -- The first committee that holds the validator gives the answer, with its index and slot.
-    if validatorIndex ∈ committee then return some (committee, index, slot)
+    if validatorIndex ∈ committee then return some { committee, committeeIndex := index, slot }
     -- Otherwise the search goes on with the rest.
     findCommitteeOf preset validatorIndex perSlot active shuffled rest
 
@@ -188,7 +197,7 @@ It fails too when the next epoch, the first slot or that slot plus an epoch over
 The committees share one shuffle of the active validators, computed at most once per call. -/
 def getCommitteeAssignment (state : BeaconState preset fork) (epoch : Epoch)
     (validatorIndex : ValidatorIndex) :
-    Except ValidatorDutyError (Option (Array ValidatorIndex × CommitteeIndex × Slot)) := do
+    Except ValidatorDutyError (Option CommitteeAssignment) := do
   -- Let `e` be the epoch asked, and `n = c + 1` for the current epoch `c`.
   let nextEpoch ← (addChecked (getCurrentEpoch state) 1).mapError .arith
   -- `e ≤ n`, since the committees of later epochs are not known yet.
@@ -209,7 +218,8 @@ def getCommitteeAssignment (state : BeaconState preset fork) (epoch : Epoch)
       | .error _ =>
         positions.findSomeM? fun position => do
           let committee ← (getBeaconCommittee state position.1 position.2).mapError .accessor
-          return if validatorIndex ∈ committee then some (committee, position.2, position.1)
+          return if validatorIndex ∈ committee then
+              some { committee, committeeIndex := position.2, slot := position.1 }
             else none
   -- An epoch after `n` is an error.
   else throw (.epochTooFar epoch nextEpoch)

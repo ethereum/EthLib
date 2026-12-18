@@ -188,29 +188,49 @@ def SigningRequest.attestationData? {preset : Preset} :
   | .attestation _ data => some data
   | _ => none
 
+/-- A block that a call asks to sign: its key, its slot and its signing root. -/
+structure RequestedBlock where
+  /-- The public key that signs the block. -/
+  pubkey : BLSPubkey
+  /-- The slot of the block. -/
+  slot : Slot
+  /-- The signing root of the request. -/
+  signingRoot : Root
+  deriving DecidableEq, Repr
+
+/-- A vote that a call asks to sign: its key, its attestation data and its signing root. -/
+structure RequestedVote where
+  /-- The public key that signs the vote. -/
+  pubkey : BLSPubkey
+  /-- The attestation data of the vote. -/
+  data : AttestationData
+  /-- The signing root of the request. -/
+  signingRoot : Root
+  deriving DecidableEq, Repr
+
 /-- The key, the slot and the root of a block that a call names, if it names one. -/
 def blockOfCall? (preset : Preset) (config : Config) (identifier : String) (document : Json) :
-    Option (BLSPubkey × Slot × Root) := do
+    Option RequestedBlock := do
   -- The request, the key of the path, the slot of a block kind and the signing root.
   let request ← (SigningRequest.ofJson preset document).toOption
   let pubkey ← readIdentifier identifier
   let slot ← request.blockSlot?
-  let root ← (requestSigningRoot config request).toOption
-  return (pubkey, slot, root)
+  let signingRoot ← (requestSigningRoot config request).toOption
+  return { pubkey, slot, signingRoot }
 
 /-- The key, the data and the root of a vote that a call names, if it names one. -/
 def voteOfCall? (preset : Preset) (config : Config) (identifier : String) (document : Json) :
-    Option (BLSPubkey × AttestationData × Root) := do
+    Option RequestedVote := do
   -- The request, the key of the path, the data of an attestation and the signing root.
   let request ← (SigningRequest.ofJson preset document).toOption
   let pubkey ← readIdentifier identifier
   let data ← request.attestationData?
-  let root ← (requestSigningRoot config request).toOption
-  return (pubkey, data, root)
+  let signingRoot ← (requestSigningRoot config request).toOption
+  return { pubkey, data, signingRoot }
 
 /-- The blocks that a run of calls signs under the rule of EIP-3076, in order. -/
 def signedBlocks (preset : Preset) (config : Config) :
-    SignerState → List (String × Json) → List (BLSPubkey × Slot × Root)
+    (state : SignerState) → (calls : List (String × Json)) → List RequestedBlock
   | _, [] => []
   | state, (identifier, document) :: rest =>
     -- Each call in turn, on the state that the call before it left.
@@ -223,7 +243,7 @@ def signedBlocks (preset : Preset) (config : Config) :
 
 /-- The votes that a run of calls signs under the rule of EIP-3076, in order. -/
 def signedVotes (preset : Preset) (config : Config) :
-    SignerState → List (String × Json) → List (BLSPubkey × AttestationData × Root)
+    (state : SignerState) → (calls : List (String × Json)) → List RequestedVote
   | _, [] => []
   | state, (identifier, document) :: rest =>
     -- Each call in turn, on the state that the call before it left.

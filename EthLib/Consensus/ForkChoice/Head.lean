@@ -79,11 +79,19 @@ def computeProposerScore (config : Config) (state : BeaconState preset fork) :
   calculateCommitteeFraction state config.PROPOSER_SCORE_BOOST
 
 /-- A node with its weight and its tiebreaker. -/
-abbrev WeightedNode := ForkChoiceNode × Gwei × UInt8
+structure WeightedNode where
+  /-- The node of the fork-choice tree that is weighed. -/
+  node : ForkChoiceNode
+  /-- The weight that the store gives the node. -/
+  weight : Gwei
+  /-- The tiebreaker of the payload status of the node, `0` before Gloas. -/
+  tiebreaker : UInt8
+  deriving DecidableEq, Repr
 
 /-- The order of weighted nodes: by weight, then by root as bytes, then by tiebreaker. -/
 def compareWeighted : WeightedNode → WeightedNode → Ordering :=
-  compareLex (compareOn (·.2.1)) (compareLex (compareOn (·.1.root)) (compareOn (·.2.2)))
+  compareLex (compareOn (·.weight))
+    (compareLex (compareOn (·.node.root)) (compareOn (·.tiebreaker)))
 
 instance : Std.TransCmp compareWeighted :=
   inferInstanceAs
@@ -104,7 +112,7 @@ def chooseHeaviest : List WeightedNode → Option ForkChoiceNode
   -- Gasper breaks ties by the hash of the block header; the root as bytes plays that role here.
   --
   -- From Gloas the tiebreaker of the payload status breaks a tie that remains, as EIP-7732 says.
-  | first :: rest => some (rest.foldl heavier first).1
+  | first :: rest => some (rest.foldl heavier first).node
 
 /-- The latest votes that count in a state, grouped by the node that each one supports.
 
@@ -411,7 +419,10 @@ def tiebreaker (node : ForkChoiceNode) : Except ForkChoiceError UInt8 :=
 def weighNode (tally : Except ForkChoiceError VoteTally) (node : ForkChoiceNode) :
     Except ForkChoiceError WeightedNode :=
   -- The node, its weight and its tiebreaker.
-  return (node, ← store.getWeight config tally node, ← store.tiebreaker config node)
+  return {
+    node
+    weight := ← store.getWeight config tally node
+    tiebreaker := ← store.tiebreaker config node }
 
 /-- The heaviest child of a node among the given nodes, by weight, then root, then tiebreaker.
 

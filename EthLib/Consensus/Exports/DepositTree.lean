@@ -94,7 +94,8 @@ abbrev DepositTreeValue := List PyValue × Nat × Option (Hash32 × UInt64)
 
 /-- The value of a deposit tree. -/
 def depositTreeToValue (tree : DepositTree) : DepositTreeValue :=
-  (depositMerkleTreeItems tree.tree, tree.mixInLength, tree.finalizedExecutionBlock)
+  (depositMerkleTreeItems tree.tree, tree.mixInLength,
+    tree.finalizedExecutionBlock.map fun block => (block.hash, block.height))
 
 /--
 The deposit tree of a value, if the operations on deposit trees can build it.
@@ -116,7 +117,10 @@ def depositTreeOfValue (value : DepositTreeValue) : Result DepositTree := do
     rejectArgument none s!"a tree holds fewer than 2^{DEPOSIT_CONTRACT_TREE_DEPTH} deposits"
   if finalized ≠ 0 ∧ finalizedExecutionBlock.isNone then
     rejectArgument none "a tree with finalized deposits has a finalized block"
-  return { tree, mixInLength, finalizedExecutionBlock }
+  return {
+    tree
+    mixInLength
+    finalizedExecutionBlock := finalizedExecutionBlock.map fun (hash, height) => { hash, height } }
 
 /-- A snapshot as the tuple of its fields, in order. -/
 abbrev DepositTreeSnapshotValue := List Hash32 × Hash32 × UInt64 × Hash32 × UInt64

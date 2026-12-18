@@ -28,7 +28,7 @@ private theorem attesterDuty_some {state : BeaconState preset fork} {epoch : Epo
     (computed : attesterDuty state epoch index = .ok (some duty)) :
     -- The validator is assigned to a committee at the index and the slot of the duty.
     ∃ committee, getCommitteeAssignment state epoch index =
-        .ok (some (committee, duty.committeeIndex, duty.slot)) ∧
+        .ok (some { committee, committeeIndex := duty.committeeIndex, slot := duty.slot }) ∧
       -- The duty names the validator.
       duty.validatorIndex = index ∧
       -- The duty has the length of the committee.
@@ -42,7 +42,7 @@ private theorem attesterDuty_some {state : BeaconState preset fork} {epoch : Epo
   obtain ⟨assignment, assigned, computed⟩ := bind_ok_iff.mp computed
   rw [mapError_ok_iff] at assigned
   match assignment, computed with
-  | some (committee, committeeIndex, slot), computed =>
+  | some { committee, committeeIndex, slot }, computed =>
     simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at computed
     subst computed
     exact ⟨committee, assigned, rfl, rfl, rfl, rfl⟩
@@ -109,7 +109,7 @@ theorem attesterDuties_complete {state : BeaconState preset fork} {epoch : Epoch
     {committeeIndex : CommitteeIndex} {slot : Slot}
     -- The validator sits in a committee of the epoch.
     (assigned :
-      getCommitteeAssignment state epoch index = .ok (some (committee, committeeIndex, slot))) :
+      getCommitteeAssignment state epoch index = .ok (some { committee, committeeIndex, slot })) :
     -- Exactly one duty names the validator.
     (duties.filter (·.validatorIndex = index)).length = 1 := by
   obtain ⟨-, found, mapped, rfl⟩ := attesterDuties_ok computed

@@ -158,9 +158,10 @@ private theorem getHeadFrom_exists
         .ok weighted := by
     refine mapM_exists_ok fun c mem => ?_
     obtain ⟨cBlock, cFound, -⟩ := held c (List.mem_filter.mp mem).1
-    obtain ⟨w, wOk⟩ := weighs c cBlock cFound
-    obtain ⟨t, tOk⟩ := breaks c cBlock cFound
-    exact ⟨(c, w, t), weighNode_ok_iff.mpr ⟨rfl, wOk, tOk⟩⟩
+    obtain ⟨weight, weightOk⟩ := weighs c cBlock cFound
+    obtain ⟨tiebreaker, tiebreakerOk⟩ := breaks c cBlock cFound
+    exact ⟨{ node := c, weight, tiebreaker },
+      weighNode_ok_iff.mpr ⟨rfl, weightOk, tiebreakerOk⟩⟩
   have heaviest : store.heaviestChild config tally nodes head =
       .ok (chooseHeaviest weighted) := by
     simp [heaviestChild, childrenOk, weightedOk, bind, Except.bind, pure, Except.pure]
@@ -168,7 +169,7 @@ private theorem getHeadFrom_exists
   cases choice : chooseHeaviest weighted with
   | none => exact ⟨head, by simp [bind, Except.bind, pure, Except.pure]⟩
   | some child =>
-    obtain ⟨key, mem, -⟩ := chooseHeaviest_some choice
+    obtain ⟨_, _, mem, -⟩ := chooseHeaviest_some choice
     obtain ⟨c, cMem, cWeighed⟩ := mapM_ok_mem weightedOk _ mem
     obtain ⟨rfl, -, -⟩ := weighNode_ok_iff.mp cWeighed
     obtain ⟨cBlock, cFound, lowerRank⟩ := held _ (List.mem_filter.mp cMem).1

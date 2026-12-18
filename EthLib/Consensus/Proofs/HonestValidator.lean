@@ -327,7 +327,8 @@ theorem findCommitteeOf_eq {state : BeaconState preset fork} {epoch : Epoch}
         -- At each position, the committee of its slot and its index is computed alone.
         let committee ← (getBeaconCommittee state position.1 position.2).mapError .accessor
         -- A committee that holds the validator is returned with its index and slot, else none.
-        return if validatorIndex ∈ committee then some (committee, position.2, position.1)
+        return if validatorIndex ∈ committee then
+            some { committee, committeeIndex := position.2, slot := position.1 }
           else none := by
   induction positions with
   | nil => rw [findCommitteeOf, List.findSomeM?_nil]
@@ -358,7 +359,8 @@ theorem getCommitteeAssignment_eq (state : BeaconState preset fork) (epoch : Epo
           -- At each position of the epoch, the committee is computed alone.
           let committee ← (getBeaconCommittee state position.1 position.2).mapError .accessor
           -- A committee that holds the validator is returned with its index and slot, else none.
-          return if validatorIndex ∈ committee then some (committee, position.2, position.1)
+          return if validatorIndex ∈ committee then
+              some { committee, committeeIndex := position.2, slot := position.1 }
             else none
       -- A later epoch is too far.
       else throw (.epochTooFar epoch nextEpoch)) := by
@@ -393,7 +395,8 @@ Its slot is in the epoch, and its index is below the committees of a slot. -/
 theorem getCommitteeAssignment_sound {state : BeaconState preset fork} {epoch : Epoch}
     {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex} {index : CommitteeIndex}
     {slot : Slot}
-    (h : getCommitteeAssignment state epoch validatorIndex = .ok (some (committee, index, slot))) :
+    (h : getCommitteeAssignment state epoch validatorIndex =
+      .ok (some { committee, committeeIndex := index, slot })) :
     computeEpochAtSlot preset slot = epoch ∧ index < getCommitteeCountPerSlot state epoch ∧
       getBeaconCommittee state slot index = .ok committee ∧ validatorIndex ∈ committee := by
   rw [getCommitteeAssignment_eq] at h
@@ -405,7 +408,7 @@ theorem getCommitteeAssignment_sound {state : BeaconState preset fork} {epoch : 
     rw [mapError_ok_iff] at computed
     by_cases member : validatorIndex ∈ committee'
     · simp only [member, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Option.some.injEq,
-        Prod.mk.injEq] at step
+        CommitteeAssignment.mk.injEq] at step
       obtain ⟨rfl, rfl, rfl⟩ := step
       exact ⟨(mem_committeePositions positioned mem).1, (mem_committeePositions positioned mem).2,
         computed, member⟩
@@ -414,7 +417,7 @@ theorem getCommitteeAssignment_sound {state : BeaconState preset fork} {epoch : 
 
 /-- An assignment is for an epoch at most one after the current epoch of its state. -/
 theorem epoch_le_of_getCommitteeAssignment {state : BeaconState preset fork} {epoch : Epoch}
-    {validatorIndex : ValidatorIndex} {assignment : Array ValidatorIndex × CommitteeIndex × Slot}
+    {validatorIndex : ValidatorIndex} {assignment : CommitteeAssignment}
     (assigned : getCommitteeAssignment state epoch validatorIndex = .ok (some assignment)) :
     epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 := by
   rw [getCommitteeAssignment_eq] at assigned
@@ -438,7 +441,8 @@ theorem getCommitteeAssignment_unique {state : BeaconState preset fork} {epoch :
     {slot : Slot}
     -- The assignment of the validator is `committee`, at `index` and `slot`.
     (assigned :
-      getCommitteeAssignment state epoch validatorIndex = .ok (some (committee, index, slot)))
+      getCommitteeAssignment state epoch validatorIndex =
+        .ok (some { committee, committeeIndex := index, slot }))
     {otherSlot : Slot} {otherIndex : CommitteeIndex} {otherCommittee : Array ValidatorIndex}
     -- The slot `otherSlot` is in the epoch.
     (otherEpoch : computeEpochAtSlot preset otherSlot = epoch)

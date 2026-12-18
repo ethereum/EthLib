@@ -109,13 +109,14 @@ theorem foldl_heavier_eq_of_maximal {first : WeightedNode} {rest : List Weighted
 /-- The choice returns the node of an element of the list, and no element is above it. -/
 theorem chooseHeaviest_some {weighted : List WeightedNode} {chosen : ForkChoiceNode}
     (found : chooseHeaviest weighted = some chosen) :
-    ∃ key, (chosen, key) ∈ weighted ∧ ∀ x ∈ weighted, (compareWeighted (chosen, key) x).isGE := by
+    ∃ weight tiebreaker, ({ node := chosen, weight, tiebreaker } : WeightedNode) ∈ weighted ∧
+      ∀ x ∈ weighted, (compareWeighted { node := chosen, weight, tiebreaker } x).isGE := by
   cases weighted with
   | nil => cases found
   | cons first rest =>
     simp only [chooseHeaviest, Option.some.injEq] at found
     subst found
-    exact ⟨_, foldl_heavier_mem first rest, foldl_heavier_ge first rest⟩
+    exact ⟨_, _, foldl_heavier_mem first rest, foldl_heavier_ge first rest⟩
 
 /-- The choice returns none only on the empty list. -/
 theorem chooseHeaviest_eq_none {weighted : List WeightedNode} :
@@ -127,7 +128,7 @@ theorem chooseHeaviest_eq_none {weighted : List WeightedNode} :
 /-- Two weighted nodes compare equal exactly when their weights, roots and tiebreakers agree. -/
 theorem compareWeighted_eq_eq_iff {a b : WeightedNode} :
     compareWeighted a b = .eq ↔
-      a.2.1 = b.2.1 ∧ a.1.root = b.1.root ∧ a.2.2 = b.2.2 := by
+      a.weight = b.weight ∧ a.node.root = b.node.root ∧ a.tiebreaker = b.tiebreaker := by
   simp only [compareWeighted, compareLex, compareOn, Ordering.then_eq_eq,
     Std.LawfulEqCmp.compare_eq_iff_eq]
 
@@ -135,7 +136,7 @@ theorem compareWeighted_eq_eq_iff {a b : WeightedNode} :
 private theorem chooseHeaviest_map_eq_of_perm {α : Type} (project : ForkChoiceNode → α)
     {weighted reordered : List WeightedNode} (perm : weighted.Perm reordered)
     (agree : ∀ a ∈ weighted, ∀ b ∈ weighted, compareWeighted a b = .eq →
-      project a.1 = project b.1) :
+      project a.node = project b.node) :
     (chooseHeaviest weighted).map project = (chooseHeaviest reordered).map project := by
   cases left : chooseHeaviest weighted with
   | none =>
@@ -148,8 +149,8 @@ private theorem chooseHeaviest_map_eq_of_perm {α : Type} (project : ForkChoiceN
       rw [chooseHeaviest_eq_none.mpr perm.eq_nil] at left
       cases left
     | some b =>
-      obtain ⟨keyA, memA, maxA⟩ := chooseHeaviest_some left
-      obtain ⟨keyB, memB, maxB⟩ := chooseHeaviest_some right
+      obtain ⟨_, _, memA, maxA⟩ := chooseHeaviest_some left
+      obtain ⟨_, _, memB, maxB⟩ := chooseHeaviest_some right
       have tied := Std.OrientedCmp.isGE_antisymm (maxA _ (perm.mem_iff.mpr memB))
         (maxB _ (perm.mem_iff.mp memA))
       exact congrArg some (agree _ memA _ (perm.mem_iff.mpr memB) tied)
@@ -165,7 +166,8 @@ theorem chooseHeaviest_root_eq_of_perm {weighted reordered : List WeightedNode}
 /-- Permuting the weighted nodes preserves the choice when tied entries name the same node. -/
 theorem chooseHeaviest_eq_of_perm {weighted reordered : List WeightedNode}
     (perm : weighted.Perm reordered)
-    (sameNode : ∀ a ∈ weighted, ∀ b ∈ weighted, compareWeighted a b = .eq → a.1 = b.1) :
+    (sameNode : ∀ a ∈ weighted, ∀ b ∈ weighted,
+      compareWeighted a b = .eq → a.node = b.node) :
     chooseHeaviest weighted = chooseHeaviest reordered := by
   simpa using chooseHeaviest_map_eq_of_perm id perm sameNode
 
@@ -173,7 +175,7 @@ theorem chooseHeaviest_eq_of_perm {weighted reordered : List WeightedNode}
 theorem chooseHeaviest_eq_of_perm_of_root_tiebreaker_injective
     {weighted reordered : List WeightedNode} (perm : weighted.Perm reordered)
     (injective : ∀ a ∈ weighted, ∀ b ∈ weighted,
-      a.1.root = b.1.root → a.2.2 = b.2.2 → a.1 = b.1) :
+      a.node.root = b.node.root → a.tiebreaker = b.tiebreaker → a.node = b.node) :
     chooseHeaviest weighted = chooseHeaviest reordered :=
   chooseHeaviest_eq_of_perm perm fun a memA b memB tied =>
     have ⟨_, sameRoot, sameTie⟩ := compareWeighted_eq_eq_iff.mp tied
@@ -183,12 +185,15 @@ theorem chooseHeaviest_eq_of_perm_of_root_tiebreaker_injective
 theorem exists_perm_chooseHeaviest_eq_some_iff {weighted : List WeightedNode}
     {chosen : ForkChoiceNode} :
     (∃ reordered, reordered.Perm weighted ∧ chooseHeaviest reordered = some chosen) ↔
-      ∃ key, (chosen, key) ∈ weighted ∧ ∀ x ∈ weighted, (compareWeighted (chosen, key) x).isGE := by
+      ∃ weight tiebreaker,
+        ({ node := chosen, weight, tiebreaker } : WeightedNode) ∈ weighted ∧
+        ∀ x ∈ weighted, (compareWeighted { node := chosen, weight, tiebreaker } x).isGE := by
   constructor
   · rintro ⟨reordered, perm, found⟩
-    obtain ⟨key, member, maximal⟩ := chooseHeaviest_some found
-    exact ⟨key, perm.mem_iff.mp member, fun x mem => maximal x (perm.mem_iff.mpr mem)⟩
-  · rintro ⟨key, member, maximal⟩
+    obtain ⟨weight, tiebreaker, member, maximal⟩ := chooseHeaviest_some found
+    exact ⟨weight, tiebreaker, perm.mem_iff.mp member,
+      fun x mem => maximal x (perm.mem_iff.mpr mem)⟩
+  · rintro ⟨_, _, member, maximal⟩
     have perm := (List.perm_cons_erase member).symm
     refine ⟨_, perm, ?_⟩
     rw [chooseHeaviest, foldl_heavier_eq_of_maximal fun x mem =>
@@ -632,9 +637,9 @@ theorem shouldApplyProposerBoost_of_not_weak {block parent : BeaconBlock preset 
 
 /-- A weighed node is the node, its weight and its tiebreaker. -/
 theorem weighNode_ok_iff {node : ForkChoiceNode} {weighed : WeightedNode} :
-    store.weighNode config tally node = .ok weighed ↔ weighed.1 = node ∧
-      store.getWeight config tally node = .ok weighed.2.1 ∧
-      store.tiebreaker config node = .ok weighed.2.2 := by
+    store.weighNode config tally node = .ok weighed ↔ weighed.node = node ∧
+      store.getWeight config tally node = .ok weighed.weight ∧
+      store.tiebreaker config node = .ok weighed.tiebreaker := by
   obtain ⟨n, w, t⟩ := weighed
   unfold weighNode
   cases store.getWeight config tally node <;> cases store.tiebreaker config node <;>
@@ -705,7 +710,7 @@ theorem getHeadFrom_mem {nodes : List ForkChoiceNode} {start head : ForkChoiceNo
         split at walk
         · rcases ih child ‹_› walk with same | mem
           · obtain ⟨children, weighted, -, hw, choice⟩ := heaviestChild_eq found
-            obtain ⟨key, mem, -⟩ := chooseHeaviest_some choice
+            obtain ⟨_, _, mem, -⟩ := chooseHeaviest_some choice
             rw [same]
             obtain ⟨source, member, pair⟩ := mapM_ok_mem hw _ mem
             obtain ⟨rfl, -⟩ := weighNode_ok_iff.mp pair
@@ -850,7 +855,7 @@ private theorem getHeadFrom_chain_reads
         · rename_i lower
           -- The chosen node is a child of the start: a pending node whose parent is the start.
           obtain ⟨children, weighted, hc, hw, choice⟩ := heaviestChild_eq chosen
-          obtain ⟨key, mem, -⟩ := chooseHeaviest_some choice
+          obtain ⟨_, _, mem, -⟩ := chooseHeaviest_some choice
           obtain ⟨source, member, pair⟩ := mapM_ok_mem hw _ mem
           obtain ⟨rfl, -⟩ := weighNode_ok_iff.mp pair
           obtain ⟨childPending, childBlock, childFound, parent⟩ :=
@@ -1127,7 +1132,7 @@ theorem getAncestor_getHeadFrom_of_gloas
         split at walk
         · rename_i lower
           obtain ⟨children, weighted, hc, hw, choice⟩ := heaviestChild_eq chosen
-          obtain ⟨key, mem, -⟩ := chooseHeaviest_some choice
+          obtain ⟨_, _, mem, -⟩ := chooseHeaviest_some choice
           obtain ⟨source, member, pair⟩ := mapM_ok_mem hw _ mem
           have same : source = child := (weighNode_ok_iff.mp pair).1.symm
           subst same
@@ -1279,7 +1284,7 @@ private theorem getHeadFrom_full_verified (gloas : .glamsterdam ≤ fork)
   refine ih child ‹_› (fun childFull => ?_) walk full
   -- A full child is the full node of a pending start, which the store has only once verified.
   obtain ⟨children, weighted, childrenOk, weightedOk, choice⟩ := Store.heaviestChild_eq found
-  obtain ⟨key, mem, -⟩ := chooseHeaviest_some choice
+  obtain ⟨_, _, mem, -⟩ := chooseHeaviest_some choice
   obtain ⟨source, member, pair⟩ := mapM_ok_mem weightedOk _ mem
   obtain ⟨rfl, -⟩ := Store.weighNode_ok_iff.mp pair
   have inChildren := (List.mem_filter.mp member).1
@@ -1352,12 +1357,13 @@ theorem heaviestChild_of_previousSlot
     current (by decide)
   have fullDecision := isPreviousSlotPayloadDecision_of_previous (status := .full) found nextOk
     current (by decide)
-  have emptyWeighed : store.weighNode config tally ⟨root, .empty⟩ = .ok (⟨root, .empty⟩, 0, 1) :=
+  have emptyWeighed : store.weighNode config tally ⟨root, .empty⟩ =
+      .ok { node := ⟨root, .empty⟩, weight := 0, tiebreaker := 1 } :=
     weighNode_ok_iff.mpr ⟨rfl, getWeight_of_payloadDecision gloas emptyDecision, by
       simp [tiebreaker, gloas, getPayloadStatusTiebreaker, emptyDecision, bind, Except.bind,
         pure, Except.pure]⟩
   have fullWeighed : store.weighNode config tally ⟨root, .full⟩ =
-      .ok (⟨root, .full⟩, 0, if extend then 2 else 0) :=
+      .ok { node := ⟨root, .full⟩, weight := 0, tiebreaker := if extend then 2 else 0 } :=
     weighNode_ok_iff.mpr ⟨rfl, getWeight_of_payloadDecision gloas fullDecision, by
       cases extend <;> simp [tiebreaker, gloas, getPayloadStatusTiebreaker, fullDecision,
         extendOk, bind, Except.bind, pure, Except.pure]⟩

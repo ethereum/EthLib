@@ -8490,15 +8490,6 @@ touched pectra EthLib.Consensus.WeakSubjectivityError.code
 touched fusaka EthLib.Consensus.WeakSubjectivityError.code
 touched glamsterdam EthLib.Consensus.WeakSubjectivityError.code
 touched hegota EthLib.Consensus.WeakSubjectivityError.code
-touched phase0 EthLib.Consensus.WeightedNode
-touched altair EthLib.Consensus.WeightedNode
-touched bellatrix EthLib.Consensus.WeightedNode
-touched shapella EthLib.Consensus.WeightedNode
-touched dencun EthLib.Consensus.WeightedNode
-touched pectra EthLib.Consensus.WeightedNode
-touched fusaka EthLib.Consensus.WeightedNode
-touched glamsterdam EthLib.Consensus.WeightedNode
-touched hegota EthLib.Consensus.WeightedNode
 touched phase0 EthLib.Consensus.WithdrawalIndex
 touched altair EthLib.Consensus.WithdrawalIndex
 touched bellatrix EthLib.Consensus.WithdrawalIndex

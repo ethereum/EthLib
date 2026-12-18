@@ -38,7 +38,8 @@ theorem target_epoch_eq_of_getCommitteeAssignment {dutyState state : BeaconState
     {committeeIndex : CommitteeIndex} {payloadStatus : PayloadStatus} {data : AttestationData}
     -- In the epoch, the validator is assigned to `committee`, of index `index`, at `slot`.
     (assigned :
-      getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
+      getCommitteeAssignment dutyState epoch validatorIndex =
+        .ok (some { committee, committeeIndex := index, slot }))
     -- The state of the data is at the slot of the assignment.
     (atSlot : state.slot = slot)
     -- The data is built in that state.
@@ -62,7 +63,8 @@ theorem index_lt_of_constructAggregate_getCommitteeAssignment
     {attestations : List (Attestation preset fork)} {aggregate : Attestation preset fork}
     -- In the epoch, the validator is assigned to `committee`, of index `index`, at `slot`.
     (assigned :
-      getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
+      getCommitteeAssignment dutyState epoch validatorIndex =
+        .ok (some { committee, committeeIndex := index, slot }))
     -- The state of the data is at the slot of the assignment.
     (atSlot : state.slot = slot)
     -- The data is built in that state, with the committee index of the assignment.
@@ -96,7 +98,8 @@ theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations
     {singles : List SingleAttestation} {aggregate : Attestation preset fork}
     -- In the epoch, the validator is assigned to `committee`, of index `index`, at `slot`.
     (assigned :
-      getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
+      getCommitteeAssignment dutyState epoch validatorIndex =
+        .ok (some { committee, committeeIndex := index, slot }))
     -- The state of the data is at the slot of the assignment.
     (atSlot : state.slot = slot)
     -- The data is built in that state.
@@ -149,7 +152,8 @@ theorem index_lt_of_constructAggregate_of_chainSteps {config : Config}
     {aggregate : Attestation preset fork}
     -- In the epoch, the validator is assigned to `committee`, of index `index`, at `slot`.
     (assigned :
-      getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
+      getCommitteeAssignment dutyState epoch validatorIndex =
+        .ok (some { committee, committeeIndex := index, slot }))
     -- The state of the data is at the slot of the assignment.
     (atSlot : state.slot = slot)
     -- The data is built in that state, with the committee index of the assignment.
@@ -187,7 +191,8 @@ theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_
     {aggregate : Attestation preset fork}
     -- In the epoch, the validator is assigned to `committee`, of index `index`, at `slot`.
     (assigned :
-      getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
+      getCommitteeAssignment dutyState epoch validatorIndex =
+        .ok (some { committee, committeeIndex := index, slot }))
     -- The state of the data is at the slot of the assignment.
     (atSlot : state.slot = slot)
     -- The data is built in that state.

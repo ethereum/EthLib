@@ -251,12 +251,12 @@ private theorem DepositTreeSnapshot.bounds_of_calculateRootOf {finalized : List 
 
 It holds those roots, that root, the count, and the hash and the height of the block. -/
 theorem DepositTreeSnapshot.fromTreeParts_eq_ok_iff {finalized : List Root} {count : Nat}
-    {block : Hash32 × UInt64} {snapshot : DepositTreeSnapshot} :
+    {block : FinalizedExecutionBlock} {snapshot : DepositTreeSnapshot} :
     DepositTreeSnapshot.fromTreeParts finalized count block = .ok snapshot ↔
       ∃ root, DepositTreeSnapshot.calculateRootOf finalized count = .ok root ∧
         snapshot.finalized.data.toList = finalized ∧ snapshot.depositRoot = root ∧
-        snapshot.depositCount.toNat = count ∧ snapshot.executionBlockHash = block.1 ∧
-        snapshot.executionBlockHeight = block.2 := by
+        snapshot.depositCount.toNat = count ∧ snapshot.executionBlockHash = block.hash ∧
+        snapshot.executionBlockHeight = block.height := by
   have depth : DEPOSIT_CONTRACT_TREE_DEPTH.toNat = 32 := rfl
   constructor
   · intro made
@@ -283,7 +283,7 @@ theorem DepositTreeSnapshot.fromTreeParts_eq_ok_iff {finalized : List Root} {cou
 
 /-- A snapshot made from finalized roots and a count passes its own root check. -/
 theorem DepositTreeSnapshot.calculateRoot_of_fromTreeParts {finalized : List Root} {count : Nat}
-    {block : Hash32 × UInt64} {snapshot : DepositTreeSnapshot}
+    {block : FinalizedExecutionBlock} {snapshot : DepositTreeSnapshot}
     (made : DepositTreeSnapshot.fromTreeParts finalized count block = .ok snapshot) :
     snapshot.calculateRoot = .ok snapshot.depositRoot := by
   obtain ⟨root, computed, held, rooted, counted, -, -⟩ :=
