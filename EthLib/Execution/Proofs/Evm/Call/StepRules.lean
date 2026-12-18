@@ -178,7 +178,7 @@ theorem instruction (rules : FrameStepRules fork R) {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (ordinary : op ≠ .selfdestruct) (hrun : instruction fork op = some run)
     (h : run evm = .ok after) : R evm after := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact rules.sameContext (stackOnlyStep_sameContext hf h)
   · exact rules.sameContext (controlFlowStep_sameContext hf h)
   · exact rules.sameContext (memoryDataStep_sameContext hf h)

@@ -535,7 +535,7 @@ theorem staticStep_instruction_of_isStatic {op : Op}
     (hrun : instruction fork op = some run) (static : evm.message.isStatic = true)
     (h : run evm = .ok after) : StaticStep evm after := by
   -- The instructions that give the next frame fall in ten groups, tried in turn.
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact StaticStep.of_sameContext (stackOnlyStep_sameContext hf h)
   · exact StaticStep.of_sameContext (controlFlowStep_sameContext hf h)
   · exact StaticStep.of_sameContext (memoryDataStep_sameContext hf h)

@@ -221,7 +221,7 @@ private theorem errKept_instruction {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) {evm after : Evm fork Meter}
     (h : run evm = .ok after) : ErrKept evm after := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact errKept_stackOnly hf h
   · exact errKept_controlFlow hf h
   · exact errKept_memoryData hf h

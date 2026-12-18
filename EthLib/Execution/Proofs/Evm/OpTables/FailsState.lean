@@ -242,7 +242,7 @@ theorem instruction_fails {op : Op} {run : Evm fork Meter → Except EvmError (E
     (hrun : instruction fork op = some run)
     (hw : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
     (h : run evm = .error e) : FailsByTables takes leaves evm e := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact stackOnlyStep_fails hf hw h
   · exact controlFlowStep_fails hf hw h
   · exact memoryDataStep_fails hf hw h

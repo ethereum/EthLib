@@ -23,7 +23,7 @@ theorem instruction_follows {op : Op} {run : Evm fork Meter → Except EvmError 
     {evm after : Evm fork Meter} {takes leaves : Nat} (hrun : instruction fork op = some run)
     (hw : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
     (h : run evm = .ok after) : FollowsTables takes leaves (op.constantGas fork) evm after := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact (stackOnlyStep_moves hf hw h).toFollows
   · exact (controlFlowStep_moves hf hw h).toFollows
   · exact (memoryDataStep_moves hf hw h).toFollows

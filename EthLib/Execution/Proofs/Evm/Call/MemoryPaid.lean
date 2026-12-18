@@ -112,7 +112,7 @@ private theorem potentialKept_instruction [LawfulGasMeter Meter] {op : Op}
     (hrun : instruction fork op = some run) (h : run evm = .ok after)
     (running : evm.running = true) : PotentialKept evm after := by
   have rules := potentialKept_chargeRules (fork := fork) (Meter := Meter)
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact rules.stackOnlyStep_keeps hf h
   · exact rules.controlFlowStep_keeps hf h
   · exact rules.memoryDataStep_keeps hf h

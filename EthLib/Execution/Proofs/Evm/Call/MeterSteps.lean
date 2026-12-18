@@ -182,7 +182,7 @@ theorem selfdestructOpStep_keeps (rules : MeterRules Q) {op : Op}
 theorem instruction_keeps (rules : MeterRules Q) {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : Q evm.gas after.gas := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact rules.toChargeRules.stackOnlyStep_keeps hf h
   · exact rules.toChargeRules.controlFlowStep_keeps hf h
   · exact rules.toChargeRules.memoryDataStep_keeps hf h

@@ -1234,7 +1234,7 @@ private theorem selfdestructOpStep_keeps {op : Op}
 private theorem instruction_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) : KeepsAgreement account slot code run := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact keepsAgreement_of_stateFree (stackOnlyStep_stateFree hf)
       fun h => (stackOnlyStep_sameContext hf h).state
   · exact keepsAgreement_of_stateFree (controlFlowStep_stateFree hf)

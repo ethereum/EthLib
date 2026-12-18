@@ -386,7 +386,7 @@ theorem instruction_covers {op : Op}
     (h : run evm = .ok after) :
     op.constantGas fork ≤ GasMeter.gasLeft evm.gas ∨
       ∃ mid e, e.aborts = false ∧ after = exceptionalHalt mid e := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact .inl (stackOnlyStep_covers hf h)
   · exact .inl (controlFlowStep_covers hf h)
   · exact .inl (memoryDataStep_covers hf h)

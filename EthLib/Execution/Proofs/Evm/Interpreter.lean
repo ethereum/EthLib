@@ -126,7 +126,7 @@ theorem errorsMeet_instruction [LawfulGasMeter Meter] {P : EvmError → Prop}
     -- Then the instruction meets it at `evm`.
     ErrorsMeet P (run evm) := by
   -- The errors of each other group of instructions halt only the frame.
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact (errorsMeet_stackOnlyStep hf evm).imp noAbort
   · exact (errorsMeet_controlFlowStep hf evm).imp noAbort
   · exact (errorsMeet_memoryDataStep hf evm).imp noAbort

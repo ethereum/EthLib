@@ -306,7 +306,7 @@ theorem potential_instruction [LawfulGasMeter Meter] {op : Op}
     (hrun : instruction fork op = some run) (h : run evm = .ok after)
     (running : evm.running = true) : p.potential after ≤ p.potential evm := by
   -- Every step but LOG and SELFDESTRUCT keeps the logs, and holds no more gas than before.
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact p.potential_le_of_logs (stackOnlyStep_sameContext hf h).logs
       (gasHeld_le_of_measure_lt (stackOnlyStep_measure_lt hf h running))
   · exact p.potential_le_of_logs (controlFlowStep_sameContext hf h).logs

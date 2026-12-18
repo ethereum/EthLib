@@ -136,7 +136,7 @@ theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
     {evm after : Evm fork StateGasMeter} (running : evm.running = true)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : PaysSlots evm after := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   -- Every instruction other than SSTORE and SELFDESTRUCT charges only execution gas, or halts.
   --
   -- It keeps the state up to its reads, its transient storage and its logs.

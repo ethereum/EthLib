@@ -365,7 +365,7 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
     (h : run evm = .ok after) :
     after.state.accountReads = evm.state.accountReads ∧
       after.state.storageReads = evm.state.storageReads := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · have hs := (stackOnlyStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
   · have hs := (controlFlowStep_sameContext hf h).state

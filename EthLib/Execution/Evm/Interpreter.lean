@@ -34,16 +34,16 @@ def instruction (fork : Fork) (op : Op) :
     environmentStep fork op <|> accountStep fork op <|> storageStep op <|>
     transientStorageStep fork op <|> logOpStep op <|> selfdestructOpStep fork op
 
-/-- A goal holds for the instruction of an opcode when it holds for each of the ten groups.
+/-- A goal about the instruction of an opcode follows from one case for each of the ten groups.
 
 Each case assumes that its group gives that instruction. -/
-theorem instruction_rec {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+theorem instruction_cases {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {goal : Prop}
     -- The instruction of the opcode is `run`.
     (hrun : instruction fork op = some run)
     -- The goal holds when the opcodes that read and write only the stack, or KECCAK256, give `run`.
     (stackOnly : stackOnlyStep fork op = some run → goal)
-    -- It holds when the opcodes that move or read the program counter, STOP or GAS give it.
+    -- It holds when STOP, the jumps, JUMPDEST, PC or GAS give it.
     (controlFlow : controlFlowStep op = some run → goal)
     -- It holds when the opcodes that move bytes of memory or a buffer, or read its size, give it.
     (memoryData : memoryDataStep op = some run → goal)
@@ -155,7 +155,7 @@ theorem instruction_measure_lt [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hrun : instruction fork op = some run) (h : run evm = .ok after)
     (running : evm.running = true) : measure after < measure evm := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact stackOnlyStep_measure_lt hf h running
   · exact controlFlowStep_measure_lt hf h running
   · exact memoryDataStep_measure_lt hf h running

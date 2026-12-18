@@ -40,7 +40,7 @@ theorem size_instruction_mod {op : Op}
     (hrun : instruction fork op = some run) {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : run evm = .ok after) :
     after.memory.size % 32 = 0 := by
-  apply instruction_rec hrun <;> intro hf
+  apply instruction_cases hrun <;> intro hf
   · exact size_stackOnlyStep_mod hf hmod h
   · exact memory_controlFlowStep hf h ▸ hmod
   · exact size_memoryDataStep_mod hf hmod h
