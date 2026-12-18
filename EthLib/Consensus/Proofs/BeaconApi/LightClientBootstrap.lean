@@ -509,11 +509,11 @@ private theorem fixedSize_syncCommittee (preset : Preset) :
   show some (48 * preset.SYNC_COMMITTEE_SIZE.toNat + (48 + 0)) = _
   rfl
 
-/-- A sync committee of `2^32` bytes or more has no SSZ encoding. -/
-private theorem serialize_syncCommittee_ne_ok [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    (large : 2 ^ 32 ≤ 48 * preset.SYNC_COMMITTEE_SIZE.toNat + 48)
+/-- A sync committee of 89478485 keys or more, so of `2^32` bytes or more, has no SSZ encoding. -/
+private theorem serialize_syncCommittee_ne_ok (large : 89478485 ≤ preset.SYNC_COMMITTEE_SIZE.toNat)
     (committee : SyncCommittee preset) (data : ByteArray) :
     SszType.serialize committee ≠ .ok data := by
+  have : NeZero preset.SYNC_COMMITTEE_SIZE.toNat := ⟨by omega⟩
   intro wrote
   -- An encoding has the width of the type, and a container refuses one of `2^32` bytes or more.
   have sized := SszType.serialize_size (fixedSize_syncCommittee preset) wrote
@@ -524,17 +524,19 @@ private theorem serialize_syncCommittee_ne_ok [NeZero preset.SYNC_COMMITTEE_SIZE
   have four : 2 ^ (8 * bytesPerOffset) = 2 ^ 32 := rfl
   omega
 
-/-- When a sync committee takes `2^32` bytes or more, every bootstrap gets code 500 in SSZ.
+/-- With a sync committee of 89478485 keys or more, every bootstrap gets code 500 in SSZ.
 
-The committee is a field of the bootstrap, so its encoding fails first. -/
+Its keys and aggregate key then take `2^32` bytes or more, which no SSZ offset can reach.
+
+So the preset hypothesis of the SSZ bootstrap equivalence above cannot be dropped. -/
 theorem apiSszOr500_bootstrap_of_large [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    -- The keys and the aggregate key of a sync committee take `2^32` bytes or more.
-    (large : 2 ^ 32 ≤ 48 * preset.SYNC_COMMITTEE_SIZE.toNat + 48)
+    -- A sync committee holds 89478485 keys or more, of 48 bytes each.
+    (large : 89478485 ≤ preset.SYNC_COMMITTEE_SIZE.toNat)
     -- Any bootstrap of the preset, at any fork.
     (bootstrap : LightClientBootstrap preset fork) :
     -- Its SSZ answer is the error with code 500.
     apiSszOr500 bootstrap = .error (internalError "no SSZ of a value") := by
+  have : NeZero preset.SYNC_COMMITTEE_SIZE.toNat := ⟨by omega⟩
   cases wrote : SszType.serialize bootstrap with
   | error fault =>
     have encoded : SszType.encode bootstrap = .error fault := wrote
