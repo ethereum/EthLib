@@ -575,7 +575,7 @@ theorem Run.Honest.vote_fresh {x y : ForkedBeaconState preset} {honest : Finset 
   · rw [voted.target]
     exact currentEpoch_le_of_chainSteps reach
 
-/-! ## Slashed flags along an honest run -/
+/-! ## Slashed flags along a run -/
 
 /-- Each slashed flag of the second state was already set at its position in the first. -/
 private def FlagsBack {f g : Fork} (s : BeaconState preset f) (t : BeaconState preset g) : Prop :=
@@ -647,67 +647,151 @@ private theorem laws {fork : Fork} :
   proposerLookahead _ _ := of_validators
   ptcWindow _ _ := of_validators
 
-/-- A block with no proposer slashing and no attester slashing sets no slashed flag. -/
-private theorem of_processBlock {fork : Fork} {state after : BeaconState preset fork}
+end FlagsBack
+
+/-- The positions that the slashings of a block name. -/
+def BeaconBlock.SlashingNames {fork : Fork} (block : BeaconBlock preset fork) (position : Nat) :
+    Prop :=
+  -- The proposer of a proposer slashing of the block.
+  (∃ slashing ∈ block.body.proposerSlashings.data.toList,
+    slashing.signedHeader1.message.proposerIndex.toNat = position) ∨
+  -- An index that both attestations of an attester slashing of the block hold.
+  ∃ slashing ∈ block.body.attesterSlashings.data.toList,
+    ∃ index ∈ slashingIndices slashing, index.toNat = position
+
+/-- **A block sets a slashed flag only at a validator that one of its slashings names.**
+
+That is the proposer of a proposer slashing.
+
+Or it is an index that both attestations of an attester slashing hold. -/
+theorem processBlock_slashed_of_slashed {fork : Fork} {state after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (ok : processBlock config checks engine state block = .ok after)
-    (noProposer : block.body.proposerSlashings.data = #[])
-    (noAttester : block.body.attesterSlashings.data = #[]) : FlagsBack state after := by
+    -- The validator at `position` is slashed after the block.
+    {position : Nat} (marked : slashedFlagAt after position = some true) :
+    -- Either it was slashed before the block, or a slashing of the block names it.
+    slashedFlagAt state position = some true ∨ block.SlashingNames position := by
+  by_cases named : block.SlashingNames position
+  · exact .inr named
+  refine .inl ?_
+  have proposer := fun found => named (.inl found)
+  have attester := fun found => named (.inr found)
   have keep {s t : BeaconState preset fork} (_ : BlockFrame s t)
       (same : t.validators = s.validators) : FlagsBack s t :=
-    of_validators (congrArg (·.data) same)
+    FlagsBack.of_validators (congrArg (·.data) same)
   obtain ⟨run, rfl⟩ := processBlock_ok ok
   -- The steps before the operations set no slashed flag.
   have first : FlagsBack state run.input.result := by
-    refine (OperationsInput.of_run run.input).step_of (fun s t => FlagsBack s t) refl
+    refine (OperationsInput.of_run run.input).step_of (fun s t => FlagsBack s t) FlagsBack.refl
       (fun one two => one.trans two)
-      (fun _ ok => processParentExecutionPayload_step_of _ refl (fun one two => one.trans two)
-        keep (laws.processWithdrawalRequest keep) (laws.processConsolidationRequest keep) ok)
+      (fun _ ok => processParentExecutionPayload_step_of _ FlagsBack.refl
+        (fun one two => one.trans two) keep (FlagsBack.laws.processWithdrawalRequest keep)
+        (FlagsBack.laws.processConsolidationRequest keep) ok)
       (fun ok => ?_)
-      (fun _ ok => processBlockExecution_step_of _ refl (fun one two => one.trans two) keep
-        (fun ok => laws.processWithdrawals keep ok) ok)
+      (fun _ ok => processBlockExecution_step_of _ FlagsBack.refl (fun one two => one.trans two)
+        keep (fun ok => FlagsBack.laws.processWithdrawals keep ok) ok)
       (fun ok => ?_) (fun ok => ?_)
     · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
-      exact of_validators
+      exact FlagsBack.of_validators
     · obtain ⟨_, rfl⟩ := processRandao_eq ok
-      exact of_validators
+      exact FlagsBack.of_validators
     · obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
-      exact of_validators (by rw [← rest])
-  -- The block carries no slashing, and the other operations set no slashed flag.
+      exact FlagsBack.of_validators (by rw [← rest])
+  -- The other operations set no slashed flag.
   obtain ⟨proposed, slashed, attested, proposersOk, attestersOk, attestations, tail⟩ :=
-    processOperations_folds_of (fun s t => FlagsBack s t) refl (fun one two => one.trans two)
-      (laws.processDeposit keep) laws.processVoluntaryExit laws.processBlsToExecutionChange
-      (laws.processExecutionRequests keep) run.operatedOk
-  rw [noProposer] at proposersOk
-  rw [noAttester] at attestersOk
-  cases proposersOk
-  cases attestersOk
-  have attestedBack : FlagsBack run.input.result attested := laws.foldlM
-    (fun _ _ _ ok => of_validators (by rw [(processAttestation_registry ok).1])) attestations
-  have operatedBack := first.trans (attestedBack.trans tail)
+    processOperations_folds_of (fun s t => FlagsBack s t) FlagsBack.refl
+      (fun one two => one.trans two) (FlagsBack.laws.processDeposit keep)
+      FlagsBack.laws.processVoluntaryExit FlagsBack.laws.processBlsToExecutionChange
+      (FlagsBack.laws.processExecutionRequests keep) run.operatedOk
+  -- No slashing of the block names the position, so the two folds of slashings keep its flag.
+  have proposedSame := slashedFlagAt_foldlM id
+    (fun slashing => [slashing.signedHeader1.message.proposerIndex])
+    (fun _ _ _ ok position other => slashedFlagAt_processProposerSlashing ok position
+      (other _ (List.mem_singleton_self _)))
+    proposersOk position (fun slashing member index named => by
+      rw [List.mem_singleton] at named
+      subst named
+      exact fun same => proposer ⟨slashing, member, same⟩)
+  have slashedSame := slashedFlagAt_foldlM id slashingIndices
+    (fun _ _ _ ok position other => slashedFlagAt_processAttesterSlashing ok position other)
+    attestersOk position (fun slashing member index named same =>
+      attester ⟨slashing, member, index, named, same⟩)
+  have attestedBack : FlagsBack slashed attested := FlagsBack.laws.foldlM
+    (fun _ _ _ ok => FlagsBack.of_validators (by rw [(processAttestation_registry ok).1]))
+    attestations
   -- From Altair the sync aggregate follows, and it sets no slashed flag.
-  exact operatedBack.trans <| run.syncedStep_of (fun s t => FlagsBack s t) refl
-    fun _ synced => laws.processSyncAggregate synced
+  have synced : FlagsBack attested _ := (tail.trans (FlagsBack.refl _)).trans <|
+    run.syncedStep_of (fun s t => FlagsBack s t) FlagsBack.refl
+      fun _ synced => FlagsBack.laws.processSyncAggregate synced
+  have atSlashed := attestedBack position (synced position marked)
+  simp only [id] at proposedSame slashedSame
+  rw [slashedSame, proposedSame] at atSlashed
+  exact first position atSlashed
 
-/-- A step of an honest run sets no slashed flag. -/
-private theorem of_step {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
-    {key : ValidatorIndex → Signatures.SecretKey} {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) (honestStep : step.Honest config honest payloadVote key) :
-    FlagsBack x.state y.state := by
+/-- The positions that the slashings of the block of a step name; a slot step names none. -/
+def Step.SlashingNames {x y : ForkedBeaconState preset} :
+    Step config checks x y → Nat → Prop
+  | .slot _, _ => False
+  | .block _ signed _ _, position => signed.message.SlashingNames position
+
+/-- A step sets a slashed flag only at a position that the slashings of its block name. -/
+theorem Step.slashed_of_slashed {x y : ForkedBeaconState preset}
+    -- A step from `x` to `y`.
+    (step : Step config checks x y)
+    -- The validator at `position` is slashed at `y`.
+    {position : Nat} (marked : slashedFlagAt y.state position = some true) :
+    -- Either it was slashed at `x`, or a slashing of the block of the step names it.
+    slashedFlagAt x.state position = some true ∨ step.SlashingNames position := by
   cases step with
   | slot ok =>
+    -- Slots and upgrades set no slashed flag.
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-    exact (of_advanceSlot advancedOk).trans <|
+    have back : FlagsBack x.state y.state := (FlagsBack.of_advanceSlot advancedOk).trans <|
       processUpgrades_induction (property := fun z => FlagsBack advanced z.state)
-        (fun held ok => held.trans (of_flags (upgradeFrame_upgradeNext ok).slashed))
-        (refl _) upgraded
+        (fun held ok => held.trans (FlagsBack.of_flags (upgradeFrame_upgradeNext ok).slashed))
+        (FlagsBack.refl _) upgraded
+    exact .inl (back position marked)
+  | block engine signed due ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact processBlock_slashed_of_slashed blockRun.processedOk marked
+
+/-- **Along a run, a validator becomes slashed only through a slashing of a block of the run.**
+
+A validator slashed at the end of the run was slashed at its start.
+
+Otherwise a block of the run has a slashing that names it. -/
+theorem Run.slashed_of_slashed {x y : ForkedBeaconState preset}
+    -- A run from `x` to `y`.
+    (run : Run config checks x y)
+    -- The validator at `position` is slashed at `y`.
+    {position : Nat} (marked : slashedFlagAt y.state position = some true) :
+    -- Either it was slashed at `x`.
+    slashedFlagAt x.state position = some true ∨
+      -- Or a step of the run carries a block whose slashings name it.
+      ∃ (u w : ForkedBeaconState preset) (step : Step config checks u w),
+        run.Contains step ∧ step.SlashingNames position := by
+  induction run with
+  | nil => exact .inl marked
+  | snoc pre step ih =>
+    rcases step.slashed_of_slashed marked with before | named
+    · rcases ih before with start | ⟨u, w, earlier, member, named⟩
+      · exact .inl start
+      · exact .inr ⟨u, w, earlier, .earlier member step, named⟩
+    · exact .inr ⟨_, _, step, .last pre step, named⟩
+
+/-- An honest step names no validator in a slashing, since its block carries none. -/
+private theorem Step.Honest.not_slashingNames {honest : Finset ValidatorIndex}
+    {payloadVote : Slot → UInt64} {key : ValidatorIndex → Signatures.SecretKey}
+    {x y : ForkedBeaconState preset} (step : Step config checks x y)
+    (honestStep : step.Honest config honest payloadVote key) {position : Nat} :
+    ¬ step.SlashingNames position := by
+  cases step with
+  | slot _ => exact id
   | block engine signed due ok =>
     obtain ⟨-, built, -⟩ := honestStep
-    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-    exact of_processBlock blockRun.processedOk built.proposerSlashings
-      built.attesterSlashings
-
-end FlagsBack
+    simp [Step.SlashingNames, BeaconBlock.SlashingNames, built.proposerSlashings,
+      built.attesterSlashings]
 
 /-- An honest run slashes no validator.
 
@@ -721,13 +805,9 @@ theorem Run.Honest.slashed_of_slashed {x y : ForkedBeaconState preset}
     (position : Nat)
     (slashed : (y.state.validators.data[position]?).map (·.slashed) = some true) :
     (x.state.validators.data[position]?).map (·.slashed) = some true := by
-  have back : FlagsBack x.state y.state := by
-    clear slashed
-    induction run with
-    | nil => exact .refl _
-    | snoc pre step ih =>
-      exact (ih fun other member => honestRun other (.earlier member step)).trans
-        (FlagsBack.of_step step (honestRun step (.last pre step)))
-  exact back position slashed
+  rcases run.slashed_of_slashed (position := position) slashed with
+    start | ⟨_, _, step, member, named⟩
+  · exact start
+  · exact (Step.Honest.not_slashingNames step (honestRun step member) named).elim
 
 end EthLib.Consensus
