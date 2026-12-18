@@ -218,12 +218,12 @@ theorem vouchStorage_runFrames_of_batch_failure {blockEnv : BlockEnvironment for
   cases batched : frame.flags.atomicBatch
   · simp only [batched, Bool.false_eq_true, ↓reduceIte] at toEnd
     subst rest
-    simp only [batched, Bool.not_false, ↓reduceIte] at ran
+    simp only [batched, Bool.not_false] at ran
     cases ran
     rfl
   · simp only [batched, ↓reduceIte] at toEnd
     obtain ⟨skipped, closing, rfl, interior, boundary⟩ := toEnd
-    simp only [batched, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at ran
+    simp only [batched, Bool.not_true, Bool.false_eq_true] at ran
     rw [runFrames_resume_after_failed_batch (suffix := []) rfl interior boundary] at ran
     cases ran
     rfl
