@@ -21,9 +21,9 @@ open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
 open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Blocks.SystemContract
 
-namespace RequestContract
+namespace QueueContract
 
-variable (c : RequestContract) {fork : Fork} {message : Message fork} {gas : Nat}
+variable (c : QueueContract) {fork : Fork} {message : Message fork} {gas : Nat}
   {state : TransactionState} {substate : Substate} {returnData : ByteArray}
 
 /-- From Shapella, a call that pays the fee adds its request, within a bound on the gas. -/
@@ -86,6 +86,6 @@ theorem costs_add {system revert n m : Nat}
   · simp only [hpays, ↓reduceIte] at hq
     exact ⟨hs, hq.1⟩
 
-end RequestContract
+end QueueContract
 
 end EthLib.Execution.Blocks.RequestQueue

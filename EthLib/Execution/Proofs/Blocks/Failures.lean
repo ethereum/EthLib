@@ -310,16 +310,16 @@ private theorem errorsMeet_checkedSystemCall
 
 /-- A read of a request contract keeps the second invariant. -/
 private theorem readRequest_inv (leaves : BodyLeaves config env block P Inv Inv' Out)
-    {state state' : BodyState × List ByteArray} {contract : UInt8 × Address}
-    (inv : Inv' state.1.blockState) (h : readRequest env state contract = .ok state') :
-    Inv' state'.1.blockState := by
+    {state state' : RequestsOutput} {contract : RequestContract}
+    (inv : Inv' state.body.blockState) (h : readRequest env state contract = .ok state') :
+    Inv' state'.body.blockState := by
   obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok h
   exact leaves.call_inv _ _ _ _ out inv (checkedSystemCall_ok hout).2.1 hjoin
 
 /-- A read of a request contract meets the property. -/
 private theorem errorsMeet_readRequest (leaves : BodyLeaves config env block P Inv Inv' Out)
-    {state : BodyState × List ByteArray} (contract : UInt8 × Address)
-      (inv : Inv' state.1.blockState) :
+    {state : RequestsOutput} (contract : RequestContract)
+      (inv : Inv' state.body.blockState) :
     ErrorsMeet P (readRequest env state contract) := by
   rw [readRequest_unfold]
   refine ErrorsMeet.bind (leaves.errorsMeet_checkedSystemCall _ _ inv) fun out hout => ?_
@@ -330,12 +330,12 @@ private theorem errorsMeet_readRequest (leaves : BodyLeaves config env block P I
 private theorem errorsMeet_readRequests (leaves : BodyLeaves config env block P Inv Inv' Out)
     {body : BodyState} (inv : Inv' body.blockState) :
     ErrorsMeet P (readRequests env body) ∧
-      ∀ result, readRequests env body = .ok result → Inv' result.1.blockState := by
+      ∀ result, readRequests env body = .ok result → Inv' result.body.blockState := by
   exact ⟨fun _ h => foldlM_error_of_step
-    (fun st : BodyState × List ByteArray => Inv' st.1.blockState)
+    (fun st : RequestsOutput => Inv' st.body.blockState)
     P (fun _ _ _ hb hstep => leaves.readRequest_inv hb hstep)
     (fun _ c e hb h => leaves.errorsMeet_readRequest c hb e h) inv h,
-    fun _ h => foldlM_ok_invariant (fun st : BodyState × List ByteArray => Inv' st.1.blockState)
+    fun _ h => foldlM_ok_invariant (fun st : RequestsOutput => Inv' st.body.blockState)
       (fun _ _ _ hb hstep => leaves.readRequest_inv hb hstep) inv h⟩
 
 /-- The requests of the body meet the property, and keep the second invariant. -/
@@ -343,7 +343,7 @@ private theorem errorsMeet_blockRequests (leaves : BodyLeaves config env block P
     {depositContract : Address} {body : BodyState} (logs : List Log) (inv : Inv' body.blockState) :
     ErrorsMeet P (blockRequests depositContract env body logs) ∧
       ∀ result, blockRequests depositContract env body logs = .ok result →
-        Inv' result.1.blockState := by
+        Inv' result.body.blockState := by
   have reads := leaves.errorsMeet_readRequests (env := env) inv
   rw [blockRequests_unfold]
   split
@@ -383,7 +383,9 @@ theorem errorsMeet_applyBody (leaves : BodyLeaves config env block P Inv Inv' Ou
     (b := ⟨body, .zero, 0, [], [], []⟩) i2 houtput
   dsimp only
   have rest : ∀ b : BodyState, Inv' b.blockState → ErrorsMeet P (do
-      let (body, requests) ← blockRequests config.depositContractAddress env b output.logs
+      let requestsOutput ← blockRequests config.depositContractAddress env b output.logs
+      let body := requestsOutput.body
+      let requests := requestsOutput.requestLists
       let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
       let state ← runAsTransaction body.blockState fun tx =>
         payRewards fork tx block.header.coinbase block.header.number ommers
@@ -395,7 +397,6 @@ theorem errorsMeet_applyBody (leaves : BodyLeaves config env block P Inv Inv' Ou
       config.depositContractAddress) output.logs hb
     refine ErrorsMeet.bind requests.1 fun r hr => ?_
     have kept := requests.2 r hr
-    obtain ⟨requested, requests⟩ := r
     refine ErrorsMeet.bind (ErrorsMeet.runAsTransaction (leaves.rewards _ kept)) fun _ _ => ?_
     exact ErrorsMeet.bind (leaves.errorsMeet_accessListHashOf _ _) fun _ _ => ErrorsMeet.pure _
   split

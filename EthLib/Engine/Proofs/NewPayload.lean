@@ -28,7 +28,7 @@ namespace EthLib.Engine
 open EthLib.Base
 open EthLib.Execution.Blocks (BlockChain RecentBlock stateTransition MAX_EXTRA_DATA_BYTES)
 open EthLib.Execution.Blocks (BodyState Log blockRequests blockRequests_eq_ok readRequests_of_pectra
-  readRequests_requests requestList mem_requestList requestContracts DEPOSIT_REQUEST_TYPE
+  readRequests_requests requestList mem_requestList requestContracts
   requestContracts_types_of_lt_glamsterdam requestContracts_types_of_glamsterdam)
 open EthLib.Execution.Evm (BlockEnvironment)
 open EthLib.Serialization.JsonRpc (fields hasExactly)
@@ -197,17 +197,19 @@ The check is that of [`engine_newPayloadV4`][v4] and its later versions.
 theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
     {env : BlockEnvironment fork} {body body' : BodyState} {logs : List Log}
     {requests : List ByteArray}
-    (h : blockRequests depositContract env body logs = .ok (body', requests)) :
+    (h : blockRequests depositContract env body logs =
+      .ok { body := body', requestLists := requests }) :
     validRequests requests = true := by
   obtain ⟨hBeforePectra, hFromPectra⟩ := blockRequests_eq_ok h
   by_cases hPectra : .pectra ≤ fork
   · obtain ⟨deposits, read, -, hRead, hResult⟩ := hFromPectra hPectra
     obtain ⟨hReadSize, hReadTypes⟩ :=
       readRequests_requests ((readRequests_of_pectra hPectra).trans hRead)
-    have hRequests : requests = requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2 :=
-      congrArg Prod.snd hResult
+    have hRequests : requests = requestList RequestType.deposit deposits ++ read.requestLists :=
+      congrArg (·.requestLists) hResult
     subst requests
-    have hSize : ∀ r ∈ requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2, 1 < r.size := by
+    have hSize :
+        ∀ r ∈ requestList RequestType.deposit deposits ++ read.requestLists, 1 < r.size := by
       intro r hr
       rcases List.mem_append.mp hr with hr | hr
       · exact (mem_requestList hr).1
@@ -215,22 +217,27 @@ theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
     refine validRequests_iff.mpr ⟨hSize, ?_⟩
     -- The Engine list omits entries with empty data, as does the header commitment of EIP-7685.
     have hTypes :
-        ((requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2).map (·.data[0]?)).Sublist
-          (some DEPOSIT_REQUEST_TYPE :: ((requestContracts fork).map Prod.fst).map some) := by
+        ((requestList RequestType.deposit deposits ++ read.requestLists).map (·.data[0]?)).Sublist
+          (some RequestType.deposit.toByte ::
+            ((requestContracts fork).map (·.requestType.toByte)).map some) := by
       rw [List.map_append]
       by_cases hEmpty : deposits.size = 0
       · simpa only [requestList, ite_eq_left hEmpty, List.map_nil, List.nil_append] using
-          hReadTypes.cons (some DEPOSIT_REQUEST_TYPE)
-      · let deposit : ByteArray := ⟨#[DEPOSIT_REQUEST_TYPE]⟩ ++ deposits
-        have hDeposit : requestList DEPOSIT_REQUEST_TYPE deposits = [deposit] := by
+          hReadTypes.cons (some RequestType.deposit.toByte)
+      · let deposit : ByteArray := ByteArray.mk #[RequestType.deposit.toByte] ++ deposits
+        have hDeposit : requestList RequestType.deposit deposits = [deposit] := by
           simp [requestList, hEmpty, deposit]
-        have hMem : deposit ∈ requestList DEPOSIT_REQUEST_TYPE deposits := by simp [hDeposit]
+        have hMem : deposit ∈ requestList RequestType.deposit deposits := by simp [hDeposit]
         rw [hDeposit, List.map_cons, List.map_nil, List.singleton_append, (mem_requestList hMem).2]
         exact hReadTypes.cons_cons _
     have hTypeOrder :
-        ((DEPOSIT_REQUEST_TYPE :: (requestContracts fork).map Prod.fst).map some).Pairwise
+        ((RequestType.deposit.toByte ::
+          (requestContracts fork).map (·.requestType.toByte)).map some).Pairwise
           (· < ·) := by
-      rw [List.pairwise_map]
+      have hBytes : (requestContracts fork).map (·.requestType.toByte) =
+          ((requestContracts fork).map (·.requestType)).map RequestType.toByte := by
+        rw [List.map_map]; rfl
+      rw [hBytes, List.pairwise_map]
       simp only [Option.some_lt_some]
       by_cases hGlamsterdam : .glamsterdam ≤ fork
       · rw [requestContracts_types_of_glamsterdam hGlamsterdam]
@@ -239,8 +246,9 @@ theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
         decide
     have hIncreasing := hTypeOrder.sublist hTypes
     -- Every emitted request has a first byte, so the order of the optional bytes is their order.
-    have hFirst : (requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2).map (·.data[0]?) =
-        (requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2).map (fun r => some r[0]!) := by
+    have hFirst : (requestList RequestType.deposit deposits ++ read.requestLists).map (·.data[0]?) =
+        (requestList RequestType.deposit deposits ++ read.requestLists).map
+          (fun r => some r[0]!) := by
       refine List.map_congr_left fun r hr => ?_
       have hPos : 0 < r.data.size := Nat.lt_trans Nat.zero_lt_one (hSize r hr)
       rw [getElem!_def, getElem?_pos r 0 hPos, Array.getElem?_eq_getElem hPos]
@@ -248,7 +256,7 @@ theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
     rw [hFirst, List.pairwise_map] at hIncreasing
     rw [List.pairwise_map]
     simpa only [Option.some_lt_some] using hIncreasing
-  · have hRequests : requests = [] := congrArg Prod.snd (hBeforePectra hPectra)
+  · have hRequests : requests = [] := congrArg (·.requestLists) (hBeforePectra hPectra)
     rw [hRequests]
     rfl
 

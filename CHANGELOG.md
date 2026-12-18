@@ -5198,6 +5198,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the EIP-7685 request type is a type of its own instead of a raw byte, and the reads of the request contracts return named fields instead of pairs ([#6737](https://github.com/ethereum/EthLib/pull/6737)).
+  `Base.RequestType` (new, `Base/RequestType.lean`) has a constructor for each request type: deposit, withdrawal, consolidation, builder deposit and builder exit.
+  `RequestType.toByte` gives the byte of a type.
+  - The execution constants `DEPOSIT_REQUEST_TYPE`, `WITHDRAWAL_REQUEST_TYPE`, `CONSOLIDATION_REQUEST_TYPE`, `BUILDER_DEPOSIT_REQUEST_TYPE` and `BUILDER_EXIT_REQUEST_TYPE` of `Execution/Blocks/Requests.lean` are removed: `RequestType.deposit` and the other constructors replace them.
+    The consensus constants of the same names keep their type and value, and are now defined from `RequestType.toByte`.
+  - `SystemCallKind.start` → `SystemCallKind.beforeTransactions`, and `SystemCallKind.requests` carries a `RequestType` instead of a byte.
+  - `RequestContract` (new): the type of the requests of a contract and its address.
+    `SystemContract.requestContract?` and `requestContracts` return it instead of a pair of a byte and an address.
+  - `RequestsOutput` (new): the body and the request lists after the reads.
+    `readRequest`, `readRequests`, `blockRequests` and their `With` variants return it instead of a pair.
+  - `requestList` takes a `RequestType` instead of a byte; its arguments are `requestType` and `requestData`, and those of `readRequest` and `readRequestWith` are `soFar` and `requestContract`, for callers that name them.
+  - The proof structure `RequestQueue.RequestContract` → `RequestQueue.QueueContract`, and its field `type` holds a `RequestType`; its lemmas `requestContract?`, `addedAt` and `systemCall_dequeue` move to the new namespace.
+  - `systemContracts_start` → `systemContracts_beforeTransactions`.
+  - The statements of the lemmas on these functions change only in these types and field names; the behaviour, the requests hash and the Engine encodings do not change, and no Python name changes.
 - In Lean, three execution results come as structures with named fields in place of tuples ([#6746](https://github.com/ethereum/EthLib/pull/6746)).
   `Message.EnvelopeWithPart` (new, `Execution/Network/Message.lean`) holds the `requestId`, the `part` and the `payload` that `readWithPart` reads from an eth/70 envelope or an older one.
   `Trie.HexPrefixPath` (new, `Execution/Trie/HexPrefix.lean`) holds the `path` and the `isLeaf` flag that `compactToNibbleList` decodes.

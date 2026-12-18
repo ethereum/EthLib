@@ -107,10 +107,10 @@ def record (read : U256 → U256) (index : U256) : ByteArray :=
 theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
   simp [delegatedAddress, isValidDelegation, CODE, NatCode.size_ofNat, DELEGATION_SIZE]
 
-/-- The contract as a request contract, with the code, the constants and the record of EIP-7251. -/
-def CONSOLIDATION_REQUEST : RequestContract where
+/-- The contract as a queue contract, with the code, the constants and the record of EIP-7251. -/
+def CONSOLIDATION_REQUEST : QueueContract where
   entry := CONSOLIDATION_REQUEST_CONTRACT
-  type := CONSOLIDATION_REQUEST_TYPE
+  type := Base.RequestType.consolidation
   code := CODE
   maxPerBlock := MAX_CONSOLIDATION_REQUESTS_PER_BLOCK
   targetPerBlock := TARGET_CONSOLIDATION_REQUESTS_PER_BLOCK
@@ -736,20 +736,20 @@ This is the empty-code rejection required by [EIP-7251][eip7251].
 
 [eip7251]: https://eips.ethereum.org/EIPS/eip-7251#system-call -/
 theorem readRequests_of_empty {env : BlockEnvironment fork} {body : BodyState}
-    {mid : BodyState × List ByteArray}
+    {mid : RequestsOutput}
     -- The fork is Pectra or later.
     (hfork : .pectra ≤ fork)
     -- The read of the withdrawal requests gives `mid`.
-    (hwithdrawal : readRequest env (body, [])
-      (WITHDRAWAL_REQUEST_TYPE, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS) = .ok mid)
+    (hwithdrawal : readRequest env { body, requestLists := [] }
+      { requestType := .withdrawal, address := WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS } = .ok mid)
     -- After it, the consolidation request contract has no code.
-    (hcode : (TransactionState.ofBlock mid.1.blockState).getAccountCode
+    (hcode : (TransactionState.ofBlock mid.body.blockState).getAccountCode
       CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :
     -- The read of the requests fails as an empty contract.
     readRequests env body =
       .error (.systemContractEmpty CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS) :=
   readRequests_of_empty_after
-    (pre := [(WITHDRAWAL_REQUEST_TYPE, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS)])
+    (pre := [{ requestType := .withdrawal, address := WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS }])
     (requestContracts_of_pectra hfork) (by simp [List.foldlM_cons, hwithdrawal]) hcode
 
 /-- No block request result succeeds when consolidation code is empty after withdrawals.
@@ -758,15 +758,15 @@ theorem readRequests_of_empty {env : BlockEnvironment fork} {body : BodyState}
 
 [eip7251]: https://eips.ethereum.org/EIPS/eip-7251#system-call -/
 theorem blockRequests_ne_ok_of_empty {env : BlockEnvironment fork} {body : BodyState}
-    {mid : BodyState × List ByteArray} {depositContract : Address} {logs : List Log}
-    {result : BodyState × List ByteArray}
+    {mid : RequestsOutput} {depositContract : Address} {logs : List Log}
+    {result : RequestsOutput}
     -- The fork is Pectra or later.
     (hfork : .pectra ≤ fork)
     -- The read of the withdrawal requests gives `mid`.
-    (hwithdrawal : readRequest env (body, [])
-      (WITHDRAWAL_REQUEST_TYPE, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS) = .ok mid)
+    (hwithdrawal : readRequest env { body, requestLists := [] }
+      { requestType := .withdrawal, address := WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS } = .ok mid)
     -- After it, the consolidation request contract has no code.
-    (hcode : (TransactionState.ofBlock mid.1.blockState).getAccountCode
+    (hcode : (TransactionState.ofBlock mid.body.blockState).getAccountCode
       CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :
     -- The requests of the block do not succeed.
     blockRequests depositContract env body logs ≠ .ok result :=

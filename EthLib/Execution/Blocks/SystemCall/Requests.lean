@@ -11,8 +11,6 @@ The requests of a block: one checked call per request contract, after its withdr
 
 Sources: [EIP-7002][eip-7002], [EIP-7251][eip-7251], [EIP-8282][eip-8282] and [EIP-7685][eip-7685].
 
-EIP-8282 is in Last Call.
-
 [eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#system-call
 [eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#system-call
 [eip-8282]: https://eips.ethereum.org/EIPS/eip-8282#system-call
@@ -26,66 +24,55 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.Evm
 
-/-- The contracts that a block at `fork` reads requests from, each with the type of its requests.
+/-- The body of a block and its request lists, as the requests of the block are read. -/
+structure RequestsOutput where
+  /-- The body, with the writes of the calls so far. -/
+  body : BodyState
+  /-- The request lists so far, each a type byte then its data. -/
+  requestLists : List ByteArray
 
-They come in the order of their types: from Pectra withdrawals and consolidations.
-
-From Glamsterdam, the builder deposits and exits follow. -/
-def requestContracts (fork : Fork) : List (UInt8 × Address) :=
+/-- The request contracts that a block at `fork` calls, in the order of the calls. -/
+def requestContracts (fork : Fork) : List RequestContract :=
+  -- EIP-7685: by ascending request type; from Glamsterdam, the builder contracts of EIP-8282 too.
   (systemContracts fork).filterMap SystemContract.requestContract?
 
-/-- The request list of type `type` with the data `data`, or none when the data is empty.
+/-- The request list of `requestType` with `requestData`: empty when there is no data. -/
+def requestList (requestType : RequestType) (requestData : ByteArray) : List ByteArray :=
+  -- EIP-7685: a request list with empty data is left out of the requests hash.
+  if requestData.size = 0 then []
+  -- EIP-7685: a request list is its type byte, then its data.
+  else [ByteArray.mk #[requestType.toByte] ++ requestData]
 
-A list with no data is left out, as [EIP-7685][eip-7685] leaves it out of its hash.
-
-[eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header -/
-def requestList (type : UInt8) (data : ByteArray) : List ByteArray :=
-  -- EIP-7685: a list is its type byte, then its data; one with no data stays out of the hash.
-  if data.size = 0 then [] else [⟨#[type]⟩ ++ data]
-
-/-- Call a request contract after the body and the requests so far, and add its requests.
-
-It runs in the monad `N`, and the observer sees each event of the frames of the call.
-
-The contract comes with the type of its requests, which starts each of them.
-
-The call joins the body at the current position, and its requests follow those read so far. -/
+/-- Read the requests of `requestContract` after `soFar`, with an observer of the call. -/
 def readRequestWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
-    (env : BlockEnvironment fork) (state : BodyState × List ByteArray)
-    (contract : UInt8 × Address) : N (BodyState × List ByteArray) := do
-  -- EIP-7002, EIP-7251, EIP-8282: a call to the contract as `SYSTEM_ADDRESS`, with no data.
-  let callOutput ← checkedSystemCallWith obs env state.1.blockState contract.2 .empty
-  let body ← liftExcept ((state.1.joinCall callOutput.postState).mapError BlockError.state)
-  -- EIP-7002, EIP-7251, EIP-8282: the data of the requests, in the order of the queue.
-  return (body, state.2 ++ requestList contract.1 callOutput.returnData)
+    (env : BlockEnvironment fork) (soFar : RequestsOutput) (requestContract : RequestContract) :
+    N RequestsOutput := do
+  -- EIP-7002, EIP-7251, EIP-8282: a checked call to the contract, with no data.
+  let callOutput ←
+    checkedSystemCallWith obs env soFar.body.blockState requestContract.address .empty
+  -- The call joins the body at the current position.
+  let body ← liftExcept ((soFar.body.joinCall callOutput.postState).mapError BlockError.state)
+  -- EIP-7002, EIP-7251, EIP-8282: the call returns the requests in the order of its queue.
+  return { body
+           requestLists := soFar.requestLists ++
+             requestList requestContract.requestType callOutput.returnData }
 
-/-- Call a request contract after the body and the requests so far, and add its requests.
+/-- Read the requests of `requestContract` after `soFar`, with no observer. -/
+def readRequest {fork : Fork} (env : BlockEnvironment fork) (soFar : RequestsOutput)
+    (requestContract : RequestContract) : Except BlockError RequestsOutput :=
+  readRequestWith .none env soFar requestContract
 
-It is the call with no observer, in the monad of errors. -/
-def readRequest {fork : Fork} (env : BlockEnvironment fork)
-    (state : BodyState × List ByteArray) (contract : UInt8 × Address) :
-    Except BlockError (BodyState × List ByteArray) :=
-  readRequestWith .none env state contract
-
-/-- The withdrawal and consolidation requests of a block at `fork`, after its withdrawals.
-
-It runs in the monad `N`, and the observer sees each event of the frames of the calls.
-
-From Glamsterdam, the builder deposit and exit requests follow them.
-
-Before Pectra, there is no request contract, so there is no request. -/
+/-- The requests that the request contracts of a block at `fork` return, after its withdrawals. -/
 def readRequestsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
-    (env : BlockEnvironment fork) (body : BodyState) : N (BodyState × List ByteArray) :=
-  -- EIP-7002, EIP-7251: one call per contract at the end of the block; EIP-7685: by type.
-  (requestContracts fork).foldlM (readRequestWith obs env) (body, [])
+    (env : BlockEnvironment fork) (body : BodyState) : N RequestsOutput :=
+  -- EIP-7002, EIP-7251: at the end of each block, one call per contract; none before Pectra.
+  (requestContracts fork).foldlM (readRequestWith obs env) { body, requestLists := [] }
 
-/-- The withdrawal and consolidation requests of a block at `fork`, after its withdrawals.
-
-They are the calls with no observer, in the monad of errors. -/
+/-- The requests that the request contracts of a block at `fork` return, with no observer. -/
 def readRequests {fork : Fork} (env : BlockEnvironment fork) (body : BodyState) :
-    Except BlockError (BodyState × List ByteArray) :=
+    Except BlockError RequestsOutput :=
   readRequestsWith .none env body
 
 end EthLib.Execution.Blocks

@@ -753,7 +753,7 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
     --
     -- Before Pectra, the body is kept and there is no request.
     blockRequests config.depositContractAddress env withdrawn txs.logs =
-    .ok (requested, requests)
+    .ok { body := requested, requestLists := requests }
   /-- The block state after the rewards of the beneficiary and the ommers, paid before Paris. -/
   rewarded : BlockState
   /-- The rewards succeed from the block state after the requests. -/
@@ -871,7 +871,7 @@ theorem applyBody_eq_ok {config : ChainConfig} {env : BlockEnvironment fork}
         (UInt32.ofNat (block.transactions.length + 1))) ∧
       -- The requests then run.
       blockRequests config.depositContractAddress env withdrawn txs.logs =
-        .ok (requested, output.requests) ∧
+        .ok { body := requested, requestLists := output.requests } ∧
       -- The rewards run last, and give the block state of the output.
       runAsTransaction requested.blockState (fun tx => payRewards fork tx block.header.coinbase
         block.header.number (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number))) =

@@ -222,12 +222,12 @@ private theorem joinCall_systemCall_keepsNonces {env : BlockEnvironment fork}
 
 /-- From Pectra, the request contracts keep every account above a nonce. -/
 private theorem readRequests_keepsNonces {env : BlockEnvironment fork} {body : BodyState}
-    {result : BodyState × List ByteArray} (h : readRequests env body = .ok result) :
-    KeepsNonces fork body.blockState result.1.blockState := by
+    {result : RequestsOutput} (h : readRequests env body = .ok result) :
+    KeepsNonces fork body.blockState result.body.blockState := by
   by_cases hp : .pectra ≤ fork
   · rw [readRequests_of_pectra hp] at h
-    refine foldlM_ok_invariant (fun st : BodyState × List ByteArray =>
-      KeepsNonces fork body.blockState st.1.blockState) ?_ (KeepsNonces.refl _ _) h
+    refine foldlM_ok_invariant (fun st : RequestsOutput =>
+      KeepsNonces fork body.blockState st.body.blockState) ?_ (KeepsNonces.refl _ _) h
     intro st c st' keeps hstep
     obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
     exact keeps.trans (joinCall_systemCall_keepsNonces (Nat.le_trans (by decide) hp)
@@ -255,9 +255,9 @@ theorem startSystemCalls_keepsNonces {env : BlockEnvironment fork} {parentHash :
 
 /-- The requests of a block keep every account above a nonce. -/
 theorem blockRequests_keepsNonces {depositContract : Address} {env : BlockEnvironment fork}
-    {body : BodyState} {logs : List Log} {result : BodyState × List ByteArray}
+    {body : BodyState} {logs : List Log} {result : RequestsOutput}
     (h : blockRequests depositContract env body logs = .ok result) :
-    KeepsNonces fork body.blockState result.1.blockState := by
+    KeepsNonces fork body.blockState result.body.blockState := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨_, read, -, hread, rfl⟩ := hPectra hp
@@ -323,7 +323,7 @@ private theorem applyBody_split {config : ChainConfig} {env : BlockEnvironment f
     · rw [run.withdrawnBefore hShapella]
       exact KeepsNonces.refl _ _
   -- The rewards change only balances.
-  exact withdrawals.trans ((blockRequests_keepsNonces (result := (run.requested, _))
+  exact withdrawals.trans ((blockRequests_keepsNonces (result := ⟨run.requested, _⟩)
     run.requestedOk).trans (runAsTransaction_payRewards_keepsNonces run.rewardedOk))
 
 /-- The body of a block keeps every account above a nonce. -/

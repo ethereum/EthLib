@@ -207,9 +207,9 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop}
 
 end FeePathCode
 
-namespace RequestContract
+namespace QueueContract
 
-variable (c : RequestContract) {system revert : Nat}
+variable (c : QueueContract) {system revert : Nat}
   {fork : Fork} {message : Message fork} {gas : Nat} {state : TransactionState}
   {substate : Substate} {returnData : ByteArray}
 
@@ -398,6 +398,6 @@ theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
         (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
       exact h.of_readsAs ((TransactionState.ReadsAs.refl _).recordStorageRead _ _)
 
-end RequestContract
+end QueueContract
 
 end EthLib.Execution.Blocks.RequestQueue

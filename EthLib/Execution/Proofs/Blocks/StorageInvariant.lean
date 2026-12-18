@@ -179,8 +179,9 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
         (¬.shapella ≤ fork → withdrawn = txs.body.beginBlockAccessIndex
           (UInt32.ofNat (block.transactions.length + 1))) →
         .pectra ≤ fork → ∀ before contract,
-          FoldVisits (readRequest env) (withdrawn, []) (requestContracts fork) before contract →
-          SystemCallApart code env before.1.blockState contract.2 .empty
+          FoldVisits (readRequest env) { body := withdrawn, requestLists := [] }
+            (requestContracts fork) before contract →
+          SystemCallApart code env before.body.blockState contract.address .empty
 
 variable (code) in
 /-- Every system call and transaction of a block outputs or sets no code that collides with `code`.
@@ -265,14 +266,14 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
     by_cases hp : .pectra ≤ fork
     · obtain ⟨_, read, -, hRead, hResult⟩ := hPectra hp
-      rw [(Prod.mk.inj hResult).1]
-      refine foldlM_ok_invariant_of_visits (fun s : BodyState × List ByteArray => P s.1.blockState)
+      rw [(RequestsOutput.mk.inj hResult).1]
+      refine foldlM_ok_invariant_of_visits (fun s : RequestsOutput => P s.body.blockState)
         (fun s contract s' visits hs hstep => ?_) h₃ hRead
       obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok hstep
       exact goodAt_joinCall (call hs (checkedSystemCall_ok hOut).2.1
         (hRequestApart run.txs run.withdrawn run.txsOk run.withdrawnOk run.withdrawnBefore hp s
           contract visits)) hJoin
-    · rw [(Prod.mk.inj (hNoPectra hp)).1]
+    · rw [(RequestsOutput.mk.inj (hNoPectra hp)).1]
       exact h₃
   -- The rewards.
   exact goodAt_runAsTransaction (fun _ _ => keepsAt_payRewards hyp) run.rewardedOk h₄

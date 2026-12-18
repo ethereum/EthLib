@@ -127,12 +127,12 @@ def record (read : U256 → U256) (index : U256) : ByteArray :=
     wordBytes (read (slot + 3)) ++ wordBytes (read (slot + 4)) ++
     (wordBytes (read (slot + 5))).extract 0 24
 
-/-- The contract as a request contract, with the code, the constants and the record of EIP-8282.
+/-- The contract as a queue contract, with the code, the constants and the record of EIP-8282.
 
 Its system call updates the excess as EIP-8282 does, which depends on whether the input is empty. -/
-def BUILDER_DEPOSIT_REQUEST : RequestContract where
+def BUILDER_DEPOSIT_REQUEST : QueueContract where
   entry := BUILDER_DEPOSIT_CONTRACT
-  type := BUILDER_DEPOSIT_REQUEST_TYPE
+  type := Base.RequestType.builderDeposit
   code := CODE
   maxPerBlock := MAX_DEPOSIT_REQUESTS_PER_BLOCK
   targetPerBlock := TARGET_DEPOSIT_REQUESTS_PER_BLOCK

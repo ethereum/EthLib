@@ -75,9 +75,9 @@ theorem after_ofNat {n len p : Nat}
 
 end DequeueStartCode
 
-namespace RequestContract
+namespace QueueContract
 
-variable (c : RequestContract) {fork : Fork} {message : Message fork} {gas : Nat}
+variable (c : QueueContract) {fork : Fork} {message : Message fork} {gas : Nat}
   {state : TransactionState} {substate : Substate} {returnData : ByteArray}
 
 set_option hygiene false in
@@ -296,6 +296,6 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
       r 2, r 3]) (by rw [hn]; rfl) rfl rfl ?_
     exact Spec.consequence (hrest' _ ss₂ _ r hacc' hS ⟨hht, hex⟩ (by omega)) (fun _ h => h) post
 
-end RequestContract
+end QueueContract
 
 end EthLib.Execution.Blocks.RequestQueue

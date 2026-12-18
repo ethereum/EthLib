@@ -173,7 +173,7 @@ theorem mem_configSystemContracts_iff (config : ChainConfig) (fork : Fork) (addr
       .dencun ≤ fork ∧ address = Blocks.BEACON_ROOTS_ADDRESS ∨
         .pectra ≤ fork ∧ (address = Blocks.HISTORY_STORAGE_ADDRESS ∨
           address = config.depositContractAddress ∨
-          address ∈ (Blocks.requestContracts fork).map Prod.snd) := by
+          address ∈ (Blocks.requestContracts fork).map (·.address)) := by
   -- The system contracts of each fork, and its request contracts, as plain lists.
   have hconfig : (configSystemContracts config fork).map Prod.snd =
       (if .dencun ≤ fork then [Blocks.BEACON_ROOTS_ADDRESS] else []) ++
@@ -184,7 +184,7 @@ theorem mem_configSystemContracts_iff (config : ChainConfig) (fork : Fork) (addr
           Blocks.BUILDER_EXIT_CONTRACT_ADDRESS] else []) ++
         (if .pectra ≤ fork then [config.depositContractAddress] else []) := by
     cases fork <;> rfl
-  have hrequests : (Blocks.requestContracts fork).map Prod.snd =
+  have hrequests : (Blocks.requestContracts fork).map (·.address) =
       (if .pectra ≤ fork then [Blocks.WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS,
           Blocks.CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS] else []) ++
         (if .glamsterdam ≤ fork then [Blocks.BUILDER_DEPOSIT_CONTRACT_ADDRESS,
