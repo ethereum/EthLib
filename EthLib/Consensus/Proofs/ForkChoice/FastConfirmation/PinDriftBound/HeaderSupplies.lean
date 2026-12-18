@@ -562,7 +562,7 @@ theorem newlySlashed_active_split
     -- Over the active newly slashed keys, the terms below sum to at most the four sums.
     ∑ v ∈ activeNewlySlashed config pulled anc fin counted split,
         ((pinTerms config pulled anc fin).rise v.toNat +
-          -- Off the tight window, a late key, activating past the delay, pays 3 stakes and excess.
+          -- Off the tight window, a late key pays 3 stakes and 3 rounded-up shares of its excess.
           (if (pinTerms config pulled anc fin).tight = false ∧
               (pinTerms config pulled anc fin).lateB v.toNat = true then
             3 * balanceAt pulled v.toNat +
@@ -570,7 +570,7 @@ theorem newlySlashed_active_split
                 (pinTerms config pulled anc fin).rise v.toNat +
                 ((parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1)) /
                 (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat) else 0) +
-          -- Off the tight window, a pending key, eligible past the epoch, pays stake and excess.
+          -- Off the tight window, a pending key pays its stake and 3 rounded-up excess shares.
           (if (pinTerms config pulled anc fin).tight = false ∧
               (pinTerms config pulled anc fin).pendingRB v.toNat = true then
             balanceAt pulled v.toNat +
@@ -587,7 +587,7 @@ theorem newlySlashed_active_split
         (isActiveAt pulled (getCurrentEpoch pulled) v.toNat = false ∧
           isActiveAt pulled (getCurrentEpoch pulled + 1) v.toNat = true),
         (pinTerms config pulled anc fin).rise v.toNat) +
-      -- Off the tight window, a late key pays three times its stake, its rise and its excess.
+      -- Off the tight window, a late key pays 3 stakes, its rise and 3 rounded-up excess shares.
       (∑ v ∈ (activeNewlySlashed config pulled anc fin counted split) with
         ((pinTerms config pulled anc fin).tight = false ∧
           (pinTerms config pulled anc fin).lateB v.toNat = true),
@@ -596,7 +596,7 @@ theorem newlySlashed_active_split
             (pinTerms config pulled anc fin).rise v.toNat +
             ((parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1)) /
             (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat))) +
-      -- Off the tight window, a pending key pays its stake, its rise and its excess.
+      -- Off the tight window, a pending key pays a stake, its rise and 3 rounded-up excess shares.
       (∑ v ∈ (activeNewlySlashed config pulled anc fin counted split) with
         ((pinTerms config pulled anc fin).tight = false ∧
           (pinTerms config pulled anc fin).pendingRB v.toNat = true),
@@ -923,9 +923,7 @@ private theorem cut_balance_core
       -- The sync debits of both replays and the leak they induce on R's run are added.
       (Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat +
         Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) v.toNat) := by
-  -- With a sync debit the rounding of `H` adds one more increment.
-  --
-  -- Otherwise the effective balance stays within the reserve's ceiling, and adds no leak.
+  -- A sync debit adds an increment to round `H`; else the balance stays capped, with no leak.
   classical
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨toPulled⟩ := h.toPulled
@@ -1147,7 +1145,7 @@ private theorem cut_balance_le
     (replayedF : fromFin.balanceEvents high = .ok eventsF)
     -- The replay of `tail`, for the steps that start by epoch `high + 1`, gives `events`.
     (replayed : tail.balanceEvents high = .ok events)
-    -- The key `v` is slashed at the split, and R's call reads it as slashed.
+    -- `v` is slashed at the split, read as slashed by R, and withdraws a vector or more past `fin`.
     (v : ValidatorIndex) (member : v ∈ Internal.cutKeys config pulled anc fin split) :
     -- The stake at the split, which a slashing reward divides by the quotient, is at most this max.
     balanceAt split v.toNat ≤ max (balanceAt fin v.toNat)
@@ -1417,7 +1415,7 @@ private theorem budget_branchR_of
                 max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 1 +
               (pinTerms config pulled anc fin).depth /
                 max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat)))) :
-    -- The charges below for R's slashed keys and the bands, at their weights, fit R's branch term.
+    -- The weighted slash, band, whistleblower and cut-key charges below fit R's branch term.
     3 * ((pinTerms config pulled anc fin).slashedR *
         (2 * (pinTerms config pulled anc fin).depthFin *
           (pinTerms config pulled anc fin).flagRate)) +
@@ -1602,7 +1600,7 @@ theorem budget_branchR
         3 * newlySlashedWhistleReward config pulled anc fin counted split +
         -- Newly slashed seat holders use unclaimed seat slots in that budget at weight one.
         (∑ v ∈ newlySlashed pulled counted split, Internal.bandR (eventsF ++ events) v.toNat) +
-        -- A newly slashed key exiting by the finalized state adds a band for a later sync credit.
+        -- A newly slashed key exited by `fin` adds a band for a sync credit before the split.
         (∑ v ∈ newlySlashed pulled counted split,
           if (pinTerms config pulled anc fin).exitBeforeFin v.toNat = true then
             (if 0 < Internal.syncCr eventsF v.toNat then preset.upwardBand else 0) else 0) +
@@ -1613,7 +1611,7 @@ theorem budget_branchR
             preset.upwardBand else 0) ≤
       -- The total is at most R's branch term and the cut keys' charge below.
       (pinTerms config pulled anc fin).branchR +
-        -- Three times the cut keys' sync debits and induced leak, which the sync budgets pay.
+        -- The cut keys' sync debits and induced leak, which the sync budgets pay, weigh three.
         3 * (∑ v ∈ Internal.cutKeys config pulled anc fin split,
           (Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat +
             Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) v.toNat)) := by
@@ -1807,7 +1805,7 @@ private theorem syncF_run_le
     (replayed : (pre.append t).balanceEvents highE = .ok evs) (keys : Finset ℕ) :
     -- The sync credits and debits of the keys in `evs` are at most the seats' envelope below.
     ∑ i ∈ keys, Internal.syncF evs i ≤
-      -- It is the epochs from the split's to `e`'s, times the seats per epoch, at R's total.
+      -- It is the split's epoch through `e`'s, times the seats per epoch and a seat's envelope.
       ((getCurrentEpoch e).toNat + 1 - (getCurrentEpoch split).toNat) *
         preset.SLOTS_PER_EPOCH.toNat * preset.SYNC_COMMITTEE_SIZE.toNat *
           Internal.syncSeatEnvelope preset pulledTotal.toNat := by
@@ -1984,7 +1982,7 @@ theorem budget_sync
           v.toNat +
       -- Newly slashed keys' sync credits on `pre` weigh once, for the split-epoch charge case.
       (∑ v ∈ newlySlashed pulled counted split, Internal.syncCr eventsP v.toNat) ≤
-        -- The bound is the seat term and six times the depth's sync shares of the proposer.
+        -- The bound is the seat term plus six times the depth times the proposer's sync share.
         (pinTerms config pulled anc fin).syncSeats +
           6 * ((pinTerms config pulled anc fin).depth *
             (pinTerms config pulled anc fin).syncProposer) := by

@@ -113,12 +113,11 @@ theorem slashed_waits {g : ForkedBeaconState preset}
     -- The withdrawable epoch is at least the split's epoch plus `EPOCHS_PER_SLASHINGS_VECTOR`.
     (getCurrentEpoch split).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
       validator.withdrawableEpoch.toNat := by
-  -- A slashing sets the withdrawable epoch at least `EPOCHS_PER_SLASHINGS_VECTOR` after it.
-  --
   -- The key may be one of the split's registry, or one that joined the registry after the split.
   by_cases inside : i < split.validators.data.size
   · have oldFound := Array.getElem?_eq_getElem inside
     cases oldSlashed : split.validators.data[i].slashed
+    -- A slashing sets the withdrawable epoch at least `EPOCHS_PER_SLASHINGS_VECTOR` after it.
     · exact (toPulled.newly_slashed_withdrawableEpoch caps
         withdrawDelay i _ validator oldFound found oldSlashed slashed).2
     -- A run keeps every slashing.
@@ -347,6 +346,7 @@ def syncCredit (v : ℕ) (event : BalanceEvent preset) : ℕ :=
 
 /-- The final balance plus debits covers the capped start balance of a key that stays unslashed. -/
 theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from the genesis state `g`, and the branch `tail` reaches `y` from `x`.
     (shared : Run config checks g x) (tail : Run config checks x y)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
@@ -360,7 +360,7 @@ theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     -- The state `x` holds `val` at position `v`.
     (v : ValidatorIndex) (val : Validator) (initial : x.state.validators.data[v.toNat]? = some val)
-    -- The key has an assigned activation epoch, the run starts from Electra, or its fork is fixed.
+    -- The key has an assigned activation epoch, the branch starts from Electra, or keeps its fork.
     (route : (val.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .pectra ≤ x.fork) ∨
       y.fork ≤ x.fork)
     -- The number `quotient` is positive.
@@ -417,9 +417,7 @@ theorem Run.balanceFloor_events_of_route {g x y : ForkedBeaconState preset}
   rw [balance, debt, split] at floor
   omega
 
-/-- The partial payments to one key, plus its entries left queued, fit its entries at the start.
-
-The entries counted are those due by the cutoff. -/
+/-- The partial payments to one key, plus its entries left queued, fit its entries at the start. -/
 theorem Run.partialDebit_net {x y : ForkedBeaconState preset}
     -- The branch is from Electra.
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
@@ -427,16 +425,15 @@ theorem Run.partialDebit_net {x y : ForkedBeaconState preset}
     (indexable : y.state.RegistryIndexable)
     -- The epoch of `y` is at most `cutoff`.
     (high cutoff : ℕ) (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
-    -- The cutoff is less than the start epoch plus the minimum withdrawability delay.
+    -- The cutoff is less than the start epoch plus the withdrawal delay, without the exit wait.
     (short : cutoff < (getCurrentEpoch x.state).toNat +
-      -- This leaves out the wait of one epoch plus the seed lookahead before exit churn starts.
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     (v : ValidatorIndex) {events : List (BalanceEvent preset)}
     -- The balance events of the branch, for steps starting by epoch `high + 1`, are `events`.
     (replayed : tail.balanceEvents high = .ok events) :
     -- The partial withdrawals that the events pay to `v` are added to the next sum.
     (events.map (floorPartialDebit v)).sum +
-        -- That sum is the amounts of the entries of `v` queued at `y` and due by `cutoff`.
+        -- That sum adds the amounts of the entries of `v` queued at `y` and due by `cutoff`.
         ((((y.state.pendingPartialWithdrawals
           (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))).data.toList.filter
             fun entry => decide (entry.validatorIndex = v)).filter
@@ -476,7 +473,7 @@ theorem Run.partialDebit_le {x y : ForkedBeaconState preset}
     (replayed : tail.balanceEvents high = .ok events) :
     -- The partial withdrawals that the events pay to `v` are at most the sum below.
     (events.map (floorPartialDebit v)).sum ≤
-      -- That sum is the amounts of the entries of `v` queued at `x` and due by `cutoff`.
+      -- That sum adds the amounts of the entries of `v` queued at `x` and due by `cutoff`.
       ((((x.state.pendingPartialWithdrawals electra).data.toList.filter
         fun entry => decide (entry.validatorIndex = v)).filter
           (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum :=
@@ -896,7 +893,7 @@ theorem first_floor_of_guard {g x : ForkedBeaconState preset} {high : ℕ}
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The pin's guard holds at `x` for the horizon `high`.
     (guard : pinGuardAt config x high)
-    -- The preset has the preset facts that the pin needs.
+    -- The preset meets the pin's facts, such as an increment of at least 900 slashings vectors.
     (facts : PinPresetFacts preset) :
     -- The first floor, with Gloas churns if `x` is Gloas, is at least 600 per epoch of the window.
     600 * (high + 2 - (getCurrentEpoch x.state).toNat) ≤

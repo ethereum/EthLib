@@ -123,7 +123,7 @@ theorem cV_le_of
       ≤
       -- The first term is the key's fall in the pin terms.
       ((pinTerms config pulled anc fin).fall v.toNat : ℤ) +
-        -- The sync debits from the finalized block, left out of C's floor, and C's sync movement.
+        -- It adds C's sync movement and the sync debits since finalization, which C's floor omits.
         ((eventsF.map (Internal.syncDebit v.toNat)).sum + Internal.syncF eventsC v.toNat) +
           -- C's floor also leaves out the rounding band of those sync debits.
           Internal.bandR (eventsF ++ eventsC) v.toNat)
@@ -267,7 +267,7 @@ private theorem floor_guards
       (getCurrentEpoch m.state).toNat < (getCurrentEpoch zs).toNat +
         preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat -
           (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat ∧
-      -- Each step is at the fork, so it reads the fork's slashing quotient.
+      -- The fork's slashing quotient is at most that of the fork where the step starts.
       (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤
         (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
       -- No step records a crossing event, since the run stays at one fork.
@@ -325,11 +325,11 @@ theorem key_floorR_from
         (maxEffectiveBalanceAtFork preset fork val).toNat ≤
       -- It is at most the key's balance at `pulled` plus its debits below.
       actualBalanceAt ⟨fork, pulled⟩ i.toNat +
-        -- The key's penalty and inactivity penalty debits in the events.
+        -- It adds the key's penalty and inactivity penalty debits in the events.
         (events.map (DirectSafety.Apriori.Internal.penaltyDebit i.toNat)).sum +
-        -- The key's sync debits in the events.
+        -- It adds the key's sync debits in the events.
         (events.map (Internal.syncDebit i.toNat)).sum +
-        -- The key's payments of the pending-partial pass in the events.
+        -- It adds the key's payments of the pending-partial pass in the events.
         (events.map (DirectSafety.Apriori.Internal.floorPartialDebit i)).sum := by
   obtain ⟨toFin⟩ := h.toFin
   -- The guards of the floor trace come from the setting's guard at the finalized block.
@@ -397,9 +397,8 @@ theorem slashed_floor
     (initial : zs.validators.data[i.toNat]? = some val)
     -- The key need not be slashed, and a key slashed at `zs` has a late withdrawal.
     (slashedLate : val.slashed = true →
-      -- Its withdrawal is then at least the slashings vector past the finalized epoch.
+      -- Its withdrawable epoch is then at least the slashings vector past the finalized epoch.
       (getCurrentEpoch fin).toNat +
-        -- The window is shorter than half the vector, so its delayed penalty is not due on the run.
         preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤ val.withdrawableEpoch.toNat)
     (top : ℕ)
     -- Its effective balance stays at most `top` along the run.
@@ -416,13 +415,13 @@ theorem slashed_floor
         (maxEffectiveBalanceAtFork preset fork val).toNat ≤
       -- It is at most the key's balance at `e` plus its debits below.
       actualBalanceAt ⟨fork, e⟩ i.toNat +
-        -- The key's penalty and inactivity penalty debits in the events.
+        -- It adds the key's penalty and inactivity penalty debits in the events.
         (events.map (DirectSafety.Apriori.Internal.penaltyDebit i.toNat)).sum +
-        -- The key's sync debits in the events.
+        -- It adds the key's sync debits in the events.
         (events.map (Internal.syncDebit i.toNat)).sum +
-        -- The key's payments of the pending-partial pass in the events.
+        -- It adds the key's payments of the pending-partial pass in the events.
         (events.map (DirectSafety.Apriori.Internal.floorPartialDebit i)).sum +
-        -- A key slashed at `zs` adds nothing, any other `top` over the slashing quotient.
+        -- A key slashed at `zs` adds nothing; any other key adds `top` over the slashing quotient.
         (if val.slashed = true then 0 else
           top / (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat) := by
   obtain ⟨toFin⟩ := h.toFin
@@ -455,6 +454,7 @@ theorem slashed_floor
           ⟨fun _ => (guards pre step post).1, fun s => by
             have window := DirectSafety.Apriori.Internal.short_window_of_guardWith h.guard.1 near
               ((Run.nil.snoc step).append post)
+            -- The window is under half the vector, so a delayed penalty is not due on the run.
             have late := slashedLate s
             simp only [UInt64.toNat_div, UInt64.reduceToNat] at window ⊢
             omega⟩,
@@ -588,7 +588,7 @@ theorem segment_potential
         -- Or the key's withdrawable epoch at the step's start is after R's next epoch.
         ∀ u, m.state.validators.data[i.toNat]? = some u →
           (getCurrentEpoch pulled).toNat + 1 < u.withdrawableEpoch.toNat))
-    -- A slack, and a penalty rate of `ρn` over `ρd`.
+    -- Take a slack and a penalty rate of `ρn` over `ρd`.
     (slack ρn ρd : ℕ)
     -- At `wS`, the key's effective balance is at most its balance, the downward band and `slack`.
     (start : effectiveAt (⟨fork, wS⟩ : ForkedBeaconState preset) i.toNat ≤
@@ -655,7 +655,7 @@ private theorem segment_potential_slash
         -- Or the key's withdrawable epoch at the step's start is after R's next epoch.
         ∀ u, m.state.validators.data[i.toNat]? = some u →
           (getCurrentEpoch pulled).toNat + 1 < u.withdrawableEpoch.toNat))
-    -- A slack, and a penalty rate of `ρn` over `ρd`.
+    -- Take a slack and a penalty rate of `ρn` over `ρd`.
     (slack ρn ρd : ℕ)
     -- At `wS`, the key's effective balance is at most its balance, the downward band and `slack`.
     (start : effectiveAt (⟨fork, wS⟩ : ForkedBeaconState preset) i.toNat ≤
@@ -675,7 +675,7 @@ private theorem segment_potential_slash
           (segEvents.map (floorPartialDebit i)).sum ∧
       -- The closed form is the one of a slash with the fork's quotient, over one more epoch.
       ((EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) *
-          -- Unlike this form, a key still unslashed at the end needs no slashing deduction.
+          -- It scales the floor's start plus the band by the rate left one epoch after the segment.
           ((ρd - ρn * ((getCurrentEpoch pS).toNat - (getCurrentEpoch wS).toNat + 1)) *
             (min (actualBalanceAt (⟨fork, wS⟩ : ForkedBeaconState preset) i.toNat)
                 (maxEffectiveBalanceAtFork preset fork valW).toNat +
@@ -684,6 +684,7 @@ private theorem segment_potential_slash
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat *
           (ρd * (actualBalanceAt (⟨fork, pS⟩ : ForkedBeaconState preset) i.toNat + D +
           preset.downwardBand) + ρn * slack) + ρd * (preset.downwardBand + slack) := by
+  -- A key still unslashed at the end needs no slashing deduction, which this form cannot give.
   obtain ⟨toFin⟩ := h.toFin
   have small : .glamsterdam ≤ (⟨fork, pS⟩ : ForkedBeaconState preset).fork →
       pS.validators.data.size ≤ 2 ^ 40 :=
@@ -736,7 +737,7 @@ theorem cfloor_balance
         -- Or the key's withdrawable epoch at the step's start is after R's next epoch.
         ∀ u, m.state.validators.data[i.toNat]? = some u →
           (getCurrentEpoch pulled).toNat + 1 < u.withdrawableEpoch.toNat))
-    -- A slack, a penalty rate of `ρn` over `ρd`, and the floor `floor`.
+    -- Take a slack, a penalty rate of `ρn` over `ρd`, and a floor `floor`.
     (slack ρn ρd floor : ℕ)
     -- At the finalized block, the key's effective balance is at most its balance, band and slack.
     (start : effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat ≤
@@ -812,7 +813,7 @@ private theorem cfloor_balance_slash
         -- Or the key's withdrawable epoch at the step's start is after R's next epoch.
         ∀ u, m.state.validators.data[i.toNat]? = some u →
           (getCurrentEpoch pulled).toNat + 1 < u.withdrawableEpoch.toNat))
-    -- A slack, a penalty rate of `ρn` over `ρd`, the floor `floor` and a slashing loss `loss`.
+    -- Take a slack, a penalty rate of `ρn` over `ρd`, a floor `floor` and a slashing loss `loss`.
     (slack ρn ρd floor loss : ℕ)
     -- At the finalized block, the key's effective balance is at most its balance, band and slack.
     (start : effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat ≤
@@ -826,8 +827,11 @@ private theorem cfloor_balance_slash
       (evs.map (penaltyDebit i.toNat)).sum ≤ ρn * effectiveAt m i.toNat / ρd)
     -- This hypothesis fits the closed form to `floor`, and `loss` is the slash's share.
     (arithS : ∀ a D k : ℕ,
+      -- It holds for each epoch count up to C's.
       k ≤ (getCurrentEpoch e).toNat - (getCurrentEpoch fin).toNat →
+      -- It also holds for each debit at most the key's sync and partial debits over the run.
       D ≤ (events.map (Internal.syncDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum →
+      -- The slash form of the closed form holds for a balance `a`.
       ((EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat - 1) *
         -- It counts one more epoch than an unslashed key needs, even with a zero `loss`.
         ((ρd - ρn * (k + 1)) *
@@ -836,6 +840,7 @@ private theorem cfloor_balance_slash
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat *
           (ρd * (a + D + preset.downwardBand) + ρn * slack) +
           ρd * (preset.downwardBand + slack) →
+      -- Then `a` plus `loss` is at least `floor`.
       floor ≤ a + loss) :
     -- Take each prefix of the run from the finalized block, ending at `p`.
     ∀ {p : ForkedBeaconState preset} (r1 : Run config checks ⟨fork, fin⟩ p)
@@ -941,7 +946,7 @@ theorem cfloor_endpoint
         -- Or the key's withdrawable epoch at the step's start is after R's next epoch.
         ∀ u, m.state.validators.data[i.toNat]? = some u →
           (getCurrentEpoch pulled).toNat + 1 < u.withdrawableEpoch.toNat))
-    -- A slack, a penalty rate of `ρn` over `ρd`, and the floor `floor`.
+    -- Take a slack, a penalty rate of `ρn` over `ρd`, and a floor `floor`.
     (slack ρn ρd floor : ℕ)
     -- At the finalized block, the key's effective balance is at most its balance, band and slack.
     (start : effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i.toNat ≤
@@ -1623,7 +1628,7 @@ theorem key_credit_ceiling {n y : ForkedBeaconState preset}
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
     -- The effective-balance ceiling `E` must cover the rounded bound.
     (fixpoint : max (effectiveAt n i) (min preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
-      -- That bound is the one used to estimate epoch rewards.
+      -- The bound is the key's credit bound along the run, rounded down to an increment.
       (Internal.creditBound post i high E P preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat -
         Internal.creditBound post i high E P preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat %
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ E) :

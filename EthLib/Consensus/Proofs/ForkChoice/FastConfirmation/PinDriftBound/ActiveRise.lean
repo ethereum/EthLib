@@ -1076,13 +1076,13 @@ private theorem whistle_of_close
     (rrun : Run config checks r r') (highC high : ℕ)
     (eventsC eventsPre eventsF events : List (BalanceEvent preset))
     (i Cr X : ℕ)
-    -- `X` is at most the key's balance at R plus its rise, the extra terms and the bands below.
+    -- `X` is at most the key's effective balance at R plus its rise, the extra terms and the bands.
     (close : X ≤ balanceAt pulled i + t.rise i +
       -- The extra terms are sync debits, `Cr`, the induced leak, the flow gain and the unit.
       (Internal.syncD eventsF i + Internal.syncD events i + Cr + Internal.inducedR t rrun i +
         Internal.flowK t pre highC eventsPre events eventsF i +
         Internal.unitK t pre highC eventsPre events eventsF i) +
-      -- The bands are those of C's prefix, of R's branch and of X, and R's slashing term.
+      -- The bands are C's prefix's, R's branch's and the finalized queue's, with R's slashing term.
       (Internal.bandC pre highC i + Internal.bandR (eventsF ++ events) i + Internal.bandX fin highC
         i + Internal.slashR t i))
     -- `Cr` is at most the key's proposer, deposit, whistleblower, sync and consolidation credits.
@@ -1101,9 +1101,9 @@ private theorem whistle_of_close
     (hband : Internal.bandC pre highC i ≤ Internal.bandC tailC highC i)
     -- The key's rise is on its kept arm.
     (kept : t.keptArm i = true) :
-    -- The stake bound adds the slashing's increments if R's branch also slashed the key.
+    -- `X` is at most the stake bound, with R's slashing increments if R's branch slashed the key.
     X ≤ Internal.whistleEnv t pulled anc fin i +
-      -- The slack holds the flows' gain, a tenth of the credits rounded up, and R's slashing units.
+      -- The slack is the credits' slack at eleven tenths rounded up, plus R's slashing units.
       Internal.whistleSlack t tailC rrun highC high eventsC eventsF events fin i := by
   -- The key's unit of the prefix is within that of the whole run.
   have incPos := h.bands.1
@@ -1366,7 +1366,6 @@ private theorem voter_not_withdrawn
     (late : ∀ w, pulled.validators.data[v.toNat]? = some w → w.slashed = false →
       -- R's next epoch is before its exit epoch plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
       (getCurrentEpoch pulled).toNat + 1 <
-        -- An unslashed key's withdrawable epoch is its exit plus the delay, or both are unset.
         w.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The key is in the registry of the split.
     (inSplit : v.toNat < split.validators.data.size) :
@@ -1398,6 +1397,7 @@ private theorem voter_not_withdrawn
       omega
     · have cleanP : wP.slashed = false := by simpa using slashedP
       have late := late wP foundP cleanP
+      -- An unslashed key's withdrawable epoch is its exit plus the delay, or both are unset.
       rcases Run.withdrawable_eq_exit_delay (shared.append (fromFin.append tail)) h.genesis
         v.toNat wP foundP cleanP with ⟨-, withdrawFar⟩ | eq
       · have := congrArg UInt64.toNat withdrawFar
@@ -1424,7 +1424,7 @@ private theorem y_floor_le (I WD F P D Df q Cr Ds DsF W gc S U Fl : ℕ)
         Cr + Fl ≤ S ∧
         -- The gains are at most `Fl` plus the base gain, so an increment of slack pays the rest.
         gc + (D * q + D) ≤ Fl + Df * ((11 * q + 9) / 10 + 3)) ∨
-      -- With none, there are no credits.
+      -- With no bands, the credits `Cr` and the debits `Ds` and `DsF` are all zero.
       (Cr = 0 ∧ Ds = 0 ∧ DsF = 0 ∧
         -- Then a slashing's penalty is below an increment.
         W < I ∧
@@ -1570,7 +1570,7 @@ private theorem key_close
       (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum / WEIGHT_DENOMINATOR.toNat))
     -- The bound `Bc` on the key's balance on C's branch starts from its balance at R.
     (hBc : Bc = actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
-        -- It adds the leak at the largest effective balance `M`.
+        -- It adds `Df` epochs of leak at the largest effective balance `M`.
         (Df * (pinTerms config pulled anc fin).leakAt M v.toNat +
           -- It adds the partials due by R's next epoch at the finalized state, less those at R.
           (PinTerms.dueAmount fin v.toNat
@@ -1590,7 +1590,7 @@ private theorem key_close
             Internal.slashW (pinTerms config pulled anc fin) v.toNat) /
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat))
     (start : ℕ)
-    -- `start` meets the ceiling's starting bound for each slack `S` that the key's top covers.
+    -- For each slack `S` with `Bc` at most the key's top plus `S`, `start` meets the bound below.
     (startLe : ∀ S : ℕ, Bc ≤ (pinTerms config pulled anc fin).high v.toNat + S →
       -- `start` is at most the larger of its finalized value and the top plus `S`, rounded down.
       start ≤ max (balanceAt fin v.toNat)
@@ -1605,7 +1605,7 @@ private theorem key_close
         Bc ≤ (pinTerms config pulled anc fin).high v.toNat + S →
         -- `S` is zero, or `U` plus one is at least an increment.
         (S = 0 ∨ preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ U + 1 ∨
-          -- Or `S` is less than an increment, and `S + U` is at least one.
+          -- Or `S` is less than an increment, and `S + U` is at least an increment.
           (S < preset.EFFECTIVE_BALANCE_INCREMENT.toNat ∧
             preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ S + U)) →
         -- Then `start` is at most the key's cap, the largest off the low rate, plus `S + U`.
@@ -1621,7 +1621,7 @@ private theorem key_close
           (min (Bc - Bc % preset.EFFECTIVE_BALANCE_INCREMENT.toNat) capHigh)))
     -- On a low rate, the effective balance at `ending` is at most the cap plus the rounded stake.
     (cappedY : Df * ((11 * q + 9) / 10 + 3) < preset.EFFECTIVE_BALANCE_INCREMENT.toNat →
-      -- The cap enters only here and in the previous hypothesis, which the cap arms prove.
+      -- Then the effective balance at `ending` is at most the cap plus the stake, rounded down.
       balanceAt ending v.toNat ≤ (pinTerms config pulled anc fin).capFor v.toNat +
         (Cr + (gc + (D * q + D)) - (Cr + (gc + (D * q + D))) %
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat))
@@ -1740,6 +1740,7 @@ private theorem key_close
         (events.map (Internal.syncDebit v.toNat)).sum (eventsF.map (Internal.syncDebit v.toNat)).sum
         (Internal.slashW (pinTerms config pulled anc fin) v.toNat) gc S U Fl key hDF lowG hform
           cases
+      -- The cap enters only here and in the hypothesis before, which the cap arms prove.
       have := cappedY lowG
       omega
     · have notLow : (pinTerms config pulled anc fin).capFor v.toNat =
@@ -2025,7 +2026,7 @@ private theorem key_core_frozen_from
       (getCurrentEpoch ending).toNat ≤ (getCurrentEpoch c).toNat → ∀ S U : ℕ,
       -- `S` is zero, or `U` plus one is at least an increment.
       (S = 0 ∨ preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ U + 1 ∨
-        -- Or `S` is less than an increment, and `S + U` is at least one.
+        -- Or `S` is less than an increment, and `S + U` is at least an increment.
         (S < preset.EFFECTIVE_BALANCE_INCREMENT.toNat ∧
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ S + U)) →
       -- The key's balance at `c`, cut at its cap there, is at most its top plus `S`.
@@ -2843,7 +2844,7 @@ theorem budget_syncLeak
           (fromFin.append tail) v.toNat) +
       -- The keys slashed at the split that R's call reads as slashed are counted at weight three.
       3 * (∑ v ∈ Internal.cutKeys config pulled anc fin split,
-          -- They are the keys whose sync flows are charged to the reserve.
+          -- Each of them adds its induced leak, as the reserve charges their sync flows.
           Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) v.toNat) ≤
       -- The budget starts with the pin's sync leak.
       (pinTerms config pulled anc fin).syncLeak +

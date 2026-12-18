@@ -1058,7 +1058,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
       (∀ z ∈ tail.balancePath, capLow ≤ PinTerms.capAt z i) →
       -- Then its effective balance at the end is at least the least of three values.
       min (effectiveAt x i)
-        -- They are its effective balance at the start, `capLow`, and `floor` rounded down.
+        -- They are its starting effective balance, `capLow`, and `floor` down to a whole increment.
         (min capLow (floor - floor % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
           effectiveAt y i) ∧
     -- Second, suppose the effective balance at the start is a whole number of increments.
@@ -1115,15 +1115,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
       ∀ z ∈ tail.balancePath, min (actualBalanceAt z i) capHigh ≤
         -- The bound is the start, the rewards at the rate of `E`, and the key's other credits.
         PinDrift.Internal.creditBound tail i high E P capHigh) := by
-  -- An update moves the effective balance only at an epoch's first slot.
-  --
-  -- It moves it down to the balance rounded to an increment, and up to at most the cap.
-  --
-  -- It never moves it up below where it was.
-  --
-  -- A downward update sets it to the balance rounded down.
-  --
-  -- That is at least the effective balance at the start, which is a whole number of increments.
+  -- An update acts only at an epoch's first slot; a rise ends above the old value, within the cap.
   induction tail with
   | nil => exact ⟨fun _ _ => Nat.min_le_left _ _, fun _ _ _ => Nat.le_refl _,
       fun _ _ _ _ _ => ⟨Nat.le_max_left _ _, fun h => absurd h (Nat.lt_irrefl _)⟩,
@@ -1132,6 +1124,7 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
         subst hz
         simp [PinDrift.Internal.creditBound, PinDrift.Internal.netScan_nil,
           PinDrift.Internal.creditScan_nil]⟩
+  -- A downward update rounds the balance down, to at least the start's whole-increment value.
   | @snoc middle last pre step ih =>
     have middleIndexable : middle.state.RegistryIndexable :=
       (registryGrows_of_chainSteps (.single step.chainStep)).trans indexable
@@ -1372,7 +1365,7 @@ private theorem Run.effective_floor_of_balance_floor {x y : ForkedBeaconState pr
     (capFloor : ∀ z ∈ tail.balancePath, capLow ≤ PinTerms.capAt z i) :
     -- The effective balance at the end is at least the least of three values.
     min (effectiveAt x i)
-        -- They are its starting effective balance, `capLow`, and `floor` less one increment.
+        -- They are its starting effective balance, `capLow`, and `floor + 1` less one increment.
         (min capLow (floor + 1 - preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt y i := by
   -- The floor rounded down to an increment is at least `floor + 1 - inc`.
@@ -2692,9 +2685,9 @@ private theorem Run.exiting_deposit_credit_zero_of_kept {x y : ForkedBeaconState
     (high : ℕ) {events : List (BalanceEvent preset)}
     -- The replay of `tail`, for the steps that start by epoch `high + 1`, gives `events`.
     (replayed : tail.balanceEvents high = .ok events)
-    -- The facts below hold at the state before each deposit event of a slot step of the run.
+    -- The facts below hold before each slot step's deposit event; block deposits raise no balance.
     (kept : ∀ {u w : ForkedBeaconState preset} (ok : advanceSlotAcross config checks u = .ok w),
-      -- A block deposit needs no such fact, since from Electra it raises no balance.
+      -- The slot step is in the run, and the event is one of its deposit events.
       tail.Contains (Step.slot ok) → ∀ {es : List (BalanceEvent preset)},
         (Step.slot ok : Step config checks u w).balanceEvents = .ok es →
         ∀ e ∈ es, e.source = .deposits →
@@ -4585,7 +4578,7 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
-    -- Each largest effective balance of the preset is a whole number of increments.
+    -- The two largest effective balances and the activation balance are whole increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The run `pre` goes from X to `z`.
     (pre : Run config checks x z)
@@ -4651,7 +4644,7 @@ theorem Run.new_key_effective_floor {g x y : ForkedBeaconState preset}
     (parameters : DirectSafety.Parameters preset)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
-    -- Each largest effective balance of the preset is a whole number of increments.
+    -- The two largest effective balances and the activation balance are whole increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
