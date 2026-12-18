@@ -10213,7 +10213,7 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 Each simulated block holds the result of each call: the output of its message, its gas used before the refund, and its error.
 The body records them without changing anything else that it computes.
 From Byzantium, the status of a call result agrees with its receipt: the receipt succeeds exactly when the result has no error (`applyTransaction_status`, `Proofs/Blocks/Transition.lean`).
-A body has as many results as receipts (`applyTransactions_results_length`), and a refund never raises the gas used (`runTransaction_gasUsed_le`, `Proofs/Transactions/Process.lean`).
+A body has as many results as receipts (`applyTransactions_transactionResults_length`), and a refund never raises the gas used (`runTransaction_gasUsed_le`, `Proofs/Transactions/Process.lean`).
 
 Each frame also records the logs that a simulation reports with `traceTransfers`, and the log of each move of ether is added by `pushSimulatedTransferLog` (`Execution/Evm/TransferLog.lean`).
 They are its logs, with a log from `0xeeee…eeee` before Glamsterdam for each move of ether that EIP-7708 would log, in the order of execution.

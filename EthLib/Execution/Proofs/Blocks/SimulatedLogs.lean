@@ -33,7 +33,7 @@ theorem applyTransaction_simulatedLogs {env : BlockEnvironment fork} {index : Na
     -- There are a result and a receipt of the transaction.
     ∃ (result : TransactionResult) (receipt : Receipt fork),
       -- The results gain that result at the end.
-      after.results = before.results ++ [result] ∧
+      after.transactionResults = before.transactionResults ++ [result] ∧
       -- The receipts gain that receipt at the end, with the type of the transaction.
       after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
       -- The logs that the result reports are the logs of the receipt.
@@ -48,9 +48,10 @@ theorem applyTransactions_simulatedLogs {env : BlockEnvironment fork} {body : Bo
     {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
     (hfork : fork ≥ .glamsterdam)
     (h : applyTransactions env body transactions overrides = .ok output) :
-    output.results.map (·.simulatedLogs) = output.receipts.map (·.2.logs) := by
+    output.transactionResults.map (·.simulatedLogs) = output.receipts.map (·.2.logs) := by
   refine foldlM_ok_invariant
-    (fun b : BodyOutput fork => b.results.map (·.simulatedLogs) = b.receipts.map (·.2.logs))
+    (fun b : BodyOutput fork =>
+      b.transactionResults.map (·.simulatedLogs) = b.receipts.map (·.2.logs))
     ?_ rfl h
   rintro before ⟨tx, index⟩ after hBefore hStep
   obtain ⟨result, receipt, hResults, hReceipts, hLogs⟩ := applyTransaction_simulatedLogs hfork hStep
@@ -60,14 +61,16 @@ theorem applyTransactions_simulatedLogs {env : BlockEnvironment fork} {body : Bo
 theorem runBody_simulatedLogs {chain : BlockChain} {block : Block fork Transaction}
     {overrides : BodyOverrides} {blobGasPrice : Option Nat} {result : BodyResult fork}
     (hfork : fork ≥ .glamsterdam) (h : runBody chain block overrides blobGasPrice = .ok result) :
-    result.output.results.map (·.simulatedLogs) = result.output.receipts.map (·.2.logs) := by
+    result.output.transactionResults.map (·.simulatedLogs) =
+      result.output.receipts.map (·.2.logs) := by
   rw [runBody_unfold] at h
   obtain ⟨hashes, -, h⟩ := bind_ok_iff.mp h
   obtain ⟨output, hOutput, h⟩ := bind_ok_iff.mp h
   obtain ⟨roots, -, h⟩ := bind_ok_iff.mp h
   cases h
   obtain ⟨-, body, txs, -, -, hTxs, hOutput⟩ := applyBody_toBodyOutput hOutput
-  have hResults : output.results = txs.results := (congrArg BodyOutput.results hOutput).trans rfl
+  have hResults : output.transactionResults = txs.transactionResults :=
+    (congrArg BodyOutput.transactionResults hOutput).trans rfl
   have hReceipts : output.receipts = txs.receipts :=
     (congrArg BodyOutput.receipts hOutput).trans rfl
   rw [hResults, hReceipts]

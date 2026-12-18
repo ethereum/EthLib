@@ -5198,6 +5198,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the roots of a block, the results of its transactions and the losses of its system calls get names that say what they hold ([#6736](https://github.com/ethereum/EthLib/pull/6736)).
+  The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
+  - `OutputRoots.transactions`, `state`, `receipts` and `withdrawals` → `transactionsRoot`, `stateRoot`, `receiptRoot` and `withdrawalsRoot` (`Execution/Blocks/Transition.lean`), the names of the header fields that they are checked against.
+  - `BodyOutput.results` → `BodyOutput.transactionResults` (`Execution/Blocks/Transition.lean`): the result of each transaction, oldest first.
+  - `BlockLosses.start` → `BlockLosses.systemCallBurns` (`Execution/Proofs/Blocks/Burn.lean`): the surviving burns of the system calls before the transactions.
+  - The lemmas `applyTransaction_results` and `applyTransactions_results_length` (`Execution/Proofs/Blocks/Transition.lean`) become `applyTransaction_transactionResults` and `applyTransactions_transactionResults_length`.
+
 - In Lean, the input of a message is its calldata, and a system call returns its post state and return data by name ([#6735](https://github.com/ethereum/EthLib/pull/6735)).
   The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `Evm.Message.data` → `Evm.Message.calldata` (`Execution/Evm/Machine/Frame.lean`): the input of the call, empty for a creation; `Transaction.data` and `Log.data` keep their names.

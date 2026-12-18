@@ -159,7 +159,7 @@ theorem applyTransaction_unfold {fork : Fork}
                receipts := before.receipts ++
                  [(tx.type, makeReceipt outcome cumulativeGasUsed out.logs.toList)]
                logs := before.logs ++ out.logs.toList
-               results := before.results ++
+               transactionResults := before.transactionResults ++
                  [⟨out.messageOutput, out.gasBeforeRefund, out.error,
                    out.simulatedLogs.toList⟩] }) := by
   rw [applyTransaction, applyTransactionWith]

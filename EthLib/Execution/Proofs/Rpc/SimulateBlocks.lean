@@ -64,7 +64,7 @@ private theorem simulateBlock_spec {chain chain' : BlockChain} {base : RecentBlo
                hash := hash
                state := result.post
                receipts := result.output.receipts
-               logs := result.output.logs }, senders, result.output.results⟩ ∧
+               logs := result.output.logs }, senders, result.output.transactionResults⟩ ∧
         -- The chain `chain'` is `c` with that block and the post-state added.
         chain' = c.addBlock (⟨fillHeader (simulatedHeader chain.config fork base parent parentHash
           number time request.blockOverrides validation) result.output result.roots, txs, [], ws⟩ :
@@ -955,7 +955,7 @@ private theorem simulateBlock_valid_spec {chain chain' : BlockChain} {base : Rec
              hash := hash
              state := result.post
              receipts := result.output.receipts
-             logs := result.output.logs }, filled.map (·.2), result.output.results⟩ := by
+             logs := result.output.logs }, filled.map (·.2), result.output.transactionResults⟩ := by
   have hState : overrideState fork chain.state [] = chain.state := by
     simp [overrideState, applyOverrides]
   have hMoves : simulatedPrecompiles [] = some := by
@@ -977,7 +977,7 @@ private theorem outputRoots_of_transactionsRoot {fork : Fork} {txs txs' : List T
     {ws : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
     {post : State.State} {roots : OutputRoots} {root : Hash32}
     (h : outputRoots txs' ws output post = .ok roots) (hRoot : transactionsRoot txs = .ok root) :
-    outputRoots txs ws output post = .ok { roots with transactions := root } := by
+    outputRoots txs ws output post = .ok { roots with transactionsRoot := root } := by
   have hTx : (transactionsRoot txs).mapError BlockError.trie = .ok root := by
     rw [hRoot]
     rfl
@@ -1110,7 +1110,7 @@ private theorem simulateBlock_valid_header {chain chain' : BlockChain} {base : R
              hash := hash
              state := result.post
              receipts := result.output.receipts
-             logs := result.output.logs }, filled.map (·.2), result.output.results⟩ := by
+             logs := result.output.logs }, filled.map (·.2), result.output.transactionResults⟩ := by
   have hState : overrideState fork chain.state [] = chain.state := by
     simp [overrideState, applyOverrides]
   have hMoves : simulatedPrecompiles [] = some := by
@@ -1336,7 +1336,7 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
   rcases applyBody_signed rfl hTxs hOutput with hReal | ⟨i, e, hErr, hP⟩
   · left
     have hBody : runBody chain (⟨header, txs, [], fun _ => []⟩ : Block fork Transaction) =
-        .ok ⟨output, { roots with transactions := root }⟩ := by
+        .ok ⟨output, { roots with transactionsRoot := root }⟩ := by
       rw [runBody_unfold]
       simp only [hHashes, hReal, outputRoots_of_transactionsRoot hRoots hRoot, bind, Except.bind,
         pure, Except.pure]
@@ -1346,15 +1346,15 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
       rw [hOutput, show run.result.gas = run.txs.gas from rfl,
         applyTransactions_blob_eq_sum run.txsOk]
       exact hBlob
-    have hw : .shapella ≤ fork → roots.withdrawals.isSome := fun hs => by
+    have hw : .shapella ≤ fork → roots.withdrawalsRoot.isSome := fun hs => by
       obtain ⟨r, -, hr⟩ := outputRoots_withdrawals hs hRoots
       simp [hr]
     have ha : .glamsterdam ≤ fork → output.accessListHash.isSome := fun hg => by
       obtain ⟨v, hv, -⟩ := applyBody_accessListHash hReal hg
       simp [hv]
-    exact stateTransition_of_runBody (result := ⟨output, { roots with transactions := root }⟩)
+    exact stateTransition_of_runBody (result := ⟨output, { roots with transactionsRoot := root }⟩)
       hNot hFork hCheck (Eq.trans rfl hBody)
-      (outputChecks_fillHeader (header := header) (roots := { roots with transactions := root })
+      (outputChecks_fillHeader (header := header) (roots := { roots with transactionsRoot := root })
         hb hw ha)
   · right
     refine ⟨i, e, ?_, hP⟩

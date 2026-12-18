@@ -499,7 +499,7 @@ theorem BlockRequestsBurns.total_eq_zero_of_glamsterdam {env : BlockEnvironment 
 A surviving burn is a burn of SELFDESTRUCT that no rollback of its frame drops. -/
 structure BlockLosses where
   /-- Surviving burns of the system calls before the transactions. -/
-  start : BurnLog
+  systemCallBurns : BurnLog
   /-- Surviving burns and deleted balances, one pair per transaction in order. -/
   transactions : TransactionLosses
   /-- Surviving burns of the calls that read requests. -/
@@ -507,7 +507,7 @@ structure BlockLosses where
 
 /-- The sum of the surviving burns and the deleted balances of a block. -/
 def BlockLosses.total (losses : BlockLosses) : Nat :=
-  losses.start.total + losses.transactions.total + losses.requests.total
+  losses.systemCallBurns.total + losses.transactions.total + losses.requests.total
 
 /-- The phases of a block body that change the supply, with certificates of its losses.
 
@@ -517,7 +517,7 @@ def BodyBurns (config : ChainConfig) (env : BlockEnvironment fork)
     (losses : BlockLosses) : Prop :=
   ∃ dao system txs withdrawn requested,
     daoTransfer config fork block.header.number start = .ok dao ∧
-    StartSystemCallsBurns env block.header.parentHash (.init dao) system losses.start ∧
+    StartSystemCallsBurns env block.header.parentHash (.init dao) system losses.systemCallBurns ∧
     TransactionsBurns env ⟨system, .zero, 0, [], [], []⟩ block.transactions.zipIdx txs
       losses.transactions ∧
     (if h : .shapella ≤ fork then ∃ tx,
@@ -579,7 +579,7 @@ theorem BodyBurns.supply_eq {config : ChainConfig} {env : BlockEnvironment fork}
   rw [fees]
   change (TransactionState.ofBlock dao).supply =
     (TransactionState.ofBlock start).supply at daoSupply
-  change (TransactionState.ofBlock system.blockState).supply + losses.start.total =
+  change (TransactionState.ofBlock system.blockState).supply + losses.systemCallBurns.total =
     (TransactionState.ofBlock dao).supply at startSupply
   simp only [BlockLosses.total, createdWei, burnedWei]
   omega
