@@ -126,9 +126,10 @@ def respondOf (args : ByteArray × ByteArray × ByteArray × ByteArray × ByteAr
     ByteArray × ByteArray) : Result (ByteArray × ByteArray × ByteArray) := do
   let (staticKey, ephemeralKey, nonce, r, iv, padding, auth, probe) := args
   let keys ← readKeys staticKey ephemeralKey nonce
-  let (ack, remote, secrets) ← toResult none (respond keys (← readSealing r iv padding) auth)
+  let answer ← toResult none (respond keys (← readSealing r iv padding) auth)
   -- The initiator's static key crosses as the 64 bytes `x || y`, the form of a Hello's node ID.
-  return (ack, secretsBytes secrets probe, ⟨(encodePublicKey remote).toArray⟩)
+  return (answer.ack, secretsBytes answer.secrets probe,
+    ⟨(encodePublicKey answer.initiatorStaticKey).toArray⟩)
 
 /-- The recipient's answer to `auth`: `ack`, the 128 bytes of its secrets, and the peer's key.
 
@@ -146,10 +147,11 @@ def respondExport (args : PyValue) : Result PyValue :=
 def recipientSecretsExport (staticKey ephemeralKey nonce auth ack probe : ByteArray) :
     Result ByteArray := do
   let keys ← readKeys staticKey ephemeralKey nonce
-  let (msg, _, remoteEphemeral) ← toResult none (readAuth keys.staticKey auth)
-  let shared ←
-    toResult none ((ecdh keys.ephemeralKey remoteEphemeral).mapError HandshakeError.secp256k1)
-  return secretsBytes (deriveSecrets false shared msg.initiatorNonce keys.nonce auth ack) probe
+  let received ← toResult none (readAuth keys.staticKey auth)
+  let shared ← toResult none
+    ((ecdh keys.ephemeralKey received.initiatorEphemeralKey).mapError HandshakeError.secp256k1)
+  return secretsBytes
+    (deriveSecrets false shared received.message.initiatorNonce keys.nonce auth ack) probe
 
 /-- The initiator's secrets for its `auth` and the `ack` it received. -/
 @[export eth_rlpx_finish]
@@ -192,12 +194,13 @@ def writeFrames (st : FrameState) : List ByteArray → Except FrameError ByteArr
 /-- The frame data of the frames that fill `input` from offset `pos`, in one direction.
 
 Each frame takes at least 32 bytes, so `fuel` frames cover an input of `fuel` bytes. -/
-def readFrames : Nat → FrameState → ByteArray → Nat → Except FrameError (List ByteArray)
+def readFrames : (fuel : Nat) → (st : FrameState) → (input : ByteArray) → (pos : Nat) →
+    Except FrameError (List ByteArray)
   | fuel + 1, st, input, pos =>
     -- Each frame starts where the one before ends, so no rest of the input is copied.
     if input.size - pos = 0 then .ok [] else do
-      let (data, st, next) ← readFrameAt st input pos
-      return data :: (← readFrames fuel st input next)
+      let frame ← readFrameAt st input pos
+      return frame.data :: (← readFrames fuel frame.state input frame.nextOffset)
   | 0, _, input, pos =>
     if input.size - pos = 0 then .ok [] else .error (.tooShort 32 (input.size - pos))
 

@@ -256,13 +256,18 @@ def makeAuth (keys : Keys) (recipient : Point) (sealing : Sealing) :
   -- Step 1: the initiator sends `auth = auth-size || enc-auth-body`.
   sealPacket recipient sealing.r sealing.iv body sealing.padding
 
-/--
-What the recipient learns from `auth`: the message and two public keys of the initiator.
+/-- What the recipient learns from `auth`: the message and two public keys of the initiator. -/
+structure ReceivedAuth where
+  /-- The body of `auth`. -/
+  message : AuthMessage
+  /-- `remote-pubk`, the initiator's static public key, which `initiator-pubk` encodes. -/
+  initiatorStaticKey : Point
+  /-- `remote-ephemeral-pubk`, the initiator's ephemeral public key that the signature names. -/
+  initiatorEphemeralKey : Point
+deriving DecidableEq
 
-The first is its static key, and the second is the ephemeral key that the signature names.
--/
-def readAuth (staticKey : Fn) (packet : ByteArray) :
-    Except HandshakeError (AuthMessage × Point × Point) := do
+/-- Decrypts `auth` with the recipient's static key, and recovers the initiator's ephemeral key. -/
+def readAuth (staticKey : Fn) (packet : ByteArray) : Except HandshakeError ReceivedAuth := do
   -- Step 2: the recipient decrypts `auth` with its static key, and decodes `auth-body`.
   let auth : AuthMessage ← decodeBody (← openPacket staticKey packet)
   -- `remote-pubk` is `initiator-pubk`.
@@ -277,7 +282,10 @@ def readAuth (staticKey : Fn) (packet : ByteArray) :
   --
   -- So nothing is compared: the recovered key is the ephemeral key.
   let remoteEphemeral ← recoverSigner (xorBytes shared auth.initiatorNonce) auth.signature
-  return (auth, remoteStatic, remoteEphemeral)
+  return {
+    message := auth
+    initiatorStaticKey := remoteStatic
+    initiatorEphemeralKey := remoteEphemeral }
 
 /-- The packet `ack` of the recipient to the initiator with the static key `initiator`. -/
 def makeAck (keys : Keys) (initiator : Point) (sealing : Sealing) :
@@ -292,11 +300,19 @@ def makeAck (keys : Keys) (initiator : Point) (sealing : Sealing) :
   sealPacket initiator sealing.r sealing.iv body sealing.padding
 
 /-- What the initiator learns from `ack`: the message and the recipient's ephemeral key. -/
-def readAck (staticKey : Fn) (packet : ByteArray) : Except HandshakeError (AckMessage × Point) := do
+structure ReceivedAck where
+  /-- The body of `ack`. -/
+  message : AckMessage
+  /-- `remote-ephemeral-pubk`, the key that `recipient-ephemeral-pubk` encodes. -/
+  recipientEphemeralKey : Point
+deriving DecidableEq
+
+/-- Decrypts `ack` with the initiator's static key, and decodes the recipient's ephemeral key. -/
+def readAck (staticKey : Fn) (packet : ByteArray) : Except HandshakeError ReceivedAck := do
   -- Step 5: the initiator decrypts `ack` with its static key, and decodes `ack-body`.
   let ack : AckMessage ← decodeBody (← openPacket staticKey packet)
   -- `remote-ephemeral-pubk` is `recipient-ephemeral-pubk`.
-  return (ack, ← decodePublicKey ack.ephemeralPubkey)
+  return { message := ack, recipientEphemeralKey := ← decodePublicKey ack.ephemeralPubkey }
 
 /-! ## Secrets -/
 
@@ -337,31 +353,41 @@ def deriveSecrets (initiator : Bool) (ephemeralKey initiatorNonce recipientNonce
   -- Recipient: `egress-mac` is the state of `ack`, and `ingress-mac` the state of `auth`.
   else ⟨aesSecret, macSecret, ackMac, authMac⟩
 
-/-- The recipient's answer to `auth`: the packet `ack`, the initiator's key and the secrets.
+/-- The recipient's answer to `auth`: the packet `ack`, the initiator's key and the secrets. -/
+structure AuthAnswer where
+  /-- The packet `ack` that the recipient sends. -/
+  ack : ByteArray
+  /-- The initiator's static public key, which `initiator-pubk` in `auth` encodes. -/
+  initiatorStaticKey : Point
+  /-- The recipient's secrets of the session. -/
+  secrets : Secrets
 
-The key is the static public key that `auth` names, `initiator-pubk`.
+/-- Answers `auth` with `ack`, and derives the recipient's secrets.
 
-The peer proves that it holds that key when its first frame passes the MAC of the session. -/
+The peer proves that it holds the static key of `auth` when its first frame passes the MAC. -/
 def respond (keys : Keys) (sealing : Sealing) (auth : ByteArray) :
-    Except HandshakeError (ByteArray × Point × Secrets) := do
+    Except HandshakeError AuthAnswer := do
   -- Step 2: the recipient decrypts and verifies `auth`.
-  let (msg, remoteStatic, remoteEphemeral) ← readAuth keys.staticKey auth
+  let received ← readAuth keys.staticKey auth
   -- Step 3: the recipient generates `ack`, encrypted to `initiator-pubk`.
-  let ack ← makeAck keys remoteStatic sealing
+  let ack ← makeAck keys received.initiatorStaticKey sealing
   -- `ephemeral-key = ecdh.agree(ephemeral-privkey, remote-ephemeral-pubk)`.
-  let shared ← (ecdh keys.ephemeralKey remoteEphemeral).mapError .secp256k1
+  let shared ← (ecdh keys.ephemeralKey received.initiatorEphemeralKey).mapError .secp256k1
   -- Step 4: the recipient derives the secrets; its first frame is left to the caller.
-  return (ack, remoteStatic, deriveSecrets false shared msg.initiatorNonce keys.nonce auth ack)
+  return {
+    ack
+    initiatorStaticKey := received.initiatorStaticKey
+    secrets := deriveSecrets false shared received.message.initiatorNonce keys.nonce auth ack }
 
 /-- The initiator's secrets of the session, once `ack` answers its `auth`. -/
 def finish (keys : Keys) (auth ack : ByteArray) : Except HandshakeError Secrets := do
   -- Step 5: the initiator receives `ack`.
-  let (msg, remoteEphemeral) ← readAck keys.staticKey ack
+  let received ← readAck keys.staticKey ack
   -- `ephemeral-key = ecdh.agree(ephemeral-privkey, remote-ephemeral-pubk)`.
-  let shared ← (ecdh keys.ephemeralKey remoteEphemeral).mapError .secp256k1
+  let shared ← (ecdh keys.ephemeralKey received.recipientEphemeralKey).mapError .secp256k1
   -- Step 5: the initiator derives the secrets.
   --
   -- Steps 6 to 9, the first frames of both sides, are left to the caller.
-  return deriveSecrets true shared keys.nonce msg.recipientNonce auth ack
+  return deriveSecrets true shared keys.nonce received.message.recipientNonce auth ack
 
 end EthLib.Networking.Rlpx

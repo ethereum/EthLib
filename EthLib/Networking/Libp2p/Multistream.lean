@@ -173,7 +173,8 @@ def dial : Dialer → ByteArray → Dialer × List ByteArray
 The first list holds the messages to the listener, the second those to the dialer, oldest first.
 
 Each peer reads its own messages in order, and the listener reads first. -/
-def exchange : Nat → Dialer → Listener → List ByteArray → List ByteArray → Dialer × Listener
+def exchange : (fuel : Nat) → (dialer : Dialer) → (listener : Listener) →
+    (toListener toDialer : List ByteArray) → Dialer × Listener
   | 0, dialer, listener, _, _ => (dialer, listener)
   | fuel + 1, dialer, listener, message :: toListener, toDialer =>
     let (listener, sent) := listen listener message
