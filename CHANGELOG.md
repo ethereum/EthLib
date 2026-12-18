@@ -5212,6 +5212,7 @@ Not yet released.
     `receiveRpc_first_event` (`Networking/Proofs/Gossip/Router.lean`) becomes `receiveRpc_firstDelivery_event`.
     `apply_first_accept`, `apply_first_reject`, `apply_first_ignore` and `apply_first_promises` (`Networking/Proofs/Gossip/Scoring.lean`) become `apply_firstDelivery_accept`, `apply_firstDelivery_reject`, `apply_firstDelivery_ignore` and `apply_firstDelivery_promises`.
     The eleven lemmas `*_of_step_eq_*` of `Networking/Proofs/Noise/Handshake.lean` become `*_of_messageIndex_eq_*`, such as `chainingKey_writeMessage_of_messageIndex_eq_zero`.
+
 - In Lean, one definition reads the code of an account ([#6715](https://github.com/ethereum/EthLib/pull/6715)).
   `TransactionState.getAccountCode` (new, `Execution/State/Tracker.lean`) is the code of the account at an address, through the code hash of that account.
   `Blocks.codeAt` (`Execution/Blocks/SystemCall/Call.lean`) and `Evm.accountCode` (`Execution/Evm/Instructions/AccountData.lean`) are removed; their callers, the message call of a transaction, the check of an authority and the check of a sender read the code through `TransactionState.getAccountCode`.
