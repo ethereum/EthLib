@@ -50,7 +50,7 @@ theorem parent_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .
     after.state.parent = evm.state.parent :=
   rel_approveStep (P := fun a b => b.parent = a.parent) (fun _ => rfl)
     (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
-    TransactionState.parent_setAccountBalance TransactionState.parent_setStorage h
+    TransactionState.parent_setAccountBalance h
 
 /-! ## A step -/
 

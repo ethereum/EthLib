@@ -1,6 +1,7 @@
 """The writers of Engine API parameters, against the requests of `tests/engine`."""
 
 from collections import Counter
+from functools import cache
 
 import pytest
 
@@ -18,12 +19,7 @@ from .cases import (
 
 PAYLOADS = new_payload_cases()
 CHAINS = forkchoice_chains()
-# The Bogota methods of the source are those of EIP-7805, which Hegota does not hold.
-FOCIL_METHODS = frozenset(
-    {"engine_newPayloadV6", "engine_forkchoiceUpdatedV5", "engine_getInclusionListV1"}
-)
-EXAMPLES = tuple(case for case in openrpc_examples() if case.method not in FOCIL_METHODS)
-FOCIL_EXAMPLES = tuple(case for case in openrpc_examples() if case.method in FOCIL_METHODS)
+EXAMPLES = openrpc_examples()
 
 _INVALID = "engine error: EthLib.Engine.EngineError.invalidParams "
 
@@ -89,10 +85,19 @@ def test_forkchoice_updated(chain: Chain) -> None:
         assert engine.rewrite_params(method, params) == params
 
 
+@cache
+def _defined_methods() -> frozenset[str]:
+    """The methods that EthLib defines, as its answer to engine_exchangeCapabilities lists them."""
+    return frozenset(engine.exchange_capabilities("engine_exchangeCapabilities", [[]]))
+
+
 @pytest.mark.parametrize("case", EXAMPLES, ids=[case.label for case in EXAMPLES])
 def test_openrpc_example(case: Example) -> None:
     """Each request example is written back unchanged, or rejected for the reason it lists."""
     message = REJECTED.get(case.example)
+    # The source also holds versions of methods that no fork of EthLib defines.
+    if message is None and case.method not in _defined_methods():
+        message = f"no method {case.method}"
     if message is None:
         assert engine.rewrite_params(case.method, case.params) == case.params
     else:
@@ -100,17 +105,10 @@ def test_openrpc_example(case: Example) -> None:
             engine.rewrite_params(case.method, case.params)
 
 
-@pytest.mark.parametrize("case", FOCIL_EXAMPLES, ids=[case.label for case in FOCIL_EXAMPLES])
-def test_openrpc_example_of_eip_7805(case: Example) -> None:
-    """Each example of a method of EIP-7805 names no method that EthLib defines."""
-    with raises(engine.EngineError, f"no method {case.method}"):
-        engine.rewrite_params(case.method, case.params)
-
-
 def test_openrpc_rejections_exist() -> None:
-    """The 26 examples have distinct names, and every rejection above names one of them."""
+    """The 28 examples have distinct names, and every rejection above names one of them."""
     names = [c.example for c in EXAMPLES]
-    assert len(set(names)) == len(names) == 26
+    assert len(set(names)) == len(names) == 28
     assert set(REJECTED) <= set(names)
 
 

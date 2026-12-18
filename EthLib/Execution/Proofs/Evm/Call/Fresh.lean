@@ -304,8 +304,7 @@ theorem createsFresh_approveStep {evm after : Evm fork Meter} (h : approveStep e
   .of_noNewCode (nonceLe_approveStep h) (parent_approveStep h)
     (rel_approveStep NoNewCode.refl NoNewCode.trans
       (fun h => noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h)
-      (fun h => noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h)
-      noNewCode_setStorage h)
+      (fun h => noNewCode_modifyState (fun _ _ hf => by cases hf; rfl) h) h)
 
 /-! ## Messages -/
 

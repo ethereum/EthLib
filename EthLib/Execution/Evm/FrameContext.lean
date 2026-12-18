@@ -12,14 +12,11 @@ The state of a frame transaction that every call depth sees, and what its intros
 
 [EIP-8141][eip-8141] defines `TXPARAM`, `FRAMEPARAM` and `HASCLAIM`.
 
-At the provisional fork, [EIP-8250][eip-8250] adds four `TXPARAM` indices, `0x0C` to `0x0F`.
-
 Each read gives none where the instruction halts exceptionally.
 
 A claim is resolved as [EIP-8141][claims] says.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#txparam-instruction-0xb0
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#transaction-introspection
 [claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 -/
 
@@ -71,8 +68,6 @@ structure FrameTxEnv where
   tx : FrameTransaction
   /-- The 40-byte signature hash. -/
   signatureHash40 : Vector UInt8 40
-  /-- The account nonce of the sender before any frame runs, which no later change updates. -/
-  legacyNonce : Nat
   /-- The intrinsic gas plus every frame gas limit, the anchor of settlement. -/
   standardGasLimit : Nat
   /-- The escrow that a payment approval collects. -/
@@ -129,26 +124,17 @@ structure FrameView where
 def FrameView.frame? (view : FrameView) : Option Frame :=
   view.env.tx.frames[view.index]?
 
-/-- The commitment to the nonce keys that `TXPARAM` exposes.
-
-It hashes the key count, then each key, each as a 32-byte big-endian word. -/
-def nonceKeysHash (keys : List U256) : Hash32 :=
-  -- EIP-8250, Transaction introspection: the count word, then each key word.
-  Cryptography.Hash.Keccak.keccak256
-    ⟨((BitVec.ofNat 256 keys.length :: keys).map fun k : U256 => (U256.toBeBytes k).toArray).foldl
-      (· ++ ·) #[]⟩
-
 namespace FrameTxEnv
 
-/-- The value of `TXPARAM` at `fork` for a parameter, or none when the parameter is undefined. -/
-def txParam (fork : Fork) (view : FrameView) (pool : Nat) (param : U256) : Option U256 :=
+/-- The value of `TXPARAM` for a parameter, or none when the parameter is undefined. -/
+def txParam (view : FrameView) (pool : Nat) (param : U256) : Option U256 :=
   let env := view.env
   let tx := env.tx
-  -- EIP-8141, `TXPARAM`, then the four indices of EIP-8250.
+  -- EIP-8141, `TXPARAM`.
   match param.toNat with
   -- The type of a frame transaction.
   | 0x00 => some (BitVec.ofNat 256 FRAME_TX_TYPE.toNat)
-  | 0x01 => some (BitVec.ofNat 256 tx.nonceSeq.toNat)
+  | 0x01 => some (BitVec.ofNat 256 tx.nonce.toNat)
   | 0x02 => some tx.sender.toU256
   | 0x03 => some (BitVec.ofNat 256 tx.fees.maxPriorityFeePerGas)
   | 0x04 => some (BitVec.ofNat 256 tx.fees.maxFee)
@@ -157,20 +143,6 @@ def txParam (fork : Fork) (view : FrameView) (pool : Nat) (param : U256) : Optio
   | 0x0A => some (BitVec.ofNat 256 view.index)
   -- The state gas left in the pool of the frame.
   | 0x0B => some (BitVec.ofNat 256 pool)
-  -- EIP-8250: the four indices exist only from the provisional fork.
-  --
-  -- The account nonce of the sender before any frame ran.
-  | 0x0C => if .provisional ≤ fork then some (BitVec.ofNat 256 env.legacyNonce) else none
-  | 0x0D => if .provisional ≤ fork then some (BitVec.ofNat 256 tx.nonceKeys.length) else none
-  | 0x0E =>
-    if .provisional ≤ fork then some (U256.fromBeBytes (nonceKeysHash tx.nonceKeys)) else none
-  -- The first key, or 0 for no keys.
-  | 0x0F =>
-    if .provisional ≤ fork then
-      some (match tx.nonceKeys with
-        | key :: _ => key
-        | [] => 0)
-    else none
   | _ => none
 
 /-- The value of `FRAMEPARAM` for a parameter of the frame at `index`.

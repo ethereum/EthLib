@@ -198,18 +198,6 @@ structure RebuildState (fork : Fork) (block : BlockState) (tx : TransactionState
   created : ∀ address, address ∈ tx.createdAccounts →
     ¬HasNonceOrCode (TransactionState.ofBlock block) address
 
-/-- The nonce manager of EIP-8250 has a nonce or code in the block state.
-
-[EIP-8250][eip-8250] asks that the state hold it with a nonzero nonce and its code.
-
-Keyed nonces write its slots outside its code, on an approval of EIP-8141.
-
-An account there with only a balance would then hold storage with nonce 0 and no code.
-
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#nonce-state -/
-def NonceManagerReady (block : BlockState) : Prop :=
-  HasNonceOrCode (TransactionState.ofBlock block) FrameTransactions.NONCE_MANAGER
-
 /-- With no write on top of a block state, the rebuild property holds.
 
 Each code read there must have its hash, and no account with nonce 0 hold a delegation. -/
@@ -506,45 +494,6 @@ theorem RebuildState.incrementNonce {block : BlockState} {tx tx' : TransactionSt
       simp only [TransactionState.getAccount, hother other hne]
     exact ⟨ho ▸ hn, by rw [ho]⟩
 
-/-- Setting the nonce of an account to 1 keeps the rebuild property.
-
-The nonces of EIP-8253 make this write, at the first block of the provisional fork. -/
-theorem RebuildState.setNonceOne {block : BlockState} {tx tx' : TransactionState}
-    {address : Address} (valid : RebuildState fork block tx)
-    (h : tx.modifyState fork address (fun account => .ok { account with nonce := 1 }) = .ok tx') :
-    RebuildState fork block tx' := by
-  obtain ⟨account, hf, htx'⟩ := modifyState_eq_of_hasNonceOrCode h fun acc hacc => by
-    cases hacc
-    exact .inl (Nat.le_refl 1)
-  cases hf
-  obtain ⟨_, hacc, hself, hother⟩ := TransactionState.modifyState_eq_ok h
-  cases hacc
-  have hnc_self : HasNonceOrCode tx' address := by
-    left
-    rw [hself]
-    exact Nat.le_refl 1
-  have hp : tx'.parent = block := by subst htx'; exact valid.parent
-  have hclears : tx'.storageClears = tx.storageClears := by subst htx'; rfl
-  have hwrites : tx'.storageWrites = tx.storageWrites := by subst htx'; rfl
-  have hcreated : tx'.createdAccounts = tx.createdAccounts := by subst htx'; rfl
-  refine ⟨⟨hp, fun hash code hread => valid.code hash code
-      ((TransactionState.getCode_modifyState h) ▸ hread),
-    fun other hnot => ?_,
-    fun other hmem => valid.clears other (hclears ▸ hmem),
-    valid.delegations.of_unchanged (fun other hn _ => ?_)
-      (congrFun (TransactionState.getCode_modifyState h))⟩,
-    fun other hmem => valid.created other (hcreated ▸ hmem)⟩
-  · have hne : other ≠ address := fun heq => hnot (heq ▸ hnc_self)
-    have ho : tx'.getAccount other = tx.getAccount other := hother other hne
-    obtain ⟨hb0, hslot⟩ := valid.plain other fun hc => hnot ((HasNonceOrCode.congr ho).mpr hc)
-    exact ⟨hb0, fun key => hwrites ▸ hslot key⟩
-  · have hne : other ≠ address := by
-      rintro rfl
-      rw [hself] at hn
-      exact Nat.one_ne_zero hn
-    have ho : tx'.getAccount other = tx.getAccount other := hother other hne
-    exact ⟨ho ▸ hn, by rw [ho]⟩
-
 /-- Adding ether to `target` keeps the rebuild property. -/
 theorem RebuildState.createEther {block : BlockState} {tx tx' : TransactionState}
     {target : Address} {amount : U256} (valid : RebuildState fork block tx)
@@ -767,33 +716,6 @@ theorem RebuildState.selfdestructTransfer {block : BlockState} {tx tx' : Transac
   · exact ((valid.moveEther hm).1.setAccountBalance h).1
   · exact (valid.moveEther hm).1
   · exact ((valid.createEther hc).1.setAccountBalance h).1
-
-/-- Consuming the nonce domain of a frame transaction keeps the rebuild property.
-
-With keys, it writes the storage of the nonce manager, which must have a nonce or code. -/
-theorem RebuildState.consumeNonceSet {block : BlockState} {tx tx' : TransactionState}
-    {frameTx : FrameTransactions.FrameTransaction} (valid : RebuildState fork block tx)
-    (ready : frameTx.nonceKeys = [] ∨ HasNonceOrCode tx FrameTransactions.NONCE_MANAGER)
-    (h : FrameTransactions.consumeNonceSet fork tx frameTx = .ok tx') :
-    RebuildState fork block tx' := by
-  unfold FrameTransactions.consumeNonceSet at h
-  split at h
-  · exact (valid.incrementNonce h).1
-  · rename_i hkeys
-    replace ready := ready.resolve_left fun hnil => hkeys (by rw [hnil]; rfl)
-    -- Each key writes one slot of the nonce manager, which keeps its nonce or code.
-    dsimp only at h
-    generalize frameTx.nonceKeys = keys at h
-    induction keys generalizing tx with
-    | nil =>
-      simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      exact valid
-    | cons key keys ih =>
-      rw [List.foldlM_cons] at h
-      obtain ⟨mid, hs, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨vmid, kmid⟩ := valid.setStorage ready hs
-      exact ih vmid (kmid.2 _ ready) h
 
 /-- Wiping the storage of a deployable address and marking it created keeps the rebuild property. -/
 private theorem RebuildState.destroyStorage_markAccountCreated {block : BlockState}
@@ -1424,33 +1346,24 @@ private theorem rebuildStep_setselfdelegateStep {block : BlockState} {evm after 
   -- The end of the frame follows the record of the indicator.
   exact p3.trans ⟨fun v => v.selfDelegateState _ _, rfl, rfl⟩
 
-/-- APPROVE keeps the rebuild property, if keyed nonces find the nonce manager ready.
+/-- APPROVE keeps the rebuild property.
 
-It consumes the nonce domain by EIP-8250, then sets the balance of the payer by EIP-8141. -/
+It raises the nonce of the sender, then sets the balance of the payer by EIP-8141. -/
 private theorem rebuildStep_approveStep {block : BlockState} {evm after : Evm fork Meter}
-    (approve : ∀ view, evm.message.txEnv.frame = some view →
-        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : approveStep evm = .ok after) : RebuildStep block evm after := by
   obtain ⟨-, hm, hc, -, -⟩ := approveStep_eq_ok h
   refine ⟨fun valid => ?_, hm, hc⟩
-  rcases (approveStep_writes_view h).2 with hs | ⟨view, _, _, _, hview, ha⟩
+  rcases (approveStep_writes_view h).2 with hs | ⟨view, _, _, _, -, ha⟩
   · rw [hs]
     exact valid
   rcases attemptApproval_approved ha with hs | ⟨mid, target, value, hcons, hb, -, -⟩
   · rw [hs]
     exact valid
-  -- Keyed nonces need a nonce or code at the nonce manager in the block, so in the state too.
-  have hnm : view.env.tx.nonceKeys = [] ∨
-      HasNonceOrCode evm.state FrameTransactions.NONCE_MANAGER :=
-    (approve view hview).imp_right fun ready =>
-      Classical.byContradiction fun hnot => (valid.plain _ hnot).1 ready
-  exact ((valid.consumeNonceSet hnm hcons).setAccountBalance hb).1
+  exact ((valid.incrementNonce hcons).1.setAccountBalance hb).1
 
 private theorem rebuildStep_instruction {block : BlockState} {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hnc : RebuildState fork block evm.state → HasNonceOrCode evm.state evm.message.currentTarget)
-    (approve : ∀ view, evm.message.txEnv.frame = some view →
-        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) :
     RebuildStep block evm after := by
   unfold Evm.instruction at hrun
@@ -1497,7 +1410,7 @@ private theorem rebuildStep_instruction {block : BlockState} {op : Op}
     split at hf
     · simp only [Option.some.injEq] at hf
       subst hf
-      exact rebuildStep_approveStep approve h
+      exact rebuildStep_approveStep h
     · cases hf
   · exact RebuildStep.of_sameContext (frameStep_sameContext hf hop h)
 
@@ -1673,8 +1586,6 @@ private theorem rebuildStep_step {block : BlockState} {evm : Evm fork Meter}
     {result : StepResult fork Meter}
     (hinv : evm.code.size ≠ 0 → RebuildState fork block evm.state →
       HasNonceOrCode evm.state evm.message.currentTarget)
-    (approve : ∀ view, evm.message.txEnv.frame = some view →
-        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : step fork evm = .ok result) :
     result.Keeps (RebuildStep block) (RebuildChild block) evm ∧
       (∀ caller message resume, result = .child caller message resume →
@@ -1696,7 +1607,7 @@ private theorem rebuildStep_step {block : BlockState} {evm : Evm fork Meter}
         | ok after =>
           simp only [hr, Functor.map, Except.map, Except.ok.injEq] at h
           subst h
-          exact ⟨rebuildStep_instruction (hinv hsize) approve hop hr,
+          exact ⟨rebuildStep_instruction (hinv hsize) hop hr,
             fun _ _ _ hc => by cases hc⟩
       · split at h
         · rename_i hcall
@@ -1856,40 +1767,20 @@ private abbrev RebuildCreate (block : BlockState) (message : Message fork)
 A message that the step sends must keep them too. -/
 private theorem rebuild_step_child {block : BlockState} {evm : Evm fork Meter}
     {result : StepResult fork Meter}
-    (approve : ∀ view, evm.message.txEnv.frame = some view →
-        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : step fork evm = .ok result) :
     StepResult.Keeps (RebuildFrame block)
-      (ChildRelByKind
-        (fun message state substate meter ended =>
-          (∀ view, message.txEnv.frame = some view →
-              view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
-          RebuildCall block message state substate meter ended)
-        (fun message state substate meter ended =>
-          (∀ view, message.txEnv.frame = some view →
-              view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
-          RebuildCreate block message state substate meter ended)) evm result := by
+      (ChildRelByKind (RebuildCall block) (RebuildCreate block)) evm result := by
   have kstep := keepsNonceOrCodeFrame_step h
   -- The rebuild half of the step, from a frame with the invariant.
   have rstep : FrameInv block evm →
       result.Keeps (RebuildStep block) (RebuildChild block) evm ∧
         (∀ caller message resume, result = .child caller message resume →
           evm.code.size ≠ 0) :=
-    fun ia => rebuildStep_step (fun hs _ => ia.2 hs) approve h
+    fun ia => rebuildStep_step (fun hs _ => ia.2 hs) h
   cases result with
   | next after => exact ⟨kstep, fun ia => (rstep ia).1.1 ia.1⟩
   | child caller message resume =>
-    -- The message has the environment of the frame, so the same condition holds for it.
-    have happrove : ∀ view, message.txEnv.frame = some view →
-        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block := by
-      rw [(env_of_step_eq_child h).2]
-      exact approve
-    refine ⟨⟨kstep.1, fun ia => (rstep ia).1.1.1 ia.1⟩, fun child after resumed hchild' => ?_⟩
-    have hchild :
-        ChildRelByKind (RebuildCall block) (RebuildCreate block) caller message child := by
-      unfold ChildRelByKind ChildRel at hchild' ⊢
-      rcases ht : message.target with _ | _ <;> simp only [ht] at hchild' ⊢ <;>
-        exact hchild' happrove
+    refine ⟨⟨kstep.1, fun ia => (rstep ia).1.1.1 ia.1⟩, fun child after resumed hchild => ?_⟩
     refine ⟨kstep.2 child after resumed
         (ChildRelByKind.mono (fun _ _ _ _ _ h => h.1) (fun _ _ _ _ _ h => h.1) hchild),
       fun ia => ((rstep ia).1.2 child after resumed fun _ vcaller => ?_).1 ia.1⟩
@@ -1919,48 +1810,30 @@ theorem processMessage_rebuildState_induction [LawfulGasMeter Meter]
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        -- Keyed nonces write the storage of the nonce manager, by EIP-8250.
-        --
-        -- An approval of EIP-8141 triggers those writes.
-        --
-        -- So keyed nonces need a nonce or code at the nonce manager in the block state.
-        (∀ view, message.txEnv.frame = some view →
-            view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
         CallRebuild block message state substate meter ended.val) ∧
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        (∀ view, message.txEnv.frame = some view →
-            view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
         CreateRebuild block message state substate meter ended.val) := by
   -- Each nonce or code that a step or a message keeps comes from the proof that messages keep them.
   have T := stepRules_keepsNonceOrCodeFrame (fork := fork) (Meter := Meter)
   -- Every frame of the run, and every message it sends, has the same transaction environment.
   have both := processMessage_rel_byKind (R := RebuildFrame block)
-    (Inv := fun evm => ∀ view, evm.message.txEnv.frame = some view →
-        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
-    (Mcall := fun message state substate meter ended =>
-      (∀ view, message.txEnv.frame = some view →
-          view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
-      RebuildCall block message state substate meter ended)
-    (Mcreate := fun message state substate meter ended =>
-      (∀ view, message.txEnv.frame = some view →
-          view.env.tx.nonceKeys = [] ∨ NonceManagerReady block) →
-      RebuildCreate block message state substate meter ended)
+    (Inv := fun _ => True) (Mcall := RebuildCall block) (Mcreate := RebuildCreate block)
     (fun evm => ⟨T.refl evm, fun ia => ia.1⟩) RebuildFrame.trans
-    (fun ha hab => by rw [hab.1.2.1]; exact ha)
+    (fun ha _ => ha)
     (fun evm error _ => ⟨T.static (staticStep_exceptionalHalt evm error), fun ia => ia.1⟩)
-    (fun hinv h => rebuild_step_child hinv h)
+    (fun _ h => rebuild_step_child h)
     (fun evm _ => ⟨T.sameContext ⟨rfl, rfl, rfl, rfl⟩, fun ia => ia.1⟩)
     (fun h _ => ⟨T.static (staticStep_runPrecompile h), fun ia =>
       (rebuildStep_runPrecompile (block := block) h).1 ia.1⟩)
     ?_ ?_ n
-  · exact ⟨fun message state substate meter held hn ended h approve =>
-      (both.1 message state substate meter held hn ended h approve).2,
-    fun message state substate meter held hn ended h approve =>
-      (both.2 message state substate meter held hn ended h approve).2⟩
-  · intro message state entry substate entrySubstate meter ended hentered hrun approve
-    have hframe := hrun approve
+  · exact ⟨fun message state substate meter held hn ended h =>
+      (both.1 message state substate meter held hn ended h).2,
+    fun message state substate meter held hn ended h =>
+      (both.2 message state substate meter held hn ended h).2⟩
+  · intro message state entry substate entrySubstate meter ended hentered hrun
+    have hframe := hrun trivial
     -- Each nonce or code that the call keeps comes from its frame.
     have kcall := keepsNonceOrCodeCall_rollbackOnError hentered hframe.1
     refine ⟨kcall, fun vstate hcode => ⟨kcall.2, ?_, kcall.1.1⟩⟩
@@ -1972,8 +1845,7 @@ theorem processMessage_rebuildState_induction [LawfulGasMeter Meter]
       · exact (vstart.moveEther hmove).1
     have vended := hframe.2 ⟨ventry, fun hs => kentry.2 _ (hcode hs)⟩
     exact (vstate.rollbackOnError vended (kentry.trans hframe.1.1.1)).1
-  · intro message state prepared substate meter evm after hprep hmcall hdep approve
-    have hmcall := hmcall approve
+  · intro message state prepared substate meter evm after hprep hmcall hdep
     -- Each nonce or code that the creation keeps comes from the call of its init code.
     have kcreate := keepsNonceOrCodeCreate_depositCode hfork hprep hmcall.1 hdep
     refine ⟨kcreate, fun vstate hdeploy => ⟨?_, kcreate.1⟩⟩
@@ -1988,9 +1860,7 @@ theorem processMessage_rebuildState_induction [LawfulGasMeter Meter]
 
 It lowers no nonce, and keeps a nonce or code wherever there was one.
 
-Its code must run only at a target with a nonce or code.
-
-In a frame transaction, keyed nonces need a nonce or code at the nonce manager. -/
+Its code must run only at a target with a nonce or code. -/
 theorem processMessage_rebuildState [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
     {block : BlockState} {message : Message fork}
     {state : TransactionState} {substate : Substate}
@@ -1998,21 +1868,17 @@ theorem processMessage_rebuildState [LawfulGasMeter Meter] (hfork : .spuriousDra
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (valid : RebuildState fork block state)
     (hcode : message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget)
-    (approve : ∀ view, message.txEnv.frame = some view →
-        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : processMessage fork message state substate meter held = .ok ended) :
     RebuildState fork block ended.val.state ∧ KeepsNonceOrCode state ended.val.state :=
   ((processMessage_rebuildState_induction hfork message.gas).1 message state substate meter
     held
-    rfl ended h approve valid hcode).2
+    rfl ended h valid hcode).2
 
 /-- From Spurious Dragon, a creation keeps the rebuild property.
 
 It lowers no nonce, and keeps a nonce or code wherever there was one.
 
-Its target must be deployable: nonce 0, no code and no storage.
-
-In a frame transaction, keyed nonces need a nonce or code at the nonce manager. -/
+Its target must be deployable: nonce 0, no code and no storage. -/
 theorem processCreateMessage_rebuildState [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
     {block : BlockState} {message : Message fork}
     {state : TransactionState} {substate : Substate}
@@ -2020,12 +1886,10 @@ theorem processCreateMessage_rebuildState [LawfulGasMeter Meter] (hfork : .spuri
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (valid : RebuildState fork block state)
     (hdeploy : state.accountDeployable message.currentTarget = true)
-    (approve : ∀ view, message.txEnv.frame = some view →
-        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
     RebuildState fork block ended.val.state ∧ KeepsNonceOrCode state ended.val.state :=
   (processMessage_rebuildState_induction hfork message.gas).2 message state substate meter
     held
-    rfl ended h approve valid hdeploy
+    rfl ended h valid hdeploy
 
 end EthLib.Execution.Evm

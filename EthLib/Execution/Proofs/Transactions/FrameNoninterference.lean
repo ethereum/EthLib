@@ -18,8 +18,6 @@ Their states differ, and agree on the sets.
 
 The sets must cover the block the runs start from, with its code hashes.
 
-The sets must hold the nonce manager when the transaction has nonce keys.
-
 The sets play the part of a block access list in [EIP-7928, Scope and Inclusion][bal].
 
 The frames follow [EIP-8141][eip-8141].
@@ -45,117 +43,14 @@ variable {fork : Fork} {account : Address → Prop} {slot : Address → Bytes32 
 
 section Checks
 
-/-- The reads of the nonce keys keep every read before them. -/
-theorem readsLe_recordNonceReads (sender : Address) :
-    ∀ (keys : List U256) (state : TransactionState),
-      state.ReadsLe (recordNonceReads state sender keys)
-  | [], state => .refl state
-  | key :: keys, state =>
-    (TransactionState.ReadsMore.recordStorageRead state NONCE_MANAGER
-      (nonceSlot sender key)).readsLe.trans (readsLe_recordNonceReads sender keys _)
-
-/-- The reads of the nonce keys hold the slot of each key. -/
-theorem mem_recordNonceReads (sender : Address) :
-    ∀ (keys : List U256) (state : TransactionState), ∀ key ∈ keys,
-      nonceSlot sender key ∈
-        (recordNonceReads state sender keys).storageReads.getD NONCE_MANAGER ∅
-  | [], _, _, hk => nomatch hk
-  | k :: keys, state, key, hk => by
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact (readsLe_recordNonceReads sender keys _).storageReads _ _
-        ((TransactionState.mem_storageReads_recordStorageRead _ _ _ _ _).mpr (.inl ⟨rfl, rfl⟩))
-    · exact mem_recordNonceReads sender keys _ key hk
-
-/-- The reads of the nonce keys keep the agreement of two states. -/
-theorem _root_.EthLib.Execution.State.TransactionState.AgreesOn.recordNonceReads
-    {s1 s2 : TransactionState} (h : AgreesOn account slot code s1 s2) (sender : Address)
-    (keys : List U256) :
-    AgreesOn account slot code (FrameTransactions.recordNonceReads s1 sender keys)
-      (FrameTransactions.recordNonceReads s2 sender keys) := by
-  induction keys generalizing s1 s2 with
-  | nil => exact h
-  | cons key keys ih => exact ih (h.recordStorageRead _ _)
-
-/-- The check of the nonce domain succeeds alike on an agreeing state.
-
-The sets must hold the sender and the slot of each nonce key. -/
-theorem checkNonceSet_agrees {s1 s2 c1 : TransactionState} {tx : FrameTransaction}
-    (h : AgreesOn account slot code s1 s2) (hsender : account tx.sender)
-    (hslots : ∀ key ∈ tx.nonceKeys, slot NONCE_MANAGER (nonceSlot tx.sender key))
-    (hc : checkNonceSet s1 tx = .ok c1) :
-    ∃ c2, checkNonceSet s2 tx = .ok c2 ∧ AgreesOn account slot code c1 c2 := by
-  have hseq : ∀ key ∈ tx.nonceKeys,
-      currentNonceSeq s2 tx.sender key = currentNonceSeq s1 tx.sender key := fun key hk => by
-    unfold currentNonceSeq
-    rw [h.getStorage_eq (.inr (.inr (hslots key hk)))]
-  unfold checkNonceSet at hc ⊢
-  split at hc
-  · rename_i hempty
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hempty)]
-    obtain ⟨u, hu, hc⟩ := bind_ok_iff.mp hc
-    cases hc
-    refine ⟨_, ?_, h.recordAccountRead _⟩
-    rw [h.getAccount_eq (.inr hsender), hu]
-    rfl
-  · rename_i hempty
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hempty)]
-    obtain ⟨u, hu, hc⟩ := bind_ok_iff.mp hc
-    cases hc
-    refine ⟨_, ?_, h.recordNonceReads _ _⟩
-    have key : ∀ (F G : U256 → PUnit → Except NonceError (ForInStep PUnit)) (X : TransactionState),
-        (∀ x ∈ tx.nonceKeys, F x = G x) → forIn tx.nonceKeys PUnit.unit G = .ok u →
-        (do forIn tx.nonceKeys PUnit.unit F; pure X : Except NonceError TransactionState) =
-          .ok X := by
-      intro F G X hFG hG
-      have hfor : ∀ l : List U256, (∀ x ∈ l, F x = G x) →
-          forIn l PUnit.unit F = forIn l PUnit.unit G := by
-        intro l
-        induction l with
-        | nil => intro _; rfl
-        | cons x xs ih =>
-          intro hl
-          simp only [List.forIn_cons, hl x List.mem_cons_self,
-            ih fun y hy => hl y (List.mem_cons_of_mem _ hy)]
-      rw [hfor _ hFG, hG]
-      rfl
-    exact key _ _ _ (fun x hx => by simp only [hseq x hx]) hu
-
-/-- The check of the nonce domain keeps every read, and reads the slot of each nonce key. -/
-theorem reads_checkNonceSet {s c : TransactionState} {tx : FrameTransaction}
-    (hc : checkNonceSet s tx = .ok c) :
-    s.ReadsLe c ∧ ∀ key ∈ tx.nonceKeys,
-      nonceSlot tx.sender key ∈ c.storageReads.getD NONCE_MANAGER ∅ := by
-  unfold checkNonceSet at hc
-  split at hc
-  · rename_i hempty
-    obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
-    cases hc
-    refine ⟨(TransactionState.ReadsMore.recordAccountRead _ _).readsLe, fun key hk => ?_⟩
-    rw [List.isEmpty_iff] at hempty
-    rw [hempty] at hk
-    cases hk
-  · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
-    cases hc
-    exact ⟨readsLe_recordNonceReads _ _ _, mem_recordNonceReads _ _ _⟩
-
-/-- The checks of a frame transaction read its sender and the slot of each of its nonce keys. -/
+/-- The checks of a frame transaction read its sender. -/
 theorem reads_checkFrameInclusion {chainId : UInt64} {env : BlockEnvironment fork}
     {used : BlockGas} {state : TransactionState} {tx : FrameTransaction}
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
-    tx.sender ∈ included.state.accountReads ∧ ∀ key ∈ tx.nonceKeys,
-      nonceSlot tx.sender key ∈ included.state.storageReads.getD NONCE_MANAGER ∅ := by
-  unfold checkFrameInclusion at h
-  split at h
-  · obtain ⟨validation, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, -, h⟩ := bind_ok_iff.mp h
-    obtain ⟨checked, hcheck, h⟩ := bind_ok_iff.mp h
-    cases h
-    obtain ⟨hle, hkeys⟩ := reads_checkNonceSet (mapError_ok_iff.mp hcheck)
-    exact ⟨hle.accountReads _
-      ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)), hkeys⟩
-  · cases h
+    tx.sender ∈ included.state.accountReads := by
+  rw [checkFrameInclusion_state h]
+  exact (TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)
 
 /-- A frame transaction accepted on a state is accepted alike on an agreeing state.
 
@@ -170,35 +65,18 @@ theorem checkFrameInclusion_agrees {chainId : UInt64} {env : BlockEnvironment fo
     ∃ included', checkFrameInclusion chainId env used other tx = .ok included' ∧
       included' = { included with state := included'.state } ∧
       AgreesOn account slot code included.state included'.state := by
-  unfold checkFrameInclusion at h ⊢
-  split at h
-  · rename_i since
-    rw [dite_eq_left_of_eq_true (eq_true since)]
-    obtain ⟨validation, hv, h⟩ := bind_ok_iff.mp h
-    obtain ⟨_, hcap, h⟩ := bind_ok_iff.mp h
-    obtain ⟨fees, hfees, h⟩ := bind_ok_iff.mp h
-    obtain ⟨checked, hcheck, h⟩ := bind_ok_iff.mp h
-    cases h
-    have hcheck := mapError_ok_iff.mp hcheck
-    obtain ⟨hle, hkeys⟩ := reads_checkNonceSet hcheck
-    have hs : account tx.sender := hreads.account _ (hle.accountReads _
-      ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)))
-    have hslots : ∀ key ∈ tx.nonceKeys, slot NONCE_MANAGER (nonceSlot tx.sender key) :=
-      fun key hk => hreads.slot _ _ (hkeys key hk)
-    have hacc := (hagree.recordAccountRead tx.sender).getAccount_eq (.inr hs)
-    obtain ⟨c2, hc2, hagreeC⟩ := checkNonceSet_agrees (hagree.recordAccountRead tx.sender) hs
-      hslots hcheck
-    refine ⟨⟨since, validation, fees,
-      ((state.recordAccountRead tx.sender).getAccount tx.sender).nonce, c2⟩, ?_, rfl, hagreeC⟩
-    rw [hv]
-    dsimp only [bind, Except.bind, frameReservations]
-    rw [hcap]
-    dsimp only
-    rw [hfees]
-    dsimp only
-    rw [hc2, hacc]
-    rfl
-  · cases h
+  obtain ⟨hv, h1, h2, h3, hfee, hnonce, hstate⟩ := checkFrameInclusion_eq_ok_iff.mp h
+  have hs : account tx.sender := hreads.account _ (reads_checkFrameInclusion h)
+  have hag := hagree.recordAccountRead tx.sender
+  -- The nonce check reads only the account of the sender, which agrees.
+  have hnonce' : checkFrameNonce (other.recordAccountRead tx.sender) tx = .ok () := by
+    unfold checkFrameNonce at hnonce ⊢
+    rw [hag.getAccount_eq (.inr hs)]
+    exact hnonce
+  refine ⟨{ included with state := other.recordAccountRead tx.sender },
+    checkFrameInclusion_eq_ok_iff.mpr ⟨hv, h1, h2, h3, hfee, hnonce', rfl⟩, rfl, ?_⟩
+  rw [hstate]
+  exact hag
 
 end Checks
 
@@ -237,15 +115,15 @@ private theorem pendingRead_frameCall {blockEnv : BlockEnvironment fork} {env : 
     (PendingRead.of_readsLe r.1 r.2 hp)
 
 /-- The write of the pending code hashes keeps every write read, when each pending one is read. -/
-private theorem writesRead_writePendingCode {frame : Option FrameView} {tx : TransactionState}
-    (w : WritesRead fork frame tx) (hp : .hegota ≤ fork → PendingRead tx) :
-    WritesRead fork frame (tx.writePendingCode fork) := by
+private theorem writesRead_writePendingCode {tx : TransactionState}
+    (w : WritesRead fork tx) (hp : .hegota ≤ fork → PendingRead tx) :
+    WritesRead fork (tx.writePendingCode fork) := by
   by_cases hfork : fork < .hegota
   · rw [TransactionState.writePendingCode_of_lt _ hfork]
     exact w
   have hp := hp (Nat.le_of_not_lt hfork)
   refine (TransactionState.writePendingCode_induction
-    (P := fun t => t.accountReads = tx.accountReads ∧ WritesRead fork frame t) fork ⟨rfl, w⟩
+    (P := fun t => t.accountReads = tx.accountReads ∧ WritesRead fork t) fork ⟨rfl, w⟩
     ?_ ?_).2
   · intro t a h ha ⟨hr, wt⟩
     refine ⟨(TransactionState.adoptCode_fields t a h).2.2.2.2.2.2.1.trans hr,
@@ -260,22 +138,13 @@ end Pending
 
 section Keeps
 
-/-- The reads of every write depend on the transaction of the frame only, not on the frame. -/
-theorem _root_.EthLib.Execution.Evm.WritesRead.of_env {v v' : FrameView} {s : TransactionState}
-    (w : WritesRead fork (some v) s) (he : v'.env = v.env) : WritesRead fork (some v') s := by
-  refine ⟨w.account, fun hp a k hk => (w.slot hp a k hk).imp_right ?_⟩
-  rintro ⟨view, hv, ha, k', hk', hkey⟩
-  cases hv
-  exact ⟨v', rfl, ha, k', he ▸ hk', he ▸ hkey⟩
-
-/-- What the frames of a transaction with `env` keep of the state, from the block `block`.
+/-- What the frames of a transaction keep of the state, from the block `block`.
 
 The block and the origin of the code hashes stay, and every write is read.
 
 From Hegotá, every address with a pending code hash is read. -/
-def FrameKeeps (fork : Fork) (block : BlockState) (env : FrameTxEnv) (s : TransactionState) :
-    Prop :=
-  KeepsCodeOrigin fork (.ofBlock block) s ∧ WritesRead fork (some ⟨env, 0, []⟩) s ∧
+def FrameKeeps (fork : Fork) (block : BlockState) (s : TransactionState) : Prop :=
+  KeepsCodeOrigin fork (.ofBlock block) s ∧ WritesRead fork s ∧
     (.hegota ≤ fork → ∀ address ∈ s.pendingCode, address ∈ s.accountReads)
 
 /-- Each step of a frame transaction keeps the block and the origin of the code hashes.
@@ -283,7 +152,7 @@ def FrameKeeps (fork : Fork) (block : BlockState) (env : FrameTxEnv) (s : Transa
 It also keeps the reads of the writes. -/
 theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} :
-    FrameSteps fork blockEnv env gasPrice precompiles (FrameKeeps fork block env) where
+    FrameSteps fork blockEnv env gasPrice precompiles (FrameKeeps fork block) where
   read _ valid := ⟨valid.1.trans (.of_readsMore (.recordAccountRead _ _)),
     valid.2.1.of_readsMore (.recordAccountRead _ _),
     pendingRead_of_readsMore (.recordAccountRead _ _) valid.2.2⟩
@@ -298,39 +167,31 @@ theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment 
   claim valid h := ⟨valid.1.trans (.of_readsMore (proveClaim_readsMore h)),
     valid.2.1.of_readsMore (proveClaim_readsMore h),
     pendingRead_of_readsMore (proveClaim_readsMore h) valid.2.2⟩
-  approve henv valid h := by
+  approve _ valid h := by
     refine ⟨valid.1.trans (rel_of_approved (P := KeepsCodeOrigin fork) KeepsCodeOrigin.refl
-      KeepsCodeOrigin.trans (fun h => .incrementNonce h) (fun h => .setAccountBalance h)
-      (fun h => .setStorage h) h), ?_, ?_⟩
+      KeepsCodeOrigin.trans (fun h => .incrementNonce h) (fun h => .setAccountBalance h) h),
+      ?_, ?_⟩
     · rcases attemptApproval_approved h with rfl | ⟨mid, _, _, hc, hb, -, -⟩
       · exact valid.2.1
-      · rw [henv] at hc
-        exact (valid.2.1.consumeNonceSet (view := ⟨env, 0, []⟩) rfl hc).modifyState hb
+      · exact (valid.2.1.modifyState hc).modifyState hb
     -- An approval writes no pending code hash and keeps every read.
     · have r := rel_of_approved
         (P := fun a b : TransactionState => a.ReadsLe b ∧ b.pendingCode = a.pendingCode)
         (fun _ => ⟨.refl _, rfl⟩) (fun hab hbc => ⟨hab.1.trans hbc.1, hbc.2.trans hab.2⟩)
         (fun h => ⟨readsLe_modifyState h, TransactionState.pendingCode_modifyState h⟩)
-        (fun h => ⟨readsLe_modifyState h, TransactionState.pendingCode_modifyState h⟩)
-        (fun h => ⟨readsLe_setStorage h, TransactionState.pendingCode_setStorage h⟩) h
+        (fun h => ⟨readsLe_modifyState h, TransactionState.pendingCode_modifyState h⟩) h
       exact fun hf => PendingRead.of_readsLe r.1 r.2 (valid.2.2 hf)
   call valid hprep hrun := by
     have kfirst : KeepsCodeOrigin fork _ _ := framePrepare_rel (R := KeepsCodeOrigin fork)
       KeepsCodeOrigin.refl KeepsCodeOrigin.trans
       (fun _ _ => .of_readsMore (.recordAccountRead _ _)) hprep
     have wfirst := framePrepare_rel
-      (R := fun a b => WritesRead fork (some ⟨env, 0, []⟩) a →
-        WritesRead fork (some ⟨env, 0, []⟩) b)
+      (R := fun a b => WritesRead fork a → WritesRead fork b)
       (fun _ w => w) (fun hab hbc w => hbc (hab w))
       (fun _ _ w => w.of_readsMore (.recordAccountRead _ _)) hprep valid.2.1
-    have henv := txEnv_prepareFirstFrame hprep
-    refine ⟨(valid.1.trans kfirst).trans (keepsCodeOrigin_processMessage hrun), ?_,
+    exact ⟨(valid.1.trans kfirst).trans (keepsCodeOrigin_processMessage hrun),
+      writesRead_processMessage hrun wfirst,
       fun hf => pendingRead_frameCall hprep hrun (valid.2.2 hf)⟩
-    have w1 : WritesRead fork _ _ := writesRead_processMessage hrun
-      (by rw [henv]; exact wfirst.of_env (by rfl))
-    rw [henv] at w1
-    change WritesRead fork (some (FrameView.mk env _ _)) _ at w1
-    exact w1.of_env (by rfl)
   -- The write empties the pending code hashes from Hegotá, and keeps every read.
   writePending _ _ _ _ valid := ⟨valid.1.trans (keepsCodeOrigin_writePendingCode _),
     writesRead_writePendingCode valid.2.1 valid.2.2, fun hf a ha => by
@@ -360,13 +221,11 @@ theorem frameCall_state {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {g
 
 /-- The default code of a `VERIFY` frame gives agreeing approvals on agreeing states.
 
-The sets must hold the target of the frame, the sender and its nonce domain. -/
+The sets must hold the target of the frame and the sender. -/
 theorem defaultVerifyCode_agrees {s1 s2 : TransactionState} (h : AgreesOn account slot code s1 s2)
     {view : FrameView} {frame : Frame} (hframe : view.frame? = some frame)
     (htarget : account (view.env.tx.resolveTarget frame)) (hsender : account view.env.tx.sender)
-    (hslots : ∀ key ∈ view.env.tx.nonceKeys,
-      slot NONCE_MANAGER (nonceSlot view.env.tx.sender key))
-    (hnm : view.env.tx.nonceKeys ≠ [] → account NONCE_MANAGER) (pool : Nat) (st : FrameTxState) :
+    (pool : Nat) (st : FrameTxState) :
     ApprovalAgrees account slot code (defaultVerifyCode fork s1 view pool st frame)
       (defaultVerifyCode fork s2 view pool st frame) := by
   unfold defaultVerifyCode
@@ -378,7 +237,7 @@ theorem defaultVerifyCode_agrees {s1 s2 : TransactionState} (h : AgreesOn accoun
   split
   · rfl
   split
-  · exact attemptApproval_agrees h hframe htarget hsender hslots hnm _ _ _
+  · exact attemptApproval_agrees h hframe htarget hsender _ _ _
   · rfl
 
 /-- The claim of a proof frame with its reads in the sets holds alike on an agreeing state.
@@ -387,10 +246,7 @@ The two states after it agree. -/
 theorem proveClaim_agrees {block : BlockState} (covers : CoversBlock block account code)
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
-    (hframe : env.tx.frames[index]? = some frame) (hproof : frame.mode = .proof)
-    (hsender : account env.tx.sender)
-    (hslots : ∀ key ∈ env.tx.nonceKeys, slot NONCE_MANAGER (nonceSlot env.tx.sender key))
-    (hnm : env.tx.nonceKeys ≠ [] → account NONCE_MANAGER) {run : FrameRun}
+    (hsender : account env.tx.sender) {run : FrameRun}
     {other : TransactionState} (hagree : AgreesOn account slot code run.state other)
     (horigin : CodeOrigin fork block run.state) {holds : Bool} {state : TransactionState}
     (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .ok (holds, state))
@@ -487,20 +343,12 @@ theorem proveClaim_agrees {block : BlockState} (covers : CoversBlock block accou
   · cases h
   rename_i ended hrun
   cases h
-  -- A contract verifier runs alike, in a proof frame, which is no assertion frame.
+  -- A contract verifier runs alike.
   obtain ⟨⟨evm', hheld'⟩, hrun', hrest, hstate⟩ := processMessage_agrees covers
     (fun view hview => by
       obtain rfl := (Option.some.inj hview).symm
-      exact ⟨hsender, hslots, hnm⟩)
-    hag1 horigin1 hmem1
-    (fun ⟨view, fr, hv, hf, hm⟩ => by
-      obtain rfl := (Option.some.inj hv).symm
-      change env.tx.frames[index]? = some fr at hf
-      rw [hframe] at hf
-      cases hf
-      rw [hproof] at hm
-      cases hm)
-    hrun ⟨hreads.account, hreads.slot⟩
+      exact hsender)
+    hag1 horigin1 hmem1 hrun ⟨hreads.account, hreads.slot⟩
   dsimp only at hrest hstate
   -- The message and the substate of the claim read no state.
   split
@@ -533,7 +381,7 @@ theorem setDelegateOperation_agrees {state other : TransactionState}
     SetDelegateAgrees account slot code (setDelegateOperation fork state env frame gasLeft pool)
       (setDelegateOperation fork other env frame gasLeft pool) := by
   unfold setDelegateOperation
-  dsimp only
+  dsimp only [nonceStateGas]
   -- Both states agree on whether the sender is alive.
   rw [hagree.isAccountAlive_eq (.inr hsender)]
   by_cases hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH
@@ -576,20 +424,16 @@ The two outcomes differ only in their loop states, which agree.
 
 The frame is the frame at `index` of the transaction.
 
-The sets hold its sender and nonce domain.
+The sets hold its sender.
 
-The state sits on the block that the sets cover, with code hashes from it.
-
-Its writes are read. -/
+The state sits on the block that the sets cover, with code hashes from it. -/
 theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block account code)
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address} {index : Nat} {frame : Frame}
     (hframe : env.tx.frames[index]? = some frame) (hsender : account env.tx.sender)
-    (hslots : ∀ key ∈ env.tx.nonceKeys, slot NONCE_MANAGER (nonceSlot env.tx.sender key))
-    (hnm : env.tx.nonceKeys ≠ [] → account NONCE_MANAGER) {run : FrameRun}
+    {run : FrameRun}
     {other : TransactionState} (hagree : AgreesOn account slot code run.state other)
     (hparent : run.state.parent = block) (horigin : CodeOrigin fork block run.state)
-    (hwrites : WritesRead fork (some ⟨env, index, run.receipts⟩) run.state)
     -- From Hegotá, a frame that succeeds adopts each pending code hash at its account.
     (hpending : .hegota ≤ fork →
       ∀ address ∈ run.state.pendingCode, address ∈ run.state.accountReads)
@@ -607,7 +451,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hproof)] at h ⊢
     obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
     cases h
-    obtain ⟨state', hc', hag⟩ := proveClaim_agrees covers hframe hproof hsender hslots hnm hagree
+    obtain ⟨state', hc', hag⟩ := proveClaim_agrees covers hsender hagree
       horigin hc hreads
     rw [hc']
     exact ⟨_, rfl, rfl, hag⟩
@@ -629,7 +473,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
   -- The default code of a `VERIFY` frame.
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hv)] at h
     have hdv := fun ht : account target => defaultVerifyCode_agrees (fork := fork) hag1
-      (view := ⟨env, index, run.receipts⟩) hframe (htdef ▸ ht) hsender hslots hnm
+      (view := ⟨env, index, run.receipts⟩) hframe (htdef ▸ ht) hsender
       frame.limits.state.toNat run.st
     have hgoal : ∀ ht : account target, ((other.recordAccountRead target).getAccount
         target).codeHash = EMPTY_CODE_HASH := fun ht => by
@@ -643,7 +487,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
       obtain ⟨scope, ha⟩ := defaultVerifyCode_approved hd
       have hle : TransactionState.ReadsLe _ _ := rel_of_approved TransactionState.ReadsLe.refl
         (fun hab hbc => hab.trans hbc) (fun h => readsLe_modifyState h)
-        (fun h => readsLe_modifyState h) (fun h => readsLe_setStorage h) ha
+        (fun h => readsLe_modifyState h) ha
       have ht : account target := hreads.account _ (hle.accountReads _ hmem1)
       rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hv.1, hv.2.1, hv.2.2.1, hgoal ht⟩)]
       have hd2 := hdv ht
@@ -801,26 +645,17 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     have hreadsE : ReadsIn account slot evm.state := ReadsIn.of_readsLe hout hreads
     obtain ⟨first', h2, hsame, hfirst⟩ := prepareFirstFrame_agrees covers hag2 hparent2 horigin2
       hprep (ReadsIn.of_readsLe (readsLe_processMessage hrun) hreadsE)
-    have hframe1 : FrameReadsIn account slot first.message.txEnv := by
+    have hframe1 : FrameReadsIn account first.message.txEnv := by
       rw [txEnv_prepareFirstFrame hprep]
       intro view hview
       obtain rfl := (Option.some.inj hview).symm
-      exact ⟨hsender, hslots, hnm⟩
+      exact hsender
     have hcurrent : first.message.currentTarget ∈ first.state.accountReads := by
       rw [currentTarget_prepareFirstFrame hprep]
       exact currentRead_prepareFirstFrame (fun t ht => (Option.some.inj ht).symm) hprep
-    have hwrites1 : AssertFrame first.message.txEnv →
-        WritesRead fork first.message.txEnv.frame first.state := fun _ => by
-      rw [txEnv_prepareFirstFrame hprep]
-      exact rel_prepareFirstFrame
-        (R := fun a b => WritesRead fork (some ⟨env, index, run.receipts⟩) a →
-          WritesRead fork (some ⟨env, index, run.receipts⟩) b)
-        (fun _ w => w) (fun hab hbc w => hbc (hab w))
-        (fun s a w => w.of_readsMore (.recordAccountRead s a))
-        (fun h w => w.modifyState h) (fun h w => w.setCode h) hprep (hwrites.of_readsMore hm2)
     have horigin1 := horigin2.of_keepsCodeOrigin (keepsCodeOrigin_prepareFirstFrame hprep)
     obtain ⟨⟨evm', hheld'⟩, hrun', hrest, hstate⟩ := processMessage_agrees covers hframe1
-      hfirst horigin1 hcurrent hwrites1 hrun hreadsE
+      hfirst horigin1 hcurrent hrun hreadsE
     dsimp only at hrest hstate
     rw [h2]
     dsimp only
@@ -904,38 +739,29 @@ theorem runFrames_readsLe :
     have gout : loop.run.state.ReadsLe outcome.run.state :=
       have g := FrameSteps.executeFrame_readsLe (mapError_ok_iff.mp hout)
       ⟨fun a ha => g.accountReads a ha, fun a k hk => g.storageReads a k hk⟩
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
+    extract_lets receipt r1 st1 journal1 r2 l1 l2 jp2 jp3 at h
     split at h
     · cases h
     change (if _ then _ else _) = _ at h
     split at h
     · cases h
-    change (if _ then _ else _) = _ at h
-    split at h
-    · cases h
-      dsimp only [rr]
-      split
-      · exact gout.trans ⟨fun _ h => h, fun _ _ h => h⟩
-      · exact gout
-    have g3 : r2.state.ReadsLe l3.run.state := by
-      dsimp only [l3, l2, l1]
+    have g2 : r2.state.ReadsLe l2.run.state := by
+      dsimp only [l2, l1]
       repeat' split
       all_goals exact ⟨fun _ h => h, fun _ _ h => h⟩
-    exact gout.trans (g3.trans (runFrames_readsLe rest (index + 1) l3 run h))
+    exact gout.trans (g2.trans (runFrames_readsLe rest (index + 1) l2 run h))
 
 /-- Two loop states that are equal up to their states, which agree.
 
-That holds of the run, and of each point that the loop can roll back to. -/
+That holds of the run, and of the point that the loop can roll back to. -/
 def LoopAgrees (account : Address → Prop) (slot : Address → Bytes32 → Prop)
     (code : Hash32 → Prop) (loop loop' : FrameLoop) : Prop :=
-  ∃ s sb sp : TransactionState,
+  ∃ s sb : TransactionState,
     loop' = { loop with
       run := { loop.run with state := s }
-      batch := loop.batch.map fun p => { p with run := { p.run with state := sb } }
-      prefixEnd := loop.prefixEnd.map fun p => { p with run := { p.run with state := sp } } } ∧
+      batch := loop.batch.map fun p => { p with run := { p.run with state := sb } } } ∧
     AgreesOn account slot code loop.run.state s ∧
-    (∀ p, loop.batch = some p → AgreesOn account slot code p.run.state sb) ∧
-    (∀ p, loop.prefixEnd = some p → AgreesOn account slot code p.run.state sp)
+    (∀ p, loop.batch = some p → AgreesOn account slot code p.run.state sb)
 
 /-- A frame with the atomic batch flag may open a batch, alike in two agreeing loops. -/
 theorem LoopAgrees.openBatch {loop loop' : FrameLoop}
@@ -945,15 +771,15 @@ theorem LoopAgrees.openBatch {loop loop' : FrameLoop}
         { loop with batch := some ⟨index, loop.run⟩ } else loop)
       (if frame.flags.atomicBatch = true ∧ loop'.batch.isNone = true then
         { loop' with batch := some ⟨index, loop'.run⟩ } else loop') := by
-  obtain ⟨s, sb, sp, rfl, has, hab, hap⟩ := hrel
+  obtain ⟨s, sb, rfl, has, hab⟩ := hrel
   simp only [Option.isNone_map]
   by_cases hc : frame.flags.atomicBatch = true ∧ loop.batch.isNone = true
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hc), ite_eq_left_of_eq_true _ _ (eq_true hc)]
-    refine ⟨s, s, sp, rfl, has, fun p hp => ?_, hap⟩
+    refine ⟨s, s, rfl, has, fun p hp => ?_⟩
     cases hp
     exact has
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hc), ite_eq_right_of_eq_false _ _ (eq_false hc)]
-    exact ⟨s, sb, sp, rfl, has, hab, hap⟩
+    exact ⟨s, sb, rfl, has, hab⟩
 
 /-- A skipped frame keeps two loops in agreement. -/
 theorem LoopAgrees.skip {loop loop' : FrameLoop} (hrel : LoopAgrees account slot code loop loop')
@@ -971,82 +797,59 @@ theorem LoopAgrees.skip {loop loop' : FrameLoop} (hrel : LoopAgrees account slot
         run := { loop'.run with receipts := loop'.run.receipts ++ [skippedReceipt] }
         batch := none
         skip := false }) := by
-  obtain ⟨s, sb, sp, rfl, has, hab, hap⟩ := hrel
+  obtain ⟨s, sb, rfl, has, hab⟩ := hrel
   cases batched
-  · exact ⟨s, sb, sp, rfl, has, (fun _ hp => nomatch hp), hap⟩
-  · exact ⟨s, sb, sp, rfl, has, hab, hap⟩
+  · exact ⟨s, sb, rfl, has, fun _ hp => nomatch hp⟩
+  · exact ⟨s, sb, rfl, has, hab⟩
 
 /-- The loop after a frame keeps two loops in agreement, when the runs after the frame agree. -/
 theorem LoopAgrees.after {loop loop' : FrameLoop} (hrel : LoopAgrees account slot code loop loop')
     {run : FrameRun} {t : TransactionState} (ht : AgreesOn account slot code run.state t)
-    (index : Nat) (failed ends ends' : Prop) [Decidable failed] [Decidable ends]
+    (failed ends ends' : Prop) [Decidable failed] [Decidable ends]
     [Decidable ends'] (hends : ends' ↔ ends) :
     let l1 : FrameLoop := { loop with run }
-    let l2 : FrameLoop := match l1.batch with
-      | some point =>
-        if failed then
-          if ends then { l1 with run := run.rollback point, batch := none }
-          else { l1 with run := run.rollback point, skip := true }
-        else if ends then { l1 with batch := none } else l1
-      | none => l1
     let l1' : FrameLoop := { loop' with run := { run with state := t } }
-    let l2' : FrameLoop := match l1'.batch with
-      | some point =>
-        if failed then
-          if ends' then { l1' with run := { run with state := t }.rollback point, batch := none }
-          else { l1' with run := { run with state := t }.rollback point, skip := true }
-        else if ends' then { l1' with batch := none } else l1'
-      | none => l1'
     LoopAgrees account slot code
-      (if l2.prefixEnd.isNone ∧ l2.run.st.payer.isSome then
-        { l2 with prefixEnd := some ⟨index + 1, l2.run⟩ } else l2)
-      (if l2'.prefixEnd.isNone ∧ l2'.run.st.payer.isSome then
-        { l2' with prefixEnd := some ⟨index + 1, l2'.run⟩ } else l2') := by
-  obtain ⟨s, sb, sp, rfl, has, hab, hap⟩ := hrel
-  intro l1 l2 l1' l2'
-  -- First the rollback of a batch, then the end of the validation prefix.
-  have h2 : ∃ s2 sb2 : TransactionState,
-      l2' = { l2 with
-        run := { l2.run with state := s2 }
-        batch := l2.batch.map fun p => { p with run := { p.run with state := sb2 } }
-        prefixEnd := l2.prefixEnd.map fun p => { p with run := { p.run with state := sp } } } ∧
-      AgreesOn account slot code l2.run.state s2 ∧
-      (∀ p, l2.batch = some p → AgreesOn account slot code p.run.state sb2) ∧
-      l2.prefixEnd = loop.prefixEnd := by
-    dsimp only [l2', l1', l2, l1]
-    cases hb : loop.batch with
-    | none => exact ⟨t, sb, rfl, ht, (fun p hp => nomatch hp), rfl⟩
-    | some p =>
-      dsimp only [Option.map]
-      have hr := ht.restoreTxState (hab p hb).tracker
-      by_cases hf : failed
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hf), ite_eq_left_of_eq_true _ _ (eq_true hf)]
-        by_cases he : ends
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true he),
-            ite_eq_left_of_eq_true _ _ (eq_true (hends.mpr he))]
-          exact ⟨_, sb, rfl, hr, (fun p hp => nomatch hp), rfl⟩
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false he),
-            ite_eq_right_of_eq_false _ _ (eq_false (mt hends.mp he))]
-          exact ⟨_, sb, rfl, hr, fun q hq => by cases hq; exact hab p hb, rfl⟩
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hf), ite_eq_right_of_eq_false _ _ (eq_false hf)]
-        by_cases he : ends
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true he),
-            ite_eq_left_of_eq_true _ _ (eq_true (hends.mpr he))]
-          exact ⟨t, sb, rfl, ht, (fun p hp => nomatch hp), rfl⟩
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false he),
-            ite_eq_right_of_eq_false _ _ (eq_false (mt hends.mp he))]
-          exact ⟨t, sb, rfl, ht, fun q hq => by cases hq; exact hab p hb, rfl⟩
-  obtain ⟨s2, sb2, heq, has2, hab2, hpe⟩ := h2
-  rw [heq]
-  simp only [Option.isNone_map]
-  by_cases hc : l2.prefixEnd.isNone = true ∧ l2.run.st.payer.isSome = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc), ite_eq_left_of_eq_true _ _ (eq_true hc)]
-    refine ⟨s2, sb2, s2, ?_, has2, hab2, fun p hp => ?_⟩
-    · rfl
-    · cases hp
-      exact has2
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hc), ite_eq_right_of_eq_false _ _ (eq_false hc)]
-    exact ⟨s2, sb2, sp, rfl, has2, hab2, fun p hp => hap p (hpe ▸ hp)⟩
+      (match l1.batch with
+        | some point =>
+          if failed then
+            if ends then { l1 with run := run.rollback point, batch := none }
+            else { l1 with run := run.rollback point, skip := true }
+          else if ends then { l1 with batch := none } else l1
+        | none => l1)
+      (match l1'.batch with
+        | some point =>
+          if failed then
+            if ends' then { l1' with run := { run with state := t }.rollback point, batch := none }
+            else { l1' with run := { run with state := t }.rollback point, skip := true }
+          else if ends' then { l1' with batch := none } else l1'
+        | none => l1') := by
+  obtain ⟨s, sb, rfl, -, hab⟩ := hrel
+  intro l1 l1'
+  -- A failed frame of a batch rolls both loops back to the start of the batch.
+  dsimp only [l1', l1]
+  cases hb : loop.batch with
+  | none => exact ⟨t, sb, rfl, ht, fun p hp => nomatch hp⟩
+  | some p =>
+    dsimp only [Option.map]
+    have hr := ht.restoreTxState (hab p hb).tracker
+    by_cases hf : failed
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hf), ite_eq_left_of_eq_true _ _ (eq_true hf)]
+      by_cases he : ends
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true he),
+          ite_eq_left_of_eq_true _ _ (eq_true (hends.mpr he))]
+        exact ⟨_, sb, rfl, hr, fun p hp => nomatch hp⟩
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false he),
+          ite_eq_right_of_eq_false _ _ (eq_false (mt hends.mp he))]
+        exact ⟨_, sb, rfl, hr, fun q hq => by cases hq; exact hab p hb⟩
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hf), ite_eq_right_of_eq_false _ _ (eq_false hf)]
+      by_cases he : ends
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true he),
+          ite_eq_left_of_eq_true _ _ (eq_true (hends.mpr he))]
+        exact ⟨t, sb, rfl, ht, fun p hp => nomatch hp⟩
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false he),
+          ite_eq_right_of_eq_false _ _ (eq_false (mt hends.mp he))]
+        exact ⟨t, sb, rfl, ht, fun q hq => by cases hq; exact hab p hb⟩
 
 /-- The frames from any index on give the same run on two agreeing loops.
 
@@ -1054,12 +857,10 @@ The two runs differ only in their states, which agree.
 
 The first loop keeps what the frames keep, and its run ends with its reads in the sets. -/
 theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block account code)
-    (hsender : account env.tx.sender)
-    (hslots : ∀ key ∈ env.tx.nonceKeys, slot NONCE_MANAGER (nonceSlot env.tx.sender key))
-    (hnm : env.tx.nonceKeys ≠ [] → account NONCE_MANAGER) :
+    (hsender : account env.tx.sender) :
     ∀ (frames : List Frame) (index : Nat) (loop loop' : FrameLoop) (run : FrameRun),
       env.tx.frames.drop index = frames →
-      FrameSteps.LoopHas (FrameKeeps fork block env) loop →
+      FrameSteps.LoopHas (FrameKeeps fork block) loop →
       LoopAgrees account slot code loop loop' →
       runFrames fork blockEnv env gasPrice precompiles frames index loop = .ok run →
       ReadsIn account slot run.state →
@@ -1067,7 +868,7 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
         run' = { run with state := run'.state } ∧ AgreesOn account slot code run.state run'.state
   | [], _, loop, loop', run, _, _, hrel, h, _ => by
     cases h
-    obtain ⟨s, sb, sp, rfl, has, -, -⟩ := hrel
+    obtain ⟨s, sb, rfl, has, -⟩ := hrel
     exact ⟨_, rfl, rfl, has⟩
   | frame :: rest, index, loop, loop', run, hdrop, valid, hrel, h, hreads => by
     have hframe : env.tx.frames[index]? = some frame := by
@@ -1087,16 +888,16 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
     -- A frame of a failed batch never runs.
     by_cases hskip : loop.skip = true
     · have hskip' : loop'.skip = true := by
-        obtain ⟨s, sb, sp, rfl, -, -, -⟩ := r1
+        obtain ⟨s, sb, rfl, -, -⟩ := r1
         exact hskip
       rw [ite_eq_left_of_eq_true _ _ (eq_true hskip)] at h
       rw [ite_eq_left_of_eq_true _ _ (eq_true hskip')]
-      exact runFrames_agrees covers hsender hslots hnm rest (index + 1) _ _ run hdrop'
+      exact runFrames_agrees covers hsender rest (index + 1) _ _ run hdrop'
         (v1.skip frame.flags.atomicBatch
           { loop.run with receipts := loop.run.receipts ++ [skippedReceipt] } rfl)
         (r1.skip frame.flags.atomicBatch) h hreads
     rw [ite_eq_right_of_eq_false _ _ (eq_false hskip)] at h
-    obtain ⟨s, sb, sp, rfl, has, hab, hap⟩ := r1
+    obtain ⟨s, sb, rfl, has, hab⟩ := r1
     dsimp only at h ⊢
     rw [ite_eq_right_of_eq_false _ _ (eq_false hskip)]
     -- A `SENDER` frame needs the approval of execution, alike in both loops.
@@ -1129,18 +930,13 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
       · rw [ite_eq_left_of_eq_true _ _ (eq_true hvf)] at h'
         cases h'
       rw [ite_eq_right_of_eq_false _ _ (eq_false hvf)] at h'
-      by_cases haf : frame.mode = FrameMode.assert ∧ outcome.receipt.status = FrameStatus.failure
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true haf)] at h'
-        cases h'
-        split <;> exact ⟨fun _ h => h, fun _ _ h => h⟩
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false haf)] at h'
-        refine TransactionState.ReadsLe.trans ?_ (runFrames_readsLe rest (index + 1) _ run h')
-        repeat' split
-        all_goals exact ⟨fun _ h => h, fun _ _ h => h⟩
-    obtain ⟨outcome', hex', hsameO, hagO⟩ := executeFrame_agrees covers hframe hsender hslots hnm
+      refine TransactionState.ReadsLe.trans ?_ (runFrames_readsLe rest (index + 1) _ run h')
+      repeat' split
+      all_goals exact ⟨fun _ h => h, fun _ _ h => h⟩
+    obtain ⟨outcome', hex', hsameO, hagO⟩ := executeFrame_agrees covers hframe hsender
       (run := { loop.run with state := { loop.run.state with transientStorage := ∅ } }) hclear
       vclear.1.parent ((CodeOrigin.ofBlock block).of_keepsCodeOrigin vclear.1)
-      (vclear.2.1.of_env (by rfl)) vclear.2.2 hex (ReadsIn.of_readsLe hgrowO hreads)
+      vclear.2.2 hex (ReadsIn.of_readsLe hgrowO hreads)
     dsimp only at hex'
     rw [hex']
     dsimp only [Except.mapError, bind, Except.bind]
@@ -1157,27 +953,19 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hvf)] at h
       cases h
     rw [ite_eq_right_of_eq_false _ _ (eq_false hvf)] at h ⊢
-    -- A failed `ASSERT` frame rolls both runs back to the end of the validation prefix.
-    by_cases haf : frame.mode = FrameMode.assert ∧ outcome.receipt.status = FrameStatus.failure
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true haf)] at h ⊢
-      cases h
-      cases hpe : loop.prefixEnd with
-      | none => exact ⟨_, rfl, rfl, hagO⟩
-      | some p => exact ⟨_, rfl, rfl, hagO.restoreTxState (hap p hpe).tracker⟩
-    rw [ite_eq_right_of_eq_false _ _ (eq_false haf)] at h ⊢
-    exact runFrames_agrees covers hsender hslots hnm rest (index + 1) _ _ run hdrop'
+    exact runFrames_agrees covers hsender rest (index + 1) _ _ run hdrop'
       (v1.after keeps (run := { outcome.run with
         receipts := applyRefunds outcome.run.receipts outcome.run.st.refunds ++ [outcome.receipt]
         st := { outcome.run.st with refunds := ∅ }
         journal := { outcome.run.journal with
           refund := outcome.run.journal.refund + outcome.refund } })
-        vout gout index _ _)
-      (LoopAgrees.after ⟨s, sb, sp, rfl, has, hab, hap⟩ (run := { outcome.run with
+        vout gout _ _)
+      (LoopAgrees.after ⟨s, sb, rfl, has, hab⟩ (run := { outcome.run with
         receipts := applyRefunds outcome.run.receipts outcome.run.st.refunds ++ [outcome.receipt]
         st := { outcome.run.st with refunds := ∅ }
         journal := { outcome.run.journal with
           refund := outcome.run.journal.refund + outcome.refund } })
-        hagO index _ _ _ (by simp only [Option.isSome_map])) h hreads
+        hagO _ _ _ (by simp only [Option.isSome_map])) h hreads
 
 end Loop
 
@@ -1213,11 +1001,10 @@ The first state adds only reads to the block that the sets cover.
 
 The first run ends with its reads in the sets.
 
-The sets hold the sender, the slot of each nonce key, and the nonce manager when there are keys. -/
+The sets hold the sender. -/
 theorem processFrameTransaction_agrees {block : BlockState}
     (covers : CoversBlock block account code) (hsender : account env.tx.sender)
-    (hslots : ∀ key ∈ env.tx.nonceKeys, slot NONCE_MANAGER (nonceSlot env.tx.sender key))
-    (hnm : env.tx.nonceKeys ≠ [] → account NONCE_MANAGER) {state other : TransactionState}
+    {state other : TransactionState}
     (hagree : AgreesOn account slot code state other)
     (hstart : (TransactionState.ofBlock block).ReadsMore state) {out : FrameTxOutput}
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
@@ -1228,7 +1015,7 @@ theorem processFrameTransaction_agrees {block : BlockState}
       out' = { out with state := out'.state } ∧
       AgreesOn account slot code out.state out'.state := by
   -- The checks only read, so the frames start with every write read.
-  have hkeeps : FrameKeeps fork block env state := by
+  have hkeeps : FrameKeeps fork block state := by
     refine ⟨.of_readsMore hstart, (WritesRead.ofBlock block).of_readsMore hstart, fun _ a ha => ?_⟩
     -- The fresh state of the block has no pending code hash, and reads add none.
     have hpc : state.pendingCode = (TransactionState.ofBlock block).pendingCode := by
@@ -1253,10 +1040,10 @@ theorem processFrameTransaction_agrees {block : BlockState}
       hreads.account _ (hleT.accountReads _ (TransactionState.mem_accountReads_modifyState hpaid))
     have hc : account blockEnv.coinbase :=
       hreads.account _ (TransactionState.mem_accountReads_modifyState htipped)
-    obtain ⟨run', hrun', hsame, hagR⟩ := runFrames_agrees covers hsender hslots hnm env.tx.frames 0
+    obtain ⟨run', hrun', hsame, hagR⟩ := runFrames_agrees covers hsender env.tx.frames 0
       (.start env.tx state) (.start env.tx other) run (List.drop_zero)
       (FrameSteps.loopHas_start hkeeps)
-      ⟨other, other, other, rfl, hagree, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
+      ⟨other, other, rfl, hagree, fun _ hp => nomatch hp⟩
       hrun hreadsRun
     dsimp only
     obtain ⟨paid', hpaid', hagP⟩ := exists_ok_of_exceptRel
@@ -1280,15 +1067,13 @@ theorem processFrameTransaction_agrees {block : BlockState}
 
 It is accepted there with an agreeing state, and gives the same output up to an agreeing state.
 
-The sets cover the first block, and the run ends with its reads in the sets.
-
-The sets hold the nonce manager when the transaction has nonce keys. -/
+The sets cover the first block, and the run ends with its reads in the sets. -/
 theorem frameTransaction_agrees {chainId : UInt64} {blockEnv : BlockEnvironment fork}
     {used : BlockGas} {block other : BlockState} {tx : FrameTransaction}
     {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
     (covers : CoversBlock block account code)
     (hagree : BlockState.AgreesOn account slot code block other)
-    (hnm : tx.nonceKeys ≠ [] → account NONCE_MANAGER) {included : FrameIncluded fork}
+    {included : FrameIncluded fork}
     {out : FrameTxOutput}
     (hcheck : checkFrameInclusion chainId blockEnv used (.ofBlock block) tx = .ok included)
     (h : processFrameTransaction fork blockEnv included.validation (included.env tx) included.fees
@@ -1302,13 +1087,12 @@ theorem frameTransaction_agrees {chainId : UInt64} {blockEnv : BlockEnvironment 
         out' = { out with state := out'.state } ∧
         AgreesOn account slot code out.state out'.state := by
   have hreadsI := ReadsIn.of_readsLe (readsLe_processFrameTransaction h) hreads
-  obtain ⟨hs, hkeys⟩ := reads_checkFrameInclusion hcheck
+  have hs := reads_checkFrameInclusion hcheck
   obtain ⟨included', hcheck', hsame, hagI⟩ :=
     checkFrameInclusion_agrees (TransactionState.AgreesOn.ofBlock hagree) hcheck hreadsI
   refine ⟨included'.state, hcheck'.trans (congrArg _ hsame), hagI, ?_⟩
   exact processFrameTransaction_agrees (env := included.env tx) (validation := included.validation)
-    (fees := included.fees) covers (hreadsI.account _ hs)
-    (fun key hk => hreadsI.slot _ _ (hkeys key hk)) hnm hagI
+    (fees := included.fees) covers (hreadsI.account _ hs) hagI
     (checkFrameInclusion_readsMore hcheck) h hreads
 
 end Transaction

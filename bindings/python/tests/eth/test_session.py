@@ -343,23 +343,22 @@ def test_head_before_every_fork() -> None:
 
 
 @pytest.mark.parametrize(
-    "fork, verdict", [("glamsterdam", "sent"), ("hegota", "refused"), ("provisional", "sent")]
+    "fork, verdict", [("glamsterdam", "sent"), ("hegota", "refused"), ("provisional", "refused")]
 )
 def test_frame_broadcast_at_the_fork_of_the_head(fork: str, verdict: str) -> None:
-    # From Hegotá, a type-6 payload goes whole only if it decodes at the fork of the head.
-    # EIP-7906: an ASSERT frame decodes from the provisional fork; before Hegotá no rule reads it.
+    # From Hegotá, a type-6 payload goes whole only if it decodes; before Hegotá no rule reads it.
     late = forkid.schedule(GENESIS, 0, [("frontier", BLOCK, 0), (fork, TIME, 100)])
     fork_hash, fork_next = forkid.fork_id(late, 1, 200)
     status = rlp.encode(
         [_p(69), _p(1), GENESIS, [fork_hash, _p(fork_next)], _p(0), _p(1), LATEST_HASH]
     )
-    assert_frame = [_p(4), b"", b"", [_p(100_000), b""], b"", b""]
-    body = [_p(1), [], b"", b"\x11" * 20, [assert_frame], [_p(10), _p(1)], []]
-    frame = b"\x06" + rlp.encode(body)
+    # Six fields, one short of a frame transaction, so the payload does not decode.
+    body = [_p(1), [], b"", b"\x11" * 20, [], [_p(10), _p(1)]]
+    payload = b"\x06" + rlp.encode(body)
     events = [
         (SENT, STATUS, status),
         (RECEIVED, STATUS, status),
-        (SENT, TRANSACTIONS, rlp.encode([frame])),
+        (SENT, TRANSACTIONS, rlp.encode([payload])),
     ]
     assert session(69, late, 1, 200, events)[-1] == (verdict, 0)
 

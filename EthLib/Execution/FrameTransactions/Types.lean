@@ -17,17 +17,9 @@ The frame transaction of type `0x06`, its frames and its constants.
 
 Leading `PROOF` frames carry its signatures and proofs, each one a claim that a verifier checks.
 
-At the provisional fork, [EIP-8250][eip-8250] lets the nonce keys select keyed nonces.
-
-There too, [EIP-7906][eip-7906] adds the `ASSERT` mode.
-
-The constants include the recent root contract of EIP-8272, which a frame of the transaction calls.
-
 The EVM and the transaction rules both read these types, so they sit below both.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#frame-transaction
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#transaction-payload
-[eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#the-assert-frame-mode
 -/
 
 @[expose] public section
@@ -52,28 +44,6 @@ def EXPIRY_VERIFIER : Address :=
 
 /-- The length in bytes of the data of an expiry verifier frame: a 64-bit big-endian timestamp. -/
 def EXPIRY_DATA_LENGTH : Nat := 8
-
-/-- The nonce manager contract of EIP-8250, whose storage holds the keyed nonces.
-
-Its code is an ordinary contract, which the protocol does not install. -/
-def NONCE_MANAGER : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x8250968C12e01A19d6F667b9B2F3b3A4d0e51cB7)
-
-/-- The most nonce keys of one frame transaction: `MAX_NONCE_KEYS` of EIP-8250. -/
-def MAX_NONCE_KEYS : Nat := 16
-
-/-- The single-use nonce sequence, `2^64 - 1`: `MAX_NONCE_SEQ` of EIP-8250.
-
-With nonce keys, it asks that every key is unused, and it exhausts each one. -/
-def MAX_NONCE_SEQ : Nat := 2 ^ 64 - 1
-
-/-- The recent root contract of [EIP-8272][eip-8272]: `RECENT_ROOT_ADDRESS`.
-
-Its code is an ordinary contract, which the protocol does not install.
-
-[eip-8272]: https://github.com/ethereum/EIPs/blob/5e32ce9abb16d8a8d1a55b65fc2aa55b606b882c/EIPS/eip-8272.md#constants -/
-def RECENT_ROOT_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x8272D9679689Ea2f307140CdF9002D27dC00Ffff)
 
 /-- The secp256k1 protocol verifier of EIP-8141: `SECP256K1_VERIFIER`, a provisional address. -/
 def SECP256K1_VERIFIER : Address := toAddressMasked (BitVec.ofNat 256 0x81a1)
@@ -111,8 +81,6 @@ inductive FrameMode where
   | sender
   /-- Prove a claim with the verifier at the target, in the leading frames. -/
   | proof
-  /-- Check the outcome of the transaction, read-only, in the trailing frames of EIP-7906. -/
-  | assert
   deriving DecidableEq, Repr
 
 namespace FrameMode
@@ -125,8 +93,6 @@ def code : FrameMode → Nat
   | .sender => 2
   -- EIP-8141, Mode: `PROOF` is 3.
   | .proof => 3
-  -- EIP-7906: `ASSERT` is 4.
-  | .assert => 4
 
 /-- The mode of a number, or none: no other number is a valid mode. -/
 def ofCode? : Nat → Option FrameMode
@@ -134,7 +100,6 @@ def ofCode? : Nat → Option FrameMode
   | 1 => some .verify
   | 2 => some .sender
   | 3 => some .proof
-  | 4 => some .assert
   | _ => none
 
 end FrameMode
@@ -220,14 +185,10 @@ structure TransactionFees where
 structure FrameTransaction where
   /-- The chain of the transaction, a 64-bit number, as in the other typed transactions. -/
   chainId : UInt64
-  /-- The nonce keys of EIP-8250; the static rules require them strictly increasing.
-
-  An empty list selects the account nonce.
-
-  EIP-8141 reserves the field and requires it empty before EIP-8250 activates. -/
+  /-- The nonce keys, which EIP-8141 reserves and the static rules require empty. -/
   nonceKeys : List U256
-  /-- The nonce of EIP-8141, or the sequence number that every selected key must hold. -/
-  nonceSeq : UInt64
+  /-- The nonce of the sender, which the transaction consumes. -/
+  nonce : UInt64
   /-- The account that the transaction acts for. -/
   sender : Address
   /-- The frames, in the order in which they run. -/
@@ -237,15 +198,6 @@ structure FrameTransaction where
   /-- The versioned hash of each blob. -/
   blobVersionedHashes : List Cryptography.Kzg.VersionedHash
   deriving DecidableEq
-
-/-- The first fork that decodes a frame transaction.
-
-An `ASSERT` frame needs the provisional fork; any other form needs Hegotá.
-
-Nonce keys decode at Hegotá too, where the static rules reject them. -/
-def FrameTransaction.fork (tx : FrameTransaction) : Fork :=
-  -- EIP-7906 adds the `ASSERT` mode.
-  if tx.frames.any (·.mode == .assert) then .provisional else .hegota
 
 /-- The account that a frame runs at: its target, or the sender when it has none. -/
 def FrameTransaction.resolveTarget (tx : FrameTransaction) (frame : Frame) : Address :=

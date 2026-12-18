@@ -74,14 +74,8 @@ private theorem systemCall_join_eq_error {env : BlockEnvironment fork} {body : B
 
 /-- The system calls at the start of a block abort only with an error of the state. -/
 private theorem startSystemCalls_eq_error {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body0 : BodyState} {e : EvmError} (hfit0 : body0.block.NoncesFit) (hwords : env.WordsFit)
-    (h : startSystemCalls env parentHash body0 = .error e) : ∃ error, e = .state error := by
-  rw [startSystemCalls_unfold] at h
-  -- The nonces of EIP-8253 fail only with an error of the state.
-  rcases Base.bind_eq_error h with h | ⟨body, hBump, h⟩
-  · obtain ⟨error, -, rfl⟩ := mapError_eq_error h
-    exact ⟨error, rfl⟩
-  have hfit : body.block.NoncesFit := bumpBody_noncesFit hfit0 (mapError_ok_iff.mp hBump)
+    {body : BodyState} {e : EvmError} (hfit : body.block.NoncesFit) (hwords : env.WordsFit)
+    (h : startSystemCalls env parentHash body = .error e) : ∃ error, e = .state error := by
   have second : ∀ mid : BodyState, mid.block.NoncesFit →
       (if Fork.pectra ≤ fork then do
         let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
@@ -91,6 +85,7 @@ private theorem startSystemCalls_eq_error {env : BlockEnvironment fork} {parentH
     split at h
     · exact systemCall_join_eq_error fit hwords h
     · cases h
+  rw [startSystemCalls_unfold] at h
   dsimp only at h
   split at h
   · rcases Base.bind_eq_error h with h | ⟨out, hout, h⟩
@@ -182,7 +177,7 @@ theorem stateTransition_aborted {chain : BlockChain} {block : Block fork Transac
     {checkSeal : Bool} {e : EvmError}
     (hfit : chain.state.NoncesFit)
     (hwords : ∀ hashes, (blockEnvironment chain.config hashes block.header
-        chain.parentFork none chain.verifiers).WordsFit)
+        none chain.verifiers).WordsFit)
     (h : stateTransition chain block checkSeal = .error (.aborted e)) :
     ∃ error, e = .state error := by
   have meets : ErrorsMeet StateAbort (stateTransition chain block checkSeal) :=

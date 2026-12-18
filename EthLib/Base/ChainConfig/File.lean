@@ -151,7 +151,6 @@ def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
   let forks ← forkNames.mapM fun (fork, name) => do
     return (fork, ← readFork base j blobScheduleObject fork name)
   -- The chain ID and the deposit contract stay those of the base.
-  -- The base also gives the accounts whose nonces EIP-8253 bumps, which no file names.
   let config : ChainConfig := { base with
     -- The forks by block number of the base, then the named forks by time.
     --

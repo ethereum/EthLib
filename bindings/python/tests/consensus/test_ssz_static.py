@@ -199,13 +199,6 @@ def test_pq_registration_request_size(fork: str, container: str, size: int) -> N
             consensus.ssz_static("minimal", fork, container, bytes(n))
 
 
-@pytest.mark.parametrize("container", ["InclusionList", "SignedInclusionList"])
-def test_no_inclusion_list_at_hegota(container):
-    # Heze does not hold the inclusion lists of EIP-7805.
-    with raises(SszError, f"no container {container} at hegota"):
-        consensus.ssz_static("minimal", "hegota", container, b"")
-
-
 # The release archives that hold every case, one for each preset.
 ARCHIVES = {
     "minimal": "consensus-specs/v1.7.0/minimal",

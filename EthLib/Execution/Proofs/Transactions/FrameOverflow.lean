@@ -74,7 +74,7 @@ theorem frameSteps_supplyAtMost (parent : BlockState) (bound : Nat) :
   approve _ valid h := ⟨Nat.le_trans (attemptApproval_supply_le h) valid.1,
     (rel_of_approved (P := fun a b => b.parent = a.parent) (fun _ => rfl)
       (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
-      TransactionState.parent_setAccountBalance TransactionState.parent_setStorage h).trans
+      TransactionState.parent_setAccountBalance h).trans
       valid.2⟩
   call valid hprep hrun := by
     -- The first frame only records reads.
@@ -115,9 +115,8 @@ theorem processFrameTransaction_ne_balanceOverflow (hfork : .glamsterdam ≤ for
   rcases bind_eq_error h with h | ⟨run, hrun, h⟩
   -- A frame aborts only in a call that starts with room.
   · rcases steps.runFrames_error _ _ _ _ h (FrameSteps.loopHas_start ⟨Nat.le_refl _, rfl⟩) with
-      ⟨he, -⟩ | ⟨index, frame, loop, s, vs, -, ⟨read, prepared, -⟩ | ⟨first, prepared, ran⟩⟩ |
+      ⟨index, frame, loop, s, vs, -, ⟨read, prepared, -⟩ | ⟨first, prepared, ran⟩⟩ |
       ⟨index, frame, loop, vs, hclaim⟩
-    · cases he
     · exact prepareFirstFrame_ne_state (fun _ h => by cases h) read prepared
     · have hrel := framePrepare_rel (R := fun a b => b.supply = a.supply)
         (fun _ => rfl) (fun hab hbc => hbc.trans hab) (fun _ _ => rfl) prepared

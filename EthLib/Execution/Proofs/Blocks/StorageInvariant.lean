@@ -6,7 +6,6 @@ public import EthLib.Execution.Proofs.Transactions.FrameStorageInvariant
 public import EthLib.Execution.Proofs.Transactions.StorageInvariant
 public import EthLib.Execution.Proofs.Blocks.Unfold
 import EthLib.Execution.Proofs.Transactions.FrameInclusion
-import EthLib.Execution.Proofs.Transactions.FrameValidity
 
 /-!
 # Proofs: an invariant of the storage of a contract holds in every state that a chain reaches
@@ -18,12 +17,6 @@ From Cancun, if each call that runs that code there keeps the invariant, every b
 So the invariant holds in every state that a chain reaches through such blocks.
 
 No system call and no transaction may output or set another code with the hash of the given code.
-
-From the provisional fork, a keyed frame transaction writes slots of the nonce manager.
-
-It does so outside the code of the nonce manager.
-
-So at the nonce manager, the invariant must survive those writes.
 -/
 
 @[expose] public section
@@ -146,12 +139,12 @@ theorem goodAt_systemCall (hyp : CodeHyp code)
   · rename_i hglam
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
-    exact (goodAt_processMessageCall hyp indicators (framesState hglam) (.of_none rfl) recipient
+    exact (goodAt_processMessageCall hyp indicators (framesState hglam) recipient
       creates hcall (apart.2 hglam) good fresh rfl).1
   · rename_i hglam
     obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
     cases h
-    exact (goodAt_processMessageCall hyp indicators (frames (Nat.lt_of_not_le hglam)) (.of_none rfl)
+    exact (goodAt_processMessageCall hyp indicators (frames (Nat.lt_of_not_le hglam))
       recipient creates hcall (apart.1 (Nat.lt_of_not_le hglam)) good fresh rfl).1
 
 variable (code) in
@@ -161,17 +154,14 @@ Each of them runs from the block state where the body runs it. -/
 def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
     (block : Block fork Transaction) (start : BlockState) : Prop :=
   ∀ state, daoTransfer config fork block.header.number start = .ok state →
-    -- The calls run after the nonces of EIP-8253.
-    ∀ bumped, bumpBody env (.init state) = .ok bumped →
     -- From Dencun, the call to the beacon roots contract.
-    (∀ hDencun : .dencun ≤ fork, SystemCallApart code env bumped.block BEACON_ROOTS_ADDRESS
+    (∀ hDencun : .dencun ≤ fork, SystemCallApart code env state BEACON_ROOTS_ADDRESS
       ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩) ∧
     -- From Pectra, the call to the history storage contract, from the body after the first call.
     (∀ mid : BodyState, (∀ hDencun : .dencun ≤ fork, ∃ out,
-        systemCall env bumped.block BEACON_ROOTS_ADDRESS
-          ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
-          bumped.join out.state = .ok mid) →
-      (¬.dencun ≤ fork → mid = bumped) → .pectra ≤ fork →
+        systemCall env state BEACON_ROOTS_ADDRESS ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ =
+          .ok out ∧ (BodyState.init state).join out.state = .ok mid) →
+      (¬.dencun ≤ fork → mid = .init state) → .pectra ≤ fork →
       SystemCallApart code env mid.block HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩) ∧
     ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
@@ -210,7 +200,7 @@ Each of them runs where the block, on top of `chain`, runs it. -/
 def BlockApart (chain : BlockChain) (block : Block fork Transaction) : Prop :=
   ∀ hashes, recentHashes chain.recent = .ok hashes →
     BodyApart code chain.config (blockEnvironment chain.config hashes block.header
-        chain.parentFork none chain.verifiers) block
+        none chain.verifiers) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩
 
 /-! ## A block -/
@@ -233,13 +223,7 @@ Those calls use the gas meter of frames.
 
 No system call and no transaction of the body may output or set a code that collides with `code`.
 
-From Hegotá, no indicator of EIP-7851 may collide with `code`.
-
-From the provisional fork, a keyed frame transaction writes slots of the nonce manager.
-
-It does so outside the code of the nonce manager.
-
-So at the nonce manager, `Inv` must survive those writes. -/
+From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
 theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     -- Take a block that holds a frame transaction, from Hegotá.
@@ -249,9 +233,6 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     -- It uses the gas meter of frames.
     (framesFrame : .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions) →
       FramesKeepCode address code fork FrameGasMeter Inv)
-    (nonceSafe : .provisional ≤ fork →
-      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
-      NonceSafe address Inv)
     (h : applyBody config env block start = .ok output)
     (apart : BodyApart code config env block start)
     (good : GoodAt address code Inv (.ofBlock start)) :
@@ -262,9 +243,8 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
         SystemCallApart code env b target data → GoodAt address code Inv out.state :=
     fun hb hout hapart => goodAt_systemCall hyp indicators frames framesState hout hapart hb
   obtain ⟨run, rfl⟩ := applyBody_steps h
-  obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
-    startSystemCalls_eq_ok run.startedOk
-  obtain ⟨hBeacon, hHistory, hRest⟩ := apart run.transferred run.transferredOk bumped hBump
+  obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok run.startedOk
+  obtain ⟨hBeacon, hHistory, hRest⟩ := apart run.transferred run.transferredOk
   obtain ⟨hTxApart, hFrameApart, hRequestApart⟩ := hRest run.started run.startedOk
   -- The DAO transfer.
   have h₀ : P run.transferred := by
@@ -277,20 +257,12 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       exact good
   -- The system calls at the start.
   have h₁ : P run.started.block := by
-    -- The nonces of EIP-8253 keep every code hash and every storage.
-    have hbumped : P bumped.block := by
-      rcases bumpBody_eq_ok hBump with rfl | ⟨tx, htx, hJoin⟩
-      · exact h₀
-      · exact goodAt_join (h₀.of_keepsAt (bumpNonces_induction
-          (P := KeepsAt address code (.ofBlock run.transferred)) (KeepsAt.refl _)
-          (fun _ _ _ hp hm => hp.trans (keepsAt_modifyState hyp (fun _ _ hf => by cases hf; rfl)
-            hm)) htx)) hJoin
     have hmid : P mid.block := by
       by_cases hDencun : .dencun ≤ fork
       · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
-        exact goodAt_join (call hbumped hOut (hBeacon hDencun)) hJoin
+        exact goodAt_join (call h₀ hOut (hBeacon hDencun)) hJoin
       · rw [hNoFirst hDencun]
-        exact hbumped
+        exact h₀
     by_cases hPectra : .pectra ≤ fork
     · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
       exact goodAt_join (call hmid hOut (hHistory mid hFirst hNoFirst hPectra)) hJoin
@@ -316,22 +288,13 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
         refine List.fst_mem_of_mem_zipIdx (k := 0) (x := (Transaction.frame frame, index)) ?_
         rw [hsplit]
         exact List.mem_append_right _ List.mem_cons_self
-      -- With nonce keys, the invariant survives their writes.
-      have safe : (included.env frame).tx.nonceKeys = [] ∨ NonceSafe address Inv := by
-        by_cases hk : frame.nonceKeys = []
-        · exact .inl hk
-        by_cases late : Fork.provisional ≤ fork
-        · exact .inr (nonceSafe late ⟨frame, hmem, hk⟩)
-        -- Before the provisional fork, the static rules leave the transaction no key.
-        · exact absurd (Transactions.checkFrameTransaction_nonceKeys
-            (Transactions.checkFrameInclusion_ok hi).1 (Nat.lt_of_not_le late)) hk
       -- A frame transaction starts with no created account.
       have fresh : address ∉ included.state.createdAccounts := by
         rw [Transactions.checkFrameInclusion_createdAccounts hi]
         simp [TransactionState.ofBlock]
       exact goodAt_join (processFrameTransaction_goodAt hyp indicators
         (framesFrame hf ⟨frame, hmem⟩)
-        safe (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
+        (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
         (hb.of_keepsAt (KeepsAt.of_sameWrites hw hp)) fresh
         (by rw [Transactions.checkFrameInclusion_pendingCode hi]; rfl) ho) hJoin
   -- The withdrawals.
@@ -368,9 +331,7 @@ Those calls use the gas meter of frames.
 
 No system call and no transaction of the block may output or set a code that collides.
 
-From Hegotá, no indicator of EIP-7851 may collide with `code`.
-
-From the provisional fork, at the nonce manager, `Inv` must survive the writes of keyed nonces. -/
+From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
 theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transaction}
     -- Take a block that holds a frame transaction, from Hegotá.
     --
@@ -379,9 +340,6 @@ theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transact
     -- It uses the gas meter of frames.
     (framesFrame : .hegota ≤ fork → (∃ frame, .frame frame ∈ block.transactions) →
       FramesKeepCode address code fork FrameGasMeter Inv)
-    (nonceSafe : .provisional ≤ fork →
-      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
-      NonceSafe address Inv)
     {checkSeal : Bool} {post : State} (h : stateTransition chain block checkSeal = .ok post)
     (apart : BlockApart code chain block)
     (good : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
@@ -393,7 +351,7 @@ theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transact
   -- Name the output of the body, as the rest of the proof reads it.
   generalize run.body.output = output at hbody ⊢
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ :=
-    goodAt_applyBody hyp hfork frames framesState indicators framesFrame nonceSafe hbody
+    goodAt_applyBody hyp hfork frames framesState indicators framesFrame hbody
       (apart hashes hhashes) good
   have hacc := State.BlockState.getAccount_applyChanges output.block address
   refine ⟨⟨by rw [hacc]; exact hhash, ?_⟩, ?_⟩
@@ -444,22 +402,13 @@ theorem BlockChain.Reaches.goodAt (hyp : CodeHyp code)
     -- From Hegotá, no indicator of EIP-7851 collides with `code`.
     (indicators : ∀ chain fork block, allowed chain fork block → .hegota ≤ fork →
       IndicatorsApartFrom code)
-    -- From the provisional fork, a keyed frame transaction writes slots of the nonce manager.
-    --
-    -- It does so outside its code, by EIP-8250.
-    --
-    -- So there the invariant must survive those writes.
-    (nonceSafe : ∀ chain fork block, allowed chain fork block → .provisional ≤ fork →
-      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
-      NonceSafe address Inv)
     {chain chain' : BlockChain} (reaches : chain.Reaches allowed chain')
     (start : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     GoodAt address code Inv (.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) :=
   reaches.invariant (P := fun state => GoodAt address code Inv (.ofBlock ⟨state, ∅, ∅, ∅, ∅⟩))
     (fun hallowed transition good => goodAt_stateTransition hyp (hforks _ _ _ hallowed)
       (frames _ _ _ hallowed) (framesState _ _ _ hallowed) (indicators _ _ _ hallowed)
-      (framesFrame _ _ _ hallowed)
-      (nonceSafe _ _ _ hallowed) transition (apart _ _ _ hallowed) good)
+      (framesFrame _ _ _ hallowed) transition (apart _ _ _ hallowed) good)
     start
 
 end EthLib.Execution.Blocks

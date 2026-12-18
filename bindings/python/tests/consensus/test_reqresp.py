@@ -236,8 +236,6 @@ def test_two_field_requests(fork: str, name: str, data: bytes) -> None:
         ("BeaconBlocksByHeadRequest", "pectra"),
         ("ExecutionPayloadEnvelopesByRangeRequest", "fusaka"),
         ("ExecutionPayloadEnvelopesByRootRequest", "fusaka"),
-        ("InclusionListsByIndicesRequest", "hegota"),
-        ("SignedInclusionLists", "hegota"),
     ],
 )
 def test_request_before_its_fork(name: str, fork: str) -> None:

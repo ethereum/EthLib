@@ -135,9 +135,9 @@ theorem simulateBlock_environment_baseFee {chain chain' : BlockChain} {base : Re
     (h : simulateBlock chain base fork number time request false budget =
       .ok (chain', budget', b))
     (hNone : request.blockOverrides.baseFeePerGas = none) (hLondon : .london ≤ b.record.fork)
-    (config : ChainConfig) (hashes : List Hash32) (parentFork : Option Fork)
+    (config : ChainConfig) (hashes : List Hash32)
     (blobGasPrice : Option Nat) (verifiers : Evm.ProofVerifiers) :
-    (blockEnvironment config hashes b.record.block.header parentFork blobGasPrice
+    (blockEnvironment config hashes b.record.block.header blobGasPrice
       verifiers).baseFeePerGas hLondon =
       0 :=
   simulateBlock_baseFee h hNone hLondon
@@ -1183,13 +1183,13 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
     have := hall t ht
     cases t <;> first | rfl | cases this
   have hTxs : ∀ body out, applyTransactions (blockEnvironment chain.config hashes header
-      chain.parentFork none chain.verifiers) body
+      none chain.verifiers) body
       (txs.map Transaction.unsigned)
       { senders := ((filled.map (·.2))[·]?), lifted := { totalGasCap := true } } = .ok out →
       applyTransactions (blockEnvironment chain.config hashes header
-          chain.parentFork none chain.verifiers) body txs = .ok out ∨
+          none chain.verifiers) body txs = .ok out ∨
         ∃ i e, applyTransactions (blockEnvironment chain.config hashes header
-            chain.parentFork none chain.verifiers) body txs =
+            none chain.verifiers) body txs =
             .error (.invalidTransaction i e) ∧
           ((∃ s, (filled.map (·.2))[i]? = some s ∧ e = .senderNotEoa s)
             ∨ ∃ codeHash, e = .missingCode codeHash) := by

@@ -32,17 +32,6 @@ structure ChainConfig where
   [eip-7840]: https://eips.ethereum.org/EIPS/eip-7840#specification
   [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration -/
   blobSchedules : List (Option Fork × Activation × BlobSchedule) := []
-  /-- The accounts whose nonce [EIP-8253][eip-8253] sets to 1 at the provisional fork.
-
-  The list holds exactly the accounts with nonce 0, no code and some storage before that block.
-
-  A chain with no such account has an empty list.
-
-  [EIP-8081][eip-8081] considers EIP-8253 for Hegotá, and EthLib places it at the provisional fork.
-
-  [eip-8253]: https://github.com/ethereum/EIPs/blob/0cc66cb8a489925c5a56ff2df112cbcd1293c148/EIPS/eip-8253.md#account-list
-  [eip-8081]: https://github.com/ethereum/EIPs/blob/0cc66cb8a489925c5a56ff2df112cbcd1293c148/EIPS/eip-8081.md#considered-for-inclusion -/
-  zeroNonceStorageAccounts : List Address := []
   deriving DecidableEq, Repr
 
 namespace ChainConfig

@@ -168,15 +168,13 @@ inductive Fork where
 
   [EIP-8081][8081] lists its EIPs.
 
-  On 2026-12-11 it schedules EIP-8015, EIP-8141, EIP-8365 and EIP-8483, and declines EIP-7805.
+  ACDE 251 of 2026-12-17 schedules seven EIPs for it.
 
-  On that date all of these EIPs are Drafts, and so is EIP-8081.
+  They are EIP-7851, EIP-8015, EIP-8141, EIP-8151, EIP-8163, EIP-8365 and EIP-8483.
 
   On the execution layer EthLib holds EIP-8141 with its proof frames and its reserved nonce keys.
 
   It also holds EIP-7851, EIP-8151 and the execution side of EIP-8483.
-
-  That is the scope of the execution layer of hegota-devnet-0.
 
   Heze also holds EIP-8015 and EIP-8365, and the consensus side of EIP-8483.
 
@@ -200,15 +198,7 @@ inductive Fork where
   | pq
   /-- A provisional fork that changes only the execution layer.
 
-  It holds the execution EIPs that EIP-8081 considers for Hegotá but hegota-devnet-0 leaves out.
-
-  They are EIP-4758, EIP-7906, EIP-8250, EIP-8253 and EIP-8272.
-
-  Their scope is pending.
-
-  The post-quantum execution breakout of 2026-12-08 and ACDC of 2026-12-10 discuss it.
-
-  ACDE 251 of 2026-12-17 decides it.
+  It holds EIP-4758, which ACDE 251 of 2026-12-17 leaves Proposed for Hegotá.
 
   So the name says only that the fork is provisional, and so does its place after PQ.
 

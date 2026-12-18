@@ -79,7 +79,7 @@ private theorem names_distinct (gp : Nat) (tx : Transaction) :
   cases tx with
   | legacy tx =>
     by_cases h : 35 ≤ tx.v.toNat <;> simp [transactionFields, h]
-  | frame tx => by_cases h : tx.nonceKeys.isEmpty <;> simp [transactionFields, h]
+  | frame tx => simp [transactionFields]
   | _ => simp [transactionFields, typedFields]
 
 /-- The names that the fields of a transaction can have. -/

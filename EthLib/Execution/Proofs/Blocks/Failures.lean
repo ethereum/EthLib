@@ -532,7 +532,7 @@ theorem errorsMeet_stateTransition_of_plain {chain : BlockChain} {block : Block 
     -- The body must meet it in the environment from the header and each list of recent hashes.
     (body : ∀ hashes, ErrorsMeet P (applyBody chain.config
       (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
+          none chain.verifiers) block ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     ErrorsMeet P (stateTransition chain block checkSeal) := by
   have other : ∀ {β : Type} {x : Except BlockError β}, ErrorsMeet Plain x → ErrorsMeet P x :=
     fun hx e h => plain e (hx e h).1 (hx e h).2.1 (hx e h).2.2.1 (hx e h).2.2.2
@@ -593,7 +593,7 @@ theorem errorsMeet_stateTransition {chain : BlockChain} {block : Block fork Tran
     (plain : ∀ e, (∀ x, e ≠ .aborted x) → (∀ x, e ≠ .state x) → P e)
     (body : ∀ hashes, ErrorsMeet P (applyBody chain.config
       (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
+          none chain.verifiers) block ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
     ErrorsMeet P (stateTransition chain block checkSeal) :=
   errorsMeet_stateTransition_of_plain (fun e ha hs _ _ => plain e ha hs) body
 
@@ -687,7 +687,7 @@ theorem withdrawalState_ne_error {block : BlockState} {withdrawals : List Withdr
 
 No call and no join may fail with it, from a block state that holds an invariant.
 
-Each call, followed by its join, must keep the invariant, and so must the nonces of EIP-8253. -/
+Each call, followed by its join, must keep the invariant. -/
 theorem startSystemCalls_ne_error {env : BlockEnvironment fork} {parentHash : Hash32}
     {body : BodyState} {e : State.StateError} (Inv : BlockState → Prop)
     (call : ∀ block target data, Inv block → systemCall env block target data ≠ .error (.state e))
@@ -695,12 +695,7 @@ theorem startSystemCalls_ne_error {env : BlockEnvironment fork} {parentHash : Ha
       systemCall env b.block target data = .ok out → b.join out.state ≠ .error e)
     (keep : ∀ (b b' : BodyState) target data out, Inv b.block →
       systemCall env b.block target data = .ok out → b.join out.state = .ok b' → Inv b'.block)
-    (bumpJoin : ∀ tx, Inv body.block →
-      bumpNonces fork body.block env.zeroNonceAccounts = .ok tx → body.join tx ≠ .error e)
-    (bumpKeep : ∀ tx b, Inv body.block →
-      bumpNonces fork body.block env.zeroNonceAccounts = .ok tx → body.join tx = .ok b →
-        Inv b.block)
-    (start0 : Inv body.block) :
+    (start : Inv body.block) :
     startSystemCalls env parentHash body ≠ .error (.state e) := by
   -- The second call, from the body that the first one leaves.
   have second : ∀ mid : BodyState, Inv mid.block →
@@ -717,24 +712,6 @@ theorem startSystemCalls_ne_error {env : BlockEnvironment fork} {parentHash : Ha
     · cases h
   intro h
   rw [startSystemCalls_unfold] at h
-  -- The nonces of EIP-8253 fail only in their join, and keep the invariant.
-  rcases Base.bind_eq_error h with h | ⟨body1, hBump, h⟩
-  · obtain ⟨e', hb, he⟩ := mapError_eq_error h
-    cases he
-    unfold bumpBody at hb
-    split at hb
-    · cases hb
-    · rcases Base.bind_eq_error hb with hb | ⟨tx, htx, hb⟩
-      · exact bumpNonces_ne_error hb
-      · exact bumpJoin tx start0 htx hb
-  have start : Inv body1.block := by
-    have hBump := mapError_ok_iff.mp hBump
-    unfold bumpBody at hBump
-    split at hBump
-    · cases hBump
-      exact start0
-    · obtain ⟨tx, htx, hJoin⟩ := bind_ok_iff.mp hBump
-      exact bumpKeep tx body1 start0 htx hJoin
   dsimp only at h
   split at h
   · rcases Base.bind_eq_error h with h | ⟨out, hout, h⟩

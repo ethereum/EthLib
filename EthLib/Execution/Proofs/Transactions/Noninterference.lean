@@ -844,9 +844,7 @@ The run of a message depends only on what it records, so the two outputs agree. 
 
 The two outputs differ only in their states, which agree.
 
-In a frame transaction, the sets must hold what APPROVE reads.
-
-In an assertion frame, every write of the first state must be read. -/
+In a frame transaction, the sets must hold what APPROVE reads. -/
 theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
     {account : Address → Prop} {slot : Address → Bytes32 → Prop}
     -- The sets must cover the block, which the first state must have as its parent.
@@ -860,9 +858,8 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
     (hpending : .hegota ≤ fork → ∀ address ∈ state.pendingCode, address ∈ state.accountReads)
     -- A call must run at its recipient.
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
-    (hframe : FrameReadsIn account slot message.txEnv)
-    -- In an assertion frame, TXTRACE reads the value before the transaction of each write.
-    (hwrites : AssertFrame message.txEnv → WritesRead fork message.txEnv.frame state)
+    -- In a frame transaction, the sets must hold the sender that APPROVE reads.
+    (hframe : FrameReadsIn account message.txEnv)
     {output : CallOutput}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
@@ -891,19 +888,9 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
     dsimp only at h
     have horigin1 := horigin.of_keepsCodeOrigin (keepsCodeOrigin_prepareFirstFrame hprep)
     -- The first frame keeps the transaction of the message.
-    have hframe1 : FrameReadsIn account slot first.message.txEnv := by
+    have hframe1 : FrameReadsIn account first.message.txEnv := by
       rw [txEnv_prepareFirstFrame hprep]
       exact hframe
-    -- The preparation writes only through changes of accounts and codes, which read them.
-    have hwrites1 : AssertFrame first.message.txEnv →
-        WritesRead fork first.message.txEnv.frame first.state := by
-      rw [txEnv_prepareFirstFrame hprep]
-      exact fun ha => rel_prepareFirstFrame
-        (R := fun a b => WritesRead fork message.txEnv.frame a →
-          WritesRead fork message.txEnv.frame b)
-        (fun _ w => w) (fun hab hbc w => hbc (hab w))
-        (fun s a w => w.of_readsMore (.recordAccountRead s a))
-        (fun h w => w.modifyState h) (fun h w => w.setCode h) hprep (hwrites ha)
     have hcurrent : first.message.currentTarget ∈ first.state.accountReads := by
       rw [currentTarget_prepareFirstFrame hprep]
       exact currentRead_prepareFirstFrame recipient hprep
@@ -919,7 +906,7 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
       obtain ⟨first', h2, hsame, hfirst⟩ := prepareFirstFrame_agrees covers hagree hparent horigin
         hprep (ReadsIn.of_readsLe (readsLe_processCreateMessage hrun) hreads)
       obtain ⟨⟨evm', used'⟩, hrun', hrest, hstate⟩ := processCreateMessage_agrees covers hframe1
-        hfirst horigin1 hcurrent hwrites1 hrun hreads
+        hfirst horigin1 hcurrent hrun hreads
       dsimp only at hrest hstate hreads
       rw [h2]
       dsimp only
@@ -942,7 +929,7 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
       obtain ⟨first', h2, hsame, hfirst⟩ := prepareFirstFrame_agrees covers hagree hparent horigin
         hprep (ReadsIn.of_readsLe hle hreads)
       obtain ⟨⟨evm', used'⟩, hrun', hrest, hstate⟩ := processMessage_agrees covers hframe1
-        hfirst horigin1 hcurrent hwrites1 hrun hreads
+        hfirst horigin1 hcurrent hrun hreads
       dsimp only at hrest hstate hreads hle
       have ht : account target := by
         refine hreads.account _ (hle.accountReads _ ?_)

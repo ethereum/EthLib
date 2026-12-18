@@ -130,8 +130,7 @@ theorem pendingRel_approveStep {evm after : Evm fork Meter}
     (rel_approveStep (P := fun a b => b.pendingCode = a.pendingCode) (fun _ => rfl)
       (fun hab hbc => hbc.trans hab)
       (fun h => TransactionState.pendingCode_modifyState h)
-      (fun h => TransactionState.pendingCode_modifyState h)
-      TransactionState.pendingCode_setStorage h)
+      (fun h => TransactionState.pendingCode_modifyState h) h)
 
 /-- What a message keeps: the reads, and the invariant when its account was read at the start. -/
 abbrev PendingKept (message : Message fork) (state : TransactionState) (_ : Substate)

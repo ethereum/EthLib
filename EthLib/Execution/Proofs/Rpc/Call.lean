@@ -271,13 +271,7 @@ theorem typeAddedAt_le_iff_of_toTransaction_eq_ok {tx : GenericTransaction} {cha
       ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) → Fork.dencun ≤ fork) ∧
       (tx.authorizationList.isSome → Fork.pectra ≤ fork) := by
   rw [Transaction.typeAddedAt, type_of_toTransaction_eq_ok h]
-  · exact getD_typeFork_kind_le_iff (tx := { tx with type := none }) rfl
-  -- A request without a type never names the kind of a frame transaction.
-  · rintro f rfl
-    have hk := type_of_toTransaction_eq_ok h
-    simp only [Transaction.type, GenericTransaction.kind] at hk
-    repeat' split at hk
-    all_goals simp [FrameTransactions.FRAME_TX_TYPE] at hk
+  exact getD_typeFork_kind_le_iff (tx := { tx with type := none }) rfl
 
 /-- The transaction of a request has the nonce that the call gives. -/
 theorem nonce_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}

@@ -479,7 +479,7 @@ theorem read_write {config : ChainConfig} (h : Writable config) :
   refine ite_ordered ?_ h.1
   rw [times]
   cases config
-  simp only [ChainConfig.mk.injEq, true_and, and_true]
+  simp only [ChainConfig.mk.injEq, true_and]
   refine ⟨?_, entries⟩
   -- The base times no fork, so its activations by time add nothing.
   rw [append_filter_of_forall_false]

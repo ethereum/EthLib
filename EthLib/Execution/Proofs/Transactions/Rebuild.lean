@@ -597,9 +597,7 @@ private theorem apartKept_approveStep {evm after : Evm fork Meter}
       (congrFun (TransactionState.getCode_modifyState h)))
     (fun h => apartKept_of_same (TransactionState.parent_modifyState h)
       (TransactionState.pendingCode_modifyState h)
-      (congrFun (TransactionState.getCode_modifyState h)))
-    (fun h => apartKept_of_same (TransactionState.parent_setStorage h)
-      (TransactionState.pendingCode_setStorage h) (TransactionState.getCode_setStorage h)) h
+      (congrFun (TransactionState.getCode_modifyState h))) h
 
 /-- The state that a message enters keeps the relation with the state it is sent from. -/
 private theorem apartKept_entered {message : Message fork} {state entry : TransactionState}
@@ -750,8 +748,6 @@ end Pending
 
 A call must run at its recipient, as the message of a transaction does.
 
-In a frame transaction, keyed nonces need a nonce or code at the nonce manager.
-
 From Hegotá, no code that the state returns may collide with an indicator of the list.
 
 From Hegotá, the state must hold no pending code hash.
@@ -767,8 +763,6 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
     (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
     (valid : RebuildState fork block state)
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
-    (approve : ∀ view, message.txEnv.frame = some view →
-      view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     RebuildState fork block output.state := by
@@ -785,11 +779,6 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
     dsimp only at h
     obtain ⟨vfirst, -, hdep, hcode⟩ :=
       prepareFirstFrame_rebuildState_of_caller apart valid htarget hprep
-    -- The first frame keeps the transaction of the message.
-    have happrove : ∀ view, first.message.txEnv.frame = some view →
-        view.env.tx.nonceKeys = [] ∨ NonceManagerReady block := by
-      rw [txEnv_prepareFirstFrame hprep]
-      exact approve
     -- From Hegotá, the first frame holds no pending code hash.
     have hempty : .hegota ≤ fork → first.state.pendingCode = ∅ := fun hf =>
       (pendingCode_prepareFirstFrame hprep).trans (hpending hf)
@@ -810,14 +799,14 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
     · rename_i hnone
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
-      exact hframe (processCreateMessage_rebuildState hfork vfirst (hdep hnone) happrove
-        hrun).1 fun hf => ⟨pendingCodesValid_processCreateMessage hrun (vpend hf).1,
+      exact hframe (processCreateMessage_rebuildState hfork vfirst (hdep hnone) hrun).1
+        fun hf => ⟨pendingCodesValid_processCreateMessage hrun (vpend hf).1,
           ((processMessage_apartKept _).2 _ _ _ _ _ rfl _ hrun).2 hf (vpend hf).2⟩
     · rename_i target hsome
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
       cases h
       have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
-      exact hframe (processMessage_rebuildState hfork vfirst (hcode hne) happrove hrun).1
+      exact hframe (processMessage_rebuildState hfork vfirst (hcode hne) hrun).1
         fun hf => ⟨pendingCodesValid_processMessage hrun (vpend hf).1,
           ((processMessage_apartKept _).1 _ _ _ _ _ rfl _ hrun).2 hf (vpend hf).2⟩
 
@@ -1078,7 +1067,7 @@ private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencu
     (fun hfork => (apart hfork).buyGas hBought)
     (fun _ => pendingCode_buyGas hBought) nonempty
     (message := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir })
-    vb htarget (fun _ hv => by simp_all) hOutput
+    vb htarget hOutput
   -- So does the settlement of the gas.
   obtain ⟨vs, -⟩ := settleGas_rebuildState (Nat.le_trans (by decide) hfork) vout hSettle
   refine deleteAccounts_rebuildEnd vs (fun address hmem => ?_) (fun address hmem => ?_)

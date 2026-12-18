@@ -167,17 +167,12 @@ theorem applyTransactions_covers {env : BlockEnvironment fork} {body : BodyState
 
 /-- The system calls at the start of a block extend the builder, which then covers each call.
 
-First come the nonces of EIP-8253, which the builder covers when the block lists accounts.
-
-From Dencun, the beacon roots contract runs on the block state after them.
+From Dencun, the beacon roots contract runs on the block state that the body starts from.
 
 From Pectra, the history storage contract then runs on the block state after it. -/
 theorem startSystemCalls_covers {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body0 body' : BodyState} (h : startSystemCalls env parentHash body0 = .ok body') :
-    body0.builder.Extends body'.builder ∧ ∃ body, bumpBody env body0 = .ok body ∧
-      (env.zeroNonceAccounts.isEmpty = false → ∃ tx,
-        bumpNonces fork body0.block env.zeroNonceAccounts = .ok tx ∧ body0.join tx = .ok body ∧
-        body'.builder.Covers tx) ∧
+    {body body' : BodyState} (h : startSystemCalls env parentHash body = .ok body') :
+    body.builder.Extends body'.builder ∧
       ∀ hDencun : .dencun ≤ fork, ∃ out mid,
         systemCall env body.block BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
@@ -185,7 +180,7 @@ theorem startSystemCalls_covers {env : BlockEnvironment fork} {parentHash : Hash
         (.pectra ≤ fork → ∃ out',
           systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
           body'.builder.Covers out'.state) := by
-  obtain ⟨body, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
+  obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
   -- The second call, from the body after the first.
   have second : mid.builder.Extends body'.builder ∧
       (.pectra ≤ fork → ∃ out',
@@ -197,37 +192,12 @@ theorem startSystemCalls_covers {env : BlockEnvironment fork} {parentHash : Hash
       exact ⟨hExt, fun _ => ⟨out', hOut', hCovers⟩⟩
     · rw [hNoSecond hPectra]
       exact ⟨Extends.refl _, fun h => absurd h hPectra⟩
-  -- The first call, from the body after the nonces.
-  have first : body.builder.Extends body'.builder ∧
-      ∀ hDencun : .dencun ≤ fork, ∃ out mid,
-        systemCall env body.block BEACON_ROOTS_ADDRESS
-          ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
-        body.join out.state = .ok mid ∧ body'.builder.Covers out.state ∧
-        (.pectra ≤ fork → ∃ out',
-          systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
-          body'.builder.Covers out'.state) := by
-    by_cases hDencun : .dencun ≤ fork
-    · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
-      obtain ⟨hExt, hCovers⟩ := BodyState.join_covers hJoin
-      exact ⟨hExt.trans second.1,
-        fun _ => ⟨out, mid, hOut, hJoin, hCovers.mono second.1, second.2⟩⟩
-    · obtain rfl := hNoFirst hDencun
-      exact ⟨second.1, fun h => absurd h hDencun⟩
-  -- The nonces, which join the body as a call of their own when the block lists accounts.
-  by_cases hl : env.zeroNonceAccounts.isEmpty = true
-  · have hb := bumpBody_of_isEmpty (body := body0) hl
-    rw [hb] at hBump
-    cases hBump
-    exact ⟨first.1, body0, hb, fun hl' => absurd hl (by simp [hl']), first.2⟩
-  · have hb : bumpBody env body0 =
-        (bumpNonces fork body0.block env.zeroNonceAccounts >>= body0.join) := by
-      simp only [bumpBody, hl, Bool.false_eq_true, ↓reduceIte]
-    rw [hb] at hBump
-    obtain ⟨tx, htx, hJoin⟩ := bind_ok_iff.mp hBump
+  by_cases hDencun : .dencun ≤ fork
+  · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
     obtain ⟨hExt, hCovers⟩ := BodyState.join_covers hJoin
-    refine ⟨hExt.trans first.1, body, ?_, fun _ => ⟨tx, htx, hJoin, hCovers.mono first.1⟩, first.2⟩
-    rw [hb, htx]
-    exact hJoin
+    exact ⟨hExt.trans second.1, fun _ => ⟨out, mid, hOut, hJoin, hCovers.mono second.1, second.2⟩⟩
+  · obtain rfl := hNoFirst hDencun
+    exact ⟨second.1, fun h => absurd h hDencun⟩
 
 /-- The call to one request contract extends the builder, which then covers the call. -/
 theorem readRequest_covers {env : BlockEnvironment fork}
@@ -293,19 +263,14 @@ theorem applyBody_covers {config : ChainConfig} {env : BlockEnvironment fork}
       -- The system calls at the start run on the block state after the DAO transfer.
       startSystemCalls env block.header.parentHash (.init state) = .ok body ∧
       (BodyState.init state).builder.Extends output.body.builder ∧
-      -- The nonces of EIP-8253 come first, then the two calls.
-      (∃ bumped, bumpBody env (.init state) = .ok bumped ∧
-        (env.zeroNonceAccounts.isEmpty = false → ∃ tx,
-          bumpNonces fork state env.zeroNonceAccounts = .ok tx ∧
-          (BodyState.init state).join tx = .ok bumped ∧ output.body.builder.Covers tx) ∧
-        ∀ hDencun : .dencun ≤ fork, ∃ out mid,
-          systemCall env bumped.block BEACON_ROOTS_ADDRESS
-            ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
-          bumped.join out.state = .ok mid ∧ output.body.builder.Covers out.state ∧
-          (.pectra ≤ fork → ∃ out',
-            systemCall env mid.block HISTORY_STORAGE_ADDRESS
-              ⟨block.header.parentHash.toArray⟩ = .ok out' ∧
-            output.body.builder.Covers out'.state)) ∧
+      (∀ hDencun : .dencun ≤ fork, ∃ out mid,
+        systemCall env state BEACON_ROOTS_ADDRESS
+          ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
+        (BodyState.init state).join out.state = .ok mid ∧ output.body.builder.Covers out.state ∧
+        (.pectra ≤ fork → ∃ out',
+          systemCall env mid.block HISTORY_STORAGE_ADDRESS
+            ⟨block.header.parentHash.toArray⟩ = .ok out' ∧
+          output.body.builder.Covers out'.state)) ∧
       -- The transactions then run.
       applyTransactions env body block.transactions = .ok txOutput ∧
       -- The builder after them keeps every record to the end.
@@ -334,13 +299,11 @@ theorem applyBody_covers {config : ChainConfig} {env : BlockEnvironment fork}
     · rw [run.withdrawnBefore hShapella]
       exact Extends.refl _
   have hTxExt := hWExt.trans hReqExt
-  obtain ⟨hStartExt, bumped, hBump, hBumpCovers, hStart⟩ := startSystemCalls_covers run.startedOk
+  obtain ⟨hStartExt, hStart⟩ := startSystemCalls_covers run.startedOk
   have hBodyExt := (applyTransactions_extends run.txsOk).trans hTxExt
   refine ⟨run.transferred, run.started, run.txs, run.withdrawn, run.transferredOk, run.startedOk,
-    hStartExt.trans hBodyExt, ⟨bumped, hBump, fun hl => ?_, fun hDencun => ?_⟩, run.txsOk, hTxExt,
-    fun hS => ?_, run.withdrawnBefore, hReqCovers⟩
-  · obtain ⟨tx, htx, hJoin, hCovers⟩ := hBumpCovers hl
-    exact ⟨tx, htx, hJoin, hCovers.mono hBodyExt⟩
+    hStartExt.trans hBodyExt, fun hDencun => ?_, run.txsOk, hTxExt, fun hS => ?_,
+    run.withdrawnBefore, hReqCovers⟩
   · obtain ⟨out, mid, hOut, hMid, hCovers, hSecond⟩ := hStart hDencun
     refine ⟨out, mid, hOut, hMid, hCovers.mono hBodyExt, fun hPectra => ?_⟩
     obtain ⟨out', hOut', hCovers'⟩ := hSecond hPectra
@@ -380,7 +343,7 @@ theorem stateTransition_accessList {chain : BlockChain} {block : Block fork Tran
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block
+          none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) := by
@@ -399,24 +362,17 @@ theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fo
     (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes env output body txOutput withdrawn,
       recentHashes chain.recent = .ok hashes ∧
-      env = blockEnvironment chain.config hashes block.header chain.parentFork none chain.verifiers
-          ∧
+      env = blockEnvironment chain.config hashes block.header none chain.verifiers ∧
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in its header is the hash of the list that the builder built after the body.
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
-      -- The body starts from the state after the parent, with the nonces of EIP-8253 first.
-      (∃ bumped out mid out',
-        bumpBody env (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok bumped ∧
-        -- The list covers the nonces, when the block lists accounts.
-        (env.zeroNonceAccounts.isEmpty = false → ∃ tx,
-          bumpNonces fork ⟨chain.state, ∅, ∅, ∅, ∅⟩ env.zeroNonceAccounts = .ok tx ∧
-          (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).join tx = .ok bumped ∧
-          output.body.builder.build.Covers tx) ∧
-        systemCall env bumped.block BEACON_ROOTS_ADDRESS
+      -- The body starts from the state after the parent.
+      (∃ out mid out',
+        systemCall env ⟨chain.state, ∅, ∅, ∅, ∅⟩ BEACON_ROOTS_ADDRESS
           ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
           .ok out ∧
-        bumped.join out.state = .ok mid ∧
+        (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).join out.state = .ok mid ∧
         systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
           .ok out' ∧
         -- The list covers the beacon roots call there, and the history storage call after it.
@@ -445,8 +401,8 @@ theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fo
   have hShapella : Fork.shapella ≤ fork := Nat.le_trans (by decide) hFork
   have hDencun : Fork.dencun ≤ fork := Nat.le_trans (by decide) hFork
   have hPectra : Fork.pectra ≤ fork := Nat.le_trans (by decide) hFork
-  obtain ⟨state, body, txOutput, withdrawn, hState, hBody, -, ⟨bumped, hBump, hBumpCovers, hStart⟩,
-    hTx, hExt, hWithdrawn, -, hRequests⟩ := applyBody_covers hOutput
+  obtain ⟨state, body, txOutput, withdrawn, hState, hBody, -, hStart, hTx, hExt, hWithdrawn, -,
+    hRequests⟩ := applyBody_covers hOutput
   -- The DAO transfer runs only before Paris, so the body starts from the state after the parent.
   rw [daoTransfer_of_paris_le (Nat.le_trans (by decide) hFork)] at hState
   cases hState
@@ -455,11 +411,8 @@ theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fo
   obtain ⟨tx, hTxState, hJoin, hCoversTx⟩ := hWithdrawn hShapella
   -- The list of a builder that covers a call covers that call too.
   refine ⟨hashes, _, output, body, txOutput, withdrawn, hHashes, rfl, hOutput, hHash,
-    ⟨bumped, out, mid, out', hBump, fun hl => ?_, hOut, hMid, hOut', hCovers.build,
-      hCovers'.build⟩, hBody, hTx, fun i hi => ?_, ⟨tx, hTxState, hJoin, hCoversTx.build⟩,
-    fun j hj => ?_⟩
-  · obtain ⟨tx, htx, hJoin, hCovers⟩ := hBumpCovers hl
-    exact ⟨tx, htx, hJoin, hCovers.build⟩
+    ⟨out, mid, out', hOut, hMid, hOut', hCovers.build, hCovers'.build⟩, hBody, hTx,
+    fun i hi => ?_, ⟨tx, hTxState, hJoin, hCoversTx.build⟩, fun j hj => ?_⟩
   · obtain ⟨before, hBefore, hCoversRun⟩ := (applyTransactions_covers hTx).2 i hi
     exact ⟨before, hBefore, hCoversRun.mono fun _ h => (h.mono hExt).build⟩
   · obtain ⟨mid, out, hMid, hCall, hCoversCall⟩ := hRequests hPectra j hj

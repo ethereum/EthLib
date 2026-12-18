@@ -54,7 +54,7 @@ private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [G
   -- A system message is a call to its target, with no authorization and no frame transaction.
   processMessageCall_rebuildState hfork (fun _ _ hmem => absurd hmem List.not_mem_nil)
     (fun _ => rfl) nonempty (RebuildState.ofBlock code delegations)
-    (fun _ h => by cases h; rfl) (fun _ h => by simp [systemMessage] at h) h
+    (fun _ h => by cases h; rfl) h
 
 /-- From Spurious Dragon, a system call keeps the rebuild property of its block state.
 

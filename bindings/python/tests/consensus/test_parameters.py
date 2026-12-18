@@ -1,6 +1,7 @@
 """The presets, configurations and parameters of EthLib against the files of consensus-specs."""
 
 import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -62,23 +63,17 @@ NEW_WITH_SUFFIX = {"MAX_EFFECTIVE_BALANCE_ELECTRA"}
 # Configuration values that EthLib does not hold in the configuration.
 # The gossip message ID defines the two message domains as constants.
 # The fork after Heze is Izar in the release, and PQ, with another fork version, in EthLib.
-# The rest belong to the feature forks of EIP-8198 and EIP-7805, which no fork schedules.
 NOT_IN_CONFIG = {
     "MESSAGE_DOMAIN_INVALID_SNAPPY",
     "MESSAGE_DOMAIN_VALID_SNAPPY",
     "IZAR_FORK_VERSION",
     "IZAR_FORK_EPOCH",
-    "EIP8198_FORK_VERSION",
-    "EIP8198_FORK_EPOCH",
-    "SLOT_DURATION_MS_EIP8198",
-    "MIN_BLOB_DATA_RETENTION_MS",
-    "EIP7805_FORK_VERSION",
-    "EIP7805_FORK_EPOCH",
-    "INCLUSION_LIST_DUE_BPS",
-    "MAX_REQUEST_INCLUSION_LIST",
-    "MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS",
-    "MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST",
 }
+
+# A comment that names an EIP alone heads the values of a feature fork, up to the next blank line.
+# The minimal file may mark the header `[customized]`, as it does for its other changed values.
+# The vendored files hold values of feature forks that no fork schedules, so EthLib leaves them out.
+FEATURE_FORK_HEADER = re.compile(r"# (\[customized\] )?EIP\d+")
 
 # Configuration values of PQ, which the files of the pinned release do not hold yet.
 # The epoch is the far future epoch, so PQ is not scheduled.
@@ -136,6 +131,20 @@ def _canonical(value):
     if value.isdigit():
         return int(value)
     return value
+
+
+def _feature_fork_keys(relative: str) -> set[str]:
+    """The keys of a file that sit under the header of a feature fork."""
+    keys = set()
+    in_feature_fork = False
+    for line in (FILES / relative).read_text(encoding="utf-8").splitlines():
+        if FEATURE_FORK_HEADER.fullmatch(line):
+            in_feature_fork = True
+        elif not line:
+            in_feature_fork = False
+        elif in_feature_fork and not line.startswith("#"):
+            keys.add(line.partition(":")[0])
+    return keys
 
 
 def _preset_files(name: str) -> dict[str, dict[str, JsonValue]]:
@@ -203,8 +212,9 @@ def test_parameters(name: str, fork: str) -> None:
 @pytest.mark.parametrize("name", PRESETS)
 def test_config(name: str) -> None:
     source = _load(f"configs/{name}.yaml")
-    assert NOT_IN_CONFIG <= set(source)
-    expected = {key: value for key, value in source.items() if key not in NOT_IN_CONFIG}
+    left_out = NOT_IN_CONFIG | _feature_fork_keys(f"configs/{name}.yaml")
+    assert left_out <= set(source)
+    expected = {key: value for key, value in source.items() if key not in left_out}
     expected.update(PQ_CONFIG[name])
     assert consensus.config(name) == _canonical(expected)
 

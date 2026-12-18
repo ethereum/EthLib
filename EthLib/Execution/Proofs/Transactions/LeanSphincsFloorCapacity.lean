@@ -96,12 +96,10 @@ theorem calldataFloor_ge_frames {fork : Fork} {tx : FrameTransaction} {v : Frame
         (tx.frames.filter fun f =>
           decide (LEANSPHINCS_INPUT_LENGTH ≤ f.data.size)).length ≤
       v.intrinsic.calldataFloor := by
-  obtain ⟨-, -, -, -, -, -, -, -, hgas, -⟩ := validateFrameTransaction_ok valid
+  obtain ⟨-, -, -, -, -, -, -, -, -, hgas, -⟩ := validateFrameTransaction_ok valid
   have hfl := frameIntrinsicGas_calldataFloor_ge hgas
   rw [TX_DATA_TOKEN_FLOOR_of_glamsterdam_le glamsterdam] at hfl
   have hk := filter_length_mul_le LEANSPHINCS_INPUT_LENGTH tx.frames
-  have hb : FRAME_TX_INTRINSIC_COST ≤ floorBaseGas tx := by
-    unfold floorBaseGas; omega
   have h6854 : LEANSPHINCS_INPUT_LENGTH = 6854 := rfl
   have h4 : TX_DATA_TOKEN_STANDARD = 4 := rfl
   rw [h6854] at hk ⊢
@@ -137,7 +135,7 @@ theorem sphincsSizedFrames_le_38 {fork : Fork} {tx : FrameTransaction} {v : Fram
       38 := by
   have hfloor := calldataFloor_ge_frames glamsterdam valid
   -- The static rules keep the floor within the cap of EIP-7825.
-  obtain ⟨-, -, -, -, -, -, -, -, -, hcap, -⟩ := validateFrameTransaction_ok valid
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, hcap, -⟩ := validateFrameTransaction_ok valid
   have h12000 : FRAME_TX_INTRINSIC_COST = 12000 := rfl
   have hmax : TX_MAX_GAS_LIMIT = 16777216 := rfl
   rw [hmax] at hcap

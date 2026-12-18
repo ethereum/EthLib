@@ -11,19 +11,11 @@ The rules that a frame transaction must pass alone, before any frame runs.
 
 [EIP-8141][eip-8141] gives the constraints, with the rules of the leading proof frames.
 
-At the provisional fork, [EIP-8250][eip-8250] adds the nonce key rules.
-
-There too, [EIP-7906][eip-7906] adds the rule of the trailing `ASSERT` frames.
-
-Before it, an `ASSERT` frame does not decode, and the first rule rejects a nonce key.
-
 The checks run in a fixed order, so a transaction that breaks several rules reports the first.
 
 The claim of a proof frame follows [EIP-8141][claims].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#constraints
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#transaction-payload
-[eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#the-assert-frame-mode
 [claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 -/
 
@@ -54,20 +46,6 @@ structure FrameValidation where
 def FrameValidation.signatureHash (v : FrameValidation) : Hash32 :=
   signatureHashPrefix v.signatureHash40
 
-/-- Check that each nonce key is above the one before, from the key at `index` on. -/
-def checkKeysIncreasing : List U256 → (index : Nat) → Except FrameError Unit
-  | a :: b :: rest, index => do
-    ensure (a.toNat < b.toNat) (.nonceKeysNotIncreasing (index + 1))
-    checkKeysIncreasing (b :: rest) (index + 1)
-  | _, _ => .ok ()
-
-/-- Check that the nonce keys are at most 16 and strictly increasing. -/
-def validateNonceKeys (keys : List U256) : Except FrameError Unit := do
-  -- EIP-8250, Transaction payload: at most 16 keys.
-  ensure (keys.length ≤ MAX_NONCE_KEYS) (.nonceKeyCount keys.length)
-  -- The keys increase strictly by numeric value, so each key set has one encoding.
-  checkKeysIncreasing keys 0
-
 /-- Check that each versioned hash, from the one at `index` on, has the KZG version. -/
 def checkBlobVersions : List Cryptography.Kzg.VersionedHash → (index : Nat) →
     Except FrameError Unit
@@ -86,11 +64,11 @@ def inAtomicBatch (frames : List Frame) (index : Nat) : Bool :=
 
 /-- Check the rules of the frame at `index`.
 
-The two flags say whether an `ASSERT` frame and an expiry verifier frame came before.
+The flag says whether an expiry verifier frame came before.
 
-It returns the two flags after this frame. -/
+It returns the flag after this frame. -/
 def validateFrame (tx : FrameTransaction) (index : Nat) (frame : Frame)
-    (seenAssert seenExpiry : Bool) : Except FrameError (Bool × Bool) := do
+    (seenExpiry : Bool) : Except FrameError Bool := do
   let rule := FrameError.invalidFrame index
   -- Only a sender frame sends value.
   ensure (frame.mode = .sender ∨ frame.value = 0) (rule .valueOutsideSender)
@@ -110,24 +88,19 @@ def validateFrame (tx : FrameTransaction) (index : Nat) (frame : Frame)
     ensure (claimKeyNonzero frame.data = true) (rule .proofZeroKey)
     -- It reserves no state gas.
     ensure (frame.limits.state = 0) (rule .proofStateGas)
-  -- EIP-7906: `ASSERT` frames form a trailing suffix of the frames.
-  ensure (seenAssert → frame.mode = .assert) (rule .afterAssert)
   -- A frame that may approve execution has no target or targets the sender.
   ensure (frame.flags.approveExecution → frame.target = none ∨ frame.target = some tx.sender)
     (rule .approveExecutionTarget)
-  -- The atomic batch flag: not on `VERIFY` or `ASSERT`, not last, not before those modes.
+  -- The atomic batch flag: not on `VERIFY`, not last, not before a `VERIFY` frame.
   if frame.flags.atomicBatch then
     ensure (frame.mode ≠ .verify) (rule .batchedVerify)
-    ensure (frame.mode ≠ .assert) (rule .batchedAssert)
     match tx.frames[index + 1]? with
     | none => throw (rule .batchAtLastFrame)
     | some next =>
       ensure (next.mode ≠ .verify) (rule .batchBeforeVerify)
-      ensure (next.mode ≠ .assert) (rule .batchBeforeAssert)
   -- No frame of an atomic batch, its last frame included, carries an approval scope.
   ensure (inAtomicBatch tx.frames index → frame.flags.hasApprovalScope = false)
     (rule .batchApprovalScope)
-  let seenAssert' := seenAssert || frame.mode == .assert
   -- An expiry verifier frame: a `VERIFY` frame whose target is the expiry verifier.
   if frame.mode = .verify ∧ frame.target = some EXPIRY_VERIFIER then
     ensure (¬seenExpiry) (rule .secondExpiryVerifier)
@@ -135,21 +108,21 @@ def validateFrame (tx : FrameTransaction) (index : Nat) (frame : Frame)
     ensure (frame.value = 0) (rule .expiryValue)
     ensure (frame.limits.state = 0) (rule .expiryStateGas)
     ensure (frame.data.size = EXPIRY_DATA_LENGTH) (rule (.expiryDataLength frame.data.size))
-    return (seenAssert', true)
-  return (seenAssert', seenExpiry)
+    return true
+  return seenExpiry
 
 /-- Check each frame from the one at `index` on.
 
 The gas limits of the frames before sum to `total`. -/
 def validateFrames (tx : FrameTransaction) :
-    List Frame → (index total : Nat) → (seenAssert seenExpiry : Bool) → Except FrameError Unit
-  | [], _, _, _, _ => .ok ()
-  | frame :: rest, index, total, seenAssert, seenExpiry => do
+    List Frame → (index total : Nat) → (seenExpiry : Bool) → Except FrameError Unit
+  | [], _, _, _ => .ok ()
+  | frame :: rest, index, total, seenExpiry => do
     -- EIP-8141: the running sum of both gas limits stays below `2^64`.
     let total := total + frame.limits.execution.toNat + frame.limits.state.toNat
     ensure (total < 2 ^ 64) (.invalidFrame index .totalGasOverflow)
-    let (seenAssert, seenExpiry) ← validateFrame tx index frame seenAssert seenExpiry
-    validateFrames tx rest (index + 1) total seenAssert seenExpiry
+    let seenExpiry ← validateFrame tx index frame seenExpiry
+    validateFrames tx rest (index + 1) total seenExpiry
 
 /-- The sum of the execution gas limits of the frames. -/
 def executionLimits (tx : FrameTransaction) : Nat :=
@@ -166,15 +139,10 @@ The nonce, the fees, the blobs and the frame count come first.
 Then come each frame in order, then the cap of EIP-7825. -/
 def validateFrameTransaction (fork : Fork) (tx : FrameTransaction) :
     Except FrameError FrameValidation := do
-  -- EIP-8141, Constraints: the nonce keys are reserved and empty until EIP-8250 allows them.
-  ensure (.provisional ≤ fork ∨ tx.nonceKeys = []) .reservedNonceKeys
-  -- EIP-7906 adds the `ASSERT` mode at the provisional fork.
-  --
-  -- A block body rejects an earlier `ASSERT` frame when it decodes, and a network form here.
-  ensure (.provisional ≤ fork ∨ tx.fork = .hegota) .formAfterFork
-  -- EIP-8141 and EIP-8250: no keys with the single-use sequence is invalid.
-  ensure (¬(tx.nonceKeys = [] ∧ tx.nonceSeq.toNat = MAX_NONCE_SEQ)) .nonceOverflow
-  validateNonceKeys tx.nonceKeys
+  -- EIP-8141, Constraints: the nonce keys are reserved and empty.
+  ensure (tx.nonceKeys = []) .reservedNonceKeys
+  -- The nonce is below `2^64 - 1`.
+  ensure (tx.nonce.toNat < Evm.MAX_NONCE) .nonceOverflow
   -- EIP-8141, Constraints: both fees are below `2^256`.
   ensure (tx.fees.maxFee < 2 ^ 256) (.maxFeeOverflow tx.fees.maxFee)
   ensure (tx.fees.maxPriorityFeePerGas < 2 ^ 256)
@@ -186,7 +154,7 @@ def validateFrameTransaction (fork : Fork) (tx : FrameTransaction) :
   -- One to 64 frames.
   ensure (1 ≤ tx.frames.length ∧ tx.frames.length ≤ MAX_FRAMES) (.frameCount tx.frames.length)
   -- Each frame, in order.
-  validateFrames tx tx.frames 0 0 false false
+  validateFrames tx tx.frames 0 0 false
   let sigHash ← (frameSignatureHash40 tx).mapError .encoding
   let intrinsic ← (frameIntrinsicGas fork tx).mapError .encoding
   -- The settlement anchor: the intrinsic gas plus every frame gas limit.

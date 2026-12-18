@@ -20,7 +20,7 @@ APPROVE stops the frame, and keeps its message and its code.
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Address Bytes32 Fork U256)
+open EthLib.Base (Address Fork U256)
 open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -37,50 +37,10 @@ theorem available_error {α : Type} {o : Option α} {e : EvmError} (h : availabl
   cases o <;> simp only [available, reduceCtorEq, Except.error.injEq] at h
   exact h.symm
 
-omit [GasMeter Meter] in
-/-- The view of an assertion frame fails only with the error of an unavailable value. -/
-theorem assertView_error {evm : Evm fork Meter} {e : EvmError}
-    (h : assertView evm = .error e) : e = .unavailable := by
-  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-  · exact available_error h
-  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-  · exact available_error h
-  split at h
-  · cases h
-  · cases h
-    rfl
-
-omit [GasMeter Meter] in
-/-- The view of an assertion frame comes from the message. -/
-theorem assertView_eq_ok {evm : Evm fork Meter} {view : FrameView}
-    (h : assertView evm = .ok view) : evm.message.txEnv.frame = some view := by
-  obtain ⟨v, hv, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · cases h
-    exact available_eq_ok hv
-  · cases h
-
 /-- A copy of the bytes of a frame transaction keeps the message, state, substate and code. -/
 theorem frameCopy_sameContext {base : Nat} {source : FrameView → U256 → Option ByteArray}
     {evm after : Evm fork Meter} (h : frameCopy base source evm = .ok after) :
     SameContext evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  have := ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-    (popWord_sameContext h3)).trans (popWord_sameContext h4)).trans
-    (chargeGasAndMemory_sameContext h5)
-  exact ⟨this.message, this.state, this.substate, this.code⟩
-
-/-- EVENTDATACOPY keeps the message, the state, the substate and the code. -/
-theorem eventdatacopyStep_sameContext {evm after : Evm fork Meter}
-    (h : eventdatacopyStep evm = .ok after) : SameContext evm after := by
   obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -108,10 +68,9 @@ theorem txparamStep_sameContext {evm after : Evm fork Meter} (h : txparamStep ev
 
 /-- Each read of two words keeps the message, the state, the substate and the code. -/
 theorem twoWordRead_sameContext {evm after : Evm fork Meter}
-    (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after ∨
-      txtraceStep evm = .ok after) :
+    (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after) :
     SameContext evm after := by
-  rcases h with h | h | h <;>
+  rcases h with h | h <;>
   · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -145,15 +104,12 @@ theorem frameStep_sameContext {op : Op}
   unfold frameStep at hstep
   split at hstep
   · cases op <;>
-      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
-      (try replace hstep := hstep.2) <;> try subst hstep
+      simp only [Option.some.injEq, reduceCtorEq] at hstep <;> try subst hstep
     case approve => exact absurd rfl hop
     case txparam => exact txparamStep_sameContext h
     case framedataload => exact twoWordRead_sameContext (.inl h)
-    case frameparam => exact twoWordRead_sameContext (.inr (.inl h))
+    case frameparam => exact twoWordRead_sameContext (.inr h)
     case hasclaim => exact hasclaimStep_sameContext h
-    case txtrace => exact twoWordRead_sameContext (.inr (.inr h))
-    case eventdatacopy => exact eventdatacopyStep_sameContext h
     all_goals exact frameCopy_sameContext h
   · cases hstep
 
@@ -188,8 +144,6 @@ theorem approveStep_eq_ok {evm after : Evm fork Meter} (h : approveStep evm = .o
   dsimp only at h
   split at h
   · cases h
-  split at h
-  · cases h
     exact ⟨rfl, c.message, c.code, j4, view, hview⟩
   split at h
   · cases h
@@ -209,111 +163,42 @@ theorem approveStep_eq_ok {evm after : Evm fork Meter} (h : approveStep evm = .o
 /-! ## The failed writes of an approval -/
 
 omit [GasMeter Meter] in
-/-- Writes of storage at the nonce manager fail only for no account there. -/
-theorem foldlM_setStorage_error {κ : Type} {slot : κ → Base.Bytes32} {value : U256}
-    {e : State.StateError} :
-    ∀ (keys : List κ) (state : State.TransactionState),
-      keys.foldlM (fun s key => s.setStorage FrameTransactions.NONCE_MANAGER (slot key) value)
-        state = .error e → e = .noAccount FrameTransactions.NONCE_MANAGER
-  | [], _, h => by cases h
-  | key :: keys, state, h => by
-    rw [List.foldlM_cons] at h
-    rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-    · exact ((State.TransactionState.setStorage_eq_error_iff _ _ _ _ _).mp h).2
-    · exact foldlM_setStorage_error keys _ h
-
-omit [GasMeter Meter] in
-/-- The consumption of a nonce domain fails only for no account at the nonce manager. -/
-theorem consumeNonceSet_error {state : State.TransactionState}
-    {tx : FrameTransactions.FrameTransaction} {e : State.StateError}
-    (h : FrameTransactions.consumeNonceSet fork state tx = .error e) :
-    e = .noAccount FrameTransactions.NONCE_MANAGER := by
-  unfold FrameTransactions.consumeNonceSet at h
-  split at h
-  · obtain ⟨_, h'⟩ := State.TransactionState.incrementNonce_isOk fork state tx.sender
-    rw [h'] at h
-    cases h
-  · dsimp only at h
-    exact foldlM_setStorage_error _ _ h
-
-omit [GasMeter Meter] in
-/-- An approval aborts only for no account at the nonce manager.
-
-The rise of the account nonce and the debit of the payer never fail. -/
+/-- An approval never aborts: the rise of the account nonce and the debit of the payer never fail.
+-/
 theorem attemptApproval_aborted {state : State.TransactionState} {view : FrameView}
     {pool : Nat} {st : FrameTxState} {scope : Nat} {e : State.StateError}
-    (h : attemptApproval fork state view pool st scope = .aborted e) :
-    e = .noAccount FrameTransactions.NONCE_MANAGER := by
+    (h : attemptApproval fork state view pool st scope = .aborted e) : False := by
   unfold attemptApproval at h
   simp only [Id.run] at h
   repeat' split at h
   all_goals first
     | (cases h; done)
-    | (cases h; exact consumeNonceSet_error ‹_›)
-    | (cases h
-       rename_i hb
-       cases State.TransactionState.modifyState_eq_error.mp hb)
-
-omit [GasMeter Meter] in
-/-- Writes of storage at the nonce manager fail only when it has no account at the start. -/
-theorem foldlM_setStorage_absent {κ : Type} {slot : κ → Base.Bytes32} {value : U256}
-    {e : State.StateError} :
-    ∀ (keys : List κ) (state : State.TransactionState),
-      keys.foldlM (fun s key => s.setStorage FrameTransactions.NONCE_MANAGER (slot key) value)
-        state = .error e → state.getAccountOptional FrameTransactions.NONCE_MANAGER = none
-  | [], _, h => by cases h
-  | key :: keys, state, h => by
-    rw [List.foldlM_cons] at h
-    rcases Base.bind_eq_error h with h | ⟨mid, hmid, h⟩
-    · exact ((State.TransactionState.setStorage_eq_error_iff _ _ _ _ _).mp h).1
-    · rw [← State.TransactionState.getAccountOptional_setStorage hmid]
-      exact foldlM_setStorage_absent keys _ h
-
-omit [GasMeter Meter] in
-/-- An approval aborts only for keyed nonces, when the nonce manager has no account.
-
-EIP-8250 asks that the nonce manager exist from its activation, so this case lies outside it. -/
-theorem attemptApproval_aborted_absent {state : State.TransactionState} {view : FrameView}
-    {pool : Nat} {st : FrameTxState} {scope : Nat} {e : State.StateError}
-    (h : attemptApproval fork state view pool st scope = .aborted e) :
-    view.env.tx.nonceKeys ≠ [] ∧
-      state.getAccountOptional FrameTransactions.NONCE_MANAGER = none := by
-  unfold attemptApproval at h
-  simp only [Id.run] at h
-  repeat' split at h
-  all_goals first
-    | (cases h; done)
-    | (cases h
-       rename_i hb
-       cases State.TransactionState.modifyState_eq_error.mp hb)
     | (cases h
        rename_i hc
-       unfold FrameTransactions.consumeNonceSet at hc
-       split at hc
-       · obtain ⟨_, h'⟩ := State.TransactionState.incrementNonce_isOk fork state
-           view.env.tx.sender
-         rw [h'] at hc
-         cases hc
-       · rename_i hkeys
-         exact ⟨fun h0 => hkeys (by rw [h0]; rfl), foldlM_setStorage_absent _ _ hc⟩)
+       obtain ⟨_, h'⟩ := State.TransactionState.incrementNonce_isOk fork state
+         view.env.tx.sender
+       rw [h'] at hc
+       cases hc)
+    | (cases h
+       rename_i hb
+       cases State.TransactionState.modifyState_eq_error.mp hb)
 
 /-! ## The writes of APPROVE -/
 
 omit [GasMeter Meter] in
-/-- An approval keeps the state, or consumes the nonce domain and then lowers one balance.
+/-- An approval keeps the state, or raises the nonce of the sender and then lowers one balance.
 
-That is the nonce consumption of EIP-8250 and the escrow of EIP-8141.
+That is the nonce rise and the escrow of EIP-8141.
 
-With no nonce key, the nonce of the sender is then below the greatest sequence. -/
+The nonce of the sender is then below `2 ^ 64 - 1`. -/
 theorem attemptApproval_approved {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     state' = state ∨ ∃ mid target value,
-      FrameTransactions.consumeNonceSet fork state view.env.tx = .ok mid ∧
+      state.incrementNonce fork view.env.tx.sender = .ok mid ∧
         mid.setAccountBalance fork target value = .ok state' ∧
         value.toNat ≤ (state.getAccount target).balance.toNat ∧
-        (view.env.tx.nonceKeys = [] →
-          (state.getAccount view.env.tx.sender).nonce < FrameTransactions.MAX_NONCE_SEQ) := by
+        (state.getAccount view.env.tx.sender).nonce < MAX_NONCE := by
   unfold attemptApproval at h
   simp only [Id.run] at h
   repeat' split at h
@@ -322,24 +207,21 @@ theorem attemptApproval_approved {state state' : TransactionState} {view : Frame
     | (left; simp only [pure, ApprovalOutcome.approved.injEq] at h; exact h.1.symm)
     | (right; simp only [pure, ApprovalOutcome.approved.injEq] at h
        obtain ⟨rfl, -, -⟩ := h
-       refine ⟨_, _, _, by assumption, by assumption, ?_, ?_⟩
-       · rw [BitVec.toNat_ofNat]
-         exact Nat.le_trans (Nat.mod_le _ _) (Nat.sub_le _ _)
-       · intro he
-         apply Nat.lt_of_not_le
-         intro hle
-         simp_all)
+       refine ⟨_, _, _, by assumption, by assumption, ?_, by omega⟩
+       rw [BitVec.toNat_ofNat]
+       exact Nat.le_trans (Nat.mod_le _ _) (Nat.sub_le _ _))
 
 omit [GasMeter Meter] in
 /-- An approval keeps the state, the pool and the payer, or sets the payer and pays its nonce.
 
-It pays the nonce state gas from the pool, consumes the nonce domain and lowers one balance. -/
+It pays the nonce state gas from the pool, raises the nonce of the sender and lowers one balance.
+-/
 theorem attemptApproval_pool {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     (state' = state ∧ pool' = pool ∧ st'.payer = st.payer) ∨ ∃ mid target value,
       nonceStateGas state view.env.tx ≤ pool ∧ pool' = pool - nonceStateGas state view.env.tx ∧
-        FrameTransactions.consumeNonceSet fork state view.env.tx = .ok mid ∧
+        state.incrementNonce fork view.env.tx.sender = .ok mid ∧
         mid.setAccountBalance fork target value = .ok state' ∧
         st.payer = none ∧ st'.payer.isSome := by
   unfold attemptApproval at h
@@ -358,52 +240,22 @@ theorem attemptApproval_pool {state state' : TransactionState} {view : FrameView
        simp_all)
 
 omit [GasMeter Meter] in
-/-- A consumption of the nonce domain relates the states.
-
-The relations are those that every nonce rise and slot write satisfies. -/
-theorem rel_consumeNonceSet {P : TransactionState → TransactionState → Prop}
-    (refl : ∀ s, P s s) (trans : ∀ {a b c}, P a b → P b c → P a c)
-    (nonce : ∀ {s s' : TransactionState} {address : Address},
-      s.incrementNonce fork address = .ok s' → P s s')
-    (store : ∀ {s s' : TransactionState} {address : Address} {key : Bytes32} {value : U256},
-      s.setStorage address key value = .ok s' → P s s')
-    {state mid : TransactionState} {tx : FrameTransactions.FrameTransaction}
-    (h : FrameTransactions.consumeNonceSet fork state tx = .ok mid) : P state mid := by
-  unfold FrameTransactions.consumeNonceSet at h
-  split at h
-  · exact nonce h
-  · -- Each key of the nonce domain writes one slot.
-    dsimp only at h
-    generalize tx.nonceKeys = keys at h
-    induction keys generalizing state with
-    | nil =>
-      simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      exact refl _
-    | cons key keys ih =>
-      rw [List.foldlM_cons] at h
-      obtain ⟨_, hs, h⟩ := Base.bind_ok_iff.mp h
-      exact trans (store hs) (ih h)
-
-omit [GasMeter Meter] in
 /-- An approval relates the states.
 
-The relations are those that every nonce rise, new balance and slot write satisfies. -/
+The relations are those that every nonce rise and new balance satisfies. -/
 theorem rel_of_approved {P : TransactionState → TransactionState → Prop}
     (refl : ∀ s, P s s) (trans : ∀ {a b c}, P a b → P b c → P a c)
     (nonce : ∀ {s s' : TransactionState} {address : Address},
       s.incrementNonce fork address = .ok s' → P s s')
     (balance : ∀ {s s' : TransactionState} {address : Address} {value : U256},
       s.setAccountBalance fork address value = .ok s' → P s s')
-    (store : ∀ {s s' : TransactionState} {address : Address} {key : Bytes32} {value : U256},
-      s.setStorage address key value = .ok s' → P s s')
     {state state' : TransactionState} {view : FrameView} {pool pool' : Nat}
     {st st' : FrameTxState} {scope : Nat}
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     P state state' := by
-  rcases attemptApproval_approved h with rfl | ⟨mid, target, value, hc, hb, -, -⟩
+  rcases attemptApproval_approved h with rfl | ⟨mid, target, value, hn, hb, -, -⟩
   · exact refl _
-  exact trans (rel_consumeNonceSet refl trans nonce store hc) (balance hb)
+  exact trans (nonce hn) (balance hb)
 
 /-- APPROVE changes only the records of the frame transaction in the substate.
 
@@ -425,8 +277,6 @@ theorem approveStep_writes_view {evm after : Evm fork Meter} (h : approveStep ev
   obtain ⟨view, hv, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
-  split at h
-  · cases h
   split at h
   · cases h
     exact ⟨by simp only [c.substate], .inl c.state⟩
@@ -459,20 +309,18 @@ theorem approveStep_writes {evm after : Evm fork Meter} (h : approveStep evm = .
 
 /-- APPROVE relates the states.
 
-The relations are those that every nonce rise, new balance and slot write satisfies. -/
+The relations are those that every nonce rise and new balance satisfies. -/
 theorem rel_approveStep {P : TransactionState → TransactionState → Prop}
     (refl : ∀ s, P s s) (trans : ∀ {a b c}, P a b → P b c → P a c)
     (nonce : ∀ {s s' : TransactionState} {address : Address},
       s.incrementNonce fork address = .ok s' → P s s')
     (balance : ∀ {s s' : TransactionState} {address : Address} {value : U256},
       s.setAccountBalance fork address value = .ok s' → P s s')
-    (store : ∀ {s s' : TransactionState} {address : Address} {key : Bytes32} {value : U256},
-      s.setStorage address key value = .ok s' → P s s')
     {evm after : Evm fork Meter} (h : approveStep evm = .ok after) : P evm.state after.state := by
   rcases (approveStep_writes h).2 with hs | ⟨_, _, _, _, ha⟩
   · rw [hs]
     exact refl _
-  · exact rel_of_approved refl trans nonce balance store ha
+  · exact rel_of_approved refl trans nonce balance ha
 
 /-- The frame of a view, if any, may not approve payment. -/
 def NoPaymentFrame (frame : Option FrameView) : Prop :=
@@ -547,8 +395,6 @@ theorem approveStep_of_keeps {evm after : Evm fork Meter}
   -- A refusal and a revert keep the state and the substate.
   split at h
   · cases h
-  split at h
-  · cases h
     exact ⟨c.state, by rw [c.substate], by simp only [c.substate]⟩
   split at h
   · cases h
@@ -596,27 +442,11 @@ theorem approveStep_of_payer {evm after : Evm fork Meter}
 
 /-! ## The size of memory -/
 
-omit [GasMeter Meter] in
-/-- The data of an event that EVENTDATACOPY copies has the size asked for. -/
-theorem size_eventData {diff : TransactionDiff} {index start size : U256} {value : ByteArray}
-    (h : diff.eventData index start size = some value) : value.size = size.toNat := by
-  unfold TransactionDiff.eventData at h
-  cases he : diff.events[index.toNat]? with
-  | none => simp [he] at h
-  | some event =>
-    simp only [he, Option.bind_eq_bind, Option.bind_some] at h
-    split at h
-    · cases h
-      simp only [ByteArray.size_extract]
-      omega
-    · cases h
-
 /-- A read of two words keeps memory. -/
 theorem memory_twoWordRead {evm after : Evm fork Meter}
-    (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after ∨
-      txtraceStep evm = .ok after) :
+    (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after) :
     after.memory = evm.memory := by
-  rcases h with h | h | h <;>
+  rcases h with h | h <;>
   · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -651,8 +481,7 @@ theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError 
   unfold frameStep at hstep
   split at hstep
   · cases op <;>
-      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
-      (try replace hstep := hstep.2) <;> try subst hstep
+      simp only [Option.some.injEq, reduceCtorEq] at hstep <;> try subst hstep
     case txparam =>
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -664,9 +493,8 @@ theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError 
       rw [memory_pushWord h3, memory_chargeGas h2, (popWord_eq_ok h1).2.1]
       exact hmod
     case framedataload => exact memory_twoWordRead (.inl h) ▸ hmod
-    case frameparam => exact memory_twoWordRead (.inr (.inl h)) ▸ hmod
+    case frameparam => exact memory_twoWordRead (.inr h) ▸ hmod
     case hasclaim => exact size_hasclaimStep_mod hmod h
-    case txtrace => exact memory_twoWordRead (.inr (.inr h)) ▸ hmod
     case approve =>
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -679,8 +507,6 @@ theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError 
       obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
       dsimp only at h
-      split at h
-      · cases h
       split at h
       · cases h
         exact m4
@@ -696,9 +522,7 @@ theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError 
         cases h
         exact (memory_chargeStateGas h5).symm ▸ m4
     all_goals
-      first
-        | simp only [frameCopy] at h
-        | simp only [eventdatacopyStep] at h
+      simp only [frameCopy] at h
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -709,13 +533,10 @@ theorem size_frameStep_mod {op : Op} {step : Evm fork Meter → Except EvmError 
           (popWord_eq_ok h1).2.1]
         exact hmod
       obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, hv, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
       cases h
       simp only [advance]
-      refine size_memoryWrite_chargeGasAndMemory_mod m4 h5 ?_
-      first
-        | exact size_bufferBytes _ _ _
-        | exact size_eventData (available_eq_ok hv)
+      exact size_memoryWrite_chargeGasAndMemory_mod m4 h5 (size_bufferBytes _ _ _)
   · cases hstep
 
 end EthLib.Execution.Evm

@@ -169,12 +169,12 @@ theorem refundKept_finishSelfdestruct {beneficiary : Address} {refund : Nat}
 open Classical in
 /-- The cleared slots at the sender of a frame transaction that no write can fill again.
 
-They count from Hegotá, in a transaction with no nonce keys, while the sender is a plain account.
+They count from Hegotá, while the sender is a plain account.
 
 No frame runs code at a plain account, so no write of storage reaches these slots. -/
 noncomputable def stuckSlots (fork : Fork) (txEnv : TransactionEnvironment fork)
     (state : TransactionState) : Finset (Address × Bytes32) :=
-  -- An approval with payment and no nonce keys raises the nonce of the sender, by EIP-8250.
+  -- An approval with payment raises the nonce of the sender, by EIP-8141.
   --
   -- Before it, the sender may have nonce 0, no code, and slots not zero before the transaction.
   --
@@ -187,7 +187,7 @@ noncomputable def stuckSlots (fork : Fork) (txEnv : TransactionEnvironment fork)
   -- A plain account stays plain and keeps its storage, so the slots stay cleared to the end.
   match txEnv.frame with
   | some view =>
-    if .hegota ≤ fork ∧ view.env.tx.nonceKeys = [] ∧ PlainAccount view.env.tx.sender state then
+    if .hegota ≤ fork ∧ PlainAccount view.env.tx.sender state then
       (nonceOrCodeClearedSlots state).filter (·.1 = view.env.tx.sender)
     else ∅
   | none => ∅
@@ -273,7 +273,7 @@ theorem PlainAccount.keeps {allowed : Address → Prop} {address : Address}
 
 /-- A later state keeps the stuck slots, when it keeps the sender plain with the same storage. -/
 theorem stuckSlots_subset_of {txEnv : TransactionEnvironment fork} {tx tx' : TransactionState}
-    (h : ∀ view, txEnv.frame = some view → .hegota ≤ fork → view.env.tx.nonceKeys = [] →
+    (h : ∀ view, txEnv.frame = some view → .hegota ≤ fork →
       PlainAccount view.env.tx.sender tx → PlainAccount view.env.tx.sender tx' ∧
         tx'.getStorage view.env.tx.sender = tx.getStorage view.env.tx.sender ∧
         tx'.parent = tx.parent) :
@@ -281,11 +281,10 @@ theorem stuckSlots_subset_of {txEnv : TransactionEnvironment fork} {tx tx' : Tra
   unfold stuckSlots
   split
   · rename_i view hv
-    by_cases hc : .hegota ≤ fork ∧ view.env.tx.nonceKeys = [] ∧
-        PlainAccount view.env.tx.sender tx
-    · obtain ⟨plain', hs, hparent⟩ := h view hv hc.1 hc.2.1 hc.2.2
+    by_cases hc : .hegota ≤ fork ∧ PlainAccount view.env.tx.sender tx
+    · obtain ⟨plain', hs, hparent⟩ := h view hv hc.1 hc.2
       rw [ite_eq_left_of_eq_true _ _ (eq_true hc),
-        ite_eq_left_of_eq_true _ _ (eq_true ⟨hc.1, hc.2.1, plain'⟩)]
+        ite_eq_left_of_eq_true _ _ (eq_true ⟨hc.1, plain'⟩)]
       intro ⟨address, key⟩ hmem
       rw [Finset.mem_filter] at hmem ⊢
       obtain ⟨hmem, heq⟩ := hmem
@@ -298,7 +297,7 @@ theorem stuckSlots_subset_of {txEnv : TransactionEnvironment fork} {tx tx' : Tra
       -- The account is not created in either state, so its words before the transaction agree.
       have horig' : tx'.getStorageOriginal view.env.tx.sender key =
           tx.getStorageOriginal view.env.tx.sender key := by
-        simp only [TransactionState.getStorageOriginal, hc.2.2.2.1, plain'.2.1, ite_false,
+        simp only [TransactionState.getStorageOriginal, hc.2.2.1, plain'.2.1, ite_false,
           hparent]
       refine ⟨.inl plain'.1, ?_⟩
       rw [horig', hs]
@@ -312,12 +311,12 @@ theorem stuckSlots_subset_of {txEnv : TransactionEnvironment fork} {tx tx' : Tra
 It must keep the storage of a plain sender, or wipe it only from an empty account. -/
 theorem stuckSlots_subset_of_createsFresh {txEnv : TransactionEnvironment fork}
     {allowed : Address → Prop} {tx tx' : TransactionState} (hf : CreatesFresh allowed tx tx')
-    (h : ∀ view, txEnv.frame = some view → .hegota ≤ fork → view.env.tx.nonceKeys = [] →
+    (h : ∀ view, txEnv.frame = some view → .hegota ≤ fork →
       PlainAccount view.env.tx.sender tx → ¬allowed view.env.tx.sender ∧
         TransactionState.KeptOrWipedEmpty view.env.tx.sender tx tx') :
     stuckSlots fork txEnv tx ⊆ stuckSlots fork txEnv tx' :=
-  stuckSlots_subset_of fun view hv hfork hkeys plain =>
-    have ⟨hallowed, hk⟩ := h view hv hfork hkeys plain
+  stuckSlots_subset_of fun view hv hfork plain =>
+    have ⟨hallowed, hk⟩ := h view hv hfork plain
     have ⟨plain', hs⟩ := plain.keeps hf hallowed hk
     ⟨plain', hs, hf.parent⟩
 
@@ -353,7 +352,7 @@ theorem stuckSlots_restoreTxState {txEnv : TransactionEnvironment fork}
     (hnew : ∀ address, address ∈ tx.createdAccounts → address ∉ snapshot.createdAccounts →
       ¬HasNonceOrCode snapshot address) :
     stuckSlots fork txEnv snapshot ⊆ stuckSlots fork txEnv (tx.restoreTxState snapshot) :=
-  stuckSlots_subset_of fun view _ _ _ plain => by
+  stuckSlots_subset_of fun view _ _ plain => by
     -- The rollback gives back the account and the storage of the snapshot.
     have hacc : (tx.restoreTxState snapshot).getAccount view.env.tx.sender =
         snapshot.getAccount view.env.tx.sender := by
@@ -366,29 +365,6 @@ theorem stuckSlots_restoreTxState {txEnv : TransactionEnvironment fork}
       funext fun key => TransactionState.getStorage_restoreTxState hparent _ key, hparent⟩
 
 /-! ## APPROVE -/
-
-/-- A write of a nonzero word counts no new cleared slot. -/
-theorem nonceOrCodeClearedSlots_setStorage_subset {tx tx' : TransactionState}
-    {address : Address} {key : Bytes32} {value : U256} (hv : value ≠ 0)
-    (h : tx.setStorage address key value = .ok tx') :
-    nonceOrCodeClearedSlots tx' ⊆ nonceOrCodeClearedSlots tx := by
-  intro ⟨other, otherKey⟩ hmem
-  unfold nonceOrCodeClearedSlots at hmem ⊢
-  rw [mem_nonceOrCodeSlots slotsOf_clearedSlots] at hmem ⊢
-  obtain ⟨hc, horig, hzero⟩ := hmem
-  -- The write keeps every account and every word before the transaction.
-  have hacc : tx'.getAccount other = tx.getAccount other := by
-    simp only [TransactionState.getAccount, TransactionState.getAccountOptional_setStorage h]
-  rw [HasNonceOrCode.congr hacc] at hc
-  rw [TransactionState.getStorageOriginal_setStorage h] at horig
-  by_cases hne : other ≠ address ∨ otherKey ≠ key
-  · rw [TransactionState.getStorage_setStorage_of_ne h hne] at hzero
-    exact ⟨hc, horig, hzero⟩
-  · -- The written slot holds a nonzero word.
-    obtain ⟨rfl, rfl⟩ : other = address ∧ otherKey = key := by
-      simpa only [not_or, not_not] using hne
-    rw [TransactionState.getStorage_setStorage_self h] at hzero
-    exact absurd hzero hv
 
 /-- The rise of a nonce counts no new cleared slot at another account. -/
 theorem mem_nonceOrCodeClearedSlots_of_incrementNonce {tx tx' : TransactionState}
@@ -426,70 +402,36 @@ theorem nonceOrCodeClearedSlots_approveStep_subset (hfork : .hegota ≤ fork)
     nonceOrCodeSlots_modifyState slotsOf_clearedSlots hb fun _ hf => by
       cases hf
       exact ⟨rfl, rfl⟩
-  unfold FrameTransactions.consumeNonceSet at hc
-  split at hc
-  · -- With no nonce keys, the nonce of the sender rises.
-    rename_i hempty
-    have hkeys : view.env.tx.nonceKeys = [] := List.isEmpty_iff.mp hempty
-    by_cases hnc : HasNonceOrCode evm.state view.env.tx.sender
-    · rw [hbal, show nonceOrCodeClearedSlots mid = nonceOrCodeClearedSlots evm.state from
-        nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hnc hc]
-      exact Finset.subset_union_left
-    intro ⟨other, key⟩ hmem
-    rw [Finset.mem_union]
-    by_cases ho : other = view.env.tx.sender
-    · -- A cleared slot of the sender is stuck: the sender is plain now.
-      right
-      have hmem' := hmem
-      unfold nonceOrCodeClearedSlots at hmem'
-      rw [mem_nonceOrCodeSlots slotsOf_clearedSlots] at hmem'
-      obtain ⟨hnc', horig, -⟩ := hmem'
-      rw [ho] at hnc' horig
-      have hcreated : view.env.tx.sender ∉ after.state.createdAccounts := fun hx =>
-        horig (by simp [TransactionState.getStorageOriginal, hx])
-      have hcode : (after.state.getAccount view.env.tx.sender).codeHash =
-          State.EMPTY_CODE_HASH :=
-        (createsFresh_approveStep h).code _ hcreated (not_hasNonceOrCode_iff.mp hnc).2
-      have plain : PlainAccount view.env.tx.sender after.state :=
-        ⟨hnc'.resolve_right fun h => h hcode, hcreated, hcode⟩
-      unfold stuckSlots
-      rw [hv]
-      dsimp only
-      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hfork, hkeys, plain⟩), Finset.mem_filter]
-      exact ⟨hmem, ho⟩
-    · left
-      rw [hbal] at hmem
-      exact mem_nonceOrCodeClearedSlots_of_incrementNonce hc ho hmem
-  · -- With nonce keys, each slot of the nonce manager gets a nonzero word.
-    rw [hbal]
-    refine Finset.Subset.trans ?_ Finset.subset_union_left
-    dsimp only at hc
-    generalize hw : (BitVec.ofNat 256
-      (if view.env.tx.nonceSeq.toNat = FrameTransactions.MAX_NONCE_SEQ then
-        FrameTransactions.MAX_NONCE_SEQ else view.env.tx.nonceSeq.toNat + 1) : U256) = word at hc
-    have hword : word ≠ 0 := by
-      have hlt := view.env.tx.nonceSeq.toNat_lt
-      have hpos : 0 < (if view.env.tx.nonceSeq.toNat = FrameTransactions.MAX_NONCE_SEQ then
-          FrameTransactions.MAX_NONCE_SEQ else view.env.tx.nonceSeq.toNat + 1) ∧
-          (if view.env.tx.nonceSeq.toNat = FrameTransactions.MAX_NONCE_SEQ then
-          FrameTransactions.MAX_NONCE_SEQ else view.env.tx.nonceSeq.toNat + 1) < 2 ^ 256 := by
-        split <;> simp only [FrameTransactions.MAX_NONCE_SEQ] at * <;> omega
-      rw [← hw]
-      intro h0
-      have := congrArg BitVec.toNat h0
-      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hpos.2] at this
-      change _ = 0 at this
-      omega
-    generalize view.env.tx.nonceKeys = keys at hc
-    generalize evm.state = state at hc ⊢
-    induction keys generalizing state with
-    | nil =>
-      simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at hc
-      rw [hc]
-    | cons key keys ih =>
-      rw [List.foldlM_cons] at hc
-      obtain ⟨_, hs, hc⟩ := Base.bind_ok_iff.mp hc
-      exact (ih _ hc).trans (nonceOrCodeClearedSlots_setStorage_subset hword hs)
+  -- The nonce of the sender rises.
+  by_cases hnc : HasNonceOrCode evm.state view.env.tx.sender
+  · rw [hbal, show nonceOrCodeClearedSlots mid = nonceOrCodeClearedSlots evm.state from
+      nonceOrCodeSlots_incrementNonce slotsOf_clearedSlots hnc hc]
+    exact Finset.subset_union_left
+  intro ⟨other, key⟩ hmem
+  rw [Finset.mem_union]
+  by_cases ho : other = view.env.tx.sender
+  · -- A cleared slot of the sender is stuck: the sender is plain now.
+    right
+    have hmem' := hmem
+    unfold nonceOrCodeClearedSlots at hmem'
+    rw [mem_nonceOrCodeSlots slotsOf_clearedSlots] at hmem'
+    obtain ⟨hnc', horig, -⟩ := hmem'
+    rw [ho] at hnc' horig
+    have hcreated : view.env.tx.sender ∉ after.state.createdAccounts := fun hx =>
+      horig (by simp [TransactionState.getStorageOriginal, hx])
+    have hcode : (after.state.getAccount view.env.tx.sender).codeHash =
+        State.EMPTY_CODE_HASH :=
+      (createsFresh_approveStep h).code _ hcreated (not_hasNonceOrCode_iff.mp hnc).2
+    have plain : PlainAccount view.env.tx.sender after.state :=
+      ⟨hnc'.resolve_right fun h => h hcode, hcreated, hcode⟩
+    unfold stuckSlots
+    rw [hv]
+    dsimp only
+    rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hfork, plain⟩), Finset.mem_filter]
+    exact ⟨hmem, ho⟩
+  · left
+    rw [hbal] at hmem
+    exact mem_nonceOrCodeClearedSlots_of_incrementNonce hc ho hmem
 
 /-- APPROVE leaves no more refund that a write can fill.
 
@@ -501,12 +443,9 @@ theorem fillableRefund_approveStep (hfork : .hegota ≤ fork) {evm after : Evm f
       fillableRefund fork evm.message.txEnv evm.state := by
   refine fillableRefund_le (nonceOrCodeClearedSlots_approveStep_subset hfork h)
     (stuckSlots_subset_of_createsFresh (createsFresh_approveStep h)
-      fun view hv _ hkeys plain => ⟨id, ?_⟩)
-  -- The frame does not run at the plain sender, and the nonce keys are empty.
-  refine keptOrWipedEmpty_approveStep h (plain.ne_of_codeOrCreated home) fun view' hv' => .inl ?_
-  rw [hv] at hv'
-  cases hv'
-  exact hkeys
+      fun _ _ _ plain => ⟨id, ?_⟩)
+  -- The frame does not run at the plain sender.
+  exact keptOrWipedEmpty_approveStep h (plain.ne_of_codeOrCreated home)
 
 /-! ## The surplus of a frame -/
 
@@ -641,7 +580,7 @@ theorem refundFrame_of_staticStep {a b : Evm fork Meter} (h : StaticStep a b) : 
     refundSurplus_le h.message (by
       unfold clearedSurplus clearedRefund nonceOrCodeClearedSlots
       rw [h.refund, nonceOrCodeSlots_of_readsMore slotsOf_clearedSlots h.tracker])
-      (stuckSlots_subset_of_createsFresh (createsFresh_of_staticStep h) fun _ _ _ _ _ =>
+      (stuckSlots_subset_of_createsFresh (createsFresh_of_staticStep h) fun _ _ _ _ =>
         ⟨id, .of_sameOutside h.state List.not_mem_nil⟩)⟩
 
 /-- How one frame of a run relates to an earlier frame, from where it runs code.
@@ -675,7 +614,7 @@ private theorem frameRefund_of {a b : Evm fork Meter} (hk : RefundKept a b)
   · rw [hm]
     exact (home hfork).of_createsFresh (hf (home hfork)) id
   · -- A plain sender is not the account of the frame, so the write keeps its storage.
-    refine stuckSlots_subset_of fun view _ hfork _ plain => ?_
+    refine stuckSlots_subset_of fun view _ hfork plain => ?_
     have hf' := hf (home hfork)
     have ⟨plain', hs⟩ := plain.keeps hf' id (hw _ (plain.ne_of_codeOrCreated (home hfork)))
     exact ⟨plain', hs, hf'.parent⟩
@@ -847,7 +786,7 @@ theorem fillableRefund_entered_le {txEnv : TransactionEnvironment fork} {message
     (h : Entered fork message state substate entry entrySubstate) :
     fillableRefund fork txEnv entry ≤ fillableRefund fork txEnv state := by
   refine fillableRefund_le (by rw [(refund_entered h).1]; exact Finset.subset_union_left)
-    (stuckSlots_subset_of_createsFresh (createsFresh_entered h) fun _ _ _ _ plain =>
+    (stuckSlots_subset_of_createsFresh (createsFresh_entered h) fun _ _ _ plain =>
       ⟨id, keptOrWipedEmpty_entered h fun _ _ _ => ?_⟩)
   -- A plain sender has a nonce, so a move of value from it leaves it with one.
   have := plain.1
@@ -863,7 +802,7 @@ theorem fillableRefund_prepareCreation_le {txEnv : TransactionEnvironment fork}
     ((Finset.subset_of_eq (nonceOrCodeSlots_prepareCreation slotsOf_clearedSlots
       (fun h => h.1 rfl) hnc hp)).trans Finset.subset_union_left)
     (stuckSlots_subset_of_createsFresh (createsFresh_prepareCreation hp).1
-      fun _ _ _ _ plain => ?_)
+      fun _ _ _ plain => ?_)
   -- A plain sender has a nonce, so it is not the address of the creation.
   have hne : _ ≠ address := fun heq => hnc (heq ▸ .inl plain.1)
   exact ⟨hne, .of_sameOutside (sameOutside_prepareCreation hp) (by simpa using hne)⟩
@@ -1028,7 +967,7 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
           exact hc.1 _ hcreated
         refine fillableRefund_le
           ((Finset.subset_of_eq hslots).trans Finset.subset_union_left)
-          (stuckSlots_subset_of fun view _ _ _ plain => ?_)
+          (stuckSlots_subset_of fun view _ _ plain => ?_)
         have hne : view.env.tx.sender ∉ [evm.message.currentTarget] := by
           simpa using fun (heq : view.env.tx.sender = evm.message.currentTarget) =>
             plain.2.1 (heq ▸ hcreated_evm)

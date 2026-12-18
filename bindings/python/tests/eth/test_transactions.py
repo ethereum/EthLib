@@ -100,16 +100,11 @@ def test_frame_network_form_hash() -> None:
     assert wire_hash("glamsterdam", rlp.encode(canonical)) == keccak.keccak256(canonical)
 
 
-def test_assert_frame_hash() -> None:
-    # EIP-7906: an ASSERT frame decodes from the provisional fork, as in the envelope.
-    # Before that fork, the payload holds no frame transaction, so the bytes give the hash.
-    assert_frame = [_p(4), b"", b"", [_p(100_000), b""], b"", b""]
-    body = [_p(1), [], b"", b"\x11" * 20, [assert_frame], [_p(10), _p(1)], []]
+def test_undecodable_frame_hash() -> None:
+    # A type 6 payload of six fields holds no frame transaction, so its bytes give the hash.
+    body = [_p(1), [], b"", b"\x11" * 20, [], [_p(10), _p(1)]]
     canonical = b"\x06" + rlp.encode(body)
-    tx_hash = transactions.tx_hash("provisional", canonical)
-    assert tx_hash != keccak.keccak256(canonical)
     assert wire_hash("hegota", rlp.encode(canonical)) == keccak.keccak256(canonical)
-    assert wire_hash("provisional", rlp.encode(canonical)) == tx_hash
 
 
 TXS = [_item(tx) for _, tx, _ in HASHED[:3]]

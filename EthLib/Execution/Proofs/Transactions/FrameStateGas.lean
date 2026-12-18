@@ -10,13 +10,13 @@ import EthLib.Execution.Proofs.Evm.Call.StatePaid
 
 A frame pays execution gas for each charge of state gas, at a ratio of at most 8160.
 
-Beyond that ratio, it may record the state gas of one new account and of one nonce consumption.
+Beyond that ratio, it may record the state gas of one new account and of one nonce increment.
 
 When each frame records at most that, a transaction holds its state gas below `2^37`.
 
 A frame records at most that when each of its messages draws its pool within the ratio.
 
-Each message does, at every fork, for a transaction of at most 16 nonce keys.
+Each message does, at every fork.
 
 Source: [EIP-8141][eip-8141].
 
@@ -43,15 +43,13 @@ def frameStateRatio : Nat := CPSB * 32 / OPCODE_KECCAK256_PER_WORD
 /-- The ratio is 8160 state gas for each unit of execution gas. -/
 theorem frameStateRatio_eq : frameStateRatio = 8160 := rfl
 
-/-- The most state gas that a nonce consumption takes.
-
-It holds for a transaction of at most 16 nonce keys. -/
+/-- The most state gas that the nonce increment of an approval takes: one new account. -/
 def frameApprovalAllowance : Nat :=
-  max NEW_ACCOUNT_STATE_GAS (MAX_NONCE_KEYS * STORAGE_SET_STATE_GAS)
+  NEW_ACCOUNT_STATE_GAS
 
 /-- The state gas that a frame may record beyond its ratio.
 
-The value of a frame may create its target, and an approval of payment may consume nonces. -/
+The value of a frame may create its target, and an approval of payment may create the sender. -/
 def frameStateAllowance : Nat :=
   NEW_ACCOUNT_STATE_GAS + frameApprovalAllowance
 
@@ -65,13 +63,11 @@ The execution gas is at most the cap of EIP-7825, and the state gas within its r
 def frameGasBound : Nat :=
   (frameStateRatio + 1) * TX_MAX_GAS_LIMIT + MAX_FRAMES * frameStateAllowance
 
-/-- Each run of a frame at `fork` records at most the bound of the frame in state gas.
-
-Its transaction has at most 16 nonce keys, which bounds the state gas of a nonce consumption. -/
+/-- Each run of a frame at `fork` records at most the bound of the frame in state gas. -/
 def FrameStatePaid (fork : Fork) : Prop :=
   ∀ (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gasPrice : Nat)
     (precompiles : Address → Option Address) (index : Nat) (frame : Frame) (run : FrameRun)
-    (outcome : FrameOutcome), env.tx.nonceKeys.length ≤ MAX_NONCE_KEYS →
+    (outcome : FrameOutcome),
     executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome →
       outcome.receipt.gasUsed.state ≤ frameStateBound frame
 
@@ -109,7 +105,7 @@ theorem processFrameTransaction_stateGas_le_ratio {blockEnv : BlockEnvironment f
   have hsum := processFrameTransaction_stateGas_le_sum hframe h
   rw [sum_frameStateBound] at hsum
   -- The static rules hold the frames to 64 and their execution gas limits to the cap.
-  obtain ⟨-, hLen, -, -, -, -, -, -, -, hCap, -, -⟩ :=
+  obtain ⟨-, hLen, -, -, -, -, -, -, -, -, hCap, -, -⟩ :=
     validateFrameTransaction_ok (validateFrameTransaction_of_check hCheck)
   unfold executionLimits at hCap
   have hExec : frameStateRatio * (env.tx.frames.map fun f => f.limits.execution.toNat).sum ≤
@@ -120,20 +116,13 @@ theorem processFrameTransaction_stateGas_le_ratio {blockEnv : BlockEnvironment f
 
 /-! ## One frame -/
 
-/-- The state gas of a nonce consumption is at most its allowance, with at most 16 nonce keys. -/
-theorem nonceStateGas_le {state : TransactionState} {tx : FrameTransaction}
-    (hKeys : tx.nonceKeys.length ≤ MAX_NONCE_KEYS) :
+/-- The state gas of a nonce increment is at most its allowance. -/
+theorem nonceStateGas_le {state : TransactionState} {tx : FrameTransaction} :
     nonceStateGas state tx ≤ frameApprovalAllowance := by
   unfold nonceStateGas frameApprovalAllowance
-  have hCount : countFirstUses state tx ≤ MAX_NONCE_KEYS :=
-    Nat.le_trans (List.length_filter_le _ _) hKeys
-  have := Nat.mul_le_mul_left STORAGE_SET_STATE_GAS hCount
-  split
-  · split <;> omega
-  · rw [Nat.mul_comm MAX_NONCE_KEYS]
-    omega
+  split <;> omega
 
-/-- An approval draws from the pool at most the state gas of a nonce consumption. -/
+/-- An approval draws from the pool at most the state gas of a nonce increment. -/
 theorem attemptApproval_pool_ge {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
@@ -150,12 +139,11 @@ theorem attemptApproval_pool_ge {state state' : TransactionState} {view : FrameV
 /-- The default code of a `VERIFY` frame draws from the pool at most its approval allowance. -/
 theorem defaultVerifyCode_pool_ge {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {frame : Frame}
-    (hKeys : view.env.tx.nonceKeys.length ≤ MAX_NONCE_KEYS)
     (h : defaultVerifyCode fork state view pool st frame = .approved state' pool' st') :
     pool ≤ pool' + frameApprovalAllowance := by
   obtain ⟨scope, h⟩ := defaultVerifyCode_approved h
   have := attemptApproval_pool_ge h
-  have := nonceStateGas_le (state := state) hKeys
+  have := nonceStateGas_le (state := state) (tx := view.env.tx)
   omega
 
 /-- The first frame of a frame keeps the state gas of the frame as its baseline.
@@ -204,14 +192,11 @@ theorem prepareFirstFrame_frameMeter {chainId : Nat} {message : Message fork}
 
 /-- Each message of a frame at `fork` draws from its pool at most a ratio of its execution gas.
 
-The pool counts up to the baseline of its meter, and an approval may draw its allowance on top.
-
-Its transaction has at most 16 nonce keys. -/
+The pool counts up to the baseline of its meter, and an approval may draw its allowance on top. -/
 def MessagesStatePaid (fork : Fork) : Prop :=
   ∀ (message : Message fork) (state : TransactionState) (substate : Substate)
     (meter : FrameGasMeter) (held : GasMeter.gasHeld meter ≤ message.gas)
     (ended : { evm : Evm fork FrameGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }),
-    (∀ view, message.txEnv.frame = some view → view.env.tx.nonceKeys.length ≤ MAX_NONCE_KEYS) →
     processMessage fork message state substate meter held = .ok ended →
       min meter.pool meter.baseline + frameStateRatio * ended.val.gas.gasLeft ≤
         min ended.val.gas.pool ended.val.gas.baseline + frameStateRatio * meter.gasLeft +
@@ -219,7 +204,7 @@ def MessagesStatePaid (fork : Fork) : Prop :=
 
 /-- When each message of a frame draws at most its ratio, each frame records at most its bound. -/
 theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStatePaid fork := by
-  intro blockEnv env gasPrice precompiles index frame run outcome hKeys h
+  intro blockEnv env gasPrice precompiles index frame run outcome h
   unfold executeFrame at h
   dsimp only at h
   generalize env.tx.resolveTarget frame = target at h
@@ -245,7 +230,7 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
     · -- The default code of a `VERIFY` frame draws at most its approval allowance.
       rename_i hverify
       cases h
-      have := defaultVerifyCode_pool_ge hKeys hverify
+      have := defaultVerifyCode_pool_ge hverify
       dsimp only
       omega
     · cases h
@@ -270,13 +255,7 @@ theorem frameStatePaid_of_messages (paid : MessagesStatePaid fork) : FrameStateP
       change first.meter.baseline = frame.limits.state.toNat at hbase
       change frame.limits.state.toNat ≤ _ at hpool
       change first.meter.gasLeft ≤ frame.limits.execution.toNat - _ at hgas
-      have hKeys' : ∀ view, first.message.txEnv.frame = some view →
-          view.env.tx.nonceKeys.length ≤ MAX_NONCE_KEYS := by
-        rw [txEnv_prepareFirstFrame hfirst]
-        intro view hview
-        cases Option.some.inj hview
-        exact hKeys
-      have hp := paid _ _ _ _ _ ended hKeys' hrun
+      have hp := paid _ _ _ _ _ ended hrun
       have hmul : frameStateRatio * first.meter.gasLeft ≤ frameStateRatio * budget :=
         Nat.mul_le_mul_left _ (by omega)
       have hmin1 := Nat.min_le_left ended.val.gas.pool ended.val.gas.baseline
@@ -321,10 +300,10 @@ Its pool, up to its baseline, drops by at most 8160 per unit of execution gas it
 
 An approval may draw its allowance on top, once. -/
 theorem messagesStatePaid : MessagesStatePaid fork := by
-  intro message state substate meter held ended hKeys h
+  intro message state substate meter held ended h
   obtain ⟨-, -, -, hp⟩ :=
     processMessage_messageStatePaid (allowance := frameApprovalAllowance) h
-      (fun view hv _ => nonceStateGas_le (hKeys view hv))
+      (fun _ _ _ => nonceStateGas_le)
   rw [frameStateRatio_eq]
   -- The payer that the message passes on counts at most one allowance.
   have h1 : endedPayer substate ended.val ≤ 1 := by

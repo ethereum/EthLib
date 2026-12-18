@@ -205,43 +205,6 @@ theorem type_eq_three_iff_of_encodeTransaction {t : Transaction} {bytes : ByteAr
 
 /-! ## Decoding undoes encoding -/
 
-/-- A frame transaction needs Hegotá at least. -/
-theorem hegota_le_frameFork (tx : FrameTransactions.FrameTransaction) : .hegota ≤ tx.fork := by
-  unfold FrameTransactions.FrameTransaction.fork
-  split <;> decide
-
-/-- From Hegotá, the form check passes exactly when the fork has the form of the transaction. -/
-theorem checkFrameForm_eq_ok_iff {fork : Fork} {tx : FrameTransactions.FrameTransaction}
-    (hegota : .hegota ≤ fork) : checkFrameForm fork tx = .ok () ↔ tx.fork ≤ fork := by
-  unfold checkFrameForm FrameTransactions.FrameTransaction.fork
-  by_cases early : fork < .provisional
-  · have late : ¬Fork.provisional ≤ fork := Nat.not_le_of_lt early
-    cases ha : tx.frames.any (·.mode == .assert) <;>
-      simp [early, late, hegota, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
-  · have late : Fork.provisional ≤ fork := Nat.le_of_not_lt early
-    simp only [early, ↓reduceIte, pure, Except.pure, true_iff]
-    split
-    · exact late
-    · exact hegota
-
-/-- From Hegotá, a payload decodes to a frame transaction exactly when it encodes it.
-
-The fork must have the form of the transaction too. -/
-theorem decodeFramePayload_eq_ok_iff {fork : Fork} {payload : ByteArray}
-    {tx : FrameTransactions.FrameTransaction} (hegota : .hegota ≤ fork) :
-    decodeFramePayload fork payload = .ok tx ↔ tx.encode = .ok payload ∧ tx.fork ≤ fork := by
-  unfold decodeFramePayload
-  constructor
-  · intro h
-    obtain ⟨tx', hd, h⟩ := bind_ok_iff.mp h
-    obtain ⟨u, hc, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact ⟨FrameTransactions.FrameTransaction.encode_decode hd,
-      (checkFrameForm_eq_ok_iff hegota).mp hc⟩
-  · rintro ⟨he, hf⟩
-    rw [FrameTransactions.FrameTransaction.decode_encode he]
-    simp [bind, Except.bind, (checkFrameForm_eq_ok_iff hegota).mpr hf, pure, Except.pure]
-
 /-- Decoding the bytes of a transaction gives the transaction, at each fork that has its kind. -/
 theorem decodeTransaction_encodeTransaction {fork : Fork} {t : Transaction} {bytes : ByteArray}
     (h : encodeTransaction t = .ok bytes) (hFork : t.typeAddedAt ≤ fork) :
@@ -261,11 +224,12 @@ theorem decodeTransaction_encodeTransaction {fork : Fork} {t : Transaction} {byt
   | frame tx =>
     simp only [encodeTransaction, map_ok_iff] at h
     obtain ⟨payload, hPayload, rfl⟩ := h
-    simp only [Transaction.typeAddedAt] at hFork
-    have hegota : Fork.hegota ≤ fork := Nat.le_trans (hegota_le_frameFork tx) hFork
+    have hegota : Fork.hegota ≤ fork := by
+      simpa [Transaction.typeAddedAt, Transaction.type, typeFork,
+        FrameTransactions.FRAME_TX_TYPE] using hFork
     simp only [FrameTransactions.FRAME_TX_TYPE] at h0 hPayload ⊢
     simp [decodeTransaction, h0, typedBytes_getElem_zero, typeFork, hegota, decodePayload,
-      extract_typedBytes, (decodeFramePayload_eq_ok_iff hegota).mpr ⟨hPayload, hFork⟩,
+      extract_typedBytes, FrameTransactions.FrameTransaction.decode_encode hPayload,
       Functor.map, Except.map, Except.mapError, FrameTransactions.FRAME_TX_TYPE]
 
 /-- Bytes that decode to a transaction are its bytes, and the fork has its kind. -/
@@ -295,10 +259,11 @@ theorem encodeTransaction_of_decodeTransaction {fork : Fork} {bytes : ByteArray}
               simp_all [encodeTransaction, Codec.encode_decode hTx, Functor.map, Except.map,
                 Transaction.typeAddedAt, Transaction.type, typeFork]
             | obtain ⟨tx, hTx, rfl⟩ := map_mapError_eq_ok.mp h
-              have hegota : Fork.hegota ≤ fork := by simp_all
-              obtain ⟨hEnc, hF⟩ := (decodeFramePayload_eq_ok_iff hegota).mp hTx
-              refine ⟨?_, hF⟩
-              simp_all [encodeTransaction, Functor.map, Except.map]
+              refine ⟨?_, by
+                simp_all [Transaction.typeAddedAt, Transaction.type, typeFork,
+                  FrameTransactions.FRAME_TX_TYPE]⟩
+              simp_all [encodeTransaction, Functor.map, Except.map,
+                FrameTransactions.FrameTransaction.encode_decode hTx]
         · cases h
       · cases h
   · cases h

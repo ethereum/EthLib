@@ -95,7 +95,7 @@ def intrinsicGasExport (fork bytes : ByteArray) : Result UInt64 := do
   -- The intrinsic gas holds up to Hegotá and at the provisional fork.
   let (fork, tx) ← decodeAt executionForkOfName fork bytes
   match tx with
-  -- EIP-8141: a frame transaction prices its frames, and from the provisional fork its nonce keys.
+  -- EIP-8141: a frame transaction prices its frames.
   | .frame tx =>
     let gas ← toResult none ((frameIntrinsicGas fork tx).mapError TransactionError.encoding)
     gasToUInt64 gas.execution

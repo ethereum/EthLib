@@ -325,8 +325,6 @@ theorem logs_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok
   dsimp only at h
   split at h
   · cases h
-  split at h
-  · cases h
     exact c.logs
   split at h
   · cases h

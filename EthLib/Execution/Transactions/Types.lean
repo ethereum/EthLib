@@ -292,16 +292,10 @@ def type : Transaction → UInt8
 
 A legacy transaction exists from Frontier.
 
-A frame transaction exists from Hegotá.
-
-Its `ASSERT` frames exist from the provisional fork.
-
-Its nonce keys decode from Hegotá, and its static rules reject them before the provisional fork. -/
-def typeAddedAt : Transaction → Fork
-  -- EIP-7906 adds the `ASSERT` mode at the provisional fork.
-  | .frame tx => tx.fork
+A frame transaction exists from Hegotá. -/
+def typeAddedAt (t : Transaction) : Fork :=
   -- No EIP adds a typed transaction 0, the type of a legacy transaction, so its fork is Frontier.
-  | t => (typeFork t.type).getD .frontier
+  (typeFork t.type).getD .frontier
 
 /-- The versioned hashes of the blobs of a transaction, empty unless it carries blobs. -/
 def blobHashes : Transaction → List Cryptography.Kzg.VersionedHash
@@ -367,7 +361,7 @@ inductive TransactionError where
   | frameDecoding (error : FrameTransactions.FrameDecodeError)
   /-- A frame transaction fails a static rule of EIP-8141. -/
   | frame (error : FrameTransactions.FrameError)
-  /-- A frame transaction fails the nonce check of EIP-8250. -/
+  /-- A frame transaction fails the nonce check of EIP-8141. -/
   | frameNonce (error : FrameTransactions.NonceError)
   /-- The maximum fee of a frame transaction is below its least fee at the base fees of the block.
   -/

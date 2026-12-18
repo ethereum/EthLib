@@ -133,8 +133,7 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
     (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes env output body,
       recentHashes chain.recent = .ok hashes ∧
-      env = blockEnvironment chain.config hashes block.header chain.parentFork none chain.verifiers
-          ∧
+      env = blockEnvironment chain.config hashes block.header none chain.verifiers ∧
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The list is the one whose hash the header commits to.
       BlockAccessList.hash output.body.builder.build =
@@ -163,39 +162,26 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
     exact processTransaction_agrees hParis covers hagree hRun hCovers.readsIn
   · obtain ⟨included, out, hIncluded, hRun, hCovers⟩ := hRunCovered.2 frame hframe
     refine ⟨included, out, hIncluded, hRun, fun other hagree => ?_⟩
-    -- The list names the nonce manager when it names one of its slots.
-    have hnm : frame.nonceKeys ≠ [] → output.body.builder.build.NamesAccount
-        FrameTransactions.NONCE_MANAGER := fun hne => by
-      obtain ⟨key, hkey⟩ := List.exists_mem_of_ne_nil _ hne
-      obtain ⟨entry, hmem, haddr, -⟩ := hCovers.readsIn.slot _ _
-        ((readsLe_processFrameTransaction hRun).storageReads _ _
-          ((reads_checkFrameInclusion hIncluded).2 key hkey))
-      exact ⟨entry, hmem, haddr⟩
-    exact frameTransaction_agrees covers hagree hnm hIncluded hRun hCovers.readsIn
+    exact frameTransaction_agrees covers hagree hIncluded hRun hCovers.readsIn
 
 /-- From Glamsterdam, the calls of a block that passes depend only on what its list names.
 
-They are the two system calls at the start, the withdrawals and each call to a request contract.
-
-The system calls at the start run after the nonces of EIP-8253. -/
+They are the two system calls at the start, the withdrawals and each call to a request contract. -/
 theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
     (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes env output body txOutput withdrawn,
       recentHashes chain.recent = .ok hashes ∧
-      env = blockEnvironment chain.config hashes block.header chain.parentFork none chain.verifiers
-          ∧
+      env = blockEnvironment chain.config hashes block.header none chain.verifiers ∧
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The list is the one whose hash the header commits to.
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
-      -- The system calls run after the nonces of EIP-8253.
-      (∃ bumped out mid out',
-        bumpBody env (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok bumped ∧
-        systemCall env bumped.block BEACON_ROOTS_ADDRESS
+      (∃ out mid out',
+        systemCall env ⟨chain.state, ∅, ∅, ∅, ∅⟩ BEACON_ROOTS_ADDRESS
           ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
           .ok out ∧
-        bumped.join out.state = .ok mid ∧
+        (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).join out.state = .ok mid ∧
         systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
           .ok out' ∧
         -- Take a block state that agrees with that of each system call on what the list names.
@@ -204,11 +190,11 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
         --
         -- It leaves a state that agrees on what the list names.
         (∀ other,
-          BlockState.AgreesOnList output.body.builder.build bumped.block other →
+          BlockState.AgreesOnList output.body.builder.build ⟨chain.state, ∅, ∅, ∅, ∅⟩ other →
           ∃ o, systemCall env other BEACON_ROOTS_ADDRESS
               ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
               .ok o ∧ o = { out with state := o.state } ∧
-            TransactionState.AgreesOnList output.body.builder.build bumped.block
+            TransactionState.AgreesOnList output.body.builder.build ⟨chain.state, ∅, ∅, ∅, ∅⟩
               out.state o.state) ∧
         ∀ other, BlockState.AgreesOnList output.body.builder.build mid.block other →
           ∃ o, systemCall env other HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
@@ -237,13 +223,13 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
             TransactionState.AgreesOnList output.body.builder.build mid.1.block
               out.state o.state := by
   obtain ⟨hashes, env, output, body, txOutput, withdrawn, hHashes, hEnv, hOutput, hBal,
-    ⟨bumped, out, mid, out', hBump, -, hOut, hMid, hOut', hCovers, hCovers'⟩, hStart, hTx, -,
+    ⟨out, mid, out', hOut, hMid, hOut', hCovers, hCovers'⟩, hStart, hTx, -,
     ⟨tx, hWithdrawn, hJoin, hCoversTx⟩, hRequests⟩ := stateTransition_accessList_covers hFork h
   have covers (b : BlockState) : CoversBlock b output.body.builder.build.NamesAccount
       (output.body.builder.build.NamesCode b) :=
     ⟨fun address h => ⟨address, h, rfl⟩⟩
   refine ⟨hashes, env, output, body, txOutput, withdrawn, hHashes, hEnv, hOutput, hBal,
-    ⟨bumped, out, mid, out', hBump, hOut, hMid, hOut',
+    ⟨out, mid, out', hOut, hMid, hOut',
       fun _ hagree => systemCall_agrees (covers _) hagree hOut hCovers.readsIn,
       fun _ hagree => systemCall_agrees (covers _) hagree hOut' hCovers'.readsIn⟩,
     hStart, hTx,

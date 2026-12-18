@@ -163,8 +163,7 @@ theorem keepsCodeRules_approveStep {evm after : Evm fork Meter}
     (h : approveStep evm = .ok after) : KeepsCodeRules P evm.state after.state :=
   rel_approveStep (P := KeepsCodeRules P) (fun _ => .refl _) KeepsCodeRules.trans
     (fun h => .of_codeWrites (codeWrites_modifyState h))
-    (fun h => .of_codeWrites (codeWrites_modifyState h))
-    (fun h => .of_codeWrites (codeWrites_setStorage h)) h
+    (fun h => .of_codeWrites (codeWrites_modifyState h)) h
 
 /-! ## Messages -/
 

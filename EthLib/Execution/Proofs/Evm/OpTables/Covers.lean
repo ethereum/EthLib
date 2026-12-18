@@ -399,8 +399,8 @@ theorem frameStep_covers {op : Op}
   unfold frameStep at hf
   split at hf
   · cases op <;>
-      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hf <;>
-      (try replace hf := hf.2) <;> subst hf <;>
+      simp only [Option.some.injEq, reduceCtorEq] at hf <;>
+      subst hf <;>
       simp only [Op.constantGas]
     case approve => exact Nat.zero_le _
     case txparam =>
@@ -416,15 +416,13 @@ theorem frameStep_covers {op : Op}
         (((gas_popWord h3).trans (gas_popWord h2)).trans (gas_popWord h1)) h4
       simp only [hasClaimCost, wordPrice] at this
       split at this <;> omega
-    case framedataload | frameparam | txtrace =>
+    case framedataload | frameparam =>
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h3, -⟩ := Base.bind_ok_iff.mp h
       exact pops_covers ((gas_popWord h2).trans (gas_popWord h1)) h3
     all_goals
-      first
-        | simp only [frameCopy] at h
-        | simp only [eventdatacopyStep] at h
+      simp only [frameCopy] at h
       obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h

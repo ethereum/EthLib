@@ -2959,14 +2959,9 @@ The assumption under the state gas meter must give the one under one counter, fo
 `Execution/Proofs/Evm/Call/StorageInvariant.lean` proves that a message keeps an invariant of the storage of an account that holds a given code.
 Each call that runs that code at the account must keep the invariant, as a proof about the contract shows.
 The message must start where the account holds the code and its storage meets the invariant, run the code if it goes there, and return a frame.
-The protocol also writes the keyed-nonce slots of the nonce manager outside its code: APPROVE of EIP-8141 consumes the keyed nonces of EIP-8250.
-For an invariant of the nonce manager, a message of a frame transaction with nonce keys also needs it to survive each write of such a slot (`ApproveSafe`).
-A message of a frame transaction with no nonce keys, of any other transaction and of a system call meets that hypothesis with no condition.
 `Execution/Proofs/Transactions/StorageInvariant.lean` and `Execution/Proofs/Blocks/StorageInvariant.lean` carry it to transactions, system calls, blocks and chains.
 `Execution/Proofs/Transactions/FrameStorageInvariant.lean` carries it to the frame transactions of EIP-8141, whose frames run with their own gas meter.
 The theorems over transactions, blocks and chains also need Cancun or later, where SELFDESTRUCT deletes only accounts that the transaction created.
-From Hegotá, the theorems over blocks and chains need the invariant to survive the writes of keyed-nonce slots when a block holds a frame transaction with nonce keys.
-A contract at the nonce manager whose invariant reads those slots breaks without that hypothesis: an approval writes them outside its code.
 The state keeps each code under its hash.
 So a code with the Keccak-256 hash of that code, stored by the run, would change the code that a later call to the account runs.
 Each theorem assumes that the runs it covers output and set no such code.
@@ -9018,7 +9013,7 @@ Besides the fork range, its one hypothesis is that the last block of the chain p
 The chain needs no hypothesis on the parent: without the parent as its last block, the method answers `SYNCING` or refuses earlier, and the state transition of the execution engine fails, so neither route accepts.
 An execution that aborts gives `SYNCING` on one route and a refusal on the other, so it is not accepted either.
 The JSON is part of the statement, so the execution engine accepts no request that has none.
-From Heze the beacon chain calls no version of `engine_newPayload`, since the only version of [`bogota.md`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_newpayloadv6) takes an inclusion list of EIP-7805.
+From Heze the beacon chain calls no version of `engine_newPayload`, since the only version of [`bogota.md`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_newpayloadv6) takes an inclusion list, which Heze does not hold.
 The Python tests take the 175 vectors of `tests/engine/new_payload.json` that expect no JSON-RPC error.
 They stop before execution, since the vectors hold no parent state.
 Of these, 155 are requests that the beacon chain can form, and the JSON that EthLib writes for each is the vector itself.
@@ -12237,11 +12232,10 @@ A creation at an address that holds storage but no code and nonce 0 has two read
 [EIP-7610](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-7610.md#specification), in Last Call, makes it fail at every fork, but no fork activates it: Glamsterdam declined it ([EIP-7773 at `f9976e6`](https://github.com/ethereum/EIPs/blob/f9976e6848a26919b98369d5ed21dc2d5fd7aca1/EIPS/eip-7773.md#declined-for-inclusion)).
 EthLib follows [EIP-684](https://eips.ethereum.org/EIPS/eip-684#specification) alone, as execution-specs does: such a creation succeeds (`accountDeployable`, `Execution/State/Tracker.lean`).
 It wipes the old storage, since section 7 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex), Shanghai version, gives a new account the empty trie as its storage.
-Implementations differ on this case, and execution-specs skips its tests as undefined until EIP-8253.
-Mainnet holds 28 such accounts, all from before EIP-161.
-A creation reaches one only through a spent nonce of its deployer, or a preimage of a Keccak-256 hash cut to 160 bits ([EIP-8253, Security Considerations](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-8253.md#security-considerations)).
-[EIP-8253](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-8253.md#specification), which [EIP-8081](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-8081.md#considered-for-inclusion) considers for Hegotá, would give each of them nonce 1, after which no creation lands on one.
-A chain whose genesis allocates such an account still reaches the case.
+Implementations differ on this case, and execution-specs skips its tests as undefined.
+Mainnet holds 28 such accounts, all from before EIP-161 ([EIP-7610, Motivation](https://github.com/ethereum/EIPs/blob/7707fe333322ed68d1b5efa50bdb4f35909255a7/EIPS/eip-7610.md#motivation)).
+A creation reaches one only through a spent nonce of its deployer, or a preimage of a Keccak-256 hash cut to 160 bits, since section 7 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex) derives each new address from such a hash.
+A chain whose genesis allocates such an account reaches the case too.
 [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-new-accounts) still describes the storage collision of EIP-7610, and [EIPs#12732](https://github.com/ethereum/EIPs/pull/12732), still open, removes it.
 
 Empty accounts in the state before a block are a case that no source after Paris defines.
@@ -12249,18 +12243,6 @@ Empty accounts in the state before a block are a case that no source after Paris
 From Paris, EthLib keeps an empty account that a call of no value touches, as execution-specs does.
 The touch rule of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification) deletes it, and implementations apply that rule, so a state test with such an account before the block gets other states from them.
 No theorem of EthLib assumes that the state before a block holds no empty account, so on such a state the theorems describe EthLib's reading.
-
-The payload of a frame transaction has two readings for the nonce keys.
-[EIP-8141 at `4ac9c0fd`](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#reserved-nonce-keys) reserves them as the second field, required to be empty, so that a transaction keeps its encoding and its signature hash when keys are allowed.
-[EIP-8250 at `d44d2fd4`](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8250.md#transaction-payload), whose text is that of `6eb8de50`, still says that it replaces the nonce field by two fields, and that frame transactions from before its fork become invalid at that fork.
-Its layout of seven fields is the same as the reserved one, so only the claim of a changed payload differs.
-EthLib follows EIP-8141: one seven-field payload at every fork, keys empty before the provisional fork (`validateFrameTransaction`, `Execution/Transactions/FrameValidity.lean`), so a transaction valid at Hegotá stays valid in form after EIP-8250.
-
-The call data floor of a frame transaction has no single reading at the provisional fork.
-[EIP-8141 at `4ac9c0fd`](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting) prices the encoded frames at 64 gas per byte, and no longer names the floor tokens.
-[EIP-8250 at `75fa26cc`](https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload) still adds its nonce bytes to those floor tokens, and the access price of its keys to the floor.
-EthLib prices each nonce byte at 64 gas, as every other floor byte, and adds the access price of the keys (`frameIntrinsicGas`, `Execution/Transactions/FrameGas.lean`).
-Hegotá has no nonce key, so only the provisional fork reads this choice.
 
 ### A2. Hypotheses inside theorems
 
@@ -12647,10 +12629,10 @@ It needs no bound on the number of transactions: from Fusaka, a block that passe
 It also assumes that the block wipes no storage of an account that had nonce 0, no code and storage before it (`WipeAllowed`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
 A creation at such an account wipes its storage, and the list records no slot that the block does not touch, so the list cannot rebuild that state.
 This is an assumption on the run of the block: the theorem reads it on the wipes that the body leaves in its block state.
-On mainnet, the accounts of that shape are the 28 of EIP-8253, and each holds a balance ([EIP-8253, `mainnet-prestate-alloc.json`](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/assets/eip-8253/mainnet-prestate-alloc.json)).
-Such an account loses ether only after it signs a transaction or an authorization, each of which raises its nonce, so none of the 28 becomes empty and is deleted as one.
+On mainnet, [EIP-7610](https://github.com/ethereum/EIPs/blob/7707fe333322ed68d1b5efa50bdb4f35909255a7/EIPS/eip-7610.md#motivation) counts 28 accounts of that shape.
+One that holds a balance loses ether only after it signs a transaction or an authorization, each of which raises its nonce, so it never becomes empty and is deleted as one.
 Only a creation at one of them wipes its storage, and a creation reaches none of them without a spent nonce or a Keccak-256 preimage, as the paragraph on EIP-7610 under A1 explains.
-So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
+So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts, provided that each of them holds a balance.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 
@@ -13022,7 +13004,7 @@ When the message of a transaction succeeds, the refund counter that it settles i
 The theorem assumes three facts of the block state.
 Each code matches its hash, and no account with nonce 0 holds a delegation indicator (`DelegationsHaveNonce`).
 No empty account, with nonce 0, no code and balance 0, holds a nonzero word of storage (`EmptyAccountsHoldNoStorage`).
-The 28 mainnet accounts of EIP-8253 hold storage with nonce 0 and no code, but each holds a balance, so mainnet meets the third fact.
+The 28 mainnet accounts that [EIP-7610](https://github.com/ethereum/EIPs/blob/7707fe333322ed68d1b5efa50bdb4f35909255a7/EIPS/eip-7610.md#motivation) counts hold storage with nonce 0 and no code, so mainnet meets the third fact provided that each of them holds a balance.
 The proof shows that each storage that the first frame wipes held only zeros, or is at an empty account (`TransactionRun.wipes`).
 The third fact is needed: from Prague, an authorization that clears the code of an account with nonce 0, balance 0 and storage deletes that storage.
 A later write to a slot of that account then takes back a refund that no clear paid, and the counter can end below zero.

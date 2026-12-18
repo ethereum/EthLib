@@ -574,7 +574,7 @@ private def LoopNoPayer (loop : FrameLoop) : Prop :=
 
 /-- The loop after a frame whose run has no payer has none either. -/
 private theorem LoopNoPayer.after {loop : FrameLoop} (valid : LoopNoPayer loop) {run : FrameRun}
-    (hrun : run.st.payer = none) (index : Nat) (failed ends : Prop) [Decidable failed]
+    (hrun : run.st.payer = none) (failed ends : Prop) [Decidable failed]
     [Decidable ends] :
     let l1 : FrameLoop := { loop with run }
     let l2 : FrameLoop := match l1.batch with
@@ -584,27 +584,21 @@ private theorem LoopNoPayer.after {loop : FrameLoop} (valid : LoopNoPayer loop) 
           else { l1 with run := run.rollback point, skip := true }
         else if ends then { l1 with batch := none } else l1
       | none => l1
-    LoopNoPayer (if l2.prefixEnd.isNone ∧ l2.run.st.payer.isSome then
-      { l2 with prefixEnd := some ⟨index + 1, l2.run⟩ } else l2) := by
+    LoopNoPayer l2 := by
   intro l1 l2
   -- A failed frame of a batch rolls back to the start of the batch, which has no payer.
-  have w2 : LoopNoPayer l2 := by
-    dsimp only [l2, l1]
-    split
-    · rename_i point hpoint
-      have hback : (run.rollback point).st.payer = none := valid.2 point hpoint
-      split
-      · split
-        · exact ⟨hback, fun _ hp => nomatch hp⟩
-        · exact ⟨hback, valid.2⟩
-      · split
-        · exact ⟨hrun, fun _ hp => nomatch hp⟩
-        · exact ⟨hrun, valid.2⟩
-    · exact ⟨hrun, valid.2⟩
-  -- The end of the validation prefix changes neither the run nor the batch.
+  dsimp only [l2, l1]
   split
-  · exact w2
-  · exact w2
+  · rename_i point hpoint
+    have hback : (run.rollback point).st.payer = none := valid.2 point hpoint
+    split
+    · split
+      · exact ⟨hback, fun _ hp => nomatch hp⟩
+      · exact ⟨hback, valid.2⟩
+    · split
+      · exact ⟨hrun, fun _ hp => nomatch hp⟩
+      · exact ⟨hrun, valid.2⟩
+  · exact ⟨hrun, valid.2⟩
 
 /-- A run of proof frames that returns a result ends with no payer, if its loop state has none. -/
 private theorem runFrames_proof_payer :
@@ -648,7 +642,7 @@ private theorem runFrames_proof_payer :
           { loop.run with state := { loop.run.state with transientStorage := ∅ } } <;>
         rw [hclaim] at hexec <;> cases hexec
       rfl
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
+    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 jp2 at h
     -- Emptying the refunds keeps the payer.
     have p2 : r2.st.payer = none := by
       show outcome.run.st.payer = none
@@ -659,12 +653,8 @@ private theorem runFrames_proof_payer :
     change (if _ then _ else _) = _ at h
     split at h
     · cases h
-    change (if _ then _ else _) = _ at h
-    split at h
-    -- A proof frame is no `ASSERT` frame.
-    · exact absurd (hp.symm.trans ‹_ ∧ _›.1) (by decide)
-    exact runFrames_proof_payer rest (index + 1) l3 run hrest
-      (LoopNoPayer.after v1 (run := r2) p2 index _ _) h
+    exact runFrames_proof_payer rest (index + 1) _ run hrest
+      (LoopNoPayer.after v1 (run := r2) p2 _ _) h
 
 /-- A frame transaction whose frames are all proof frames returns no output.
 

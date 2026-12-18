@@ -145,7 +145,7 @@ theorem keptOrRead_setStorage {address : Address} {tx tx' : TransactionState} {o
 
 /-- A successful APPROVE keeps every read, and the storage of `address` unless it reads it.
 
-It writes the slots of the nonce manager, and so reads that account, by EIP-8250. -/
+It raises a nonce and sets a balance, and writes no storage. -/
 theorem keptOrRead_approveStep {address : Address} {evm after : Evm fork Meter}
     (h : approveStep evm = .ok after) :
     evm.state.ReadsLe after.state ∧ KeptOrRead address evm.state after.state :=
@@ -153,8 +153,7 @@ theorem keptOrRead_approveStep {address : Address} {evm after : Evm fork Meter}
     (fun _ => ⟨.refl _, .inl (.refl _ _)⟩)
     (fun hab hbc => ⟨hab.1.trans hbc.1, hab.2.trans hbc.2 hbc.1⟩)
     (fun h => ⟨readsLe_modifyState h, .inl (keptOrWiped_incrementNonce h)⟩)
-    (fun h => ⟨readsLe_modifyState h, .inl (keptOrWiped_setAccountBalance h)⟩)
-    (fun h => ⟨readsLe_setStorage h, keptOrRead_setStorage h⟩) h
+    (fun h => ⟨readsLe_modifyState h, .inl (keptOrWiped_setAccountBalance h)⟩) h
 
 /-- What a message keeps: the block, every read, and the storage of `address` unless it reads it.
 

@@ -185,7 +185,7 @@ private theorem map_eq_of_mapM {ε α β : Type} {f : α → β} {g : β → Exc
 /-- Reading the item of a frame transaction gives the transaction. -/
 theorem FrameTransaction.ofItem_toItem (tx : FrameTransaction) :
     FrameTransaction.ofItem tx.toItem = .ok tx := by
-  rcases tx with ⟨chainId, keys, nonceSeq, sender, frames, fees, blobs⟩
+  rcases tx with ⟨chainId, keys, nonce, sender, frames, fees, blobs⟩
   simp [FrameTransaction.ofItem, FrameTransaction.toItem, FrameTransaction.itemWith,
     Item.toItems, Item.field_toItem, mapM_map_of_left Frame.ofItem_toItem, bind, Except.bind,
     Except.mapError, pure, Except.pure]

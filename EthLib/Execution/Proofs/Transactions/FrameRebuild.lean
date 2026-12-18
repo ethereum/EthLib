@@ -10,20 +10,15 @@ public import EthLib.Execution.Transactions.FrameInclusion
 
 The checks of a frame transaction only read the state.
 
-Its frames run in order, and a failed batch or `ASSERT` frame restores an earlier state.
+Its frames run in order, and a failed batch restores an earlier state.
 
 Each frame keeps the rebuild property, and so does each restored state.
 
 The fees at the end only add ether.
 
-Keyed nonces write the storage of the nonce manager, by [EIP-8250][eip-8250].
-
-An approval of EIP-8141 triggers those writes.
-
 Source: [EIP-8141][eip-8141].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#nonce-state
 -/
 
 @[expose] public section
@@ -54,10 +49,8 @@ theorem checkFrameInclusion_rebuildState {chainId : UInt64} {env : BlockEnvironm
     (valid : RebuildState fork block state)
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     RebuildState fork block included.state := by
-  have vread : RebuildState fork block (state.recordAccountRead tx.sender) :=
-    valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
-  obtain ⟨hw, hp, hc⟩ := sameWrites_checkNonceSet (checkFrameInclusion_checkNonceSet h)
-  exact vread.of_sameWrites hw hp hc
+  rw [checkFrameInclusion_state h]
+  exact valid.of_sameWrites (SameWrites.recordAccountRead _ _) rfl rfl
 
 /-! ## The pending code hashes -/
 
@@ -105,33 +98,26 @@ private theorem PendingRebuild.setCode {tx tx' : TransactionState} {address : Ad
 
 /-! ## One frame -/
 
-/-- An approval keeps the rebuild property, when keyed nonces find the nonce manager ready.
+/-- An approval keeps the rebuild property.
 
-It consumes the nonce domain by EIP-8250, then sets the balance of the payer by EIP-8141. -/
+It raises the nonce of the sender, then sets the balance of the payer by EIP-8141. -/
 theorem _root_.EthLib.Execution.Evm.RebuildState.attemptApproval {block : BlockState}
     {state state' : TransactionState} {view : FrameView} {pool pool' : Nat}
     {st st' : FrameTxState} {scope : Nat} (valid : RebuildState fork block state)
-    (nm : view.env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
     RebuildState fork block state' := by
   rcases attemptApproval_approved h with rfl | ⟨mid, target, value, hcons, hb, -, -⟩
   · exact valid
-  -- Keyed nonces need a nonce or code at the nonce manager in the block, so in the state too.
-  have hnm : view.env.tx.nonceKeys = [] ∨ HasNonceOrCode state NONCE_MANAGER :=
-    nm.imp_right fun nm => Classical.byContradiction fun hnot => (valid.plain _ hnot).1 nm
-  exact ((valid.consumeNonceSet hnm hcons).setAccountBalance hb).1
+  exact ((valid.incrementNonce hcons).1.setAccountBalance hb).1
 
 /-- From Spurious Dragon, each step of a frame transaction keeps the rebuild property.
 
 From Hegotá, it also keeps each pending code hash valid and apart from the indicators.
 
-Keyed nonces need a nonce or code at the nonce manager.
-
 From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem frameSteps_rebuildState (hfork : .spuriousDragon ≤ fork) {block : BlockState}
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address}
-    (nm : env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (nonempty : .hegota ≤ fork → IndicatorsNotEmpty) :
     FrameSteps fork blockEnv env gasPrice precompiles
       (fun s => RebuildState fork block s ∧ PendingRebuild fork s) where
@@ -144,22 +130,18 @@ theorem frameSteps_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Bloc
     have hc := proveClaim_sameWrites h
     ⟨valid.1.of_sameWrites hc.1 hc.2.1 hc.2.2, valid.2.of_same (proveClaim_pendingCode h)
       fun _ => by simp only [TransactionState.getCode, hc.1.codeWrites, hc.2.1]⟩
-  approve henv valid h := by
-    refine ⟨valid.1.attemptApproval (henv ▸ nm) h, ?_⟩
-    -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
+  approve _ valid h := by
+    refine ⟨valid.1.attemptApproval h, ?_⟩
+    -- An approval raises a nonce and sets a balance.
     exact rel_of_approved (P := fun a b => PendingRebuild fork a → PendingRebuild fork b)
       (fun _ => id) (fun hab hbc v => hbc (hab v)) (fun h => PendingRebuild.modifyState h)
-      (fun h => PendingRebuild.modifyState h)
-      (fun h => PendingRebuild.of_same (by
-        unfold TransactionState.setStorage at h
-        split at h <;> cases h <;> rfl) (TransactionState.getCode_setStorage h)) h valid.2
+      (fun h => PendingRebuild.modifyState h) h valid.2
   call {index frame run state first ended} valid hprep hrun := by
     -- The message of a frame is a call with no authorization, which runs at its target.
     obtain ⟨vfirst, -, -, hcode⟩ := prepareFirstFrame_rebuildState_of_caller
       (fun _ _ hmem => absurd hmem List.not_mem_nil) valid.1 (fun _ ht => Option.some.inj ht)
       hprep
-    refine ⟨(processMessage_rebuildState hfork vfirst (hcode (Option.some_ne_none _))
-      (fun _ hv => by rw [txEnv_prepareFirstFrame hprep] at hv; cases hv; exact nm) hrun).1,
+    refine ⟨(processMessage_rebuildState hfork vfirst (hcode (Option.some_ne_none _)) hrun).1,
       fun hf => ?_⟩
     -- The first frame only records reads, so it keeps the pending code hashes and every code.
     have pfirst : PendingRebuild fork first.state :=
@@ -194,8 +176,6 @@ theorem frameSteps_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Bloc
 
 Its frames and its fees keep it.
 
-Keyed nonces need a nonce or code at the nonce manager, since an approval writes their slots.
-
 From Hegotá, the state must hold no pending code hash.
 
 From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
@@ -206,13 +186,11 @@ theorem processFrameTransaction_rebuildState (hfork : .spuriousDragon ≤ fork)
     (valid : RebuildState fork block state)
     (hpending : .hegota ≤ fork → state.pendingCode = ∅)
     (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
-    (nm : env.tx.nonceKeys = [] ∨ NonceManagerReady block)
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
     RebuildState fork block out.state := by
-  have steps := frameSteps_rebuildState (blockEnv := blockEnv) (env := env)
-    (gasPrice := fees.gasPrice) (precompiles := precompiles) hfork nm
-    nonempty
+  have steps := frameSteps_rebuildState (block := block) (blockEnv := blockEnv) (env := env)
+    (gasPrice := fees.gasPrice) (precompiles := precompiles) hfork nonempty
   unfold processFrameTransaction at h
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   have vrun := (steps.runFrames _ _ _ run hrun (FrameSteps.loopHas_start

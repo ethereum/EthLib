@@ -151,9 +151,11 @@ theorem mayBroadcastWire_of_encodeTransaction {fork : Fork} {t : Transaction}
       simp only [typedBytes, ByteArray.data_append]
       rw [Array.getElem?_append_left (by simp)]
       rfl
-    have hegota : Fork.hegota ≤ fork := Nat.le_trans (hegota_le_frameFork f) hFork
-    have hd : Transactions.decodeFramePayload fork payload = .ok f :=
-      (decodeFramePayload_eq_ok_iff hegota).mpr ⟨hp, hFork⟩
+    have hegota : Fork.hegota ≤ fork := by
+      simpa [Transaction.typeAddedAt, Transaction.type, Transactions.typeFork,
+        FrameTransactions.FRAME_TX_TYPE] using hFork
+    have hd : FrameTransactions.FrameTransaction.decode payload = .ok f :=
+      FrameTransactions.FrameTransaction.decode_encode hp
     simp only [mayBroadcastWire, hget, hegota, true_and, ↓reduceIte, extract_typedBytes,
       mayBroadcastFrame, hd, mayBroadcastWhole]
   | _ =>

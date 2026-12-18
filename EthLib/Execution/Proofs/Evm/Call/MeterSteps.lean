@@ -242,8 +242,6 @@ theorem approveStep_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
   dsimp only at h
   split at h
   · cases h
-  split at h
-  · cases h
     exact pre
   split at h
   · cases h

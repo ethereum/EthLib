@@ -86,7 +86,7 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
       have h1 := attemptApproval_escrow ha
       have h2 := rel_of_approved (P := fun a b => b.parent = a.parent)
         (fun _ => rfl) (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
-        TransactionState.parent_setAccountBalance TransactionState.parent_setStorage ha
+        TransactionState.parent_setAccountBalance ha
       dsimp only at h1 h2 ⊢
       rw [TransactionState.supply_recordAccountRead] at h1
       rw [TransactionState.parent_recordAccountRead] at h2
@@ -153,15 +153,12 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
 
 /-! ## The loop -/
 
-/-- The supply plus the escrow of the loop state, and of each point it can roll back to, is `v`.
+/-- The supply plus the escrow of the loop state, and of the point it can roll back to, is `v`.
 
 Each point has the block of the loop state. -/
 def LoopEscrow (cost v : Nat) (loop : FrameLoop) : Prop :=
   loop.run.state.supply + escrowOf cost loop.run.st = v ∧
     (∀ point, loop.batch = some point →
-      point.run.state.supply + escrowOf cost point.run.st = v ∧
-        point.run.state.parent = loop.run.state.parent) ∧
-    (∀ point, loop.prefixEnd = some point →
       point.run.state.supply + escrowOf cost point.run.st = v ∧
         point.run.state.parent = loop.run.state.parent)
 
@@ -173,7 +170,7 @@ private theorem LoopEscrow.openBatch {loop : FrameLoop} (valid : LoopEscrow cost
     LoopEscrow cost v (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
       { loop with batch := some ⟨index, loop.run⟩ } else loop) := by
   split
-  · refine ⟨valid.1, fun point hp => ?_, valid.2.2⟩
+  · refine ⟨valid.1, fun point hp => ?_⟩
     cases hp
     exact ⟨valid.1, rfl⟩
   · exact valid
@@ -186,16 +183,15 @@ private theorem LoopEscrow.skip {loop : FrameLoop} (valid : LoopEscrow cost v lo
       { loop with run, batch := none, skip := false }) := by
   unfold LoopEscrow at valid ⊢
   split
-  · exact ⟨hrun ▸ hst ▸ valid.1, hrun ▸ valid.2.1, hrun ▸ valid.2.2⟩
-  · exact ⟨hrun ▸ hst ▸ valid.1, (fun _ hp => nomatch hp), hrun ▸ valid.2.2⟩
+  · exact ⟨hrun ▸ hst ▸ valid.1, hrun ▸ valid.2⟩
+  · exact ⟨hrun ▸ hst ▸ valid.1, fun _ hp => nomatch hp⟩
 
 /-- A new loop state with the sum and the block of the old one keeps the sum of the loop. -/
 private theorem LoopEscrow.step {loop : FrameLoop} (valid : LoopEscrow cost v loop)
     {run : FrameRun} (vrun : run.state.supply + escrowOf cost run.st = v)
     (hpar : run.state.parent = loop.run.state.parent) :
     LoopEscrow cost v { loop with run } :=
-  ⟨vrun, fun point hp => ⟨(valid.2.1 point hp).1, (valid.2.1 point hp).2.trans hpar.symm⟩,
-    fun point hp => ⟨(valid.2.2 point hp).1, (valid.2.2 point hp).2.trans hpar.symm⟩⟩
+  ⟨vrun, fun point hp => ⟨(valid.2 point hp).1, (valid.2 point hp).2.trans hpar.symm⟩⟩
 
 /-- A rollback to a point with the sum and the block of the loop state keeps them. -/
 private theorem rollback_escrow {run : FrameRun} {point : FrameCheckpoint}
@@ -213,7 +209,7 @@ private theorem rollback_escrow {run : FrameRun} {point : FrameCheckpoint}
 This holds when the run of the frame has the sum and the block of the loop state. -/
 private theorem LoopEscrow.after {loop : FrameLoop} (valid : LoopEscrow cost v loop)
     {run : FrameRun} (vrun : run.state.supply + escrowOf cost run.st = v)
-    (hpar : run.state.parent = loop.run.state.parent) (index : Nat) (failed ends : Prop)
+    (hpar : run.state.parent = loop.run.state.parent) (failed ends : Prop)
     [Decidable failed] [Decidable ends] :
     let l1 : FrameLoop := { loop with run }
     let l2 : FrameLoop := match l1.batch with
@@ -223,31 +219,23 @@ private theorem LoopEscrow.after {loop : FrameLoop} (valid : LoopEscrow cost v l
           else { l1 with run := run.rollback point, skip := true }
         else if ends then { l1 with batch := none } else l1
       | none => l1
-    LoopEscrow cost v (if l2.prefixEnd.isNone ∧ l2.run.st.payer.isSome then
-      { l2 with prefixEnd := some ⟨index + 1, l2.run⟩ } else l2) := by
+    LoopEscrow cost v l2 := by
   intro l1 l2
   have w1 : LoopEscrow cost v l1 := valid.step vrun hpar
   -- A failed frame of a batch rolls back to the start of the batch.
-  have w2 : LoopEscrow cost v l2 := by
-    dsimp only [l2, l1]
-    split
-    · rename_i point hpoint
-      obtain ⟨vback, gback⟩ := rollback_escrow (w1.2.1 _ hpoint)
-      have wback : LoopEscrow cost v { l1 with run := run.rollback point } := w1.step vback gback
-      split
-      · split
-        · exact ⟨vback, (fun _ hp => nomatch hp), wback.2.2⟩
-        · exact wback
-      · split
-        · exact ⟨vrun, (fun _ hp => nomatch hp), w1.2.2⟩
-        · exact w1
-    · exact w1
-  -- The validation prefix may end here, at the loop state.
+  dsimp only [l2, l1]
   split
-  · refine ⟨w2.1, w2.2.1, fun point hp => ?_⟩
-    cases hp
-    exact ⟨w2.1, rfl⟩
-  · exact w2
+  · rename_i point hpoint
+    obtain ⟨vback, gback⟩ := rollback_escrow (w1.2 _ hpoint)
+    have wback : LoopEscrow cost v { l1 with run := run.rollback point } := w1.step vback gback
+    split
+    · split
+      · exact ⟨vback, fun _ hp => nomatch hp⟩
+      · exact wback
+    · split
+      · exact ⟨vrun, fun _ hp => nomatch hp⟩
+      · exact w1
+  · exact w1
 
 /-- From Glamsterdam, the frames from any index on end with the sum of the loop. -/
 theorem runFrames_escrow (hfork : .glamsterdam ≤ fork) :
@@ -274,7 +262,7 @@ theorem runFrames_escrow (hfork : .glamsterdam ≤ fork) :
     obtain ⟨outcome, hout, h⟩ := bind_ok_iff.mp h
     -- The frame runs after the transient storage goes, which keeps the supply and the block.
     obtain ⟨vout, pout⟩ := executeFrame_escrow hfork (mapError_ok_iff.mp hout)
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
+    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 jp2 at h
     -- Emptying the refunds keeps the payer.
     have v2 : r2.state.supply + escrowOf env.maxCost r2.st = v := by
       rw [← v1.1]
@@ -285,23 +273,14 @@ theorem runFrames_escrow (hfork : .glamsterdam ≤ fork) :
     change (if _ then _ else _) = _ at h
     split at h
     · cases h
-    change (if _ then _ else _) = _ at h
-    split at h
-    -- A failed `ASSERT` frame rolls back to the end of the validation prefix.
-    · cases h
-      dsimp only [rr]
-      split
-      · exact (rollback_escrow (run := r2) ⟨(v1.2.2 _ ‹_›).1,
-          (v1.2.2 _ ‹_›).2.trans p2.symm⟩).1
-      · exact v2
-    exact runFrames_escrow hfork rest (index + 1) l3 run h (v1.after (run := r2) v2 p2 index _ _)
+    exact runFrames_escrow hfork rest (index + 1) _ run h (v1.after (run := r2) v2 p2 _ _)
 
 /-! ## The transaction -/
 
 /-- The loop before the first frame has no payer, so its sum is the supply of its state. -/
 theorem loopEscrow_start {tx : FrameTransaction} {state : TransactionState} :
     LoopEscrow cost state.supply (.start tx state) := by
-  refine ⟨?_, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
+  refine ⟨?_, fun _ hp => nomatch hp⟩
   show state.supply + escrowOf cost {} = state.supply
   rfl
 

@@ -257,6 +257,18 @@ theorem supply_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address
     (h : tx.incrementNonce fork address = .ok tx') : tx'.supply = tx.supply :=
   supply_modifyState_of_balance_eq (fun _ hf => by cases hf; rfl) h
 
+/-- An increment of a nonce keeps every balance. -/
+theorem balanceOf_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    (h : tx.incrementNonce fork address = .ok tx') (other : Address) :
+    tx'.balanceOf other = tx.balanceOf other := by
+  obtain ⟨hself, hother⟩ := getAccount_incrementNonce h
+  unfold balanceOf
+  by_cases hx : other = address
+  · subst hx
+    rw [hself]
+  · unfold getAccount
+    rw [hother other hx]
+
 /-- An adoption of code keeps the supply. -/
 theorem supply_adoptCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
     (tx.adoptCode address codeHash).supply = tx.supply := by

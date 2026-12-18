@@ -5,23 +5,21 @@ public import EthLib.Execution.Transactions.FrameInclusion
 public import EthLib.Base.Except
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Except
+import EthLib.Execution.Proofs.State.Tracker
 
 /-!
 # Proofs: the inclusion of a frame transaction
 
 The inclusion checks of a frame transaction pass or fail, each case with its exact result.
 
-The checks run in order: the fork, the static rules, the gas left, the fee budget, the nonces.
+The checks run in order: the fork, the static rules, the gas left, the fee budget, the nonce.
 
 When one fails, the result is the error of the first that fails.
 
 Source: EIP-8141, [block-level gas accounting][gas] and [fee budget][fee].
 
-The nonces follow [EIP-8250, stateful validity][eip-8250].
-
 [gas]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#block-level-gas-accounting
 [fee]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#fee-budget
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#stateful-validity
 -/
 
 @[expose] public section
@@ -95,13 +93,41 @@ theorem checkGasCapacity_of_le {fork : Fork} {env : BlockEnvironment fork}
   obtain ⟨h1, h2, h3⟩ := checkGasCapacity_ok_iff.mp h
   exact checkGasCapacity_ok_iff.mpr ⟨by omega, by omega, by omega⟩
 
+/-! ## The nonce -/
+
+/-- The nonce check passes exactly when the sender holds the nonce of the transaction. -/
+theorem checkFrameNonce_eq_ok_iff (state : TransactionState) (tx : FrameTransaction) :
+    checkFrameNonce state tx = .ok () ↔ (state.getAccount tx.sender).nonce = tx.nonce.toNat := by
+  unfold checkFrameNonce
+  dsimp only
+  split
+  · simp only [reduceCtorEq, false_iff]
+    omega
+  · split
+    · simp only [reduceCtorEq, false_iff]
+      omega
+    · simp only [true_iff]
+      omega
+
+/-- Once its nonce check passes and the sender nonce rises by one, a transaction fails it.
+
+The sender then holds the next nonce, so the transaction cannot run twice. -/
+theorem checkFrameNonce_incrementNonce {fork : Fork} {state state' : TransactionState}
+    {tx : FrameTransaction} (passed : checkFrameNonce state tx = .ok ())
+    (incremented : state.incrementNonce fork tx.sender = .ok state') :
+    checkFrameNonce state' tx = .error (.tooLow (tx.nonce.toNat + 1) tx.nonce.toNat) := by
+  have held := (checkFrameNonce_eq_ok_iff state tx).mp passed
+  unfold checkFrameNonce
+  rw [(State.TransactionState.getAccount_incrementNonce incremented).1]
+  simp [held]
+
 /-! ## Passing inclusion -/
 
 /-- A frame transaction passes its inclusion checks with a result exactly when each check passes.
 
 The result holds the bound on the fork, so the fork needs no condition of its own.
 
-The result records the sender's nonce before the checks, and the state the nonce check returns. -/
+The result holds the state with the read of the sender, and the nonce check passes on it. -/
 theorem checkFrameInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
     {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork} :
@@ -112,8 +138,8 @@ theorem checkFrameInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
         calculateTotalBlobGas (.frame tx) ≤ maxBlobGasPerBlock env - used.blob ∧
         frameFees tx included.validation.maxGas (baseFeeOf env) (blobGasPriceOf env) =
           .ok included.fees ∧
-        included.legacyNonce = (state.getAccount tx.sender).nonce ∧
-        checkNonceSet (state.recordAccountRead tx.sender) tx = .ok included.state := by
+        checkFrameNonce (state.recordAccountRead tx.sender) tx = .ok () ∧
+        included.state = state.recordAccountRead tx.sender := by
   unfold checkFrameInclusion
   by_cases hf : Fork.hegota ≤ fork
   · simp only [hf, ↓reduceDIte]
@@ -122,19 +148,19 @@ theorem checkFrameInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
       obtain ⟨validation, hv, h⟩ := bind_ok_iff.mp h
       obtain ⟨u, hc, h⟩ := bind_ok_iff.mp h
       obtain ⟨fees, hfee, h⟩ := bind_ok_iff.mp h
-      obtain ⟨checked, hnonce, h⟩ := bind_ok_iff.mp h
+      obtain ⟨u, hnonce, h⟩ := bind_ok_iff.mp h
       cases h
       obtain ⟨h1, h2, h3⟩ := checkGasCapacity_ok_iff.mp hc
-      exact ⟨mapError_ok_iff.mp hv, h1, h2, h3, mapError_ok_iff.mp hfee, rfl,
-        mapError_ok_iff.mp hnonce⟩
-    · rintro ⟨hv, h1, h2, h3, hfee, hleg, hnonce⟩
-      obtain ⟨since, validation, fees, legacyNonce, checked⟩ := included
-      dsimp only at hv h1 h2 h3 hfee hleg hnonce
-      subst hleg
+      exact ⟨mapError_ok_iff.mp hv, h1, h2, h3, mapError_ok_iff.mp hfee,
+        by cases u; exact mapError_ok_iff.mp hnonce, rfl⟩
+    · rintro ⟨hv, h1, h2, h3, hfee, hnonce, hstate⟩
+      obtain ⟨since, validation, fees, checked⟩ := included
+      dsimp only at hv h1 h2 h3 hfee hnonce hstate
+      subst hstate
       refine bind_ok_iff.mpr ⟨validation, mapError_ok_iff.mpr hv,
         bind_ok_iff.mpr ⟨(), checkGasCapacity_ok_iff.mpr ⟨h1, h2, h3⟩,
           bind_ok_iff.mpr ⟨fees, mapError_ok_iff.mpr hfee,
-            bind_ok_iff.mpr ⟨checked, mapError_ok_iff.mpr hnonce, rfl⟩⟩⟩⟩
+            bind_ok_iff.mpr ⟨(), mapError_ok_iff.mpr hnonce, rfl⟩⟩⟩⟩
   · exact absurd included.since hf
 
 /-- A frame transaction that may enter its block passes its static rules and fits in the block.
@@ -160,12 +186,22 @@ theorem checkFrameInclusion_frameFees {fork : Fork} {chainId : UInt64}
       .ok included.fees :=
   (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.1
 
-/-- The checks of a frame transaction end on the state that the nonce check returns. -/
-theorem checkFrameInclusion_checkNonceSet {fork : Fork} {chainId : UInt64}
+/-- The checks of a frame transaction pass the nonce check on the state before them. -/
+theorem checkFrameInclusion_checkFrameNonce {fork : Fork} {chainId : UInt64}
     {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
-    checkNonceSet (state.recordAccountRead tx.sender) tx = .ok included.state :=
+    checkFrameNonce state tx = .ok () :=
+  (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.1
+
+/-- The frames of a frame transaction that passes its checks run from the state with one read.
+
+That read is the account of the sender. -/
+theorem checkFrameInclusion_state {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} {included : FrameIncluded fork}
+    (h : checkFrameInclusion chainId env used state tx = .ok included) :
+    included.state = state.recordAccountRead tx.sender :=
   (checkFrameInclusion_eq_ok_iff.mp h).2.2.2.2.2.2
 
 /-- The gas price that a passing frame transaction shows its frames is at least the base fee. -/
@@ -186,9 +222,9 @@ theorem checkFrameInclusion_of_checkGasCapacity {fork : Fork} {chainId : UInt64}
     (hcapacity : checkGasCapacity env other (frameReservations included.validation tx).1
       (frameReservations included.validation tx).2 (calculateTotalBlobGas (.frame tx)) = .ok ()) :
     checkFrameInclusion chainId env other state tx = .ok included := by
-  obtain ⟨hv, -, -, -, hfee, hleg, hnonce⟩ := checkFrameInclusion_eq_ok_iff.mp h
+  obtain ⟨hv, -, -, -, hfee, hnonce, hstate⟩ := checkFrameInclusion_eq_ok_iff.mp h
   obtain ⟨h1, h2, h3⟩ := checkGasCapacity_ok_iff.mp hcapacity
-  exact checkFrameInclusion_eq_ok_iff.mpr ⟨hv, h1, h2, h3, hfee, hleg, hnonce⟩
+  exact checkFrameInclusion_eq_ok_iff.mpr ⟨hv, h1, h2, h3, hfee, hnonce, hstate⟩
 
 /-- A frame transaction that may enter its block may enter it, with the same result, after less gas.
 
@@ -208,7 +244,7 @@ theorem checkFrameInclusion_of_le_used {fork : Fork} {chainId : UInt64}
 
 /-- A frame transaction fails its inclusion exactly when one of its five checks fails.
 
-The checks run in order: the fork, the static rules, the gas left, the fee budget, the nonces.
+The checks run in order: the fork, the static rules, the gas left, the fee budget, the nonce.
 
 Each failing case reports the error of the first failing check. -/
 theorem checkFrameInclusion_eq_error_iff {fork : Fork} {chainId : UInt64}
@@ -235,7 +271,7 @@ theorem checkFrameInclusion_eq_error_iff {fork : Fork} {chainId : UInt64}
             checkGasCapacity env used (frameReservations validation tx).1
               (frameReservations validation tx).2 (calculateTotalBlobGas (.frame tx)) = .ok () ∧
             frameFees tx validation.maxGas (baseFeeOf env) (blobGasPriceOf env) = .ok fees ∧
-            ∃ err, checkNonceSet (state.recordAccountRead tx.sender) tx = .error err ∧
+            ∃ err, checkFrameNonce (state.recordAccountRead tx.sender) tx = .error err ∧
               e = .transaction (.frameNonce err)) := by
   unfold checkFrameInclusion
   by_cases hf : Fork.hegota ≤ fork
@@ -255,10 +291,11 @@ theorem checkFrameInclusion_eq_error_iff {fork : Fork} {chainId : UInt64}
         | error ferr =>
           simp [Except.mapError, bind, Except.bind, hc, hfee, eq_comm]
         | ok fees =>
-          cases hnonce : checkNonceSet (state.recordAccountRead tx.sender) tx with
+          cases hnonce : checkFrameNonce (state.recordAccountRead tx.sender) tx with
           | error nerr =>
             simp [Except.mapError, bind, Except.bind, hc, hfee, eq_comm]
           | ok checked =>
+            cases checked
             simp [Except.mapError, bind, Except.bind, pure, Except.pure, hc, hfee]
   · have hlt : fork < .hegota := Nat.lt_of_not_ge hf
     simp only [hf, ↓reduceDIte, hlt, true_and, false_and, or_false, throw, throwThe,

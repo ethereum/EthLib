@@ -211,11 +211,10 @@ theorem stepRules_nonceLe :
     exact NonceLe.refl _
   incorporate h := by rw [state_incorporateChild]; exact h
 
-/-- A successful APPROVE keeps or raises every nonce: it consumes the nonce of the sender. -/
+/-- A successful APPROVE keeps or raises every nonce: it increments the nonce of the sender. -/
 theorem nonceLe_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     NonceLe evm.state after.state :=
-  rel_approveStep NonceLe.refl NonceLe.trans nonceLe_incrementNonce nonceLe_setAccountBalance
-    nonceLe_setStorage h
+  rel_approveStep NonceLe.refl NonceLe.trans nonceLe_incrementNonce nonceLe_setAccountBalance h
 
 /-- A result of a step from `evm` that keeps or raises every nonce.
 

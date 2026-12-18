@@ -121,8 +121,7 @@ private theorem getTransientStorage_approveStep {evm after : Evm fork Meter}
     (fun _ => rfl)
     (fun hab hbc => hbc.trans hab)
     (fun hi => by simp [getTransientStorage, transientStorage_modifyState hi])
-    (fun hb => by simp [getTransientStorage, transientStorage_modifyState hb])
-    (fun hs => getTransientStorage_setStorage hs other key) h
+    (fun hb => by simp [getTransientStorage, transientStorage_modifyState hb]) h
 
 /-! ## Steps -/
 
