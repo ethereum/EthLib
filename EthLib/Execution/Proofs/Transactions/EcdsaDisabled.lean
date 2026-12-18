@@ -11,7 +11,7 @@ public import EthLib.Execution.Transactions.Inclusion
 
 From Hegotá, an account whose code is an indicator of EIP-7851 loses its ECDSA authority.
 
-This file proves the three rules of validation of that EIP, and the rule of EIP-8151:
+The following properties join the rules of EIP-7851, EIP-8151 and EIP-8565.
 
 - a transaction that such an account signs fails its inclusion check;
 - an authorization that such an account signs is skipped;
@@ -22,12 +22,13 @@ This file proves the three rules of validation of that EIP, and the rule of EIP-
 
 [EIP-7851][eip7851] states the rules of validation.
 
-[EIP-8151][eip8151] keeps the address only for empty code or an indicator of EIP-7702.
+[EIP-8151][eip8151] accepts empty code and EIP-7702 indicators without a vouch.
 
-It keeps it too when the account vouches in its transient storage.
+[EIP-8565][eip8565] also accepts a signature that the recovered account vouched for.
 
-A run that reaches no frame at the signer keeps its transient storage, so the run adds no vouch.
+A run that reaches no frame at the signer keeps its vouch storage, so the run adds no vouch.
 
+[eip8565]: https://github.com/ethereum/EIPs/blob/b178fd67360d5bb959d84e14b53813dd93d3db71/EIPS/eip-8565.md#ecrecover
 [eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#validation
 [eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#modified-ecrecover-behavior
 -/
@@ -111,7 +112,7 @@ theorem authorityAccepts_of_isEcdsaDisabledDelegation {state : TransactionState}
 
 The check of the code of the signer leaves an empty output, or halts the frame with none.
 
-Otherwise the signer vouches for the call in its own transient storage, and the output stays. -/
+Otherwise the signer vouches for the call in its own vouch storage, and the output stays. -/
 theorem output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation {fork : Fork}
     {Meter : Type} [GasMeter Meter] {signer : Address} {evm after : Evm fork Meter}
     {code : ByteArray}
@@ -120,7 +121,7 @@ theorem output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation {fork : F
     (hv : isValidDelegation code = false)
     (h : checkSignerCode signer evm = .ok after) :
     after.output = .empty ∨
-      (evm.state.getTransientStorage signer
+      (evm.state.getVouchStorage signer
           (Precompiles.Ecrecover.vouchSlot evm.message.data) ≠ 0 ∧
         after.output = evm.output) := by
   unfold checkSignerCode at h
@@ -159,14 +160,14 @@ theorem output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation {fork : F
 
 /-- From Hegotá, ECRECOVER returns nothing for a signer with non-empty code, not of EIP-7702.
 
-The signer holds 0 at the slot of the call in its own transient storage. -/
+The signer holds 0 at the slot of the call in its own vouch storage. -/
 theorem output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation_of_unvouched
     {fork : Fork} {Meter : Type} [GasMeter Meter] {signer : Address}
     {evm after : Evm fork Meter} {code : ByteArray}
     (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
     (hne : code.isEmpty = false)
     (hv : isValidDelegation code = false)
-    (unvouched : evm.state.getTransientStorage signer
+    (unvouched : evm.state.getVouchStorage signer
       (Precompiles.Ecrecover.vouchSlot evm.message.data) = 0)
     (h : checkSignerCode signer evm = .ok after) : after.output = .empty :=
   (output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation hcode hne hv h).resolve_right
@@ -181,14 +182,14 @@ theorem isEmpty_eq_false_of_isEcdsaDisabledDelegation {code : ByteArray}
 
 The check of the code of the signer leaves an empty output, or halts the frame with none.
 
-Otherwise the signer vouches for the call in its own transient storage, and the output stays. -/
+Otherwise the signer vouches for the call in its own vouch storage, and the output stays. -/
 theorem output_checkSignerCode_of_isEcdsaDisabledDelegation {fork : Fork} {Meter : Type}
     [GasMeter Meter] {signer : Address} {evm after : Evm fork Meter} {code : ByteArray}
     (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
     (hd : isEcdsaDisabledDelegation code = true)
     (h : checkSignerCode signer evm = .ok after) :
     after.output = .empty ∨
-      (evm.state.getTransientStorage signer
+      (evm.state.getVouchStorage signer
           (Precompiles.Ecrecover.vouchSlot evm.message.data) ≠ 0 ∧
         after.output = evm.output) :=
   output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation hcode
@@ -197,13 +198,13 @@ theorem output_checkSignerCode_of_isEcdsaDisabledDelegation {fork : Fork} {Meter
 
 /-- From Hegotá, ECRECOVER returns nothing for a signer at an indicator of EIP-7851 with no vouch.
 
-The signer holds 0 at the slot of the call in its own transient storage. -/
+The signer holds 0 at the slot of the call in its own vouch storage. -/
 theorem output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched {fork : Fork}
     {Meter : Type} [GasMeter Meter] {signer : Address} {evm after : Evm fork Meter}
     {code : ByteArray}
     (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
     (hd : isEcdsaDisabledDelegation code = true)
-    (unvouched : evm.state.getTransientStorage signer
+    (unvouched : evm.state.getVouchStorage signer
       (Precompiles.Ecrecover.vouchSlot evm.message.data) = 0)
     (h : checkSignerCode signer evm = .ok after) : after.output = .empty :=
   output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation_of_unvouched hcode
@@ -212,14 +213,14 @@ theorem output_checkSignerCode_of_isEcdsaDisabledDelegation_of_unvouched {fork :
 
 /-- The check that ECRECOVER runs from Hegotá keeps the address when the signer vouches for a call.
 
-The signer holds a non-zero word at the slot of the call in its own transient storage.
+The signer holds a non-zero word at the slot of the call in its own vouch storage.
 
 The frame must pay for the access to the signer and its code.
 
 The check then keeps the output, whatever the code of the signer, an indicator of EIP-7851 too. -/
 theorem output_checkSignerCode_of_vouched {fork : Fork} {Meter : Type} [GasMeter Meter]
     {signer : Address} {evm after : Evm fork Meter}
-    (vouched : evm.state.getTransientStorage signer
+    (vouched : evm.state.getVouchStorage signer
       (Precompiles.Ecrecover.vouchSlot evm.message.data) ≠ 0)
     (enough : ∃ gas, GasMeter.charge evm.gas
       (externalBaseCost fork (accessAddress evm signer).1) = .ok gas)
@@ -251,7 +252,7 @@ theorem output_checkSignerCode_of_vouched {fork : Fork} {Meter : Type} [GasMeter
       · split at h
         · cases h
           exact hm
-        · -- The read of the account keeps the transient storage, which holds the vouch.
+        · -- The account read preserves every vouch.
           rename_i hnot
           rw [← hs] at vouched
           exact absurd vouched hnot
@@ -270,7 +271,7 @@ theorem output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_o
     (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
     (hne : code.isEmpty = false)
     (hv : isValidDelegation code = false)
-    (unvouched : evm.state.getTransientStorage signer
+    (unvouched : evm.state.getVouchStorage signer
       (Precompiles.Ecrecover.vouchSlot evm.message.data) = 0)
     (h : runPrecompile fork 0x01 evm = .ok (some after)) : after.output = .empty := by
   unfold runPrecompile at h
@@ -311,7 +312,7 @@ theorem output_runPrecompile_ecrecover_of_isEcdsaDisabledDelegation_of_unvouched
       (Precompiles.Ecrecover.compute evm.message.data) = some signer)
     (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
     (hd : isEcdsaDisabledDelegation code = true)
-    (unvouched : evm.state.getTransientStorage signer
+    (unvouched : evm.state.getVouchStorage signer
       (Precompiles.Ecrecover.vouchSlot evm.message.data) = 0)
     (h : runPrecompile fork 0x01 evm = .ok (some after)) : after.output = .empty :=
   output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_unvouched hfork
@@ -336,7 +337,7 @@ theorem output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_o
     (reach : RunReaches fork Meter start evm)
     (hstep : step fork evm = .ok (.child caller message resume))
     (entered : Entered fork message caller.state substate entry entrySubstate)
-    (unvouched : start.state.getTransientStorage signer
+    (unvouched : start.state.getVouchStorage signer
       (Precompiles.Ecrecover.vouchSlot message.data) = 0)
     (hsigner : Precompiles.Ecrecover.outputSigner
       (Precompiles.Ecrecover.compute message.data) = some signer)
@@ -347,12 +348,12 @@ theorem output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_o
       .ok (some after)) :
     after.output = .empty := by
   have hunv :
-      entry.getTransientStorage signer (Precompiles.Ecrecover.vouchSlot message.data) = 0 :=
-    (getTransientStorage_entered entered signer
+      entry.getVouchStorage signer (Precompiles.Ecrecover.vouchSlot message.data) = 0 :=
+    (getVouchStorage_entered entered signer
       (Precompiles.Ecrecover.vouchSlot message.data)).trans
-      ((getTransientStorage_step_child hstep (away _ reach)
+      ((getVouchStorage_step_child hstep (away _ reach)
         (Precompiles.Ecrecover.vouchSlot message.data)).trans
-        ((reach.getTransientStorage_eq_of_away away
+        ((reach.getVouchStorage_eq_of_away away
           (Precompiles.Ecrecover.vouchSlot message.data)).trans unvouched))
   exact output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_unvouched
     (evm := startFrame message entry entrySubstate meter) hfork hsigner hcode hne hv hunv h
@@ -373,7 +374,7 @@ theorem output_runPrecompile_ecrecover_of_isEcdsaDisabledDelegation_of_runsAway
     (reach : RunReaches fork Meter start evm)
     (hstep : step fork evm = .ok (.child caller message resume))
     (entered : Entered fork message caller.state substate entry entrySubstate)
-    (unvouched : start.state.getTransientStorage signer
+    (unvouched : start.state.getVouchStorage signer
       (Precompiles.Ecrecover.vouchSlot message.data) = 0)
     (hsigner : Precompiles.Ecrecover.outputSigner
       (Precompiles.Ecrecover.compute message.data) = some signer)

@@ -106,7 +106,9 @@ def addedOpcodes : List (UInt8 × Fork) :=
     -- TXTRACE and EVENTDATACOPY, EIP-7906
     (0xb6, .provisional), (0xb7, .provisional),
     -- SETSELFDELEGATE, EIP-7851
-    (0xa7, .hegota)]
+    (0xa7, .hegota),
+    -- VOUCH, EIP-8565
+    (0xa5, .hegota)]
 
 /-- Each opcode is from the fork that its EIP gives, or from Frontier when it has no such EIP. -/
 theorem since_eq_addedOpcodes (op : Op) :
@@ -117,6 +119,14 @@ theorem since_eq_addedOpcodes (op : Op) :
 theorem ofByte_slotnum (fork : Fork) :
     ofByte fork 0x4b = if .glamsterdam ≤ fork then some .slotnum else none := by
   have hd : decode 0x4b = some .slotnum := rfl
+  unfold ofByte
+  rw [hd]
+  split <;> simp_all [since, Option.filter]
+
+/-- EIP-8565 assigns byte `0xa5` to VOUCH from Hegotá. -/
+theorem ofByte_vouch (fork : Fork) :
+    ofByte fork 0xa5 = if .hegota ≤ fork then some .vouch else none := by
+  have hd : decode 0xa5 = some .vouch := rfl
   unfold ofByte
   rw [hd]
   split <;> simp_all [since, Option.filter]

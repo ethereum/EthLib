@@ -7,7 +7,7 @@ public import EthLib.Execution.Proofs.Evm.Instructions.Static
 
 Most instructions change a frame only by pops, pushes, accesses, records of reads and charges.
 
-A few also write transient storage or append a log.
+A few also write transient storage, set a vouch or append a log.
 
 A relation of two frames may hold of each of these parts, and be transitive.
 
@@ -15,7 +15,7 @@ Then it holds of each instruction of the stack, of the program counter and of me
 
 So it does of each read of the environment or of another account, and of SLOAD.
 
-So it does of TLOAD, TSTORE, each LOG, RETURN and the step before REVERT.
+So it does of TLOAD, TSTORE, VOUCH, each LOG, RETURN and the step before REVERT.
 
 It also holds of each instruction of a frame transaction but APPROVE.
 -/
@@ -52,6 +52,9 @@ structure ChargeRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop wh
   /-- A write of transient storage keeps the relation. -/
   tstore : ∀ (evm : Evm fork Meter) (address : Address) (key : Bytes32) (value : U256),
     R evm { evm with state := evm.state.setTransientStorage address key value }
+  /-- A write to vouch storage at any address keeps the relation. -/
+  vouch : ∀ (evm : Evm fork Meter) (address : Address) (key : Bytes32) (value : U256),
+    R evm { evm with state := evm.state.setVouchStorage address key value }
   /-- A log appended to both lists of logs keeps the relation. -/
   log : ∀ (evm : Evm fork Meter) (log : Blocks.Log),
     R evm { evm with
@@ -651,7 +654,7 @@ theorem sloadStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
       (rules.trans (rules.chargeGas_keeps h2)
         (rules.trans (rules.recordStorageRead_keeps _ _ _) (rules.pushWord_keeps h3)))))
 
-/-! ## The instructions of transient storage -/
+/-! ## Transient and vouch storage -/
 
 /-- TLOAD keeps the relation. -/
 theorem tloadStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
@@ -675,7 +678,19 @@ theorem tstoreStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
     exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
       (rules.trans (rules.chargeGas_keeps h3) (rules.tstore _ _ _ _))))
 
-/-- TLOAD and TSTORE keep the relation. -/
+/-- VOUCH keeps the relation. -/
+theorem vouchStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
+    (h : vouchStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · cases h
+  · cases h
+    exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+      (rules.trans (rules.chargeGas_keeps h3) (rules.vouch _ _ _ _))))
+
+/-- TLOAD, TSTORE and VOUCH keep the relation. -/
 theorem transientStorageStep_keeps (rules : ChargeRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter}
@@ -693,6 +708,12 @@ theorem transientStorageStep_keeps (rules : ChargeRules R) {op : Op}
     · simp only [Option.some.injEq] at hf
       subst hf
       exact rules.tstoreStep_keeps h
+    · cases hf
+  case vouch =>
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      exact rules.vouchStep_keeps h
     · cases hf
 
 /-! ## The LOG instructions -/

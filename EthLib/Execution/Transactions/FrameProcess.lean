@@ -449,7 +449,9 @@ def runFrames (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
     -- A `SENDER` frame needs the approval of execution.
     if frame.mode = .sender ∧ !loop.run.st.senderApproved then
       throw (.invalid (.senderNotApproved index))
-    -- The transient storage goes between frames.
+    -- EIP-8141 clears transient storage between frames.
+    --
+    -- EIP-8565 keeps vouch storage across frames.
     let run := { loop.run with state := { loop.run.state with transientStorage := ∅ } }
     let outcome ← (executeFrame fork blockEnv env gasPrice precompiles index frame run).mapError
       .aborted

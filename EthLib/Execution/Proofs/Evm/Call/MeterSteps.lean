@@ -80,6 +80,7 @@ theorem toChargeRules (rules : MeterRules Q) :
     obtain ⟨_, hm, rfl⟩ := chargeGasAndMemory_eq_ok_iff.mp h
     exact rules.charge hm
   tstore _ _ _ _ := rules.refl _
+  vouch _ _ _ _ := rules.refl _
   log _ _ := rules.refl _
 
 /-! ## The parts of an instruction -/

@@ -242,14 +242,14 @@ private theorem fine_logOpStep [LawfulGasMeter Meter] {op : Op}
   simp only [logStep]
   fine
 
-/-- Each instruction of transient storage is fine. -/
+/-- Each instruction of transient or vouch storage is fine. -/
 private theorem fine_transientStorageStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : transientStorageStep fork op = some run) (evm : Evm fork Meter) :
     Fine (run evm) := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
     simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
-    simp only [tloadStep, tstoreStep] <;> fine
+    simp only [tloadStep, tstoreStep, vouchStep] <;> fine
 
 /-- Each instruction of storage is fine. -/
 private theorem fine_storageStep [LawfulGasMeter Meter] {op : Op}

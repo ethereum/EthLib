@@ -225,42 +225,44 @@ structure SameWrites (tx snapshot : TransactionState) : Prop where
   codeWrites : tx.codeWrites = snapshot.codeWrites
   storageClears : tx.storageClears = snapshot.storageClears
   transientStorage : tx.transientStorage = snapshot.transientStorage
+  /-- Rollback also restores the vouches that survived earlier frames. -/
+  vouchStorage : tx.vouchStorage = snapshot.vouchStorage
 
 /-- A restored snapshot has the writes of the snapshot. -/
 theorem sameWrites_restoreTxState (tx snapshot : TransactionState) :
     SameWrites (tx.restoreTxState snapshot) snapshot :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Same writes are reflexive. -/
 theorem SameWrites.refl (tx : TransactionState) : SameWrites tx tx :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Same writes are symmetric. -/
 theorem SameWrites.symm {a b : TransactionState} (h : SameWrites a b) : SameWrites b a :=
   ⟨h.accountWrites.symm, h.storageWrites.symm, h.codeWrites.symm, h.storageClears.symm,
-    h.transientStorage.symm⟩
+    h.transientStorage.symm, h.vouchStorage.symm⟩
 
 /-- Same writes are transitive. -/
 theorem SameWrites.trans {a b c : TransactionState} (hab : SameWrites a b)
     (hbc : SameWrites b c) : SameWrites a c :=
   ⟨hab.accountWrites.trans hbc.accountWrites, hab.storageWrites.trans hbc.storageWrites,
     hab.codeWrites.trans hbc.codeWrites, hab.storageClears.trans hbc.storageClears,
-    hab.transientStorage.trans hbc.transientStorage⟩
+    hab.transientStorage.trans hbc.transientStorage, hab.vouchStorage.trans hbc.vouchStorage⟩
 
 /-- Recording an account read keeps the writes. -/
 theorem SameWrites.recordAccountRead (tx : TransactionState) (address : Address) :
     SameWrites (tx.recordAccountRead address) tx :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Recording a storage read keeps the writes. -/
 theorem SameWrites.recordStorageRead (tx : TransactionState) (address : Address) (key : Bytes32) :
     SameWrites (tx.recordStorageRead address key) tx :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Copying reads from another transaction keeps the writes. -/
 theorem SameWrites.withReadsOf (tx other : TransactionState) :
     SameWrites (tx.withReadsOf other) tx :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Two states with the same writes and the same block read the same optional accounts. -/
 theorem SameWrites.getAccountOptional {tx snapshot : TransactionState}

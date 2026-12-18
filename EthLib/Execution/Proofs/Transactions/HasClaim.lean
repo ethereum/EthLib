@@ -182,7 +182,8 @@ private theorem runFrames_leading_proof {fork : Fork} {blockEnv : BlockEnvironme
             ⟨hsame.accountWrites.trans hwrites.accountWrites,
               hsame.storageWrites.trans hwrites.storageWrites,
               hsame.codeWrites.trans hwrites.codeWrites,
-              hsame.storageClears.trans hwrites.storageClears, hwrites.transientStorage⟩
+              hsame.storageClears.trans hwrites.storageClears, hwrites.transientStorage,
+              hsame.vouchStorage.trans hwrites.vouchStorage⟩
           obtain ⟨run0, state2, hrec⟩ :=
             runFrames_leading_proof rest (index + 1) _ run htail (by split <;> rfl)
               (by split <;> rfl) (by split <;> exact hnext)

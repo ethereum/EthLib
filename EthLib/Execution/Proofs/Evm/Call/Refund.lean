@@ -142,6 +142,9 @@ theorem frameStepRules_refundKept :
   tstore evm key value := .of_eq (stepRules_keepsPlain.tstore evm key value) rfl
     (nonceOrCodeSlots_setTransientStorage slotsOf_clearedSlots evm.state
       evm.message.currentTarget key value)
+  vouch evm key value := .of_eq (stepRules_keepsPlain.vouch evm key value) rfl
+    (nonceOrCodeSlots_setVouchStorage slotsOf_clearedSlots evm.state
+      evm.message.currentTarget key value)
   log log hs hsub hm hc := .of_eq (stepRules_keepsPlain.log log hs hsub hm hc)
     (by rw [hsub]) (by rw [hs])
   incrementNonce evm state hn h :=
@@ -700,6 +703,10 @@ private theorem frameStepRules_frameRefund :
       frameRefund_of (K.tstore evm key value) (C.tstore evm key value).1
         (C.tstore evm key value).2
         fun other => ((stepRules_keptOrWipedEmpty other).tstore evm key value).2
+    vouch := fun evm key value =>
+      frameRefund_of (K.vouch evm key value) (C.vouch evm key value).1
+        (C.vouch evm key value).2
+        fun other => ((stepRules_keptOrWipedEmpty other).vouch evm key value).2
     log := fun log hs hsub hm hc =>
       frameRefund_of (K.log log hs hsub hm hc) (C.log log hs hsub hm hc).1
         (C.log log hs hsub hm hc).2
@@ -1143,6 +1150,7 @@ private theorem frameStepRules_counterLe (hfork : fork < .istanbul) :
   static h := Int.le_of_eq h.refund.symm
   sstore _ _ _ _ _ _ := Int.le_add_of_nonneg_right (sstoreRefund_nonneg hfork _ _ _)
   tstore _ _ _ := Int.le_refl _
+  vouch _ _ _ := Int.le_refl _
   log _ _ hsub _ _ := by rw [CounterLe, hsub]
   incrementNonce _ _ _ _ := Int.le_refl _
   selfDelegate _ evm delegate _ _ _ _ := by

@@ -44,7 +44,7 @@ def stackWords (op : Op) (immediate : UInt8) : Option (Nat × Nat) :=
   | .pop | .jump | .selfdestruct => some (1, 0)
   -- EIP-7851 gives SETSELFDELEGATE one word in, the delegate, and none out: it ends the frame.
   | .setselfdelegate => some (1, 0)
-  | .mstore | .mstore8 | .sstore | .jumpi | .tstore | .«return» | .revert => some (2, 0)
+  | .mstore | .mstore8 | .sstore | .jumpi | .tstore | .vouch | .«return» | .revert => some (2, 0)
   | .calldatacopy | .codecopy | .returndatacopy | .mcopy => some (3, 0)
   | .extcodecopy => some (4, 0)
   -- DUP(n + 1) copies the item at depth `n + 1`, counted from 1, on top.
@@ -166,6 +166,7 @@ def constantGas (fork : Fork) (op : Op) : Nat :=
   | .jumpdest => OPCODE_JUMPDEST
   | .tload => OPCODE_TLOAD
   | .tstore => OPCODE_TSTORE
+  | .vouch => OPCODE_VOUCH
   | .mcopy => OPCODE_MCOPY_BASE
   -- EIP-3855 prices PUSH0 as `G_base`, below the other pushes.
   | .push n => if n = 0 then OPCODE_PUSH0 else OPCODE_PUSH

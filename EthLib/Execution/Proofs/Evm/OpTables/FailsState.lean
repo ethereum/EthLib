@@ -177,6 +177,21 @@ theorem tstoreStep_fails {evm : Evm fork Meter} {e : EvmError} (h : tstoreStep e
     exact .writeInStaticContext
   · cases h
 
+/-- VOUCH fails by its tables. -/
+theorem vouchStep_fails {evm : Evm fork Meter} {e : EvmError} (h : vouchStep evm = .error e) :
+    FailsByTables 2 0 evm e := by
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+  · exact .pop (.refl _) h
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e2⟩, -, h⟩
+  · exact .pop (popWord_moves h1) h
+  rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
+  · rw [chargeGas_eq_error h]
+    exact .outOfGas
+  split at h
+  · cases h
+    exact .writeInStaticContext
+  · cases h
+
 /-! ## Logs -/
 
 omit [LawfulGasMeter Meter] in
@@ -303,6 +318,7 @@ theorem instruction_fails {op : Op} {run : Evm fork Meter → Except EvmError (E
       obtain ⟨rfl, rfl⟩ := hw
     · exact tloadStep_fails h
     · exact tstoreStep_fails h
+    · exact vouchStep_fails h
   rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf

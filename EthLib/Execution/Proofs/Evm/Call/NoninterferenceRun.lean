@@ -1004,8 +1004,8 @@ private theorem checkSignerCode_agrees {signer : Address} {b1 b2 : Evm fork Mete
           (s.recordAccountRead signer) := by
         rw [hpaid]
         exact hrel.state.recordAccountRead signer
-      -- Both states hold the same transient storage, so the vouch reads the same word.
-      have hvouch := hagree.getTransientStorage_eq signer
+      -- Both states hold the same vouch storage, so the vouch reads the same word.
+      have hvouch := hagree.getVouchStorage_eq signer
         (Precompiles.Ecrecover.vouchSlot b1.message.data)
       split at h
       · rename_i hd

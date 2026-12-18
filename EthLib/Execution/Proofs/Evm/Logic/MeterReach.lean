@@ -582,6 +582,7 @@ private theorem transientStorageStep_bridges {op : Op} (supported : meterSupport
     | trivial
     | with_reducible exact tloadStep_bridge
     | with_reducible exact tstoreStep_bridge
+    | with_reducible exact vouchStep_bridge
 
 private theorem logOpStep_bridges {op : Op} (supported : meterSupported op = true) :
     Bridges (fork := fork) (opWidth op) (logOpStep op) (logOpStep op) := by

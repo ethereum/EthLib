@@ -104,6 +104,7 @@ theorem potentialKept_chargeRules [LawfulGasMeter Meter] :
     simp only [framePotential, size_memoryExtend]
     omega
   tstore _ _ _ _ := potentialKept_of_memory rfl (Nat.le_refl _)
+  vouch _ _ _ _ := potentialKept_of_memory rfl (Nat.le_refl _)
   log _ _ := potentialKept_of_memory rfl (Nat.le_refl _)
 
 /-- APPROVE pays the growth of memory, then holds no more gas, whether it approves or reverts. -/

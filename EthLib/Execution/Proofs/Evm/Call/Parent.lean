@@ -61,6 +61,7 @@ theorem stepRules_parent :
   static h := h.parent
   sstore _ _ _ _ h _ := TransactionState.parent_setStorage h
   tstore _ _ _ := rfl
+  vouch _ _ _ := rfl
   log _ hs _ _ _ := by rw [hs]
   selfdestruct _ _ h := parent_finishSelfdestruct h
   incrementNonce _ _ _ h := TransactionState.parent_incrementNonce h

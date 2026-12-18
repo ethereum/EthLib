@@ -84,6 +84,7 @@ theorem stepRules_noPendingAt (hyp : CodeHyp code)
     ((congrArg TransactionState.pendingCode h.tracker.rest).trans rfl)
   sstore _ _ _ _ h _ s := s.of_holds (HoldsCode.of_setStorage h) (pendingCode_setStorage h)
   tstore _ _ _ s := s.of_keepsAt (.of_eq rfl (fun _ => rfl) rfl) rfl
+  vouch _ _ _ s := s.of_keepsAt (.of_eq rfl (fun _ => rfl) rfl) rfl
   log _ hs _ _ _ := by rw [hs]; exact id
   selfdestruct _ _ h s := s.of_keepsAt (by
     obtain ⟨⟨-, st, hst⟩, rfl⟩ := finishSelfdestruct_steps h

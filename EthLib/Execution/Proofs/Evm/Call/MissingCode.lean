@@ -293,14 +293,14 @@ private theorem noMiss_logOpStep [LawfulGasMeter Meter] {op : Op}
   simp only [logStep]
   no_miss
 
-/-- Each instruction of transient storage has no missing code. -/
+/-- Each instruction of transient or vouch storage has no missing code. -/
 private theorem noMiss_transientStorageStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : transientStorageStep fork op = some run) (evm : Evm fork Meter) :
     NoMiss (run evm) := by
   cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
     simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
-    simp only [tloadStep, tstoreStep] <;> no_miss
+    simp only [tloadStep, tstoreStep, vouchStep] <;> no_miss
 
 /-- Each instruction of storage has no missing code. -/
 private theorem noMiss_storageStep [LawfulGasMeter Meter] {op : Op}

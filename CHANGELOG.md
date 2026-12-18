@@ -5421,6 +5421,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, the Hegotá fork adds [EIP-8565 VOUCH][vouch8565] at byte `0xa5`.
+  To vouch for a signature, run `VOUCH` as the signer with the value below the key on the stack.
+  The key is the Keccak-256 hash of the four recovery words, without a prefix.
+  A nonzero value sets the vouch and zero clears it.
+  A write costs 100 gas and fails in a static call.
+  A vouch lasts across successful frames of one transaction, and a rollback restores the earlier vouches.
+  ECRECOVER ignores TSTORE, including a write to the prefixed slot from EIP-8151.
+  In Lean, `TransactionState`, `SameTracker` and `SameWrites` gain a `vouchStorage` field.
+  Handle `Op.vouch` in opcode matches and supply a `vouch` case in `FrameStepRules` and `ChargeRules`.
+  `Ecrecover.VOUCH_PREFIX` is removed.
+  For the code-check and recovery theorems in `Proofs/Transactions/EcdsaDisabled.lean`, use `getVouchStorage` at the new `vouchSlot` in place of `getTransientStorage`.
+
+[vouch8565]: https://github.com/ethereum/EIPs/blob/b178fd67360d5bb959d84e14b53813dd93d3db71/EIPS/eip-8565.md#specification
+
 - In Lean and Python on the PQ branch, the leanSPHINCS protocol verifier of EIP-8141 takes the 160-bit scheme of lean-sphincs at `27c690a`, with the 40-byte public key and a 40-byte message in its claim ([#6716](https://github.com/ethereum/EthLib/pull/6716), closes [#6691](https://github.com/ethereum/EthLib/issues/6691), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Its input is 6854 bytes starting with `[40, 40]`, its proof is the 6772-byte signature, and it costs 23500 gas.
   The message is signed as it is, with no padding, so a zero 40-byte message signs the 40-byte signature hash.

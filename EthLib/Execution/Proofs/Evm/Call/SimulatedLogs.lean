@@ -60,6 +60,7 @@ private theorem stepRules_logsMatch (hfork : fork ≥ .glamsterdam) :
     exact hm
   sstore _ _ _ _ _ _ h := h
   tstore _ _ _ h := h
+  vouch _ _ _ h := h
   log _ _ hsub _ _ h := by
     unfold LogsMatch at h ⊢
     rw [hsub]

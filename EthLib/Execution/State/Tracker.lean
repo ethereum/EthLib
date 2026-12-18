@@ -129,7 +129,9 @@ structure TransactionState where
   storageClears : Std.ExtTreeSet Address
   /-- The transient storage of each address.
 
-  It lives for one transaction, as [EIP-1153][eip1153] specifies.
+  It resets between the frames of a frame transaction and at the end of a transaction.
+
+  [EIP-1153][eip1153] specifies transient storage.
 
   [eip1153]: https://eips.ethereum.org/EIPS/eip-1153#specification -/
   transientStorage : StorageMap
@@ -147,10 +149,19 @@ structure TransactionState where
 
   A rollback restores them. -/
   pendingCode : Std.ExtTreeMap Address Hash32
+  /-- The vouches of each account for ECRECOVER, from [EIP-8565][eip8565].
+
+  A new transaction or system call starts with no vouches.
+
+  They survive a change of frame, and a rollback restores them.
+
+  [eip8565]: https://github.com/ethereum/EIPs/blob/b178fd67360d5bb959d84e14b53813dd93d3db71/EIPS/eip-8565.md#vouch-storage
+  -/
+  vouchStorage : StorageMap
 
 /-- A transaction with no write yet, in a block. -/
 def TransactionState.ofBlock (block : BlockState) : TransactionState :=
-  ⟨block, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅⟩
+  ⟨block, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅⟩
 
 namespace TransactionState
 
@@ -239,6 +250,10 @@ def getPreStateAccount (tx : TransactionState) (address : Address) : Account :=
 def getTransientStorage (tx : TransactionState) (address : Address) (key : Bytes32) : U256 :=
   -- EIP-1153: the word at a key of the transient storage, 0 for a key never written.
   (tx.transientStorage.slot address key).getD 0
+
+/-- The value ECRECOVER checks after recovery, zero for an absent vouch. -/
+def getVouchStorage (tx : TransactionState) (address : Address) (key : Bytes32) : U256 :=
+  (tx.vouchStorage.slot address key).getD 0
 
 /-- Whether the address has an account. -/
 def accountExists (tx : TransactionState) (address : Address) : Bool :=
@@ -362,6 +377,15 @@ def setTransientStorage (tx : TransactionState) (address : Address) (key : Bytes
   -- A key at 0 reads as a key never written, so it is dropped.
   { tx with
     transientStorage := tx.transientStorage.insert address
+      (if value = 0 then slots.erase key else slots.insert key value) }
+
+/-- Set a vouch for one signature, or clear it with a zero value. -/
+def setVouchStorage (tx : TransactionState) (address : Address) (key : Bytes32)
+    (value : U256) : TransactionState :=
+  let slots := tx.vouchStorage.getD address ∅
+  -- EIP-8565 keeps vouches separate from both persistent and transient storage.
+  { tx with
+    vouchStorage := tx.vouchStorage.insert address
       (if value = 0 then slots.erase key else slots.insert key value) }
 
 /-- Change the account at an address by `f`, which may fail.

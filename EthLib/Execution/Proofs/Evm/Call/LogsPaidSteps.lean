@@ -170,7 +170,19 @@ theorem logs_tstoreStep {evm after : Evm fork Meter} (h : tstoreStep evm = .ok a
     exact (chargeGas_sameContext h3).logs.trans
       ((popWord_sameContext h2).logs.trans (popWord_sameContext h1).logs)
 
-/-- Each instruction of transient storage keeps the logs. -/
+/-- VOUCH keeps the logs. -/
+theorem logs_vouchStep {evm after : Evm fork Meter} (h : vouchStep evm = .ok after) :
+    after.substate.logs = evm.substate.logs := by
+  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · simp [throw, throwThe, MonadExceptOf.throw] at h
+  · cases h
+    exact (chargeGas_sameContext h3).logs.trans
+      ((popWord_sameContext h2).logs.trans (popWord_sameContext h1).logs)
+
+/-- Each instruction of transient or vouch storage keeps the logs. -/
 theorem logs_transientStorageStep {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : transientStorageStep fork op = some step) {evm after : Evm fork Meter}
@@ -179,6 +191,7 @@ theorem logs_transientStorageStep {op : Op}
     simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
   · exact (tloadStep_sameContext h).logs
   · exact logs_tstoreStep h
+  · exact logs_vouchStep h
 
 /-- RETURN and REVERT keep the logs. -/
 theorem logs_returnOpStep {op : Op} {step : Evm fork Meter → Except EvmError (Evm fork Meter)}

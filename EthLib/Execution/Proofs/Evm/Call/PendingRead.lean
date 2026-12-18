@@ -104,6 +104,7 @@ theorem stepRules_pendingRel : StepRules fork (PendingRel (fork := fork) (Meter 
     .of_state rfl (stepRules_readsLe.sstore evm key value state h hr)
       (TransactionState.pendingCode_setStorage h)
   tstore evm key value := .of_state rfl (stepRules_readsLe.tstore evm key value) rfl
+  vouch evm key value := .of_state rfl (stepRules_readsLe.vouch evm key value) rfl
   log _ hs _ hm _ := .of_state hm (by rw [hs]; exact .refl _) (by rw [hs])
   selfdestruct beneficiary refund h := .of_state (message_finishSelfdestruct h)
     (stepRules_readsLe.selfdestruct beneficiary refund h) (pendingCode_finishSelfdestruct h)

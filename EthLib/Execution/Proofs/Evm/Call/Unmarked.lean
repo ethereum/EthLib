@@ -61,6 +61,7 @@ theorem stepRules_unmarked (address : Address) :
   static h := ⟨fun hne => h.message ▸ hne, fun _ hx => h.toDelete ▸ hx⟩
   sstore _ _ _ _ _ _ := ⟨id, fun _ hx => hx⟩
   tstore _ _ _ := ⟨id, fun _ hx => hx⟩
+  vouch _ _ _ := ⟨id, fun _ hx => hx⟩
   log _ _ hsub hm _ := ⟨fun hne => hm ▸ hne, fun _ hx => by rw [hsub]; exact hx⟩
   -- SELFDESTRUCT marks for deletion at most the account that runs it.
   selfdestruct _ _ h := by

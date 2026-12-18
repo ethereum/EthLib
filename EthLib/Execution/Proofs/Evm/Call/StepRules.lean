@@ -10,7 +10,7 @@ Many facts about a message are relations between two frames, such as a block tha
 
 Most steps keep the state and the substate up to the records of their reads.
 
-Only a few writes change more: storage, transient storage, a log, SELFDESTRUCT, nonces, indicators.
+The exceptions include storage, transient words, vouches, logs, SELFDESTRUCT, nonces and indicators.
 
 A relation that holds of each of these holds of every step, every run and every message.
 -/
@@ -63,6 +63,10 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
   tstore : ∀ (evm : Evm fork Meter) (key : Bytes32) (value : U256),
     R evm (advance { evm with
       state := evm.state.setTransientStorage evm.message.currentTarget key value })
+  /-- A write to the executing account's vouch storage keeps the relation. -/
+  vouch : ∀ (evm : Evm fork Meter) (key : Bytes32) (value : U256),
+    R evm (advance { evm with
+      state := evm.state.setVouchStorage evm.message.currentTarget key value })
   /-- A step that appends a log keeps the relation.
 
   It must keep the message, the code and the state. -/
@@ -139,6 +143,7 @@ theorem stepRules_messageCode :
   static h := ⟨h.message, h.code⟩
   sstore _ _ _ _ _ _ := ⟨rfl, rfl⟩
   tstore _ _ _ := ⟨rfl, rfl⟩
+  vouch _ _ _ := ⟨rfl, rfl⟩
   log _ _ _ hm hc := ⟨hm, hc⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, code_finishSelfdestruct h⟩
   incrementNonce _ _ _ _ := ⟨rfl, rfl⟩
@@ -212,6 +217,18 @@ theorem tstoreStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
     exact rules.trans (rules.sameContext ((popWord_sameContext h1).trans
       ((popWord_sameContext h2).trans (chargeGas_sameContext h3)))) (rules.tstore _ _ _)
 
+/-- A successful VOUCH keeps the relation. -/
+theorem vouchStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
+    (h : vouchStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · simp [throw, throwThe, MonadExceptOf.throw] at h
+  · cases h
+    exact rules.trans (rules.sameContext ((popWord_sameContext h1).trans
+      ((popWord_sameContext h2).trans (chargeGas_sameContext h3)))) (rules.vouch _ _ _)
+
 /-- A successful SETSELFDELEGATE, which exists from Hegotá, keeps the relation. -/
 theorem setselfdelegateStep (rules : FrameStepRules fork R) {evm after : Evm fork Meter}
     (hfork : .hegota ≤ fork) (h : Evm.setselfdelegateStep fork evm = .ok after) : R evm after := by
@@ -261,6 +278,7 @@ theorem instruction_of_approveSince (rules : FrameStepRules fork R) {op : Op}
       simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
     · exact rules.sameContext (tloadStep_sameContext h)
     · exact rules.tstoreStep h
+    · exact rules.vouchStep h
   rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
@@ -654,6 +672,7 @@ theorem and {S : Evm fork Meter → Evm fork Meter → Prop} (r : StepRules fork
   sstore evm key value state h hr :=
     ⟨r.sstore evm key value state h hr, s.sstore evm key value state h hr⟩
   tstore evm key value := ⟨r.tstore evm key value, s.tstore evm key value⟩
+  vouch evm key value := ⟨r.vouch evm key value, s.vouch evm key value⟩
   log log hs hsub hm hc := ⟨r.log log hs hsub hm hc, s.log log hs hsub hm hc⟩
   selfdestruct beneficiary refund h :=
     ⟨r.selfdestruct beneficiary refund h, s.selfdestruct beneficiary refund h⟩

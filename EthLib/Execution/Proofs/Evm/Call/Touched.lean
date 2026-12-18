@@ -62,6 +62,7 @@ theorem stepRules_touchedLe (hfork : .paris ≤ fork) :
   static h x hx := h.touched ▸ hx
   sstore _ _ _ _ _ _ _ hx := hx
   tstore _ _ _ _ hx := hx
+  vouch _ _ _ _ hx := hx
   log _ _ hsub _ _ x hx := by rw [hsub] at hx; exact hx
   selfdestruct _ _ h x hx := touchedAccounts_finishSelfdestruct hfork h ▸ hx
   incrementNonce _ _ _ _ _ hx := hx

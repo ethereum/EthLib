@@ -13,9 +13,9 @@ Its key signs no transaction and no authorization of EIP-7702.
 
 [EIP-7851][eip7851] makes that final: no rule gives the key its authority back.
 
-ECRECOVER still returns the address for a signature that the account vouches for, by EIP-8151.
+Under [EIP-8565][eip8565], ECRECOVER can still return the address for a vouched signature.
 
-As EIP-8151 notes, only code that runs as the account writes that vouch.
+Only code that runs as the account can set the vouch.
 
 Three steps keep such an account at such an indicator:
 
@@ -29,6 +29,7 @@ Where each code is under its own hash, that fails only for an explicit collision
 
 A transaction and a block keep each account that holds an indicator, in their own files.
 
+[eip8565]: https://github.com/ethereum/EIPs/blob/b178fd67360d5bb959d84e14b53813dd93d3db71/EIPS/eip-8565.md#ecrecover
 [eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#specification
 -/
 

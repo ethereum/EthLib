@@ -76,6 +76,7 @@ theorem surplusKept_chargeRules : ChargeRules (fork := fork) SurplusKept where
     obtain ⟨-, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp hm
     exact ⟨rfl, le_rfl⟩
   tstore _ _ _ _ := ⟨rfl, le_rfl⟩
+  vouch _ _ _ _ := ⟨rfl, le_rfl⟩
   log _ _ := ⟨rfl, le_rfl⟩
 
 /-- A pop keeps the surplus. -/
@@ -171,7 +172,7 @@ theorem surplusKept_sloadStep {evm after : Evm fork StateGasMeter}
     (h : sloadStep evm = .ok after) : SurplusKept evm after :=
   surplusKept_chargeRules.sloadStep_keeps h
 
-/-- TLOAD and TSTORE keep the surplus. -/
+/-- TLOAD, TSTORE and VOUCH keep the surplus. -/
 theorem surplusKept_transientStorageStep {op : Op}
     {f : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
     {evm after : Evm fork StateGasMeter}

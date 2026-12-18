@@ -40,6 +40,7 @@ theorem stepRules_toDeleteLe : StepRules fork (ToDeleteLe (fork := fork) (Meter 
   static h x hx := h.toDelete ▸ hx
   sstore _ _ _ _ _ _ _ hx := hx
   tstore _ _ _ _ hx := hx
+  vouch _ _ _ _ hx := hx
   log _ _ hsub _ _ x hx := by rw [hsub]; exact hx
   selfdestruct _ _ h := by
     obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h

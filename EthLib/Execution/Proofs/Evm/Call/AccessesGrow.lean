@@ -32,6 +32,7 @@ theorem stepRules_accessesLe :
   static h := h.accesses
   sstore _ _ _ _ _ _ := ⟨fun _ h => h, fun _ _ h => h⟩
   tstore _ _ _ := .refl _
+  vouch _ _ _ := .refl _
   log _ _ hsub _ _ := by
     rw [hsub]
     exact ⟨fun _ h => h, fun _ _ h => h⟩

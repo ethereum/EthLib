@@ -300,6 +300,7 @@ theorem stepRules_supplyLe :
     SupplyLe.of_eq (TransactionState.supply_setStorage h)
       (TransactionState.createdAccounts_setStorage h)
   tstore _ _ _ := SupplyLe.of_eq rfl rfl
+  vouch _ _ _ := SupplyLe.of_eq rfl rfl
   log _ hs _ _ _ := by rw [hs]; exact SupplyLe.refl _
   -- Only SELFDESTRUCT can lower the supply.
   selfdestruct _ _ h := supplyLe_finishSelfdestruct h
@@ -321,6 +322,7 @@ theorem ordinaryStepRules_supply :
   static h := TransactionState.supply_eq_of_sameOutside h.state
   sstore _ _ _ _ h _ := TransactionState.supply_setStorage h
   tstore _ _ _ := rfl
+  vouch _ _ _ := rfl
   log _ hs _ _ _ := by rw [hs]
   incrementNonce _ _ _ h := TransactionState.supply_incrementNonce h
   selfDelegate _ evm delegate _ _ _ _ := by
@@ -371,6 +373,7 @@ theorem stepRules_supply_le :
   static h := (stepRules_supplyLe.static h).1
   sstore evm key value state h hr := (stepRules_supplyLe.sstore evm key value state h hr).1
   tstore evm key value := (stepRules_supplyLe.tstore evm key value).1
+  vouch evm key value := (stepRules_supplyLe.vouch evm key value).1
   log log hs hsub hm hc := (stepRules_supplyLe.log log hs hsub hm hc).1
   selfdestruct beneficiary refund h := (stepRules_supplyLe.selfdestruct beneficiary refund h).1
   incrementNonce evm state hn h := (stepRules_supplyLe.incrementNonce evm state hn h).1

@@ -81,6 +81,7 @@ public import EthLib.Execution.Proofs.Transactions.TransactionDiffRollback
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Transactions.Unsigned
 public import EthLib.Execution.Proofs.Transactions.Validity
+public import EthLib.Execution.Proofs.Transactions.Vouch
 
 /-!
 # `EthLib.Execution.Proofs.Transactions`
