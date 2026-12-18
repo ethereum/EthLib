@@ -61,10 +61,11 @@ structure State (F G₁ M : Type) where
   key : Security.State F G₁
 
 /-- The empty state, at the start of the game. -/
-def State.init : State F G₁ M := ⟨Security.State.init, Security.State.init⟩
+def State.init : State F G₁ M := { msg := Security.State.init, key := Security.State.init }
 
 /-- The state after the hash of the honest key `pk` with scalar `s`, the first key hash call. -/
-def State.withKey (pk : G₁) (s : F) : State F G₁ M := ⟨Security.State.init, ⟨[(pk, s)], [], 1⟩⟩
+def State.withKey (pk : G₁) (s : F) : State F G₁ M :=
+  { msg := Security.State.init, key := { table := [(pk, s)], signed := [], calls := 1 } }
 
 variable [DecidableEq M] [DecidableEq G₁] [CommRing F] [SampleableType F]
   [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]

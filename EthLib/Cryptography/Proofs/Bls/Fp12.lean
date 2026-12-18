@@ -175,10 +175,10 @@ It equals `a * conjugate a`, and it is the denominator of the library's inverse.
 -/
 def norm (a : Fp12) : Fp6 := a.c0 * a.c0 - (a.c1 * a.c1).mulByV
 
-theorem mul_conjugate (a : Fp12) : a * a.conjugate = ⟨norm a, 0⟩ := by
+theorem mul_conjugate (a : Fp12) : a * a.conjugate = { c0 := norm a, c1 := 0 } := by
   apply ext <;> simp [norm] <;> ring
 
-theorem conjugate_mul_self (a : Fp12) : a.conjugate * a = ⟨norm a, 0⟩ := by
+theorem conjugate_mul_self (a : Fp12) : a.conjugate * a = { c0 := norm a, c1 := 0 } := by
   rw [Fp12.mul_comm, mul_conjugate]
 
 private theorem norm_mul_aux (a0 a1 b0 b1 v : Fp6) :
@@ -251,10 +251,10 @@ private theorem mul_inverse_c1_aux (a0 a1 invN : Fp6) :
   ring
 
 private theorem inverse_eq (a : Fp12) :
-    a.inverse = ⟨a.c0 * (norm a).inverse, -(a.c1 * (norm a).inverse)⟩ := rfl
+    a.inverse = { c0 := a.c0 * (norm a).inverse, c1 := -(a.c1 * (norm a).inverse) } := rfl
 
 private theorem mul_inverse_aux (a : Fp12) (invN : Fp6) (h : norm a * invN = 1) :
-    a * ⟨a.c0 * invN, -(a.c1 * invN)⟩ = 1 := by
+    a * { c0 := a.c0 * invN, c1 := -(a.c1 * invN) } = 1 := by
   have hnorm : (a.c0 * a.c0 - a.c1 * a.c1 * Fp6.v) * invN = 1 := by
     simpa only [norm, Fp6.mulByV_eq] using h
   refine ext ?_ ?_

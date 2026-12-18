@@ -58,10 +58,13 @@ def embedKeyHash (g₂ Y : G₂) (pk x : G₁) : StateT (State F G₁ M) ProbCom
   match lookup x st.key.table with
   | some (_, s) =>
     pure (keyAnswer g₂ Y pk x s,
-      { st with key := ⟨st.key.table, st.key.signed, st.key.calls + 1⟩ })
+      { st with key :=
+        { table := st.key.table, signed := st.key.signed, calls := st.key.calls + 1 } })
   | none =>
     (fun s => (keyAnswer g₂ Y pk x s,
-      { st with key := ⟨st.key.table ++ [(x, s)], st.key.signed, st.key.calls + 1⟩ })) <$>
+      { st with key := { table := st.key.table ++ [(x, s)]
+                         signed := st.key.signed
+                         calls := st.key.calls + 1 } })) <$>
       ($ᵗ F)
 
 /-- The oracles of the reduction, for the honest key `pk` and the guess `j`. -/
@@ -114,7 +117,10 @@ The scalar of every key other than `pk` is divided by `z`.
 
 This is meant for `z ≠ 0`; at `z = 0` those scalars become 0. -/
 def projectState (pk : G₁) (j : ℕ) (z : F) (st : State F G₁ M) : State F G₁ M :=
-  ⟨shiftState z j st.msg, ⟨scaleKeys pk z⁻¹ st.key.table, st.key.signed, st.key.calls⟩⟩
+  { msg := shiftState z j st.msg
+    key := { table := scaleKeys pk z⁻¹ st.key.table
+             signed := st.key.signed
+             calls := st.key.calls } }
 
 omit [SampleableType F] in
 /-- The scaling keeps every position, and scales the scalar of a key other than `pk`. -/

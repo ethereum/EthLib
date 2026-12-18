@@ -220,7 +220,9 @@ def isoMapG1 (xp yp : F) : G1 F :=
   -- §6.6.3: a zero denominator MUST return the identity point on `E`.
   if BaseField.isZero xDen || BaseField.isZero yDen then G1.zero
   -- `x = x_num / x_den` and `y = y' * y_num / y_den`.
-  else ⟨xNum * BaseField.inverse xDen, yp * yNum * BaseField.inverse yDen, BaseField.one⟩
+  else { x := xNum * BaseField.inverse xDen
+         y := yp * yNum * BaseField.inverse yDen
+         z := BaseField.one }
 
 /-- `h_eff` for G1, from RFC 9380 §8.8.1. -/
 def H_EFF_G1 : Nat := 0xd201000000010001

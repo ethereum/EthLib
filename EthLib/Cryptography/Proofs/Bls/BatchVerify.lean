@@ -77,8 +77,9 @@ private def Decoded (s : SignatureSet) (R : G2) (xP : G1) (Q : G2) (c a b : Fr) 
 
 /-- A signature set either fails to decode for every scalar, or decodes to representatives. -/
 private theorem decode_cases (pk : BLSPubkey) (msg : ByteArray) (sig : BLSSignature) :
-    ((∀ r, ∃ e, weightedSet (⟨pk, msg, sig⟩, r) = .error e) ∧ verify pk msg sig = false) ∨
-      ∃ R xP Q c a b, Decoded ⟨pk, msg, sig⟩ R xP Q c a b := by
+    ((∀ r, ∃ e, weightedSet ({ pubkey := pk, message := msg, signature := sig }, r) = .error e) ∧
+        verify pk msg sig = false) ∨
+      ∃ R xP Q c a b, Decoded { pubkey := pk, message := msg, signature := sig } R xP Q c a b := by
   -- The hash of any message under the message tag succeeds, in the subgroup.
   obtain ⟨Q, hQ, hQv, hQs⟩ := HashToCurve.hashToG2_total_inSubgroup msg DST DST_size_ne_zero
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hQv).mp hQs

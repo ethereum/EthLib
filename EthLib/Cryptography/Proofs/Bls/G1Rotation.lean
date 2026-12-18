@@ -50,9 +50,10 @@ theorem embed_injective : Function.Injective embed :=
   ShortWeierstrass.scaledHom_injective _ _ _
 
 /-- The rotation of an affine point is the inclusion of the point `(β * x, y)`. -/
-theorem rotate_toPoint {x y x' : Fp} (hv : Valid ⟨x, y, Fp.one⟩) (hv' : Valid ⟨x', y, Fp.one⟩)
+theorem rotate_toPoint {x y x' : Fp} (hv : Valid { x, y, z := Fp.one })
+    (hv' : Valid { x := x', y, z := Fp.one })
     (hx : Fp.toZMod x' = betaZ * Fp.toZMod x) :
-    rotate (toPoint ⟨x, y, Fp.one⟩) = embed (toPoint ⟨x', y, Fp.one⟩) := by
+    rotate (toPoint { x, y, z := Fp.one }) = embed (toPoint { x := x', y, z := Fp.one }) := by
   have hb : fpToFp12 betaZ ^ 3 = 1 := by rw [← map_pow, betaZ_cube, map_one]
   have hr (a : Fp) : rep ⟨a, y, Fp.one⟩ = ![Fp.toZMod a, Fp.toZMod y, 1] := by
     show ![Fp.toZMod a, Fp.toZMod y, Fp.toZMod Fp.one] = _
@@ -158,7 +159,8 @@ theorem sum_zero_cert {P Q R : G1} (hp : Valid P) (hq : Valid Q) (hr : Valid R)
   exact (isInfinity_eq_true_iff_toPoint_eq_zero (valid_add (valid_add hp hq) hr)).mp hc
 
 /-- A point with `z = 1` is not the identity. -/
-theorem toPoint_ne_zero {x y : Fp} (hv : Valid ⟨x, y, Fp.one⟩) : toPoint ⟨x, y, Fp.one⟩ ≠ 0 :=
+theorem toPoint_ne_zero {x y : Fp} (hv : Valid { x, y, z := Fp.one }) :
+    toPoint { x, y, z := Fp.one } ≠ 0 :=
   fun h => Bool.noConfusion ((isInfinity_eq_true_iff_toPoint_eq_zero hv).mpr h)
 
 /-- A point `P` of prime order `q` and its rotation `Q` are independent. -/
@@ -168,26 +170,27 @@ theorem not_nsmul_of_rotation
     -- The coordinates of `P = (x, y)`, `Q = (bx, y)` and `R = (bbx, y)`.
     {x y bx bbx : Fp}
     -- The point `P` is valid.
-    (hp : Valid ⟨x, y, Fp.one⟩)
+    (hp : Valid { x, y, z := Fp.one })
     -- The point `Q` is valid.
-    (hq' : Valid ⟨bx, y, Fp.one⟩)
+    (hq' : Valid { x := bx, y, z := Fp.one })
     -- The point `R` is valid.
-    (hr : Valid ⟨bbx, y, Fp.one⟩)
+    (hr : Valid { x := bbx, y, z := Fp.one })
     -- The point `Q` is the rotation of `P`: `bx = β x`.
     (hbx : Fp.toZMod bx = betaZ * Fp.toZMod x)
     -- The point `R` is the rotation of `Q`: `bbx = β bx`.
     (hbbx : Fp.toZMod bbx = betaZ * Fp.toZMod bx)
     -- The point `P` has order dividing `q`.
-    (hP : q • toPoint ⟨x, y, Fp.one⟩ = 0)
+    (hP : q • toPoint { x, y, z := Fp.one } = 0)
     -- The three points sum to zero.
-    (hsum : toPoint ⟨x, y, Fp.one⟩ + toPoint ⟨bx, y, Fp.one⟩ + toPoint ⟨bbx, y, Fp.one⟩ = 0)
+    (hsum : toPoint { x, y, z := Fp.one } + toPoint { x := bx, y, z := Fp.one }
+        + toPoint { x := bbx, y, z := Fp.one } = 0)
     -- No `i` below `q` both is a root of `1 + i + i^2` modulo `q` and has `Q = [i] P`.
     (hroots : ∀ i < q, q ∣ 1 + i + i * i →
-      toPoint ⟨bx, y, Fp.one⟩ ≠ i • toPoint ⟨x, y, Fp.one⟩)
+      toPoint { x := bx, y, z := Fp.one } ≠ i • toPoint { x, y, z := Fp.one })
     -- Any `i` below `q`.
     (i : Fin q) :
     -- The point `Q` is not `[i] P`.
-    toPoint ⟨bx, y, Fp.one⟩ ≠ i.val • toPoint ⟨x, y, Fp.one⟩ := by
+    toPoint { x := bx, y, z := Fp.one } ≠ i.val • toPoint { x, y, z := Fp.one } := by
   intro he
   have : Fact q.Prime := ⟨hq⟩
   have hd := addOrderOf_dvd_of_nsmul_eq_zero (nsmul_eq_zero_of_rotation embed rotate

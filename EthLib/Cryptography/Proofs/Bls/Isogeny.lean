@@ -49,7 +49,8 @@ def isoMapG2 {F : Type} [BaseField F] (xp yp : Fp2 F) : G2 F :=
   -- `y_den = x'^3 + k_(4,2) * x'^2 + k_(4,1) * x' + k_(4,0)`.
   let yDen := xp3 + k42 * xp2 + k41 * xp + k40
   -- `x = x_num / x_den` and `y = y' * y_num / y_den`, as the affine point with `Z = 1`.
-  if xDen.isZero || yDen.isZero then G2.zero else ⟨xNum / xDen, yp * yNum / yDen, Fp2.one⟩
+  if xDen.isZero || yDen.isZero then G2.zero else
+      { x := xNum / xDen, y := yp * yNum / yDen, z := Fp2.one }
 
 end Affine
 
@@ -148,7 +149,7 @@ private theorem yDen_eq_spec (x : Fp2) :
 A missing point is the identity point, and a pair is the affine point with those coordinates. -/
 def Affine.pointOfModel : Option (Fp2 × Fp2) → G2
   | none => G2.zero
-  | some (a, b) => ⟨a, b, Fp2.one⟩
+  | some (a, b) => { x := a, y := b, z := Fp2.one }
 
 /-- The isogeny as written is the map of the model of RFC 9380 Appendix E.3. -/
 theorem Affine.isoMapG2_eq_spec (x y : Fp2) :
@@ -242,7 +243,8 @@ private theorem d_ne_zero {x y : Fp2} (h : y * y = swuG x) : d x ≠ 0 := by
 
 -- Off the pole, the isogeny gives the affine point of its rational map.
 private theorem isoMapG2_eq {x y : Fp2} (hd : d x ≠ 0) :
-    Affine.isoMapG2 x y = ⟨xn x / (9 * (d x) ^ 2), y * yn x / (27 * (d x) ^ 3), Fp2.one⟩ := by
+    Affine.isoMapG2 x y =
+        { x := xn x / (9 * (d x) ^ 2), y := y * yn x / (27 * (d x) ^ 3), z := Fp2.one } := by
   have h2 : ((d x) ^ 2).isZero = false :=
     Bool.eq_false_iff.mpr fun h => pow_ne_zero 2 hd (Fp2.isZero_iff.mp h)
   have h3 : ((d x) ^ 3).isZero = false :=
@@ -258,7 +260,8 @@ private theorem isoMapG2_eq {x y : Fp2} (hd : d x ≠ 0) :
 Its denominators never vanish on `E'`, so it never returns the identity there.
 -/
 theorem Affine.isoMapG2_curve_eq {x y : Fp2} (h : y * y = swuG x) :
-    ∃ a b, Affine.isoMapG2 x y = ⟨a, b, Fp2.one⟩ ∧ b * b = a * a * a + G2.bTwist := by
+    ∃ a b, Affine.isoMapG2 x y = { x := a, y := b, z := Fp2.one } ∧
+      b * b = a * a * a + G2.bTwist := by
   -- The model sends the point to a point of `y^2 = x^3 + 4 (1 + I)`.
   obtain ⟨a, b, model, curve⟩ := Rfc9380Iso.isoMap_curve Fp2.i_sq (curve_spec h) (ne_pole h)
   refine ⟨a, b, by rw [Affine.isoMapG2_eq_spec, model]; rfl, ?_⟩

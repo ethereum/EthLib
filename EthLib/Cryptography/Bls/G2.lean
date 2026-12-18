@@ -53,7 +53,7 @@ def generatorY1 : Nat :=
 
 /-- Affine generator of G2, embedded with `z = 1`. -/
 def generator : G2 F :=
-  ⟨Fp2.ofNats generatorX0 generatorX1, Fp2.ofNats generatorY0 generatorY1, Fp2.one⟩
+  { x := Fp2.ofNats generatorX0 generatorX1, y := Fp2.ofNats generatorY0 generatorY1, z := Fp2.one }
 
 /-- The constant `b' = 4·(1 + i)` defining the G2 curve. -/
 def bTwist : Fp2 F := Fp2.ofNats 4 4
@@ -72,12 +72,12 @@ The source is RFC 9380, Appendix G.3.
 
 /-- `c1_psi = 1 / (1 + I)^((p − 1) / 3)`. -/
 def c1Psi : Fp2 F :=
-  let oneI : Fp2 F := ⟨BaseField.one, BaseField.one⟩
+  let oneI : Fp2 F := { c0 := BaseField.one, c1 := BaseField.one }
   (Fp2.powNat oneI ((Fp.modulus - 1) / 3)).inverse
 
 /-- `c2_psi = 1 / (1 + I)^((p − 1) / 2)`. -/
 def c2Psi : Fp2 F :=
-  let oneI : Fp2 F := ⟨BaseField.one, BaseField.one⟩
+  let oneI : Fp2 F := { c0 := BaseField.one, c1 := BaseField.one }
   (Fp2.powNat oneI ((Fp.modulus - 1) / 2)).inverse
 
 /-- `psi(x, y) = (c1_psi · frobenius(x), c2_psi · frobenius(y))`, RFC 9380, Appendix G.3. -/
@@ -97,7 +97,7 @@ def psi (P : G2 F) : G2 F :=
     -- Steps 2, 4 and 5: the denominators `Z^2` and `Z^3` map to those powers of `frobenius(Z)`.
     --
     -- So the result keeps the Jacobian form, with `frobenius(Z)`.
-    ⟨qx, qy, P.z.conjugate⟩
+    { x := qx, y := qy, z := P.z.conjugate }
 
 end G2
 

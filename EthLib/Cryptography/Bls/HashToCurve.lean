@@ -195,7 +195,7 @@ def elementsFromUniform (uniform : ByteArray) (count : Nat) : Vector (Fp2 F) cou
     -- Step 8: `u_i = (e_0, e_1)`, the element `e_0 + e_1 * I`.
     --
     -- Step 9 returns `(u_0, ..., u_(count - 1))`, the vector that this builds.
-    ⟨c0, c1⟩
+    { c0, c1 }
 
 /-- The hash to the field of [RFC 9380 §5.2][h2f]: `count` elements of `Fp2` from the message.
 
@@ -242,13 +242,13 @@ The constants are those of the suite `BLS12381G2_XMD:SHA-256_SSWU_RO_`, [§8.8.2
 
 [suite]: https://www.rfc-editor.org/rfc/rfc9380#section-8.8.2
 -/
-def Z : Fp2 F := ⟨-(BaseField.ofNat 2), -BaseField.one⟩
+def Z : Fp2 F := { c0 := -(BaseField.ofNat 2), c1 := -BaseField.one }
 
 /-- `A' = 240 * I`, the coefficient of `x` in `E'`, [RFC 9380 §8.8.2][suite].
 
 [suite]: https://www.rfc-editor.org/rfc/rfc9380#section-8.8.2
 -/
-def Aprime : Fp2 F := ⟨BaseField.zero, BaseField.ofNat 240⟩
+def Aprime : Fp2 F := { c0 := BaseField.zero, c1 := BaseField.ofNat 240 }
 
 /-- `B' = 1012 * (1 + I)`, the constant term of `E'`, [RFC 9380 §8.8.2][suite].
 
@@ -445,7 +445,7 @@ def isoMapG2 (p : Fp2 F × Fp2 F × Fp2 F) : G2 F :=
     -- Appendix G.1: `(X, Y, Z) = (xn * xd * yd^2, yn * yd^2 * xd^3, xd * yd)`.
     let yDen2 := FieldOps.square yDen
     let z := xDen * yDen
-    ⟨xNum * xDen * yDen2, yNum * yDen2 * (FieldOps.square xDen * xDen), z⟩
+    { x := xNum * xDen * yDen2, y := yNum * yDen2 * (FieldOps.square xDen * xDen), z }
 
 /-! ## Cofactor clearing (RFC 9380 Appendix G.3)
 
@@ -473,7 +473,7 @@ It lies in `Fp`, and the map multiplies `x` by it as an element of `Fp2`.
 def c1Psi2 : Fp2 F :=
   let two : F := BaseField.ofNat 2
   let v : F := BaseField.inverse (BaseField.powNat two ((Fp.modulus - 1) / 3))
-  ⟨v, BaseField.zero⟩
+  { c0 := v, c1 := BaseField.zero }
 
 /-- `psi2(P) = (c1 * x, -y)`, the map `psi` applied twice, [RFC 9380 Appendix G.3][g3].
 
@@ -487,7 +487,7 @@ def psi2 (P : G2 F) : G2 F :=
   -- The point at infinity maps to itself.
   if P.z.isZero then P else
     -- `X / Z^2` maps to `c1 X / Z^2`, and `Y / Z^3` to `-Y / Z^3`, with no inversion.
-    ⟨c1Psi2 * P.x, -P.y, P.z⟩
+    { x := c1Psi2 * P.x, y := -P.y, z := P.z }
 
 /-- `[c1] P`, with `c1 = -0xd201000000010000` the BLS parameter, [RFC 9380 Appendix G.3][g3].
 

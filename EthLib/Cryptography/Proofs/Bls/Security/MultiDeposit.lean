@@ -44,11 +44,12 @@ structure MultiState (n : ℕ) (F G₁ D M : Type) where
   dep : Security.State F (G₁ × D)
 
 /-- The empty state, at the start of the game. -/
-def MultiState.init : MultiState n F G₁ D M := ⟨Security.MultiState.init, Security.State.init⟩
+def MultiState.init : MultiState n F G₁ D M :=
+  { msg := Security.MultiState.init, dep := Security.State.init }
 
 /-- The state of the game against key `i` alone: the same hashes, and the requests to `i`. -/
 def MultiState.toState (i : Fin n) (st : MultiState n F G₁ D M) : State F G₁ D M :=
-  ⟨st.msg.toState i, st.dep⟩
+  { msg := st.msg.toState i, dep := st.dep }
 
 variable [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [CommRing F] [SampleableType F]
   [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]

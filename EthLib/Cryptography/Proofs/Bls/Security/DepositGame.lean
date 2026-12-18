@@ -49,7 +49,7 @@ structure State (F G₁ D M : Type) where
   dep : Security.State F (G₁ × D)
 
 /-- The empty state, at the start of the game. -/
-def State.init : State F G₁ D M := ⟨Security.State.init, Security.State.init⟩
+def State.init : State F G₁ D M := { msg := Security.State.init, dep := Security.State.init }
 
 variable [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [CommRing F] [SampleableType F]
   [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]

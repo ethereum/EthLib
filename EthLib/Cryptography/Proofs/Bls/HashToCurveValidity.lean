@@ -59,7 +59,9 @@ open WeierstrassCurve.Jacobian in
 /-- On a finite point, `psi` rescales the image of the affine form by the conjugate of `Z`. -/
 theorem rep_psi (P : G2) (hz : P.z.isZero = false) :
     G2.rep (psi P) = P.z.conjugate •
-      G2.rep ⟨c1Psi * P.toAffine.1.conjugate, c2Psi * P.toAffine.2.conjugate, Fp2.one⟩ := by
+      G2.rep { x := c1Psi * P.toAffine.1.conjugate
+               y := c2Psi * P.toAffine.2.conjugate
+               z := Fp2.one } := by
   have hc : P.z.conjugate ≠ 0 := fun h0 => by
     rw [← Fp2.conjugate_isZero, Fp2.isZero_iff.mpr h0] at hz
     cases hz
@@ -75,7 +77,8 @@ theorem rep_psi (P : G2) (hz : P.z.isZero = false) :
 
 open WeierstrassCurve.Jacobian in
 private theorem rep_psi2 (P : G2) (hz : P.z.isZero = false) :
-    G2.rep (psi2 P) = P.z • G2.rep ⟨c1Psi2 * P.toAffine.1, -P.toAffine.2, Fp2.one⟩ := by
+    G2.rep (psi2 P) =
+        P.z • G2.rep { x := c1Psi2 * P.toAffine.1, y := -P.toAffine.2, z := Fp2.one } := by
   have hz0 : P.z ≠ 0 := fun h0 => by rw [Fp2.isZero_iff.mpr h0] at hz; cases hz
   have hi := mul_inv_cancel₀ hz0
   unfold psi2

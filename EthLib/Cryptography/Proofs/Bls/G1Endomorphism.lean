@@ -132,7 +132,7 @@ They are stated so, so that no proof unfolds the numeral of `β`.
 
 /-- Scaling `X` by `a` multiplies the first coordinate of the representative by `a`. -/
 theorem rep_scale (a : Fp) (P : G1) :
-    rep ⟨a * P.x, P.y, P.z⟩ = ![Fp.toZMod a * rep P 0, rep P 1, rep P 2] := by
+    rep { x := a * P.x, y := P.y, z := P.z } = ![Fp.toZMod a * rep P 0, rep P 1, rep P 2] := by
   rw [show rep ⟨a * P.x, P.y, P.z⟩ = ![Fp.toZMod (a * P.x), Fp.toZMod P.y, Fp.toZMod P.z] from rfl,
     Fp.toZMod_mul]
   rfl
