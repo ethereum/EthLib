@@ -190,7 +190,7 @@ theorem assemble_offset_slices (data : Bytes) (count : Nat) (spans : List Nat)
     (read : offsetSpans (readOffsets data count) data.size = .ok spans)
     -- The data is shorter than 2^32 bytes, so each offset fits in four bytes.
     (bounded : data.size < 2 ^ (8 * bytesPerOffset)) :
-    -- Pair every start offset with the span ending at the next offset or end of input.
+    -- The parts `parts` pair each start offset with its span, to the next offset or the end.
     let parts := ((readOffsets data count).zip spans).map fun (start, width) =>
       data.extract start (start + width)
     -- Assembling the parts, each as a variable-size part with an offset, gives back `data`.

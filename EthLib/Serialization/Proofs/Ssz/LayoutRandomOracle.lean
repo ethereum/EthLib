@@ -164,9 +164,9 @@ theorem prEvent_layoutWins_le [SampleableType Hash32]
     (hQ : IsQueryBoundP (experimentWith extractLayouts adversary)
       -- Only the hash calls count, and the adversary's private sampling is not counted.
       (fun t => t.isRight = true) Q) :
-    -- The run starts with an empty oracle cache, and a win is two layouts with one root.
+    -- The cache starts empty; a win is legal progressive containers, other layouts, one root.
     Pr{let z ← (simulateQ HashOracle.romImpl
-      -- The extraction roots each output whole and to its last hash, then queries that input again.
+      -- The extraction roots each output whole and to its last hash, then queries each such input.
       (experimentWith extractLayouts adversary)).run ∅}[LayoutWins z.1] ≤
       -- The probability is at most `Q * Q / N`, where `N` is the number of digests.
       Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=

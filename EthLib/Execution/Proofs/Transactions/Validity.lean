@@ -643,7 +643,7 @@ theorem checkContents_eq_invalidBlobVersionedHash_iff {fork : Fork} {b : BlobTra
 
 /-- The blobs and authorizations of a transaction pass exactly when the rules of its type hold. -/
 theorem checkContents_eq_ok_iff {fork : Fork} {tx : Transaction} :
-    -- The check passes exactly when the rules below hold, so every other transaction passes.
+    -- The check passes exactly when the rules below hold, so other transaction types always pass.
     checkContents fork tx = .ok () ↔
       -- A blob transaction has at least one blob.
       (∀ b, tx = .blob b → b.blobVersionedHashes ≠ [] ∧

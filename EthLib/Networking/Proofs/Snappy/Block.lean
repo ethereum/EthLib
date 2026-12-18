@@ -140,9 +140,9 @@ theorem copyBytes_spec {o : List UInt8} {offset : Nat} (n : Nat)
       r.length = o.length + n ∧
       -- The result `r` starts with the output `o` it was given.
       o <+: r ∧
-      -- Each new byte is read from `r` itself, so a copy longer than its offset repeats itself.
+      -- The parts below hold at each new place `j` of the result `r`.
       ∀ (j : Nat) (hj : o.length ≤ j) (hjr : j < r.length),
-        -- The byte at `j` equals the byte `offset` places back, which this copy may have written.
+        -- The byte at `j` is the byte `offset` places back, so a copy longer than that repeats.
         r[j] = r[j - offset]'(by omega) := by
   induction n generalizing o with
   | zero => exact ⟨o, rfl, rfl, List.prefix_refl o, fun j hj hjr => by omega⟩

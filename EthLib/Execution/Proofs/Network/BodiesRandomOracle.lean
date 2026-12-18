@@ -236,9 +236,9 @@ theorem collision_of_extractBody {cache : HashOracle.QueryCache} {header : Heade
 /-- Different bodies that keep their encodings pass one header with chance at most `Q^2 / 2^256`. -/
 theorem prEvent_bodyWins_le
     (adversary : OracleComp (unifSpec + HashOracle) (Header fork × Encoded × Encoded))
-    -- Each index of a list rebuilds both proofs, so the calls grow as the square of its length.
+    -- Each list index rebuilds both proofs, so the bound `Q` grows as the square of list length.
     {Q : Nat}
-    -- `Q` bounds all oracle calls with repeats: adversary's, both checks, list and ommer queries.
+    -- `Q` bounds all oracle calls with repeats, of the adversary, both checks, lists and ommers.
     (hQ : IsQueryBoundP (bodyExperiment adversary) (fun t => t.isRight = true) Q) :
     -- The oracle cache starts empty, and the adversary's private sampling is not counted.
     Pr{let z ← (simulateQ HashOracle.romImpl (bodyExperiment adversary)).run ∅}[

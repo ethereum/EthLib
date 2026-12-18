@@ -30,8 +30,9 @@ theorem gindex_prefix_depth (index turns spine : Nat) (positive : 0 < spine)
     Nat.pow_add]
   constructor <;> omega
 
+/-- A chunk below the leaf count is reached by a spine walk that turns off the spine. -/
 private theorem progressive_selection :
-    -- The chunk, the depth of its level, the spine index, the first leaf and the leaf count.
+    -- The statement holds for every chunk, level depth, spine index, first leaf and leaf count.
     ∀ chunk depth spine start count,
     -- The spine index is at least 1.
     0 < spine →

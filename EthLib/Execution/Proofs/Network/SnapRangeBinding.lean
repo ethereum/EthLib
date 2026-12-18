@@ -81,7 +81,7 @@ theorem verifyAccountRange_sound {data : List (ByteArray × ByteArray)} {root' s
     -- When the answer reaches the end of the trie, each hash need only follow the start.
     (hlast : answer = .toEnd ∨ accounts.getLast?.all fun last =>
       bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.hash.toArray⟩) :
-    -- An account's value in the trie is its full encoding, which the answer sends in slim form.
+    -- At the hash `key`, the state trie holds the full form of the answered account, or neither.
     (data.find? fun entry => decide ((show Hash32 from keccak256 entry.1) = key)).map Prod.snd =
         ((accounts.find? fun account => account.hash = key).bind fun account =>
           fullAccount account.data) ∨

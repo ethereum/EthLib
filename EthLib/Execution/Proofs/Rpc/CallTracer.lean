@@ -47,13 +47,13 @@ theorem callTraceBlock_eq_ok (config : CallTracerConfig) {chain : BlockChain} {f
 /-- The frame of a creation whose address collides names that address in its error. -/
 theorem skippedCreateFrame_of_collision {fork : Fork} {Meter : Type} [GasMeter Meter]
     {frameKind : FrameKind} {evm after : Evm fork Meter} {address : Address} {burned : Nat}
-    -- The step of the frame ends in a collision at `address` that burns the gas `burned`.
+    -- The step reports a collision at `address` that burns the gas `burned` of the message.
     (h : (stepWithCharges fork evm).2 = some (.collision address burned)) :
-    -- The step is CREATE, or CREATE2 when `create2` holds, with the operands below.
+    -- Some flag `create2`, some operands and some rest of the stack satisfy the parts below.
     ∃ (create2 : Bool) (value start size salt : U256) (rest : List U256),
-      -- The stack holds the value, the start and size of the init code, a CREATE2 salt, the rest.
+      -- The stack holds the value, the code start and size, the salt if `create2`, then the rest.
       evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest) ∧
-      -- The creation computes `address` from the current account, its nonce, salt and init code.
+      -- The current account, its nonce, any salt and the init code in grown memory give `address`.
       creationAddress evm.message.currentTarget
           (evm.state.getAccount evm.message.currentTarget).nonce
           (if create2 then some salt else none)

@@ -709,7 +709,7 @@ private theorem getElem?_flatten_mul_add {α : Type} {c : Nat} :
     ∀ (rows : List (List α)),
     -- Every row has `c` entries.
     (∀ r ∈ rows, r.length = c) →
-    -- A place `k` within a row.
+    -- For each row index `i`, the place `k` is less than the row width `c`.
     ∀ i k, k < c →
     -- Place `c * i + k` of the joined rows is place `k` of row `i`.
     rows.flatten[c * i + k]? = (rows[i]?).bind (·[k]?)

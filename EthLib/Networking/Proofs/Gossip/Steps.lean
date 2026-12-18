@@ -395,7 +395,7 @@ theorem steps_idontwant_skip
     -- The IDONTWANT lists the bytes `b`.
     {b : ByteArray} (hb : b ∈ d.messageIds)
     {id : MessageId}
-    -- They are the 20 bytes of the ID `id`.
+    -- The bytes `b` are the 20 bytes of the ID `id`.
     (hid : MessageId.ofBytes? b = some id)
     -- Any steps may follow, with heartbeats less than their seen lifetime after the first RPC.
     (steps : List (RouterState → RouterState)) (hsteps : ∀ f ∈ steps, StepWithin now f)
