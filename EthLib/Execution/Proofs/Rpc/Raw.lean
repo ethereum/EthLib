@@ -150,7 +150,7 @@ theorem Valid.rawReceipts_root {v : ChainView} {checkSeal : Bool} (hv : v.Valid 
   refine ⟨raws, ?_, hindexed⟩
   unfold BlockRecord.rawReceipts
   -- Each receipt encodes as the root saw it, so the getter reads the same bytes.
-  have key : ∀ (l : List (UInt8 × Receipt v.canonical[i + 1].fork)) (out : List ByteArray),
+  have key : ∀ (l : List (TxType × Receipt v.canonical[i + 1].fork)) (out : List ByteArray),
       l.mapM (fun (type, r) => encodeReceipt type r) = .ok out →
       l.mapM (fun (type, receipt) => (encodeReceipt type receipt).mapError
         fun _ => BlockRecord.encodingError "receipt") = .ok out := by

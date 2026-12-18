@@ -173,45 +173,35 @@ def ReceiptError.code : ReceiptError → UInt32
   | .unsupportedType _ => 102
   | .decoding _ => 103
 
-/-- The bytes of the receipt of a transaction of type `type`, where type 0 is a legacy transaction.
+/-- The bytes of a receipt for a transaction type: its RLP form if legacy, else its envelope. -/
+def encodeReceipt {fork : Fork} (type : TxType) (r : Receipt fork) : Except RlpError ByteArray :=
+  -- Each case fails only when the RLP payload has `2^64` bytes or more.
+  match type with
+  -- Yellow Paper §4.4.2, (38): `RLP(L_R(R))` for `R_x = 0`, with no type byte.
+  | .legacy => Codec.encode r
+  -- Yellow Paper §4.4.2, (38), and EIP-2718: `(R_x) · RLP(L_R(R))` otherwise.
+  | type => typedBytes type <$> Codec.encode r
 
-The receipt of a legacy transaction is its RLP form.
-
-The receipt of a typed transaction is the type, then the RLP form.
-
-It fails only when an RLP payload has `2^64` bytes or more. -/
-def encodeReceipt {fork : Fork} (type : UInt8) (r : Receipt fork) : Except RlpError ByteArray :=
-  -- Yellow Paper §4.4.2, the value of `p_R`: `RLP(L_R(R))` for `R_x = 0`.
-  --
-  -- And `(R_x) · RLP(L_R(R))` otherwise.
-  if type = 0 then Codec.encode r else typedBytes type <$> Codec.encode r
-
-/-- The type of the transaction and the receipt that `bytes` hold at `fork`.
-
-A first byte of at least `0xc0` starts the receipt of a legacy transaction, of type 0.
-
-Any other first byte is the type of a transaction, which the fork must have. -/
+/-- The transaction type and the receipt that some bytes hold at a fork, by EIP-2718. -/
 def decodeReceipt (fork : Fork) (bytes : ByteArray) :
-    Except ReceiptError (UInt8 × Receipt fork) :=
+    Except ReceiptError (TxType × Receipt fork) :=
   if h : 0 < bytes.size then
     let first := bytes[0]
     -- EIP-2718: a legacy receipt is an RLP list, whose first byte is at least `0xc0`.
-    --
-    -- The receipt of a legacy transaction stays the RLP form.
     if 0xc0 ≤ first then
-      ((0, ·) <$> Codec.decode bytes).mapError .decoding
+      -- Yellow Paper §4.4.2, (38): the receipt of a legacy transaction is its RLP form.
+      ((.legacy, ·) <$> Codec.decode bytes).mapError .decoding
     else
-      -- Else the first byte is the type `R_x`, at most `0x7f` by EIP-2718.
-      --
-      -- The rest is `RLP(L_R(R))`.
-      --
-      -- The fork must have that type of transaction.
-      match typeFork first with
-      | some since =>
-        if since ≤ fork then
-          ((first, ·) <$> Codec.decode (bytes.extract 1 bytes.size)).mapError .decoding
+      -- EIP-2718: any other first byte is the type `R_x`, and the rest is `RLP(L_R(R))`.
+      match TxType.ofByte? first with
+      | some type =>
+        -- The fork must have the type, and a legacy receipt has no type byte.
+        if type ≠ .legacy ∧ type.since ≤ fork then
+          ((type, ·) <$> Codec.decode (bytes.extract 1 bytes.size)).mapError .decoding
         else .error (.unsupportedType first)
+      -- EIP-2718: a byte that no type has holds no receipt.
       | none => .error (.unsupportedType first)
+  -- Empty bytes hold no receipt.
   else .error .emptyReceipt
 
 end EthLib.Execution.Blocks

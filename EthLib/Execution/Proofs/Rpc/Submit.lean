@@ -43,12 +43,12 @@ That transaction is never a blob transaction.
 theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : RawTransaction) :
     decodeRawTransaction fork bytes = .ok raw ↔
       match raw with
-      | .plain tx => decodeTransaction fork bytes = .ok tx ∧ tx.type ≠ 3
+      | .plain tx => decodeTransaction fork bytes = .ok tx ∧ tx.type ≠ .blob
       | .network w => decodeNetwork fork bytes = .ok w := by
   -- A decoded transaction is a blob transaction exactly when its first byte is 3.
   have head {tx : Transaction} (h : decodeTransaction fork bytes = .ok tx) :
-      tx.type = 3 ↔ bytes.data[0]? = some 3 :=
-    type_eq_three_iff_of_encodeTransaction (encodeTransaction_of_decodeTransaction h).1
+      tx.type = .blob ↔ bytes.data[0]? = some 3 :=
+    type_eq_blob_iff_of_encodeTransaction (encodeTransaction_of_decodeTransaction h).1
   -- Bytes that decode to a network form start with 3, and the fork is from Dencun.
   have net {w : NetworkBlobTransaction} (h : decodeNetwork fork bytes = .ok w) :
       bytes.data[0]? = some 3 ∧ .dencun ≤ fork :=
@@ -70,7 +70,7 @@ theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : 
       refine ⟨fun h => ⟨h, fun h3 => hc ⟨(head h).mp h3, ?_⟩⟩, fun h => h.1⟩
       -- A blob transaction decodes only from Dencun, so the guard would have held.
       have hFork := (encodeTransaction_of_decodeTransaction h).2
-      have : tx.typeAddedAt = .dencun := by simp [Transaction.typeAddedAt, h3, typeFork]
+      have : tx.type.since = .dencun := by rw [h3]; rfl
       exact this ▸ hFork
     | network w =>
       simp only [map_ok_iff, reduceCtorEq, and_false, exists_false, false_iff]

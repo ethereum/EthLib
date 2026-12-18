@@ -35,8 +35,8 @@ def hashItems (items : List Item) : Except RlpError Hash32 := do
   -- Yellow Paper, Appendix F: `h(T) = KEC(RLP(L_X(T)))` for `T_x = 0`.
   return Cryptography.Hash.Keccak.keccak256 (← encode (.list items))
 
-/-- The Keccak-256 hash of a type byte, then the encoding of a list of items. -/
-def hashTypedItems (type : UInt8) (items : List Item) : Except RlpError Hash32 := do
+/-- The Keccak-256 hash of the byte of a type, then the encoding of a list of items. -/
+def hashTypedItems (type : TxType) (items : List Item) : Except RlpError Hash32 := do
   -- Yellow Paper, Appendix F: `h(T) = KEC(T_x · RLP(L_X(T)))` for a typed transaction.
   return Cryptography.Hash.Keccak.keccak256 (typedBytes type (← encode (.list items)))
 
@@ -66,16 +66,16 @@ def signingHash155 (tx : LegacyTransaction) (chainId : U256) : Except RlpError H
 [EIP-2930](https://eips.ethereum.org/EIPS/eip-2930#specification) defines it. -/
 def signingHash2930 (tx : AccessListTransaction) : Except RlpError Hash32 :=
   -- `L_X(T) = (T_c, T_n, T_p, T_g, T_t, T_v, p, T_A)` for `T_x = 1`.
-  hashTypedItems 1 [Codec.toItem tx.chainId, Codec.toItem tx.nonce, Codec.toItem tx.gasPrice,
-    Codec.toItem tx.gas, Codec.toItem tx.to, Codec.toItem tx.value, Codec.toItem tx.data,
-    Codec.toItem tx.accessList]
+  hashTypedItems .accessList [Codec.toItem tx.chainId, Codec.toItem tx.nonce,
+    Codec.toItem tx.gasPrice, Codec.toItem tx.gas, Codec.toItem tx.to, Codec.toItem tx.value,
+    Codec.toItem tx.data, Codec.toItem tx.accessList]
 
 /-- The hash of a transaction of type 2: its type, then its fields before the signature.
 
 [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559#specification) defines it. -/
 def signingHash1559 (tx : FeeMarketTransaction) : Except RlpError Hash32 :=
   -- `L_X(T) = (T_c, T_n, T_f, T_m, T_g, T_t, T_v, p, T_A)` for `T_x = 2`.
-  hashTypedItems 2 [Codec.toItem tx.chainId, Codec.toItem tx.nonce,
+  hashTypedItems .feeMarket [Codec.toItem tx.chainId, Codec.toItem tx.nonce,
     Codec.toItem tx.maxPriorityFeePerGas, Codec.toItem tx.maxFeePerGas, Codec.toItem tx.gas,
     Codec.toItem tx.to, Codec.toItem tx.value, Codec.toItem tx.data, Codec.toItem tx.accessList]
 
@@ -86,7 +86,7 @@ def signingHash4844 (tx : BlobTransaction) : Except RlpError Hash32 :=
   -- EIP-4844: `h(T) = KEC(3 · RLP(L_X(T)))`, with `L_X(T)` of `T_x = 2`.
   --
   -- That list is followed by the maximum fee per blob gas and the versioned hashes.
-  hashTypedItems 3 [Codec.toItem tx.chainId, Codec.toItem tx.nonce,
+  hashTypedItems .blob [Codec.toItem tx.chainId, Codec.toItem tx.nonce,
     Codec.toItem tx.maxPriorityFeePerGas, Codec.toItem tx.maxFeePerGas, Codec.toItem tx.gas,
     Codec.toItem tx.to, Codec.toItem tx.value, Codec.toItem tx.data, Codec.toItem tx.accessList,
     Codec.toItem tx.maxFeePerBlobGas, Codec.toItem tx.blobVersionedHashes]
@@ -100,7 +100,7 @@ def signingHash7702 (tx : SetCodeTransaction) : Except RlpError Hash32 :=
   -- That list is followed by the authorization list.
   --
   -- The EIP signs its whole payload, which holds `T_y, T_r, T_s`; here those three are left out.
-  hashTypedItems 4 [Codec.toItem tx.chainId, Codec.toItem tx.nonce,
+  hashTypedItems .setCode [Codec.toItem tx.chainId, Codec.toItem tx.nonce,
     Codec.toItem tx.maxPriorityFeePerGas, Codec.toItem tx.maxFeePerGas, Codec.toItem tx.gas,
     Codec.toItem tx.to, Codec.toItem tx.value, Codec.toItem tx.data, Codec.toItem tx.accessList,
     Codec.toItem tx.authorizations]

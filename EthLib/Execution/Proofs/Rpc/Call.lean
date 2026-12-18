@@ -97,40 +97,29 @@ private theorem lt_of_callUint64_ok {what : String} {n : Nat} {x : UInt64}
     (h : callUint64 what n = .ok x) : n < 2 ^ 64 :=
   callUint64_ok h ▸ x.toNat_lt
 
-/-- A kind of at most 4 is one of the five types. -/
-private theorem kind_cases {k : UInt8} (h : k ≤ 4) : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by
-  rw [UInt8.le_iff_toNat_le] at h
-  simp only [← UInt8.toNat_inj]
-  simp at h ⊢
-  omega
-
-/-- A kind of at most 4 that is none of the first four types is type 4. -/
-private theorem kind_eq_four {k : UInt8} (h : k ≤ 4) (h0 : ¬k = 0) (h1 : ¬k = 1) (h2 : ¬k = 2)
-    (h3 : ¬k = 3) : k = 4 := by
-  rcases kind_cases h with rfl | rfl | rfl | rfl | rfl <;> simp_all
-
 /-- A request makes a transaction exactly when it passes each check below. -/
 theorem exists_toTransaction_eq_ok_iff {tx : GenericTransaction} {chainId : UInt64}
     -- Take the nonce, the gas limit and the fee cap that the call gives.
     {nonce gas maxFee : Nat} :
     -- The request converts to some transaction exactly when every check below holds.
     (∃ t, tx.toTransaction chainId nonce gas maxFee = .ok t) ↔
-      -- Its kind is at most 4.
-      tx.kind ≤ 4 ∧
+      -- The request has a kind: a type it names is a transaction type.
+      ∃ kind, tx.kind = some kind ∧
       -- A fee cap or a priority fee needs type 2 or more.
-      (tx.kind ≤ 1 → tx.maxFeePerGas = none ∧ tx.maxPriorityFeePerGas = none) ∧
+      (kind = .legacy ∨ kind = .accessList →
+        tx.maxFeePerGas = none ∧ tx.maxPriorityFeePerGas = none) ∧
       -- A gas price needs type 1 or less.
-      (2 ≤ tx.kind → tx.gasPrice = none) ∧
+      (kind ≠ .legacy → kind ≠ .accessList → tx.gasPrice = none) ∧
       -- An access list needs type 1 or more.
-      (tx.kind = 0 → tx.accessList = none) ∧
+      (kind = .legacy → tx.accessList = none) ∧
       -- Blob hashes or a blob fee cap need type 3.
-      (tx.kind ≠ 3 → tx.blobVersionedHashes = none ∧ tx.maxFeePerBlobGas = none) ∧
+      (kind ≠ .blob → tx.blobVersionedHashes = none ∧ tx.maxFeePerBlobGas = none) ∧
       -- Authorizations need type 4.
-      (tx.kind ≠ 4 → tx.authorizationList = none) ∧
+      (kind ≠ .setCode → tx.authorizationList = none) ∧
       -- A chain that the request names is the chain of the node.
       (∀ c, tx.chainId = some c → c = chainId.toNat) ∧
       -- Type 3 and type 4 need a recipient.
-      (3 ≤ tx.kind → tx.to.isSome) ∧
+      (kind = .blob ∨ kind = .setCode → tx.to.isSome) ∧
       -- The nonce and the gas limit that the call gives are below `2 ^ 256`.
       nonce < 2 ^ 256 ∧ gas < 2 ^ 256 ∧
       -- The value of the request, or 0, is below `2 ^ 256`.
@@ -142,7 +131,7 @@ theorem exists_toTransaction_eq_ok_iff {tx : GenericTransaction} {chainId : UInt
       -- The gas price and the blob fee cap of the request, or 0 for each, are below `2 ^ 256`.
       tx.gasPrice.getD 0 < 2 ^ 256 ∧ tx.maxFeePerBlobGas.getD 0 < 2 ^ 256 ∧
       -- For type 4, the nonce is below `2 ^ 64`.
-      (tx.kind = 4 → nonce < 2 ^ 64) := by
+      (kind = .setCode → nonce < 2 ^ 64) := by
   constructor
   · rintro ⟨t, h⟩
     unfold GenericTransaction.toTransaction at h
@@ -162,15 +151,13 @@ theorem exists_toTransaction_eq_ok_iff {tx : GenericTransaction} {chainId : UInt
       try have := lt_of_callUint64_ok (what := "nonce") (by assumption)
       try have := callWord_ok (what := "nonce") (by assumption)
       simp only [ensure_ok_iff] at *
-    all_goals simp_all
-    -- Only type 4 is left, which no branch names by its number.
+    -- The kind of the request witnesses each check.
     all_goals
-      have := kind_eq_four ‹tx.kind ≤ 4› ‹¬tx.kind = 0› ‹¬tx.kind = 1› ‹¬tx.kind = 2›
-        ‹¬tx.kind = 3›
-      simp_all
-  · rintro ⟨hk, h1, h2, h3, h4, h5, h6, h7, hn, hg, hv, hp, hm, hgp, hb, h64⟩
+      refine ⟨_, ‹tx.kind = some _›, ?_⟩
+      cases ‹TxType› <;> simp_all
+  · rintro ⟨kind, hk, h1, h2, h3, h4, h5, h6, h7, hn, hg, hv, hp, hm, hgp, hb, h64⟩
     unfold GenericTransaction.toTransaction
-    rcases kind_cases hk with hk' | hk' | hk' | hk' | hk' <;>
+    cases kind <;>
     rcases hc : tx.chainId with _ | c <;>
     rcases hto : tx.to with _ | to <;>
     simp_all [ensure, callWord, callUint64, U256.ofNat?, Uint64.ofNat?, Nat.mod_eq_of_lt hn,
@@ -198,7 +185,7 @@ private theorem toTransaction_fields {tx : GenericTransaction} {chainId : UInt64
     -- The request converts to the transaction `t`.
     (h : tx.toTransaction chainId nonce gas maxFee = .ok t) :
     -- The transaction has the kind of the request.
-    t.type = tx.kind ∧
+    tx.kind = some t.type ∧
       -- It has the nonce and the gas limit that the call gives.
       t.nonce.toNat = nonce ∧ t.gas.toNat = gas ∧
       -- It has the value of the request, or 0.
@@ -214,14 +201,16 @@ private theorem toTransaction_fields {tx : GenericTransaction} {chainId : UInt64
       -- It has the blob hashes of the request, or none.
       t.blobHashes = tx.blobVersionedHashes.getD [] ∧
       -- Its fee cap is the gas price or 0 for types 0 and 1, and the given fee cap otherwise.
-      t.maxFeePerGas = (if tx.kind ≤ 1 then tx.gasPrice.getD 0 else maxFee) ∧
+      t.maxFeePerGas =
+        (if t.type = .legacy ∨ t.type = .accessList then tx.gasPrice.getD 0 else maxFee) ∧
       -- Its blob fee cap is that of the request, or 0.
       t.maxFeePerBlobGas = tx.maxFeePerBlobGas.getD 0 ∧
       -- For types 0 and 1 it pays the gas price, else the capped priority fee plus the base fee.
-      (∀ baseFee, effectiveGasPrice baseFee t = if tx.kind ≤ 1 then tx.gasPrice.getD 0 else
-        min (tx.maxPriorityFeePerGas.getD 0) (maxFee - baseFee) + baseFee) ∧
+      (∀ baseFee, effectiveGasPrice baseFee t =
+        if t.type = .legacy ∨ t.type = .accessList then tx.gasPrice.getD 0 else
+          min (tx.maxPriorityFeePerGas.getD 0) (maxFee - baseFee) + baseFee) ∧
       -- From type 1, it names the chain of the node at every fork.
-      (1 ≤ tx.kind → ∀ fork, t.chainId fork = .ok (some (.ofNat 256 chainId.toNat))) ∧
+      (t.type ≠ .legacy → ∀ fork, t.chainId fork = .ok (some (.ofNat 256 chainId.toNat))) ∧
       -- It already has the signature of 0 that a simulation uses.
       t.unsigned = t := by
   unfold GenericTransaction.toTransaction at h
@@ -241,30 +230,28 @@ private theorem toTransaction_fields {tx : GenericTransaction} {chainId : UInt64
     try have := callUint64_ok (what := "nonce") (by assumption)
     have := lt_of_callWord_ok (what := "nonce") (by assumption)
     simp only [ensure_ok_iff] at *
-  all_goals simp_all [Transaction.type, Transaction.nonce, Transaction.gas, Transaction.value,
-    Transaction.to, Transaction.data, Transaction.accesses, Transaction.authorizations,
+  all_goals simp_all [Transaction.type, Transaction.nonce, Transaction.gas,
+    Transaction.value, Transaction.to, Transaction.data, Transaction.accesses,
+    Transaction.authorizations,
     Transaction.blobHashes, Transaction.maxFeePerGas, Transaction.maxFeePerBlobGas,
     effectiveGasPrice, effectiveGasPrice.feeMarket, Transaction.chainId, Transaction.unsigned]
-  -- Only type 4 is left, which no branch names by its number.
-  all_goals
-    have := kind_eq_four ‹tx.kind ≤ 4› ‹¬tx.kind = 0› ‹¬tx.kind = 1› ‹¬tx.kind = 2›
-      ‹¬tx.kind = 3›
-    simp_all
+  -- Only type 4 is left, which no branch names.
+  all_goals cases ‹TxType› <;> simp_all
 
 /-- The transaction of a request has the kind of the request. -/
 theorem type_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
     {nonce gas maxFee : Nat} {t : Transaction}
     (h : tx.toTransaction chainId nonce gas maxFee = .ok t) :
-    t.type = tx.kind :=
+    tx.kind = some t.type :=
   (toTransaction_fields h).1
 
-/-- A request with no type has a kind active at a fork exactly when each field it supplies is.
+/-- The kind that the fields of a request imply is active exactly when each field it supplies is.
 
 The fields are those that can set the kind.
 
 A field counts even when it is zero or an empty list. -/
-theorem getD_typeFork_kind_le_iff {tx : GenericTransaction} {fork : Fork} (h : tx.type = none) :
-    (typeFork tx.kind).getD .frontier ≤ fork ↔
+theorem inferredKind_since_le_iff {tx : GenericTransaction} {fork : Fork} :
+    tx.inferredKind.since ≤ fork ↔
       (tx.accessList.isSome → Fork.berlin ≤ fork) ∧
       ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) → Fork.london ≤ fork) ∧
       ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) → Fork.dencun ≤ fork) ∧
@@ -275,19 +262,19 @@ theorem getD_typeFork_kind_le_iff {tx : GenericTransaction} {fork : Fork} (h : t
   have hLondon := earlier (by decide : Fork.london ≤ .dencun)
   have hDencun := earlier (by decide : Fork.dencun ≤ .pectra)
   -- The field of the latest fork sets the kind, one branch per kind.
-  simp only [GenericTransaction.kind, h]
+  unfold GenericTransaction.inferredKind
   repeat' split
   -- The bounds above close each branch.
-  all_goals simp [typeFork, Fork.frontier_le, *] <;> grind only
+  all_goals simp_all [TxType.since, Fork.frontier_le] <;> grind only
 
 /-- The transaction of a request is active at a fork exactly when each field it supplies is. -/
-theorem typeAddedAt_le_iff_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
+theorem type_since_le_iff_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
     -- Take the nonce, the gas limit and the fee cap that the call gives, a transaction and a fork.
     {nonce gas maxFee : Nat} {t : Transaction} {fork : Fork}
     -- The request without its type, as the call reads it, converts to the transaction `t`.
     (h : { tx with type := none }.toTransaction chainId nonce gas maxFee = .ok t) :
     -- The kind of `t` exists at the fork exactly when each field that can set the kind allows it.
-    t.typeAddedAt ≤ fork ↔
+    t.type.since ≤ fork ↔
       -- An access list, even an empty one, needs Berlin or later.
       (tx.accessList.isSome → Fork.berlin ≤ fork) ∧
       -- A fee cap or a priority fee, even of zero, needs London or later.
@@ -296,8 +283,10 @@ theorem typeAddedAt_le_iff_of_toTransaction_eq_ok {tx : GenericTransaction} {cha
       ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) → Fork.dencun ≤ fork) ∧
       -- Authorizations, even an empty list, need Pectra or later.
       (tx.authorizationList.isSome → Fork.pectra ≤ fork) := by
-  rw [Transaction.typeAddedAt, type_of_toTransaction_eq_ok h]
-  exact getD_typeFork_kind_le_iff (tx := { tx with type := none }) rfl
+  -- The request without its type has the kind its fields imply.
+  have hk := type_of_toTransaction_eq_ok h
+  simp only [GenericTransaction.kind, Option.some.injEq] at hk
+  exact hk ▸ inferredKind_since_le_iff
 
 /-- The transaction of a request has the nonce that the call gives. -/
 theorem nonce_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
@@ -361,7 +350,8 @@ From type 2 it is the cap that the call gives, not the one that the request name
 theorem maxFeePerGas_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
     {nonce gas maxFee : Nat} {t : Transaction}
     (h : tx.toTransaction chainId nonce gas maxFee = .ok t) :
-    t.maxFeePerGas = if tx.kind ≤ 1 then tx.gasPrice.getD 0 else maxFee :=
+    t.maxFeePerGas =
+      if t.type = .legacy ∨ t.type = .accessList then tx.gasPrice.getD 0 else maxFee :=
   (toTransaction_fields h).2.2.2.2.2.2.2.2.2.1
 
 /-- The blob fee cap of the transaction is that of the request, or 0. -/
@@ -379,15 +369,16 @@ That priority fee is cut to the fee cap minus the base fee, or to 0 below the ba
 theorem effectiveGasPrice_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
     {nonce gas maxFee : Nat} {t : Transaction}
     (h : tx.toTransaction chainId nonce gas maxFee = .ok t) :
-    ∀ baseFee, effectiveGasPrice baseFee t = if tx.kind ≤ 1 then tx.gasPrice.getD 0 else
-      min (tx.maxPriorityFeePerGas.getD 0) (maxFee - baseFee) + baseFee :=
+    ∀ baseFee, effectiveGasPrice baseFee t =
+      if t.type = .legacy ∨ t.type = .accessList then tx.gasPrice.getD 0 else
+        min (tx.maxPriorityFeePerGas.getD 0) (maxFee - baseFee) + baseFee :=
   (toTransaction_fields h).2.2.2.2.2.2.2.2.2.2.2.1
 
 /-- From type 1, the transaction of a request names the chain of the node at every fork. -/
 theorem chainId_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
     {nonce gas maxFee : Nat} {t : Transaction}
     (h : tx.toTransaction chainId nonce gas maxFee = .ok t) :
-    1 ≤ tx.kind → ∀ fork, t.chainId fork = .ok (some (.ofNat 256 chainId.toNat)) :=
+    t.type ≠ .legacy → ∀ fork, t.chainId fork = .ok (some (.ofNat 256 chainId.toNat)) :=
   (toTransaction_fields h).2.2.2.2.2.2.2.2.2.2.2.2.1
 
 /-- The transaction of a request has a signature of 0. -/
@@ -416,7 +407,7 @@ theorem fields_active_of_prepareCallIn_eq_ok {tx : GenericTransaction} {ce : Cal
   simp only [prepareCallIn, bind_unit_ok_iff] at h
   obtain ⟨-, -, -, h⟩ := h
   obtain ⟨t, ht, h⟩ := bind_ok_iff.mp h
-  apply (typeAddedAt_le_iff_of_toTransaction_eq_ok ht).mp
+  apply (type_since_le_iff_of_toTransaction_eq_ok ht).mp
   -- With or without the priority fee check, the kind must be active.
   split at h <;> simp only [bind_unit_ok_iff, ensure_ok_iff] at h
   · exact h.2.1

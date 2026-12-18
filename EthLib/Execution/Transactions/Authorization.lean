@@ -44,8 +44,9 @@ def NULL_ADDRESS : Address := Vector.replicate 20 0
 It is the Keccak-256 hash of `0x05`, then the encoding of the chain, the address and the nonce. -/
 def authorizationHash (auth : Authorization) : Except RlpError Hash32 :=
   -- Step 3: `msg = keccak(MAGIC || rlp([chain_id, address, nonce]))`.
-  hashTypedItems SET_CODE_TX_MAGIC
-    [Codec.toItem auth.chainId, Codec.toItem auth.address, Codec.toItem auth.nonce]
+  return Cryptography.Hash.Keccak.keccak256 (⟨#[SET_CODE_TX_MAGIC]⟩ ++
+    (← encode (.list [Codec.toItem auth.chainId, Codec.toItem auth.address,
+      Codec.toItem auth.nonce])))
 
 /-- The authority whose signature an authorization carries, or none for an invalid signature.
 

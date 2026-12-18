@@ -256,22 +256,22 @@ theorem applyTransactions_txGas_le_of_fusaka {env : BlockEnvironment fork} {body
   exact validateTransaction_gas_le_of_fusaka hFork (checkInclusion_validateTransaction hIncluded)
 
 /-- Each transaction of a body that runs has a type that exists at the fork of its block. -/
-theorem applyTransactions_typeAddedAt_le {env : BlockEnvironment fork} {body : BodyState}
+theorem applyTransactions_type_since_le {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
     (h : applyTransactions env body transactions = .ok output) :
-    ∀ tx ∈ transactions, tx.typeAddedAt ≤ fork := by
+    ∀ tx ∈ transactions, tx.type.since ≤ fork := by
   intro tx htx
   obtain ⟨_, _, included, hIncluded⟩ := applyTransactions_checkInclusion h tx htx
-  exact checkInclusion_typeAddedAt_le hIncluded
+  exact checkInclusion_type_since_le hIncluded
 
 /-- Each transaction of a block that passes its transition has a type that exists at its fork. -/
-theorem stateTransition_typeAddedAt_le {chain : BlockChain} {block : Block fork Transaction}
+theorem stateTransition_type_since_le {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
-    ∀ tx ∈ block.transactions, tx.typeAddedAt ≤ fork := by
+    ∀ tx ∈ block.transactions, tx.type.since ≤ fork := by
   obtain ⟨run, -⟩ := stateTransition_steps h
   obtain ⟨_, -, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨state, body, txs, -, -, hTxs, -⟩ := applyBody_receipts hApply
-  exact applyTransactions_typeAddedAt_le hTxs
+  exact applyTransactions_type_since_le hTxs
 
 /-- A block that passes its transition with no transaction uses no gas, at every fork.
 

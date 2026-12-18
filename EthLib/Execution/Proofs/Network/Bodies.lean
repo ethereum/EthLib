@@ -627,12 +627,12 @@ theorem transactionBytes_bodyItem {tx : Transaction} {item : Item} {bytes b : By
     rw [hb, he] at h
     simp only [Functor.map, Except.map, Except.ok.injEq] at h
     subst h
-    -- The first byte is the type, at most 4.
+    -- The first byte is the byte of the type, below `0x80`.
     obtain ⟨h0, -, htype⟩ := encodeTransaction_head he
-    have hne : tx.type ≠ 0 := fun h0' => hl (by cases tx <;> simp_all [Transaction.type])
+    have hne : tx.type ≠ .legacy := fun h0' => hl (by cases tx <;> simp_all [Transaction.type])
     have hlow : b[0] < 0x80 := by
       rw [htype hne]
-      exact UInt8.lt_of_le_of_lt (Transaction.type_le tx) (by decide)
+      exact TxType.toByte_lt_0x80 _
     simp [transactionBytes, h0, hlow]
 
 /-- The transactions of a body, each with its own encoding, stand for their bytes. -/
@@ -707,7 +707,7 @@ theorem checkBody_complete {chain : BlockChain} {block : Block fork Transaction}
     · -- Each transaction has a type of the fork and a gas limit at most the block's.
       refine checkGasLimits_eq_ok_iff.mpr ⟨items, rfl, fun item hmem => ?_⟩
       obtain ⟨tx, htxmem, hitem⟩ := mapM_ok_mem hitems item hmem
-      exact ⟨tx, decodeBodyTransaction_bodyItem hitem (stateTransition_typeAddedAt_le h tx htxmem),
+      exact ⟨tx, decodeBodyTransaction_bodyItem hitem (stateTransition_type_since_le h tx htxmem),
         stateTransition_txGas_le h tx htxmem⟩
   have hom : ∀ obytes, encode (ommersItem block.ommers) = .ok obytes →
       checkOmmers block.header ⟨ommersItem block.ommers, obytes⟩ = .ok () := by

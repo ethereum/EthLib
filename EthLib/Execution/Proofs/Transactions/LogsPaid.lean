@@ -223,7 +223,7 @@ private theorem encode_bytes_short (d : ByteArray) (n : Nat) (hd : d.size ≤ n)
 open EthLib.Serialization EthLib.Execution.Blocks in
 /-- A receipt encodes when its cumulative gas is below `2^64` and its logs weigh at most `2^63`. -/
 theorem encode_makeReceipt (outcome : Outcome fork) (cumulativeGasUsed : Nat) (logs : List Log)
-    (hgas : cumulativeGasUsed < 2 ^ 64) (hlogs : logsWeight logs ≤ 2 ^ 63) (type : UInt8) :
+    (hgas : cumulativeGasUsed < 2 ^ 64) (hlogs : logsWeight logs ≤ 2 ^ 63) (type : TxType) :
     ∃ e, encodeReceipt type (makeReceipt outcome cumulativeGasUsed logs) = .ok e := by
   -- The logs.
   obtain ⟨pl, hpl, hpls⟩ := joinEncodings_logs logs (by omega)
@@ -264,10 +264,9 @@ theorem encode_makeReceipt (outcome : Outcome fork) (cumulativeGasUsed : Nat) (l
     have : (ByteArray.empty).size = 0 := rfl
     omega)
   have hr : Codec.encode (makeReceipt outcome cumulativeGasUsed logs) = .ok e := he
-  unfold encodeReceipt
-  split
+  cases type
   · exact ⟨e, hr⟩
-  · exact ⟨_, by rw [hr]; rfl⟩
+  all_goals exact ⟨_, by simp only [encodeReceipt, hr]; rfl⟩
 
 /-- The receipt of a transaction that runs encodes.
 
@@ -280,7 +279,7 @@ theorem encode_makeReceipt_processTransaction {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
     (h : processTransaction env block included tx = .ok out) (hgas : tx.gas.toNat < 2 ^ 64)
     (outcome : Outcome fork) (cumulativeGasUsed : Nat) (hcum : cumulativeGasUsed < 2 ^ 64)
-    (type : UInt8) :
+    (type : TxType) :
     ∃ e, encodeReceipt type (makeReceipt outcome cumulativeGasUsed out.logs.toList) = .ok e :=
   encode_makeReceipt outcome cumulativeGasUsed out.logs.toList hcum
     (by

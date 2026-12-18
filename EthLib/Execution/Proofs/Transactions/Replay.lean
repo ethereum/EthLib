@@ -182,11 +182,11 @@ end Meter
 /-! ## The transaction -/
 
 /-- Before Pectra, a transaction whose type exists at its fork holds no authorization. -/
-theorem authorizations_eq_nil (hfork : tx.typeAddedAt ≤ fork) (hp : fork < .pectra) :
+theorem authorizations_eq_nil (hfork : tx.type.since ≤ fork) (hp : fork < .pectra) :
     tx.authorizations = [] := by
   cases tx with
   | setCode t =>
-    simp [Transaction.typeAddedAt, Transaction.type, typeFork] at hfork
+    simp [Transaction.type, TxType.since] at hfork
     exact absurd hfork (Nat.not_le.mpr hp)
   | _ => rfl
 
@@ -263,7 +263,7 @@ private theorem runTransaction_nonce_le {Meter : Type} [GasMeter Meter] [LawfulG
 private theorem processTransaction_nonce_le_bought {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
     -- The type of the transaction exists at the fork, which a passing inclusion check gives.
-    (hfork : tx.typeAddedAt ≤ fork)
+    (hfork : tx.type.since ≤ fork)
     -- The transaction runs to `out`.
     (h : processTransaction env block included tx = .ok out) :
     -- The sender buys the gas first, which gives a state `bought`.
@@ -303,7 +303,7 @@ theorem processTransaction_nonce_lt {env : BlockEnvironment fork} {block : State
   have hcodeOf := run.eoaOk
   rw [same] at hnonce hcodeOf
   obtain ⟨bought, hbought, le⟩ :=
-    processTransaction_nonce_le_bought (checkInclusion_typeAddedAt_le hcheck) h
+    processTransaction_nonce_le_bought (checkInclusion_type_since_le hcheck) h
   -- The sender buys the gas first, which adds one to its nonce.
   have bumped := (buyGas_sender rfl hbought).2.2
   -- The sender is neither marked nor empty.
@@ -320,7 +320,7 @@ theorem processTransaction_nonce_lt {env : BlockEnvironment fork} {block : State
 theorem processTransaction_nonce_le {env : BlockEnvironment fork} {block : State.BlockState}
     {included : Included} {out : TransactionOutput} {address : Address}
     -- The type of the transaction exists at the fork, which a passing inclusion check gives.
-    (hfork : tx.typeAddedAt ≤ fork)
+    (hfork : tx.type.since ≤ fork)
     -- The transaction runs to `out`, which from Hegotá no transaction does yet.
     (h : processTransaction env block included tx = .ok out)
     -- Before Cancun, the account must have no code in the state of the block.
@@ -343,7 +343,7 @@ theorem processTransaction_codeHash_of_lt_dencun {env : BlockEnvironment fork}
     -- The fork is before Cancun.
     (hd : fork < .dencun)
     -- The type of the transaction exists at the fork, which a passing inclusion check gives.
-    (hfork : tx.typeAddedAt ≤ fork)
+    (hfork : tx.type.since ≤ fork)
     -- The transaction runs to `out`, with or without an error.
     (h : processTransaction env block included tx = .ok out)
     -- The account has a nonce in the block state, or is the sender, whom the purchase gives one.

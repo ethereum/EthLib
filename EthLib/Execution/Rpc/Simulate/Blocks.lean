@@ -267,16 +267,18 @@ def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
     let (call, index) := call
     let sender := call.sender.getD (Vector.replicate 20 0)
     -- Before London a call without a type or a fee cap is legacy, or type 1 with an access list.
-    let call := if fork < .london ∧ call.type.isNone ∧ call.simulateType = 2 ∧
+    let call := if fork < .london ∧ call.type.isNone ∧ call.simulateKind = .feeMarket ∧
         call.maxFeePerGas.isNone ∧ call.maxPriorityFeePerGas.isNone then
-        { call with type := some (if fork ≥ .berlin ∧ call.accessList.isSome then 1 else 0) }
+        { call with
+          type := some (if fork ≥ .berlin ∧ call.accessList.isSome then TxType.accessList
+            else .legacy).toByte }
       else call
     -- The nonce of the sender after the earlier calls, and the default gas of the call.
     let nonce := ((TransactionState.ofBlock before.block).getAccount sender).nonce
     let gas := defaultCallGas fork validation env.gasLimit before.gas budget
     let call := call.withDefaults nonce gas
     -- A blob fee cap on a call without blobs is dropped, as the fixtures show.
-    let call := if call.simulateType = 3 then call else { call with maxFeePerBlobGas := none }
+    let call := if call.kind = some .blob then call else { call with maxFeePerBlobGas := none }
     -- The notes say that a simulation cannot exceed its global gas limit over its lifespan.
     --
     -- They do not say what a call that names more gas than the budget left gets.

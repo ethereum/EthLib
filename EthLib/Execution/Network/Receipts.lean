@@ -30,6 +30,7 @@ namespace EthLib.Execution.Network
 open EthLib.Base
 open EthLib.Serialization.Rlp
 open EthLib.Execution.Blocks
+open EthLib.Execution.Transactions (TxType)
 
 /-- The message ID of GetReceipts. -/
 def GET_RECEIPTS_ID : Nat := 0x0f
@@ -79,16 +80,19 @@ def ofItem (item : Item) : Except RlpError (WireReceipt fork) := do
 
 instance : Codec (WireReceipt fork) := ⟨toItem, ofItem⟩
 
-/-- The consensus form of a receipt.
+/-- The consensus form of a receipt, or an error for a type byte that no type has.
 
 It is its type, and the receipt with the Bloom filter of its logs. -/
-def toConsensus (r : WireReceipt fork) : UInt8 × Receipt fork :=
+def toConsensus (r : WireReceipt fork) : Except ReceiptError (TxType × Receipt fork) :=
+  match TxType.ofByte? r.txType with
   -- The Bloom filter comes back from the logs, as eth/69 leaves it out.
-  (r.txType, makeReceipt r.outcome r.cumulativeGasUsed r.logs)
+  | some type => .ok (type, makeReceipt r.outcome r.cumulativeGasUsed r.logs)
+  -- No transaction has that type, so no receipt has it.
+  | none => .error (.unsupportedType r.txType)
 
 /-- The receipt that eth/69 sends for a receipt in consensus form: the filter left out. -/
-def ofConsensus : UInt8 × Receipt fork → WireReceipt fork
-  | (t, r) => ⟨t, r.outcome, r.cumulativeGasUsed, r.logs⟩
+def ofConsensus : TxType × Receipt fork → WireReceipt fork
+  | (t, r) => ⟨t.toByte, r.outcome, r.cumulativeGasUsed, r.logs⟩
 
 end WireReceipt
 
@@ -100,7 +104,7 @@ On eth/68, a legacy receipt is its RLP list, and a typed one the byte string `ty
 From eth/69 on, the receipt gets the Bloom filter of its logs back.
 -/
 def consensusOfItem (version : EthVersion) (fork : Fork) (item : Item) :
-    Except ReceiptError (UInt8 × Receipt fork) :=
+    Except ReceiptError (TxType × Receipt fork) :=
   -- The fields of a receipt depend on the fork of its block.
   --
   -- So the messages carry each receipt as its RLP item.
@@ -110,13 +114,15 @@ def consensusOfItem (version : EthVersion) (fork : Fork) (item : Item) :
   -- On eth/68, `legacy-receipt` as a list, or `typed-receipt = tx-type || rlp(legacy-receipt)`.
   if version = .eth68 then
     match item with
-    | .list _ => ((0, ·) <$> Codec.ofItem item).mapError .decoding
+    | .list _ => ((.legacy, ·) <$> Codec.ofItem item).mapError .decoding
     | .bytes b =>
       -- A legacy receipt crosses the wire as a list, so a byte string must hold a typed one.
       if b.data.toList.head?.all (· < 0xc0) then decodeReceipt fork b
       else .error (.decoding .bytesAsList)
   -- From eth/69, the list of EIP-7642, with the Bloom filter recomputed from its logs.
-  else ((WireReceipt.toConsensus (fork := fork)) <$> Codec.ofItem item).mapError .decoding
+  else do
+    let wire : WireReceipt fork ← (Codec.ofItem item).mapError .decoding
+    wire.toConsensus
 
 /--
 Whether the receipts of a block, as a version sends them, match the receipts root of its header.

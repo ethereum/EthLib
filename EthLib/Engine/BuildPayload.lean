@@ -121,7 +121,7 @@ def buildHeader (config : ChainConfig) (parent : RecentBlock) (parentHash : Hash
 
 /-- The priority fees that transactions pay to the fee recipient of their block, in wei. -/
 def priorityFees (baseFee : Nat) (transactions : List Transaction)
-    (receipts : List (UInt8 × Receipt fork)) : Nat :=
+    (receipts : List (TxType × Receipt fork)) : Nat :=
   let cumulative := receipts.map (·.2.cumulativeGasUsed)
   -- The gas used of a transaction is its receipt's cumulative gas used minus the one before.
   let used := List.zipWith (· - ·) cumulative (0 :: cumulative)

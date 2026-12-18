@@ -32,7 +32,7 @@ open EthLib.Base
 open EthLib.Serialization.JsonRpc
 open EthLib.Execution.Blocks (Withdrawal)
 open EthLib.Execution.State (State Account EMPTY_ACCOUNT)
-open EthLib.Execution.Transactions (precompileAddresses)
+open EthLib.Execution.Transactions (precompileAddresses TxType)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-! ## The request -/
@@ -197,25 +197,16 @@ def simulatePayload (j : Json) : Read SimulatePayload := do
 
 namespace GenericTransaction
 
-/-- The type of a call of a simulation: its own, else type 2, as the notes say. -/
-def simulateType (tx : GenericTransaction) : UInt8 :=
-  match tx.type with
-  -- The type of the call, when it has one.
-  | some t => t
-  -- Without one, this replaces the kind that a call infers from its fields.
-  --
-  -- That kind reads a blob fee cap as type 3.
-  | none =>
-    -- The source is silent on the kinds that type 2 cannot carry.
-    --
-    -- EthLib's choice: authorizations make type 4.
-    if tx.authorizationList.any (!·.isEmpty) then 4
-    -- Blob hashes make type 3, as the fixtures show, and a blob fee cap alone does not.
-    else if tx.blobVersionedHashes.any (!·.isEmpty) then 3
-    -- EthLib's choice: a gas price makes type 0, or type 1 with an access list.
-    else if tx.gasPrice.isSome then if tx.accessList.isSome then 1 else 0
-    -- Else type 2, as the notes say.
-    else 2
+/-- The type of a call of a simulation that names none, in place of the kind its fields imply. -/
+def simulateKind (tx : GenericTransaction) : TxType :=
+  -- The source is silent on the kinds that type 2 cannot carry: EthLib makes authorizations type 4.
+  if tx.authorizationList.any (!·.isEmpty) then .setCode
+  -- Blob hashes make type 3, as the fixtures show, and a blob fee cap alone does not.
+  else if tx.blobVersionedHashes.any (!·.isEmpty) then .blob
+  -- EthLib's choice: a gas price makes type 0, or type 1 with an access list.
+  else if tx.gasPrice.isSome then if tx.accessList.isSome then .accessList else .legacy
+  -- Else type 2, as the notes say.
+  else .feeMarket
 
 /-- A call of a simulation with its defaults filled in. -/
 def withDefaults (tx : GenericTransaction) (nonce gas : Nat) : GenericTransaction :=
@@ -223,8 +214,8 @@ def withDefaults (tx : GenericTransaction) (nonce gas : Nat) : GenericTransactio
   --
   -- The other fields keep their defaults of a call: no value, no data and no fee.
   { tx with
-    -- The type of a call of a simulation.
-    type := some tx.simulateType
+    -- The type of the call, else that of a simulation, as the byte of the field.
+    type := some (tx.type.getD tx.simulateKind.toByte)
     -- The nonce of the sender, its default included, after the earlier calls.
     nonce := some (tx.nonce.getD nonce)
     -- The gas that the block has left.

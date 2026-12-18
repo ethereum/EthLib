@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Execution.Network.Protocol
+public import EthLib.Execution.Transactions.Types
 public import EthLib.Serialization.Rlp.Decode
 public import EthLib.Serialization.Rlp.Codec
 
@@ -20,6 +21,7 @@ namespace EthLib.Execution.Network
 
 open EthLib.Base
 open EthLib.Serialization.Rlp
+open EthLib.Execution.Transactions (TxType)
 
 /-- The message ID of Transactions, which sends whole transactions. -/
 def TRANSACTIONS_ID : Nat := 0x02
@@ -86,8 +88,8 @@ def ofItem (version : EthVersion) (item : Item) : Except RlpError Announcement :
 
 end Announcement
 
-/-- The transaction type of a blob transaction, from EIP-4844. -/
-def BLOB_TX_TYPE : UInt8 := 0x03
+/-- The byte of the type of a blob transaction, `0x03` of EIP-4844. -/
+def BLOB_TX_TYPE : UInt8 := TxType.blob.toByte
 
 /-- The transaction type of a frame transaction.
 
@@ -159,8 +161,8 @@ def wireHash (tx : Encoded) : Hash32 :=
 They only announce it, and a peer requests it with GetPooledTransactions.
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking -/
-def mayBroadcastType (type : UInt8) : Bool :=
-  type != BLOB_TX_TYPE
+def mayBroadcastType (type : TxType) : Bool :=
+  type != .blob
 
 /-- Whether a node may send a transaction whole in a Transactions message, from its wire form. -/
 def mayBroadcastWire (tx : Encoded) : Bool :=
@@ -170,7 +172,8 @@ def mayBroadcastWire (tx : Encoded) : Bool :=
   -- Only the type byte is read, so a malformed payload after the type 3 is also held back.
   | .bytes b =>
     match b.data[0]? with
-    | some type => mayBroadcastType type
+    -- A byte of no type marks no blob transaction either.
+    | some byte => (TxType.ofByte? byte).all mayBroadcastType
     -- An empty byte array has no type byte, so nothing marks it as a blob transaction.
     | none => true
   -- EIP-2976: a legacy transaction is an RLP list, with no type byte.

@@ -13,7 +13,7 @@ A block that passes its transition gives receipts with wire forms that complete 
 
 Each wire form meets its size bound of EIP-7975, with a cap on the block gas before Fusaka.
 
-A completed list has their bytes, and is those items for types below `0xc0`, or names a collision.
+A completed list has their bytes, and is those items, or names a collision.
 
 From eth/70, parts that carry those wire forms complete them exactly when the last list held passes.
 
@@ -41,18 +41,18 @@ variable {fork : Fork}
 /-- A block that passes its transition gives receipts that each have a wire form from eth/69.
 
 Those wire forms, in order, read back as the receipts. -/
-theorem map_toConsensus_of_stateTransitionWith {chain : BlockChain}
+theorem mapM_toConsensus_of_stateTransitionWith {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool}
     {result : BodyResult fork}
     (checked : stateTransitionWith .none chain block checkSeal =
       .ok result) :
-    (result.output.receipts.map WireReceipt.ofConsensus).map WireReceipt.toConsensus =
-      result.output.receipts := by
+    (result.output.receipts.map WireReceipt.ofConsensus).mapM WireReceipt.toConsensus =
+      .ok result.output.receipts := by
   obtain ⟨-, -, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
   obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
   obtain ⟨_, _, _, _, _, executed, receiptsEq⟩ := applyBody_receipts applied
   rw [receiptsEq]
-  exact WireReceipt.map_toConsensus_map_ofConsensus (applyTransactions_receipts executed).1
+  exact WireReceipt.mapM_toConsensus_map_ofConsensus (applyTransactions_receipts executed).1
 
 /-- From eth/69, the wire forms of the receipts of a checked block read back as those receipts. -/
 private theorem mapM_consensusOfItem_of_stateTransitionWith {chain : BlockChain}
@@ -62,9 +62,12 @@ private theorem mapM_consensusOfItem_of_stateTransitionWith {chain : BlockChain}
       .ok result) :
     ((result.output.receipts.map WireReceipt.ofConsensus).map Codec.toItem).mapM
       (consensusOfItem version fork) = .ok result.output.receipts := by
-  conv => rhs; rw [← map_toConsensus_of_stateTransitionWith checked]
   rw [List.mapM_map]
-  exact mapM_eq_ok_map fun r _ => consensusOfItem_toItem versionOk r
+  have read :
+      consensusOfItem version fork ∘ Codec.toItem = WireReceipt.toConsensus (fork := fork) :=
+    funext (consensusOfItem_toItem versionOk)
+  rw [read]
+  exact mapM_toConsensus_of_stateTransitionWith checked
 
 /-- From eth/69, the wire forms of the receipts of a block that passes its transition complete. -/
 theorem receiveReceiptsPart_of_stateTransitionWith {chain : BlockChain}
@@ -166,7 +169,7 @@ theorem receiveReceiptsPart_bytes_of_stateTransitionWith {chain : BlockChain}
       .ok result)
     -- Take the gas limits, the held receipts, the last part, the list and the receipts it reads as.
     {gasLimits : List Nat} {blockGasLimit : Nat} {held part : List (Item × Nat)}
-    {firstIndex : Nat} {items : List Item} {decoded : List (UInt8 × Receipt fork)}
+    {firstIndex : Nat} {items : List Item} {decoded : List (TxType × Receipt fork)}
     -- The node reads the last part with the flag clear, and the list completes with `items`.
     (completed : receiveReceiptsPart version fork block.header.receiptRoot gasLimits
       blockGasLimit held firstIndex part false = .complete items)
@@ -205,14 +208,12 @@ theorem receiveReceiptsPart_binding_of_stateTransitionWith {chain : BlockChain}
       .ok result)
     -- Take the gas limits, the held receipts, the last part, the list and the receipts it reads as.
     {gasLimits : List Nat} {blockGasLimit : Nat} {held part : List (Item × Nat)}
-    {firstIndex : Nat} {items : List Item} {decoded : List (UInt8 × Receipt fork)}
+    {firstIndex : Nat} {items : List Item} {decoded : List (TxType × Receipt fork)}
     -- The node reads the last part with the flag clear, and the list completes with `items`.
     (completed : receiveReceiptsPart version fork block.header.receiptRoot gasLimits
       blockGasLimit held firstIndex part false = .complete items)
     -- The list reads as the receipts `decoded`.
-    (read : items.mapM (consensusOfItem version fork) = .ok decoded)
-    -- Each type read is below `0xc0`, as the binding of the receipts root asks.
-    (types : ∀ entry ∈ decoded, entry.1 < 0xc0) :
+    (read : items.mapM (consensusOfItem version fork) = .ok decoded) :
     -- The list is the wire forms of the receipts of the block.
     (items = (result.output.receipts.map WireReceipt.ofConsensus).map Codec.toItem ∧
         -- And it reads as those receipts.
@@ -231,13 +232,7 @@ theorem receiveReceiptsPart_binding_of_stateTransitionWith {chain : BlockChain}
   have wireRead := mapM_consensusOfItem_of_stateTransitionWith versionOk checked
   have peerRoot := (receiptsMatch_eq_true_iff_of_mapM read).mp
     (receiveReceiptsPart_eq_complete_iff.mp completed).2.2.2
-  -- The receipts of the block have types below `0xc0`, as those of the list must.
-  have blockTypes : ∀ entry ∈ result.output.receipts, entry.1 < 0xc0 := by
-    obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
-    obtain ⟨_, _, _, _, _, executed, receiptsEq⟩ := applyBody_receipts applied
-    rw [receiptsEq]
-    exact applyTransactions_receipts_type_lt executed
-  rcases receiptsRoot_binding types blockTypes peerRoot (receiptsRoot_of_runBody bodyOk checksOk)
+  rcases receiptsRoot_binding peerRoot (receiptsRoot_of_runBody bodyOk checksOk)
     with rfl | collision
   -- Two lists of items that read as the same receipts are the same list.
   · exact .inl ⟨mapM_ok_injective

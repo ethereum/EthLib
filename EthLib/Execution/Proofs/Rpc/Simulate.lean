@@ -165,8 +165,8 @@ theorem simulatePayload_blockStateCalls_ne_nil {j : Json} {p : SimulatePayload}
 
 /-- A call keeps its type, or takes the type of a simulation. -/
 theorem GenericTransaction.withDefaults_type (tx : GenericTransaction) (nonce gas : Nat) :
-    (tx.withDefaults nonce gas).type = some (tx.type.getD tx.simulateType) := by
-  cases h : tx.type <;> simp [GenericTransaction.withDefaults, GenericTransaction.simulateType, h]
+    (tx.withDefaults nonce gas).type = some (tx.type.getD tx.simulateKind.toByte) :=
+  rfl
 
 /-- A call keeps its nonce, or takes the given one. -/
 theorem GenericTransaction.withDefaults_nonce (tx : GenericTransaction) (nonce gas : Nat) :

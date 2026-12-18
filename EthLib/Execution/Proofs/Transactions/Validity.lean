@@ -393,7 +393,7 @@ theorem validateTransaction_eq_ok_iff
         -- Its fees are not inverted: its priority fee per gas is at most its maximum fee per gas.
         validateTransaction.feesInverted tx = false ∧
         -- Its type exists at the fork.
-        tx.typeAddedAt ≤ fork := by
+        tx.type.since ≤ fork := by
   unfold validateTransaction
   by_cases hg : fork ≥ .glamsterdam
   · have hlt : ¬ fork < .glamsterdam := Nat.not_lt.mpr hg
@@ -448,8 +448,8 @@ theorem validateTransaction_ok
   exact ⟨hGas, hMin, hNonce, hInit, hCap, fun hg => ⟨(hAfter hg).1, (hAfter hg).2.1⟩⟩
 
 /-- A transaction that passes the type, gas, nonce and fee rules has a type that the fork has. -/
-theorem validateTransaction_typeAddedAt_le {fork : Fork} {sender : Address} {tx : Transaction}
-    {gas : Nat} (h : validateTransaction fork sender tx = .ok gas) : tx.typeAddedAt ≤ fork := by
+theorem validateTransaction_type_since_le {fork : Fork} {sender : Address} {tx : Transaction}
+    {gas : Nat} (h : validateTransaction fork sender tx = .ok gas) : tx.type.since ≤ fork := by
   obtain ⟨-, -, -, -, -, -, -, hType⟩ := validateTransaction_eq_ok_iff.mp h
   exact hType
 

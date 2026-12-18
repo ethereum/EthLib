@@ -205,26 +205,25 @@ instance : Codec SetCodeTransaction where
 
 /-! ## The envelope -/
 
-/-- The bytes of a typed transaction: its type, then its payload. -/
-def typedBytes (type : UInt8) (payload : ByteArray) : ByteArray :=
-  -- EIP-2718: the type byte, then the payload.
-  ⟨#[type]⟩ ++ payload
+/-- The EIP-2718 envelope of a payload: the byte of a type, then the payload. -/
+def typedBytes (type : TxType) (payload : ByteArray) : ByteArray :=
+  -- EIP-2718: `TransactionType || TransactionPayload`, and the same for a receipt.
+  ⟨#[type.toByte]⟩ ++ payload
 
-/-- The bytes of a transaction.
-
-A legacy transaction is its RLP encoding, and a typed transaction is its type then its payload.
-
-It fails only when an RLP payload has 2^64 bytes or more. -/
-def encodeTransaction : Transaction → Except RlpError ByteArray
-  -- Yellow Paper, §4.4.2: `RLP(L_T(T))` for `T_x = 0`.
+/-- The bytes of a transaction: its RLP form if legacy, else its EIP-2718 envelope. -/
+def encodeTransaction (t : Transaction) : Except RlpError ByteArray :=
+  -- Each case fails only when its RLP payload has `2^64` bytes or more.
+  match t with
+  -- Yellow Paper §4.4.2, (37): `RLP(L_T(T))` for `T_x = 0`, with no type byte.
   | .legacy tx => Codec.encode tx
-  -- `(T_x) · RLP(L_T(T))` otherwise.
-  --
-  -- `L_T` of types 3 and 4 comes from EIP-4844 and EIP-7702.
-  | .accessList tx => typedBytes 1 <$> Codec.encode tx
-  | .feeMarket tx => typedBytes 2 <$> Codec.encode tx
-  | .blob tx => typedBytes 3 <$> Codec.encode tx
-  | .setCode tx => typedBytes 4 <$> Codec.encode tx
+  -- EIP-2930: `0x01 · RLP(L_T(T))`.
+  | .accessList tx => typedBytes .accessList <$> Codec.encode tx
+  -- EIP-1559: `0x02 · RLP(L_T(T))`.
+  | .feeMarket tx => typedBytes .feeMarket <$> Codec.encode tx
+  -- EIP-4844: `0x03 · RLP(L_T(T))`, without the blobs.
+  | .blob tx => typedBytes .blob <$> Codec.encode tx
+  -- EIP-7702: `0x04 · RLP(L_T(T))`.
+  | .setCode tx => typedBytes .setCode <$> Codec.encode tx
 
 /-- The item of a transaction in the body of a block.
 
@@ -235,39 +234,38 @@ def bodyItem : Transaction → Except RlpError Item
   -- And `(T_x) · RLP(L_T(T))` otherwise, as one byte string.
   | tx => .bytes <$> encodeTransaction tx
 
-/-- The typed transaction of type `type` that `payload` encodes.
+/-- The transaction that the EIP-2718 payload of a type encodes, an error for the legacy type. -/
+def decodePayload (type : TxType) (payload : ByteArray) : Except TransactionError Transaction :=
+  match type with
+  -- EIP-2930: the payload of type 1 is `RLP(L_T(T))`.
+  | .accessList => (.accessList <$> Codec.decode payload).mapError .decoding
+  -- EIP-1559: the payload of type 2 is `RLP(L_T(T))`.
+  | .feeMarket => (.feeMarket <$> Codec.decode payload).mapError .decoding
+  -- EIP-4844: the payload of type 3 is `RLP(L_T(T))`.
+  | .blob => (.blob <$> Codec.decode payload).mapError .decoding
+  -- EIP-7702: the payload of type 4 is `RLP(L_T(T))`.
+  | .setCode => (.setCode <$> Codec.decode payload).mapError .decoding
+  -- EIP-2718: a legacy transaction starts with an RLP list, never with the type byte 0.
+  | .legacy => .error (.unsupportedType 0)
 
-A type that no fork has holds no transaction. -/
-def decodePayload (type : UInt8) (payload : ByteArray) : Except TransactionError Transaction :=
-  -- The payload of type 1, 2, 3 or 4 is `RLP(L_T(T))` of EIP-2930, 1559, 4844 or 7702.
-  if type = 1 then (.accessList <$> Codec.decode payload).mapError .decoding
-  else if type = 2 then (.feeMarket <$> Codec.decode payload).mapError .decoding
-  else if type = 3 then (.blob <$> Codec.decode payload).mapError .decoding
-  else if type = 4 then (.setCode <$> Codec.decode payload).mapError .decoding
-  else .error (.unsupportedType type)
-
-/-- The transaction that `bytes` encodes at `fork`.
-
-A first byte of at least `0xc0` starts a legacy transaction, which every fork accepts.
-
-Any other first byte is a type, which the fork must have.
-
-A fork accepts only the types that it or an earlier fork added. -/
+/-- The transaction that some bytes encode at a fork: legacy, or an EIP-2718 envelope. -/
 def decodeTransaction (fork : Fork) (bytes : ByteArray) : Except TransactionError Transaction :=
   if h : 0 < bytes.size then
     let first := bytes[0]
     -- EIP-2718: a first byte in `[0xc0, 0xfe]` starts a legacy transaction, and `0xff` is reserved.
-    --
-    -- Here `0xff` goes to the RLP decoder, which finds no list: it would need `2^56` bytes or more.
     if 0xc0 ≤ first then
+      -- RLP rejects `0xff` too, as a list of that prefix needs `2^56` bytes or more.
       (.legacy <$> Codec.decode bytes).mapError .decoding
     else
-      -- Else the first byte is the type, which the fork must have, and the rest is the payload.
-      match typeFork first with
-      | some since =>
-        if since ≤ fork then decodePayload first (bytes.extract 1 bytes.size)
+      -- EIP-2718: any other first byte is the type, and the rest is its payload.
+      match TxType.ofByte? first with
+      | some type =>
+        -- A fork has the types that it or an earlier fork adds, by the EIP of each type.
+        if type.since ≤ fork then decodePayload type (bytes.extract 1 bytes.size)
         else .error (.unsupportedType first)
+      -- EIP-2718: a byte that no type has holds no transaction.
       | none => .error (.unsupportedType first)
+  -- Empty bytes hold no transaction.
   else .error .emptyTransaction
 
 /-- The transaction that one item of the transactions of a block holds at `fork`.

@@ -59,7 +59,7 @@ def decodeAt (last : Fork) (fork bytes : ByteArray) : Result (Fork × Transactio
 @[export eth_tx_type]
 def typeExport (fork bytes : ByteArray) : Result UInt64 := do
   -- The type holds up to Glamsterdam, which keeps the transaction forms.
-  return (← decodeAt .glamsterdam fork bytes).2.type.toUInt64
+  return (← decodeAt .glamsterdam fork bytes).2.type.toByte.toUInt64
 
 /-- The 32-byte hash of a transaction. -/
 @[export eth_tx_hash]

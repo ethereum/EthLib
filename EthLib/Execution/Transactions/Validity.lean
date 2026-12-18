@@ -476,7 +476,7 @@ def validateTransaction (fork : Fork) (sender : Address) (tx : Transaction)
   -- First at every fork: the type exists at the fork.
   --
   -- Decoding rejects an unknown type too.
-  ensure (tx.typeAddedAt ≤ fork) (.unsupportedType tx.type)
+  ensure (tx.type.since ≤ fork) (.unsupportedType tx.type.toByte)
   if fork ≥ .glamsterdam then
     -- From Glamsterdam: the nonce, the init code, then the gas limit is at most `2^32 - 1`.
     nonceFits

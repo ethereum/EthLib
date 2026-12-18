@@ -69,9 +69,10 @@ def u256Json (x : U256) : Json := quantityJson x.toNat
 A typed transaction has its chain, its access list and the signature parity.
 
 It repeats the parity as `v`, a field that the schemas keep as optional and deprecated. -/
-def typedFields (type : UInt8) (chainId : UInt64) (nonce : Nat) (gas value : U256)
+def typedFields (type : TxType) (chainId : UInt64) (nonce : Nat) (gas value : U256)
     (data : ByteArray) (accessList : List Access) (yParity r s : U256) : List (String × Json) :=
-  [("type", byteJson type), ("chainId", quantityJson chainId.toNat), ("nonce", quantityJson nonce),
+  [("type", byteJson type.toByte), ("chainId", quantityJson chainId.toNat),
+    ("nonce", quantityJson nonce),
     ("gas", u256Json gas), ("value", u256Json value), ("input", dataJson data.data.toList),
     ("accessList", accessListJson accessList), ("yParity", u256Json yParity),
     ("v", u256Json yParity), ("r", u256Json r), ("s", u256Json s)]
@@ -84,7 +85,8 @@ Every kind also has its recipient, and a creation has the recipient `null`. -/
 def transactionFields (gasPrice : Nat) : Transaction → List (String × Json)
   -- A legacy transaction also has its gas price and `v`.
   | .legacy tx =>
-    [("type", byteJson 0), ("nonce", u256Json tx.nonce), ("gas", u256Json tx.gas),
+    [("type", byteJson TxType.legacy.toByte), ("nonce", u256Json tx.nonce),
+      ("gas", u256Json tx.gas),
       ("value", u256Json tx.value), ("input", dataJson tx.data.data.toList),
       ("to", optionJson (fun (a : Address) => dataJson a.toList) tx.to),
       ("gasPrice", quantityJson gasPrice), ("v", u256Json tx.v), ("r", u256Json tx.r),
@@ -92,28 +94,28 @@ def transactionFields (gasPrice : Nat) : Transaction → List (String × Json)
     -- Its chain is written when `v` carries one, as EIP-155 puts it in `v`.
     if 35 ≤ tx.v.toNat then [("chainId", quantityJson ((tx.v.toNat - 35) / 2))] else []
   | .accessList tx =>
-    typedFields 1 tx.chainId tx.nonce.toNat tx.gas tx.value tx.data tx.accessList tx.yParity
-        tx.r tx.s ++
+    typedFields .accessList tx.chainId tx.nonce.toNat tx.gas tx.value tx.data tx.accessList
+        tx.yParity tx.r tx.s ++
       [("to", optionJson (fun (a : Address) => dataJson a.toList) tx.to),
         ("gasPrice", quantityJson gasPrice)]
   | .feeMarket tx =>
-    typedFields 2 tx.chainId tx.nonce.toNat tx.gas tx.value tx.data tx.accessList tx.yParity
-        tx.r tx.s ++
+    typedFields .feeMarket tx.chainId tx.nonce.toNat tx.gas tx.value tx.data tx.accessList
+        tx.yParity tx.r tx.s ++
       [("to", optionJson (fun (a : Address) => dataJson a.toList) tx.to),
         ("gasPrice", quantityJson gasPrice),
         ("maxPriorityFeePerGas", u256Json tx.maxPriorityFeePerGas),
         ("maxFeePerGas", u256Json tx.maxFeePerGas)]
   | .blob tx =>
-    typedFields 3 tx.chainId tx.nonce.toNat tx.gas tx.value tx.data tx.accessList tx.yParity
-        tx.r tx.s ++
+    typedFields .blob tx.chainId tx.nonce.toNat tx.gas tx.value tx.data tx.accessList
+        tx.yParity tx.r tx.s ++
       [("to", dataJson tx.to.toList), ("gasPrice", quantityJson gasPrice),
         ("maxPriorityFeePerGas", u256Json tx.maxPriorityFeePerGas),
         ("maxFeePerGas", u256Json tx.maxFeePerGas),
         ("maxFeePerBlobGas", u256Json tx.maxFeePerBlobGas),
         ("blobVersionedHashes", listJson versionedHashJson tx.blobVersionedHashes)]
   | .setCode tx =>
-    typedFields 4 tx.chainId tx.nonce.toNat tx.gas tx.value tx.data tx.accessList tx.yParity
-        tx.r tx.s ++
+    typedFields .setCode tx.chainId tx.nonce.toNat tx.gas tx.value tx.data tx.accessList
+        tx.yParity tx.r tx.s ++
       [("to", dataJson tx.to.toList), ("gasPrice", quantityJson gasPrice),
         ("maxPriorityFeePerGas", u256Json tx.maxPriorityFeePerGas),
         ("maxFeePerGas", u256Json tx.maxFeePerGas),
@@ -144,15 +146,17 @@ It reads the chain of a legacy transaction from `v`, and the parity of a typed o
 def transactionOfJson (j : Json) : Read Transaction := do
   let fs ← fields "transaction" j
   let get := field "transaction" fs
-  let type ← uint "type" (← get "type")
-  if 4 < type then reject "type: not a transaction type"
+  let number ← uint "type" (← get "type")
+  -- Only the numbers 0 to 4 name a type, and each fits in a byte.
+  if 4 < number then reject "type: not a transaction type"
+  let some type := TxType.ofByte? number.toUInt8 | reject "type: not a transaction type"
   let nonce ← uint256 "nonce" (← get "nonce")
   let gas ← uint256 "gas" (← get "gas")
   let value ← uint256 "value" (← get "value")
   let data ← bytes "input" (← get "input")
   let r ← uint256 "r" (← get "r")
   let s ← uint256 "s" (← get "s")
-  if type = 0 then
+  if type = .legacy then
     return .legacy { nonce, gas, value, data, r, s
                      gasPrice := ← uint256 "gasPrice" (← get "gasPrice")
                      to := ← recipient fs
@@ -160,13 +164,13 @@ def transactionOfJson (j : Json) : Read Transaction := do
   let chainId ← uint64 "chainId" (← get "chainId")
   let accessList ← array "accessList" access (← get "accessList")
   let yParity := BitVec.ofNat 256 (← byte "yParity" (← get "yParity")).toNat
-  if type = 1 then
+  if type = .accessList then
     return .accessList { chainId, nonce, gas, value, data, accessList, yParity, r, s
                          gasPrice := ← uint256 "gasPrice" (← get "gasPrice")
                          to := ← recipient fs }
   let maxPriorityFeePerGas ← uint256 "maxPriorityFeePerGas" (← get "maxPriorityFeePerGas")
   let maxFeePerGas ← uint256 "maxFeePerGas" (← get "maxFeePerGas")
-  if type = 2 then
+  if type = .feeMarket then
     -- A transaction of type 2, 3 or 4 stores no gas price, so the reader drops that field.
     --
     -- Only type 2 still needs the field, which its schema requires.
@@ -175,13 +179,13 @@ def transactionOfJson (j : Json) : Read Transaction := do
                         accessList, yParity, r, s
                         to := ← recipient fs }
   let to ← address "to" (← get "to")
-  if type = 3 then
+  if type = .blob then
     return .blob { chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gas, to, value, data,
                    accessList, yParity, r, s
                    maxFeePerBlobGas := ← uint256 "maxFeePerBlobGas" (← get "maxFeePerBlobGas")
                    blobVersionedHashes := ← array "blobVersionedHashes"
                      (versionedHash "blob hash") (← get "blobVersionedHashes") }
-  if type = 4 then
+  if type = .setCode then
     -- A set-code transaction holds its nonce in 64 bits.
     let nonce ← uint64 "nonce" (← get "nonce")
     return .setCode { chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gas, to, value, data,
