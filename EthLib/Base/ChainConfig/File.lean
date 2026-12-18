@@ -114,9 +114,17 @@ def blobScheduleOf (config : ChainConfig) (fork : Fork) : Option BlobSchedule :=
   config.blobSchedules.findSome? fun entry =>
     if entry.fork = some fork then some entry.blobSchedule else none
 
+/-- The time and the blob schedule that a configuration file gives one fork. -/
+structure ForkEntry where
+  /-- The activation time of the fork, if the file or the base gives one. -/
+  time : Option Nat
+  /-- The blob schedule of the fork, if the file gives one. -/
+  blobSchedule : Option BlobSchedule
+  deriving DecidableEq, Repr
+
 /-- The time and the blob schedule of one fork, from the file and the base. -/
 def readFork (base : ChainConfig) (j blobScheduleObject : Json) (fork : Fork) (name : String) :
-    Except Error (Option Nat × Option BlobSchedule) := do
+    Except Error ForkEntry := do
   -- The time of the file, else the time of the base.
   --
   -- The file may leave out a time that the base gives.
@@ -133,7 +141,7 @@ def readFork (base : ChainConfig) (j blobScheduleObject : Json) (fork : Fork) (n
     else pure none
   -- An entry needs a time for its fork: without one, it would have no activation.
   if time.isNone ∧ blobSchedule.isSome then throw (.blobEntryWithoutTime fork)
-  return (time, blobSchedule)
+  return { time, blobSchedule }
 
 /-- A base chain configuration, updated with the fork times and blob schedules of a file. -/
 def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
@@ -156,7 +164,7 @@ def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
     --
     -- Last come the forks by time of the base that have no name in a file.
     activations := base.activations.filter (fun (_, activation) => activation matches .block _) ++
-      forks.filterMap (fun (fork, time, _) => time.map fun time => (fork, .time time)) ++
+      forks.filterMap (fun (fork, entry) => entry.time.map fun time => (fork, .time time)) ++
       base.activations.filter fun (fork, activation) =>
         activation matches .time _ ∧ fork ∉ forkNames.map Prod.fst
     -- Each entry of the file, activated at the time of its fork.
@@ -171,8 +179,8 @@ def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
     -- https://eips.ethereum.org/EIPS/eip-7892#blob-schedule-configuration
     --
     -- A file without one gives that fork the blob schedule before it.
-    blobSchedules := forks.filterMap fun (fork, time, blobSchedule) =>
-      match time, blobSchedule with
+    blobSchedules := forks.filterMap fun (fork, entry) =>
+      match entry.time, entry.blobSchedule with
       | some time, some blobSchedule =>
         some { fork := some fork, activation := .time time, blobSchedule }
       | _, _ => none }

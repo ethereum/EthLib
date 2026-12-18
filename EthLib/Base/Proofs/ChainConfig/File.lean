@@ -340,7 +340,8 @@ private theorem readFork_write {config base : ChainConfig} (h : Writable config)
     (hm : (fork, name) ∈ forkNames) :
     readFork base (write config) (Json.mkObj (forkNames.filterMap
       fun (fork, name) => (blobScheduleOf config fork).map fun s => (name, blobScheduleJson s)))
-      fork name = .ok (forkTimeOf config fork, blobScheduleOf config fork) := by
+      fork name =
+        .ok { time := forkTimeOf config fork, blobSchedule := blobScheduleOf config fork } := by
   -- A blob schedule of the configuration belongs to a fork from Dencun on, with a time.
   have timed : ∀ s, blobScheduleOf config fork = some s →
       Fork.dencun ≤ fork ∧ ∃ t, forkTimeOf config fork = some t := by
@@ -417,7 +418,8 @@ theorem read_write {config : ChainConfig} (h : Writable config) :
   dsimp only
   rw [ite_eq_left (by unfold write; rw [Toolchain.Json.mkObj_eq]),
     ite_eq_left (by rw [Toolchain.Json.mkObj_eq]; rfl),
-    mapM_eq_ok_map (g := fun p => (p.1, forkTimeOf config p.1, blobScheduleOf config p.1))
+    mapM_eq_ok_map (g := fun p =>
+        (p.1, { time := forkTimeOf config p.1, blobSchedule := blobScheduleOf config p.1 }))
       fun p hp => ?_]
   rotate_left
   · obtain ⟨f, n⟩ := p
@@ -530,7 +532,7 @@ theorem writable_sepolia : Writable ChainConfig.sepolia := by
 
 That entry belongs to a fork of the configuration, and activates with it.
 
-Each other entry that the block has reached belongs to an earlier fork.
+Each entry that the block has reached belongs to that fork or an earlier one.
 
 A fork without an entry so keeps the blob schedule of the latest fork before it that has one. -/
 theorem blobScheduleAt_read {base config : ChainConfig} {j : Json} {n t : Nat}
@@ -541,14 +543,13 @@ theorem blobScheduleAt_read {base config : ChainConfig} {j : Json} {n t : Nat}
     config.blobScheduleAt n t = some s ↔
       -- A fork `f` of the configuration activates at `a`.
       ∃ f a, (f, a) ∈ config.activations ∧
-        -- The entry `s` belongs to `f` and activates at `a`.
+        -- The entry of blob schedule `s` belongs to `f` and activates at `a`.
         { fork := some f, activation := a, blobSchedule := s } ∈ config.blobSchedules ∧
         -- The block has reached `a`.
         a.reached n t = true ∧
-        -- Each other entry that the block has reached belongs to a fork no later than `f`.
-        ∀ g b s',
-          { fork := some g, activation := b, blobSchedule := s' } ∈ config.blobSchedules →
-          b.reached n t = true → g ≤ f := by
+        -- Each entry that the block has reached belongs to a fork no later than `f`.
+        ∀ entry ∈ config.blobSchedules, entry.activation.reached n t = true →
+          ∀ g, entry.fork = some g → g ≤ f := by
   -- The file passed the check of its blob schedules, and each fork was read.
   unfold read at h
   obtain ⟨read, hread, hc⟩ :=
@@ -569,7 +570,7 @@ theorem blobScheduleAt_read {base config : ChainConfig} {j : Json} {n t : Nat}
       (f, Activation.time t) ∈ config.activations := by
     rw [← hc]
     intro y hy
-    obtain ⟨⟨f, time, blobSchedule⟩, hr, hy⟩ := List.mem_filterMap.1 hy
+    obtain ⟨⟨f, ⟨time, blobSchedule⟩⟩, hr, hy⟩ := List.mem_filterMap.1 hy
     cases time <;> cases blobSchedule <;> simp only [reduceCtorEq, Option.some.injEq] at hy
     subst hy
     exact ⟨_, _, _, rfl, List.mem_append_left _
@@ -579,7 +580,7 @@ theorem blobScheduleAt_read {base config : ChainConfig} {j : Json} {n t : Nat}
       x.fork.getD .frontier < y.fork.getD .frontier := by
     rw [← hc]
     refine List.Pairwise.filterMap _
-      (fun ⟨f, time, blobSchedule⟩ ⟨g, time', blobSchedule'⟩ hfg b hb b' hb' => ?_) sorted
+      (fun ⟨f, ⟨time, blobSchedule⟩⟩ ⟨g, ⟨time', blobSchedule'⟩⟩ hfg b hb b' hb' => ?_) sorted
     cases time <;> cases blobSchedule <;> simp only [reduceCtorEq, Option.some.injEq] at hb
     cases time' <;> cases blobSchedule' <;> simp only [reduceCtorEq, Option.some.injEq] at hb'
     subst hb hb'
@@ -592,12 +593,12 @@ theorem blobScheduleAt_read {base config : ChainConfig} {j : Json} {n t : Nat}
   · rintro ⟨x, hx, rfl⟩
     obtain ⟨hm, hp, hmax⟩ := (find?_reverse_eq_some ordered).1 hx
     obtain ⟨f, u, s, rfl, ha⟩ := entries x hm
-    exact ⟨f, _, ha, hm, hp, fun g b s' hg hb => hmax _ hg hb⟩
+    exact ⟨f, _, ha, hm, hp, fun y hy hb g hg => by simpa [hg] using hmax y hy hb⟩
   · rintro ⟨f, a, -, hm, hp, hmax⟩
     refine ⟨⟨some f, a, s⟩,
       (find?_reverse_eq_some ordered).2 ⟨hm, hp, fun y hy hpy => ?_⟩, rfl⟩
     obtain ⟨g, u, s', rfl, -⟩ := entries y hy
-    exact hmax g _ s' hy hpy
+    exact hmax _ hy hpy g rfl
 
 /-- Two errors with one code come from one constructor. -/
 theorem Error.code_injective (e₁ e₂ : Error) (h : e₁.code = e₂.code) :

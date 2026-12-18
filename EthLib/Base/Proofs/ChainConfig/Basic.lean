@@ -181,19 +181,18 @@ theorem mem_of_blobScheduleAt_eq_some {s : BlobSchedule}
 
 /-- A blob schedule at the end of the list that the block has reached holds, whatever comes before.
 -/
-theorem blobScheduleAt_append_of_reached {g : Option Fork} {a : Activation} {s : BlobSchedule}
+theorem blobScheduleAt_append_of_reached {entry : BlobScheduleActivation}
     -- The chain ID, the deposit contract and the forks of the configuration.
     (id : UInt64) (d : Address) (fs : List (Fork × Activation))
-    -- The blob schedules before the last one.
+    -- The blob schedules before the last one, `entry`.
     (l : List BlobScheduleActivation)
-    -- The block has reached the activation `a` of the last blob schedule.
-    (hr : a.reached n t = true) :
-    -- The blob schedule at the block is the last one, `s`.
+    -- The block has reached the activation of `entry`.
+    (hr : entry.activation.reached n t = true) :
+    -- The blob schedule at the block is the one of `entry`.
     blobScheduleAt { chainId := id
                      depositContractAddress := d
                      activations := fs
-                     blobSchedules :=
-                       l ++ [{ fork := g, activation := a, blobSchedule := s }] } n t = some s := by
+                     blobSchedules := l ++ [entry] } n t = some entry.blobSchedule := by
   simp [blobScheduleAt, hr]
 
 /-- The forks are ordered exactly when no fork by block is later than a fork by timestamp. -/
