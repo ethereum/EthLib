@@ -133,22 +133,25 @@ def messageTarget (sender : Address) (nonce : Nat) (tx : Transaction) :
 
 /-- The message of a transaction from `sender` to `target`, with `gas` gas, at `fork`.
 
-A call passes the data and starts with no code, and a creation runs the data as init code. -/
+A call passes the data as calldata and starts with no code.
+
+A creation has empty calldata, and runs the data as init code. -/
 def transactionMessage {fork : Fork} (env : BlockEnvironment fork)
     (txEnv : TransactionEnvironment fork) (sender target : Address) (gas : Nat)
     (tx : Transaction) : Except EvmError (Message fork) :=
-  let start (data : ByteArray) (codeAddress : Option Address) (code : ByteArray) : Message fork :=
+  let start (calldata : ByteArray) (codeAddress : Option Address) (code : ByteArray) :
+      Message fork :=
     { blockEnv := env, txEnv, caller := sender, target := tx.to, currentTarget := target, gas,
-      value := tx.value, data, codeAddress, code, depth := 0, shouldTransferValue := true,
+      value := tx.value, calldata, codeAddress, code, depth := 0, shouldTransferValue := true,
       isStatic := false, disablePrecompiles := false }
   match tx.to with
-  -- A call passes the data of the transaction, and its code address is its recipient.
+  -- A call: the data of the transaction is the calldata, and its code address is its recipient.
   --
   -- It starts with no code: its first frame reads the code of the recipient.
   --
   -- That read comes after the authorizations, and it is recorded.
   | some to => .ok (start tx.data (some to) .empty)
-  -- A creation passes no data, runs the data of the transaction as code, and has no code address.
+  -- A creation: the calldata is empty, and the data of the transaction is the init code it runs.
   | none => .ok (start .empty none tx.data)
 
 /-! ## The message -/

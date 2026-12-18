@@ -285,9 +285,9 @@ theorem spec_getFee
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
     -- The input is not `size` bytes.
-    (hsize : message.data.size ≠ size)
+    (hsize : message.calldata.size ≠ size)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
-    (hbound : message.data.size < 2 ^ 256)
+    (hbound : message.calldata.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
@@ -298,10 +298,10 @@ theorem spec_getFee
     Spec fork (At code message (o + 26) [] .empty gas state substate returnData)
       -- It returns the fee as a word or reverts with no output; its state reads as at the start.
       (Answer state (feeResult (countedFee target (storageOf state message.currentTarget))
-        message.data message.value)) := by
+        message.calldata message.value)) := by
   have hl : ∀ i, i < 159 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have hsz := hc.size_lt
-  have hs : equal (BitVec.ofNat 256 size) (BitVec.ofNat 256 message.data.size) = 0 := by
+  have hs : equal (BitVec.ofNat 256 size) (BitVec.ofNat 256 message.calldata.size) = 0 := by
     rw [equal, ite_eq_right_iff]
     intro e
     have := congrArg BitVec.toNat e
@@ -323,8 +323,8 @@ theorem spec_getFee
     fee_step
     fee_step
     fee_step
-    by_cases h0 : message.data.size = 0
-    · have hz : BitVec.ofNat 256 message.data.size = 0 := by rw [h0]; rfl
+    by_cases h0 : message.calldata.size = 0
+    · have hz : BitVec.ofNat 256 message.calldata.size = 0 := by rw [h0]; rfl
       fee_step
       fee_step
       fee_step
@@ -341,7 +341,7 @@ theorem spec_getFee
           (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
         simp only [feeResult, hv, and_false, ite_false]
         exact hread _ _ h
-    · have hnz : BitVec.ofNat 256 message.data.size ≠ 0 := by
+    · have hnz : BitVec.ofNat 256 message.calldata.size ≠ 0 := by
         intro e
         have := congrArg BitVec.toNat e
         simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hbound] at this
@@ -358,7 +358,7 @@ theorem spec_input
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
     -- The input is `size` bytes.
-    (hsize : message.data.size = size)
+    (hsize : message.calldata.size = size)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
@@ -379,7 +379,7 @@ theorem spec_input
     -- The run from byte `o + 26`, with an empty stack and no memory, meets `Q`.
     Spec fork (At code message (o + 26) [] .empty gas state substate returnData) Q := by
   have hl : ∀ i, i < 159 → o + i < code.size := fun _ h => by have := hc.size_le; omega
-  have hz : equal (BitVec.ofNat 256 size) (BitVec.ofNat 256 message.data.size) ≠ 0 := by
+  have hz : equal (BitVec.ofNat 256 size) (BitVec.ofNat 256 message.calldata.size) ≠ 0 := by
     rw [hsize]
     simp [equal]
   refine hc.spec_fee hfork hfits (by omega) hrev fun hinh g ss hg hlogs => ?_
@@ -511,7 +511,7 @@ theorem spec_excess
     (hb : previousExcess (storageOf S message.currentTarget 0) +
       (storageOf S message.currentTarget 1).toNat < 2 ^ 256)
     -- The input has fewer than `2^256` bytes.
-    (hdata : message.data.size < 2 ^ 256)
+    (hdata : message.calldata.size < 2 ^ 256)
     -- Memory has at least `size` times `x` bytes, the product taken as a word.
     (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
     -- The frame has at least 60,000 gas, five times that from Glamsterdam.
@@ -521,7 +521,7 @@ theorem spec_excess
       -- It stops with no error, returns those bytes, and sets the next excess and a zero count.
       (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
         (setSlot (setSlot (storageOf S message.currentTarget) 0
-          (nextExcess target message.data (storageOf S message.currentTarget))) 1 0) S) := by
+          (nextExcess target message.calldata (storageOf S message.currentTarget))) 1 0) S) := by
   have hl : ∀ i, i < 153 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have hscale := one_le_storageGasScale fork
   have ht := hc.target_lt
@@ -529,9 +529,9 @@ theorem spec_excess
   tail_step
   tail_step
   tail_step
-  by_cases h0 : message.data.size = 0
+  by_cases h0 : message.calldata.size = 0
   · -- With no input, the code reads the excess and the count.
-    have hz : BitVec.ofNat 256 message.data.size = 0 := by rw [h0]; rfl
+    have hz : BitVec.ofNat 256 message.calldata.size = 0 := by rw [h0]; rfl
     tail_step
     tail_step
     refine sload_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) (by omega)
@@ -578,7 +578,7 @@ theorem spec_excess
       refine Triple.seq (jump (hl 96 (by decide)) (by tail_code) (by omega)
         (by rw [hc.toNat_dest (by decide)]; exact hc.dest141)) ?_
       rw [hc.toNat_dest (by decide)]
-      have hv : nextExcess target message.data r = 0 := by
+      have hv : nextExcess target message.calldata r = 0 := by
         simp only [nextExcess, h0, ne_eq, not_true_eq_false, ite_false, hinh, ite_true]
       rw [hv]
       refine Spec.consequence (hc.finish.spec hfork hstatic hacc₂ hM (by omega)) (fun _ h => h) ?_
@@ -598,7 +598,7 @@ theorem spec_excess
       have hs : add (r 1#256) (r 0) = BitVec.ofNat 256 ((r 0).toNat + (r 1#256).toNat) := by
         simp only [add]
         bv_omega
-      have hv : nextExcess target message.data r = BitVec.ofNat 256
+      have hv : nextExcess target message.calldata r = BitVec.ofNat 256
           (if (r 0).toNat + (r 1#256).toNat > target then
             (r 0).toNat + (r 1#256).toNat - target else 0) := by
         simp only [nextExcess, h0, ne_eq, not_true_eq_false, ite_false, hinh, newExcess, hp]
@@ -662,7 +662,7 @@ theorem spec_excess
         rw [hr₂]
         exact post _
   · -- An input sets the inhibitor.
-    have hnz : BitVec.ofNat 256 message.data.size ≠ 0 := by
+    have hnz : BitVec.ofNat 256 message.calldata.size ≠ 0 := by
       intro e
       have := congrArg BitVec.toNat e
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hdata] at this
@@ -672,7 +672,7 @@ theorem spec_excess
     rw [hc.toNat_dest (by decide)]
     tail_step
     tail_step
-    have hv : nextExcess target message.data r = BitVec.ofNat 256 (2 ^ 256 - 1) := by
+    have hv : nextExcess target message.calldata r = BitVec.ofNat 256 (2 ^ 256 - 1) := by
       simp only [nextExcess, ne_eq, h0, not_false_eq_true, ite_true]
       rfl
     simp only [Nat.reducePow, Nat.reduceSub] at hv
@@ -695,7 +695,7 @@ theorem spec_tail
     -- The counters of `r` meet the bounds under which the code computes as the EIP.
     (hb : Bounded r)
     -- The input has fewer than `2^256` bytes, so that its size is a word.
-    (hdata : message.data.size < 2 ^ 256)
+    (hdata : message.calldata.size < 2 ^ 256)
     -- The records of the most requests that a block takes fit in a word.
     (hmax : size * max < 2 ^ 256)
     -- Memory has at least `size` bytes for each request taken.
@@ -707,7 +707,7 @@ theorem spec_tail
         BitVec.ofNat 256 (numDequeued max r), r 2, r 3] M g S ss returnData)
       -- It stops with no error, returns those bytes, and holds the storage after the system call.
       (Returned message.currentTarget M (size * numDequeued max r)
-        (afterSystemCall max target message.data r) S) := by
+        (afterSystemCall max target message.calldata r) S) := by
   have hscale := one_le_storageGasScale fork
   obtain ⟨hht, hex⟩ := hb
   have hc2 : numDequeued max r ≤ max := Nat.min_le_right _ _
@@ -732,7 +732,8 @@ theorem spec_tail
   have eF : storageOf S' message.currentTarget = afterHead r c := funext hw.1
   have h0 : afterHead r c 0 = r 0 := by unfold afterHead; split <;> simp [setSlot]
   have h1 : afterHead r c 1 = r 1 := by unfold afterHead; split <;> simp [setSlot]
-  have hn : nextExcess target message.data (afterHead r c) = nextExcess target message.data r := by
+  have hn : nextExcess target message.calldata (afterHead r c) =
+    nextExcess target message.calldata r := by
     simp only [nextExcess, h0, h1]
   refine Spec.consequence (hc.spec_excess hfork hstatic hacc'
     (by rw [eF, h0, h1]; exact hex) hdata hM (by omega)) (fun _ h => h) fun evm h => ?_

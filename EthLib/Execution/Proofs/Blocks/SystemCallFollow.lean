@@ -150,7 +150,7 @@ theorem systemCall_rebuildState {fork : Fork}
     -- The system call to `target` succeeds with the output `out`.
     (h : systemCall env block target data = .ok out) :
     -- The state of the output has the rebuild property on the block state.
-    RebuildState block out.state := by
+    RebuildState block out.postState := by
   rw [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, hpure⟩ := bind_ok_iff.mp h
@@ -172,7 +172,7 @@ theorem exists_rebuildReady_systemCall {fork : Fork}
       -- The call ends with no error.
       out.error = none ∧
       -- The access-list builder follows the call.
-      Followable block out.state ∧
+      Followable block out.postState ∧
       -- The block state after the call is still ready for the rebuild on the empty state.
       RebuildReady ⟨∅, ∅, ∅⟩ out.block := by
   let block : BlockState := ⟨⟨∅, ∅, ∅⟩, ∅, ∅, ∅, ∅⟩

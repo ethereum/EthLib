@@ -83,7 +83,7 @@ structure KeepsFollowable (env : BlockEnvironment fork) (P : BlockState → Prop
     (W : Address → Prop) : Prop where
   /-- Each system call. -/
   systemCall : ∀ block target data out, P block →
-    systemCall env block target data = .ok out → KeepsIf P W block out.state
+    systemCall env block target data = .ok out → KeepsIf P W block out.postState
   /-- Each transaction that enters the block. -/
   transaction : ∀ gas block tx included out, P block →
     checkInclusion env.chainId env gas (.ofBlock block) tx = .ok included →

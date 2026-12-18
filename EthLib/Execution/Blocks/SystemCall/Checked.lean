@@ -24,37 +24,34 @@ open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.State (BlockState TransactionState)
 
-/-- Make a system call that must succeed, to `target` with the data `data`.
+/-- Make a system call that must succeed, to `target` with the calldata `calldata`.
 
 It runs in the monad `N`, and the observer sees each event of the frames of the call.
 
 The block is invalid when the contract has no code or the call fails. -/
 def checkedSystemCallWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
-    (env : BlockEnvironment fork) (block : BlockState) (target : Address) (data : ByteArray) :
-    N SystemCallOutput := do
+    (blockEnv : BlockEnvironment fork) (preState : BlockState) (target : Address)
+    (calldata : ByteArray) : N SystemCallOutput := do
   -- The code of the contract, in the block state so far.
   let code ← obs.abort (liftExcept
-    (((TransactionState.ofBlock block).getAccountCode target).mapError EvmError.state))
-  -- EIP-7002: a block whose request contract has no code is invalid.
-  --
-  -- EIP-7251 says the same; EIP-8282 says it of either of its contracts.
+    (((TransactionState.ofBlock preState).getAccountCode target).mapError EvmError.state))
+  -- EIP-7002, EIP-7251, EIP-8282: a block whose request contract has no code is invalid.
   if code.size = 0 then throw (.systemContractEmpty target)
-  let out ← obs.abort (systemCallWith obs.observeSystemCall env block target data)
-  -- EIP-7002 and EIP-7251: a call that fails or returns an error makes the block invalid.
-  --
-  -- EIP-8282: a failed system call to either of its contracts makes the block invalid.
-  match out.error with
+  let callOutput ←
+    obs.abort (systemCallWith obs.observeSystemCall blockEnv preState target calldata)
+  -- EIP-7002, EIP-7251, EIP-8282: a call that fails makes the block invalid.
+  match callOutput.error with
   | some error => throw (.systemCallFailed target error)
-  | none => return out
+  | none => return callOutput
 
-/-- Make a system call that must succeed, to `target` with the data `data`.
+/-- Make a system call that must succeed, to `target` with the calldata `calldata`.
 
 It is the call with no observer, in the monad of errors.
 
 The block is invalid when the contract has no code or the call fails. -/
-def checkedSystemCall {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
-    (target : Address) (data : ByteArray) : Except BlockError SystemCallOutput :=
-  checkedSystemCallWith .none env block target data
+def checkedSystemCall {fork : Fork} (blockEnv : BlockEnvironment fork) (preState : BlockState)
+    (target : Address) (calldata : ByteArray) : Except BlockError SystemCallOutput :=
+  checkedSystemCallWith .none blockEnv preState target calldata
 
 end EthLib.Execution.Blocks

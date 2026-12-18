@@ -748,7 +748,7 @@ theorem calldatacopy_known {start offset length : U256} {rest : List U256}
       -- It moves on with the operands popped, and memory grows by the growth for its size.
       (Known code message (pc + 1) rest (size + (extendMemory size [(start, length)]).expandBy)
         -- It adds the fact of the call data from the offset, with zeros past its end.
-        ((start.toNat, ⟨(bufferRead message.data offset.toNat length.toNat).toArray⟩) ::
+        ((start.toNat, ⟨(bufferRead message.calldata offset.toNat length.toNat).toArray⟩) ::
           -- It keeps the parts of the facts outside the range.
           keep start.toNat length.toNat facts)
         -- It pays 3, 3 gas a word and the growth.

@@ -125,7 +125,7 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
           -- It returns the records of the requests it takes.
           evm.output = taken c.record r (numDequeued c.maxPerBlock r) ∧
           -- The state holds the storage after the call with its input, and keeps the rest.
-          WritesStorage message.currentTarget (c.after message.data r) S evm.state)
+          WritesStorage message.currentTarget (c.after message.calldata r) S evm.state)
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
     -- The caller is the system address.
@@ -144,7 +144,7 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
       evm.output = dequeued c.maxPerBlock c.record (storageOf state message.currentTarget) ∧
       -- The state holds the storage after the call with its input, and keeps the rest.
       WritesStorage message.currentTarget
-        (c.after message.data (storageOf state message.currentTarget)) state evm.state := by
+        (c.after message.calldata (storageOf state message.currentTarget)) state evm.state := by
   have hscale := one_le_storageGasScale fork
   -- The gas of the rest of the call as one number, so that each bound on gas is linear.
   have hgas' : rest * storageGasScale fork + 5000 ≤ gas := by
@@ -220,11 +220,11 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
   -- The reads of the two slots keep the storage and the rest of the state.
   have post : ∀ evm : Evm fork Nat,
       (evm.error = none ∧ evm.output = taken c.record r (numDequeued c.maxPerBlock r) ∧
-      WritesStorage message.currentTarget (c.after message.data r)
+      WritesStorage message.currentTarget (c.after message.calldata r)
         ((state.recordStorageRead message.currentTarget (U256.toBeBytes 3#256)
           ).recordStorageRead message.currentTarget (U256.toBeBytes 2#256)) evm.state) →
       evm.error = none ∧ evm.output = dequeued c.maxPerBlock c.record r ∧
-        WritesStorage message.currentTarget (c.after message.data r) state evm.state :=
+        WritesStorage message.currentTarget (c.after message.calldata r) state evm.state :=
     fun _ ⟨h1, h2, h3⟩ => ⟨h1, h2, WritesStorage.trans (WritesStorage.trans
       (WritesStorage.recordStorageRead message.currentTarget state message.currentTarget
         (U256.toBeBytes 3#256))

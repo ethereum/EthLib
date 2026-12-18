@@ -519,7 +519,7 @@ private theorem transactionStart_ok {fork : Fork} {env : BlockEnvironment fork}
     {precompiles : Address → Option Address} {ms : Message fork × Substate}
     (h : transactionStart env sender target price intrinsic t precompiles = .ok ms) :
     ms.1.caller = sender ∧ ms.1.target = t.to ∧ ms.1.depth = 0 ∧ ms.1.value = t.value ∧
-      (t.to.isSome → ms.1.data = t.data) := by
+      (t.to.isSome → ms.1.calldata = t.data) := by
   unfold transactionStart at h
   simp only [transactionMessage_eq] at h
   cases h
@@ -630,7 +630,7 @@ private theorem prepareCall_ok {v : ChainView} {tx : GenericTransaction} {p : Bl
       -- The message carries the value of the request, or 0.
       s.message.value.toNat = tx.value.getD 0 ∧
       -- With a recipient, the message data is the input of the request, or no data.
-      (tx.to.isSome → s.message.data = tx.input.getD .empty) ∧
+      (tx.to.isSome → s.message.calldata = tx.input.getD .empty) ∧
       -- The balance of the sender after `r` covers the value.
       tx.value.getD 0 ≤ (r.account (tx.sender.getD c.sender)).balance.toNat := by
   obtain ⟨r, hr, h⟩ := ofBlock_eq_ok.mp h
@@ -837,7 +837,7 @@ theorem prepareCall_message {v : ChainView} {tx : GenericTransaction} {p : Block
     s.state.blockState = ⟨r.state, ∅, ∅, ∅, ∅⟩ ∧ s.sender = tx.sender.getD c.sender ∧
       s.message.caller = s.sender ∧ s.message.target = tx.to ∧ s.message.depth = 0 ∧
       s.message.value.toNat = tx.value.getD 0 ∧
-      (tx.to.isSome → s.message.data = tx.input.getD .empty) := by
+      (tx.to.isSome → s.message.calldata = tx.input.getD .empty) := by
   obtain ⟨r', hr', hblockState, hsender, hcaller, htarget, hdepth, hvalue, hdata, -⟩ :=
     prepareCall_ok h
   obtain rfl : r' = r := Option.some.inj (Except.ok.inj (hr'.symm.trans hr))

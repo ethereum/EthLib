@@ -229,7 +229,7 @@ theorem head_then
     (next : ∀ S' g' ss',
       -- Only the contract storage changes: the count plus one, the caller, the first input word.
       WritesStorage message.currentTarget
-        (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
+        (addedPrefix (n + 1) (requestWordsOf n message.caller message.calldata)
           (storageOf S message.currentTarget) 2) S S' →
       -- The account of the contract still exists.
       (S'.getAccountOptional message.currentTarget).isSome = true →
@@ -345,7 +345,7 @@ theorem word_then
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
     -- Only the contract storage changes in `S'`: the count plus one, the caller, `j` input words.
     (hw' : WritesStorage message.currentTarget
-      (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
+      (addedPrefix (n + 1) (requestWordsOf n message.caller message.calldata)
         (storageOf S message.currentTarget) (j + 1)) S S')
     -- The account of the contract exists in the state `S'`.
     (hacc : (S'.getAccountOptional message.currentTarget).isSome = true)
@@ -357,7 +357,7 @@ theorem word_then
     (next : ∀ S'' g'' ss'',
       -- The contract also holds the word `j` of the input, in the slot `j + 1` of the request.
       WritesStorage message.currentTarget
-        (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
+        (addedPrefix (n + 1) (requestWordsOf n message.caller message.calldata)
           (storageOf S message.currentTarget) (j + 2)) S S'' →
       -- The account of the contract still exists.
       (S''.getAccountOptional message.currentTarget).isSome = true →
@@ -454,12 +454,12 @@ theorem last_then
     -- The frame is not static.
     (hstatic : message.isStatic = false)
     -- The input has `size` bytes.
-    (hsize : message.data.size = size)
+    (hsize : message.calldata.size = size)
     -- The starting gas `g` is at least 25,000 times `n + 4`, five times that from Glamsterdam.
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
     -- Only the contract storage changes in `S'`: the count plus one, all words but the last.
     (hw' : WritesStorage message.currentTarget
-      (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
+      (addedPrefix (n + 1) (requestWordsOf n message.caller message.calldata)
         (storageOf S message.currentTarget) n) S S')
     -- The account of the contract exists in the state `S'`.
     (hacc : (S'.getAccountOptional message.currentTarget).isSome = true)
@@ -472,8 +472,8 @@ theorem last_then
       [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) + BitVec.ofNat 256 n,
         storageOf S message.currentTarget 3] .empty g' S' ss' returnData) fun evm =>
       -- The request is added: its words are stored, the tail grows by one, and it is logged.
-      Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
-        (requestLog message.caller message.data) S ss evm ∧
+      Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.calldata)
+        (requestLog message.caller message.calldata) S ss evm ∧
       -- At most 25,000 times `n + 4` gas is spent in all, five times that from Glamsterdam.
       g ≤ evm.gas + 25000 * storageGasScale fork * (n + 4) := by
   have hscale := one_le_storageGasScale fork
@@ -543,14 +543,14 @@ theorem last_then
   rw [hsz, show (20#256 : U256).toNat = 20 from rfl, show BitVec.toNat (0 : U256) = 0 from rfl]
   have hM := log_memory (c := message.caller.toU256) hsize hfit
   have hMs : (memoryWrite (memoryExtend (wordBytes (bitwiseShl 96#256 message.caller.toU256)) e)
-      20 ⟨(bufferRead message.data 0 size).toArray⟩).size = 32 + e := by
-    have hb : (⟨(bufferRead message.data 0 size).toArray⟩ : ByteArray).size = size := by
+      20 ⟨(bufferRead message.calldata 0 size).toArray⟩).size = 32 + e := by
+    have hb : (⟨(bufferRead message.calldata 0 size).toArray⟩ : ByteArray).size = size := by
       show (bufferRead _ _ _).toArray.size = size
       rw [List.size_toArray, bufferRead_length]
     rw [size_memoryWrite (by rw [hb, size_memoryExtend, size_wordBytes]; omega),
       size_memoryExtend, size_wordBytes]
   generalize memoryWrite (memoryExtend (wordBytes (bitwiseShl 96#256 message.caller.toU256)) e)
-    20 ⟨(bufferRead message.data 0 size).toArray⟩ = M at hM hMs ⊢
+    20 ⟨(bufferRead message.calldata 0 size).toArray⟩ = M at hM hMs ⊢
   simp only [At.pc_add_add, Nat.reduceAdd]
   size_step
   log_step
@@ -566,7 +566,7 @@ theorem last_then
   rw [hle]
   dsimp only
   rw [memoryExtend_zero]
-  have hM' : memoryReadBytes M 0 (20 + size) = requestLog message.caller message.data := hM
+  have hM' : memoryReadBytes M 0 (20 + size) = requestLog message.caller message.calldata := hM
   simp only [hsz2, show BitVec.toNat (0 : U256) = 0 from rfl, List.map_nil, hM', logCost,
     GasCosts.OPCODE_LOG_BASE, GasCosts.OPCODE_LOG_DATA_PER_BYTE, GasCosts.OPCODE_LOG_TOPIC,
     Nat.add_zero, Fin.val_zero, Nat.mul_zero, At.pc_add_add, Nat.reduceAdd]
@@ -603,7 +603,7 @@ theorem words_then
     -- The frame is not static.
     (hstatic : message.isStatic = false)
     -- The input has `size` bytes.
-    (hsize : message.data.size = size)
+    (hsize : message.calldata.size = size)
     -- The starting gas `g` is at least 25,000 times `n + 4`, five times that from Glamsterdam.
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
     -- The number of middle words left.
@@ -616,7 +616,7 @@ theorem words_then
       ∀ S' g' ss',
       -- Only the contract storage changes in `S'`: the count plus one, the caller, `j` input words.
       WritesStorage message.currentTarget
-        (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
+        (addedPrefix (n + 1) (requestWordsOf n message.caller message.calldata)
           (storageOf S message.currentTarget) (j + 1)) S S' →
       -- The account of the contract exists in the state `S'`.
       (S'.getAccountOptional message.currentTarget).isSome = true →
@@ -630,8 +630,8 @@ theorem words_then
           BitVec.ofNat 256 (j + 1), storageOf S message.currentTarget 3] .empty g' S' ss'
           returnData) fun evm =>
         -- The request is added: its words are stored, the tail grows by one, and it is logged.
-        Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
-          (requestLog message.caller message.data) S ss evm ∧
+        Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.calldata)
+          (requestLog message.caller message.calldata) S ss evm ∧
         -- At most 25,000 times `n + 4` gas is spent in all, five times that from Glamsterdam.
         g ≤ evm.gas + 25000 * storageGasScale fork * (n + 4) := by
   induction k with
@@ -662,14 +662,14 @@ theorem spec_add
     -- The account of the contract exists in the state `S`.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     -- The input has `size` bytes.
-    (hsize : message.data.size = size)
+    (hsize : message.calldata.size = size)
     -- The `n + 3` writes and the reads with the log get 25,000 gas each, 125,000 from Glamsterdam.
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At code message (o + 143) [] .empty g S ss returnData) fun evm =>
       -- The request is stored at the tail of the queue, and the caller and the input are logged.
-      Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
-        (requestLog message.caller message.data) S ss evm ∧
+      Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.calldata)
+        (requestLog message.caller message.calldata) S ss evm ∧
       -- The run spends at most that gas.
       g ≤ evm.gas + 25000 * storageGasScale fork * (n + 4) := by
   have h2 := hc.two_le

@@ -30,27 +30,21 @@ These calls are unchecked: the block goes on when the contract has no code or th
 def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     (obs : BodyObserver M N fork) (env : BlockEnvironment fork) (parentHash : Hash32)
     (body : BodyState) : M BodyState := do
-  -- Each call joins the body at the current position.
-  --
-  -- EIP-4788, from Dencun: a call to `BEACON_ROOTS_ADDRESS` as `SYSTEM_ADDRESS`.
-  --
-  -- It stores the root of the parent beacon block: its input is the 32 bytes of that root.
-  --
-  -- Without code at `BEACON_ROOTS_ADDRESS`, the call fails silently: no check here.
+  -- EIP-4788, from Dencun: a call to `BEACON_ROOTS_ADDRESS`, which joins the body.
   let body ← if h : BEACON_ROOTS_CONTRACT.since ≤ fork then do
-      let out ← systemCallWith obs.observeSystemCall env body.blockState
+      -- It stores the root of the parent beacon block: its input is the 32 bytes of that root.
+      let callOutput ← systemCallWith obs.observeSystemCall env body.blockState
         BEACON_ROOTS_CONTRACT.address ⟨(env.parentBeaconBlockRoot h).toArray⟩
-      liftExcept ((body.joinCall out.state).mapError EvmError.state)
+      -- Without code at `BEACON_ROOTS_ADDRESS`, the call fails silently: no check here.
+      liftExcept ((body.joinCall callOutput.postState).mapError EvmError.state)
     else pure body
   -- EIP-2935, from Pectra: a call to `HISTORY_STORAGE_ADDRESS` as `SYSTEM_ADDRESS`.
-  --
-  -- It stores `parentHash`: its input is the 32 bytes of the hash of the parent block.
-  --
-  -- As for the beacon roots, a missing contract makes the call fail silently: no check here.
   if HISTORY_STORAGE_CONTRACT.since ≤ fork then do
-    let out ← systemCallWith obs.observeSystemCall env body.blockState
+    -- It stores `parentHash`: its input is the 32 bytes of the hash of the parent block.
+    let callOutput ← systemCallWith obs.observeSystemCall env body.blockState
       HISTORY_STORAGE_CONTRACT.address ⟨parentHash.toArray⟩
-    liftExcept ((body.joinCall out.state).mapError EvmError.state)
+    -- As for the beacon roots, a missing contract makes the call fail silently: no check here.
+    liftExcept ((body.joinCall callOutput.postState).mapError EvmError.state)
   else pure body
 
 /-- The system calls at the start of a block at `fork`, before its transactions.

@@ -76,14 +76,14 @@ theorem startSystemCalls_unfold {fork : Fork}
       let body ← if h : BEACON_ROOTS_CONTRACT.since ≤ fork then do
           let out ← systemCall env body.blockState BEACON_ROOTS_CONTRACT.address
             ⟨(env.parentBeaconBlockRoot h).toArray⟩
-          (body.joinCall out.state).mapError .state
+          (body.joinCall out.postState).mapError .state
         else pure body
       -- Once the history storage contract exists, a call with the parent hash joins the body.
       if HISTORY_STORAGE_CONTRACT.since ≤ fork then do
         -- It calls the history storage contract with the parent hash, and joins its state.
         let out ← systemCall env body.blockState HISTORY_STORAGE_CONTRACT.address
           ⟨parentHash.toArray⟩
-        (body.joinCall out.state).mapError .state
+        (body.joinCall out.postState).mapError .state
       else pure body) := by
   rw [startSystemCalls, startSystemCallsWith]
   simp only [liftExcept_except]
@@ -94,8 +94,8 @@ theorem readRequest_unfold {fork : Fork} (env : BlockEnvironment fork)
     (state : BodyState × List ByteArray) (contract : UInt8 × Address) :
     readRequest env state contract = (do
       let out ← checkedSystemCall env state.1.blockState contract.2 .empty
-      let body ← (state.1.joinCall out.state).mapError .state
-      return (body, state.2 ++ requestList contract.1 out.output)) := by
+      let body ← (state.1.joinCall out.postState).mapError .state
+      return (body, state.2 ++ requestList contract.1 out.returnData)) := by
   rw [readRequest, readRequestWith]
   simp only [liftExcept_except]
   rfl

@@ -1323,7 +1323,7 @@ def Dequeues (fork : Fork) (budget : Nat) : Prop :=
       evm.output = dequeued c.maxPerBlock c.record (storageOf state message.currentTarget) ∧
       -- The state holds the storage after the call with its input, and keeps the rest.
       WritesStorage message.currentTarget
-        (c.after message.data (storageOf state message.currentTarget)) state evm.state
+        (c.after message.calldata (storageOf state message.currentTarget)) state evm.state
 
 /-- From Paris, the system call of a block to the contract takes its requests. -/
 theorem systemCall_dequeue
@@ -1345,10 +1345,11 @@ theorem systemCall_dequeue
       -- The call ends with no error.
       out.error = none ∧
       -- The call returns the records of the requests it takes.
-      out.output = dequeued c.maxPerBlock c.record (storageOf (.ofBlock block) c.entry.address) ∧
+      out.returnData =
+        dequeued c.maxPerBlock c.record (storageOf (.ofBlock block) c.entry.address) ∧
       -- The contract holds its storage after the call; other storage, accounts and codes stay.
       WritesStorage c.entry.address (c.after data (storageOf (.ofBlock block) c.entry.address))
-        (.ofBlock block) out.state :=
+        (.ofBlock block) out.postState :=
   SystemContract.systemCall_of_writesStorage (P := Bounded) _ _ hfork (fun _ => c.supported)
     hcode c.size_ne_zero c.addedAt c.delegatedAddress_eq_none hbounded
     fun message state substate hcaller htarget hstatic _ hdata hgas hacc hread => by

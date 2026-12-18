@@ -228,7 +228,7 @@ private theorem keeps_processTransaction {env : BlockEnvironment fork} {block : 
 private theorem keeps_systemCall {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (h : systemCall env block target data = .ok out) :
-    Keeps fork (TransactionState.ofBlock block) out.state := by
+    Keeps fork (TransactionState.ofBlock block) out.postState := by
   simp only [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, h⟩ := Base.bind_ok_iff.mp h
@@ -329,7 +329,7 @@ private theorem Carried.systemCall {pre : State} {env : BlockEnvironment fork}
     {body body' : BodyState} {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (carried : Carried pre fork body.blockState)
     (hcall : systemCall env body.blockState target data = .ok out)
-    (hjoin : body.joinCall out.state = .ok body') : Carried pre fork body'.blockState :=
+    (hjoin : body.joinCall out.postState = .ok body') : Carried pre fork body'.blockState :=
   carried.joinCall (keeps_systemCall hcall) hjoin
 
 /-- A fold of creations of ether keeps the origin and the rules. -/

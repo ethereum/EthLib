@@ -725,7 +725,7 @@ private def createRest (value : Base.U256) (initCode : ByteArray) (current addre
         gas
         reservoir
         value
-        data := .empty
+        calldata := .empty
         codeAddress := none
         code := initCode
         depth := evm.message.depth + 1

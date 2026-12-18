@@ -304,9 +304,9 @@ theorem spec_getFee
     -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The input is not 48 bytes.
-    (hsize : message.data.size ≠ 48)
+    (hsize : message.calldata.size ≠ 48)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
-    (hbound : message.data.size < 2 ^ 256)
+    (hbound : message.calldata.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
@@ -319,7 +319,7 @@ theorem spec_getFee
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- It returns the fee as a word or reverts with no output; its state reads as at the start.
       (Answer state (BUILDER_EXIT_REQUEST.getFeeResult (storageOf state message.currentTarget)
-        message.data message.value)) := by
+        message.calldata message.value)) := by
   refine user_start hcaller (by omega) ?_
   have h := builderFeeCode_CODE.spec_getFee (message := message) (state := state)
     (substate := substate) (returnData := returnData) (gas := gas - 21) hfork hsize hbound hfits
@@ -341,7 +341,7 @@ theorem spec_add
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the builder.
-    (hsize : message.data.size = 48)
+    (hsize : message.calldata.size = 48)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
@@ -354,8 +354,8 @@ theorem spec_add
       -- When the value pays the fee, the frame adds the request of the caller and the key.
       if BUILDER_EXIT_REQUEST.pays (storageOf state message.currentTarget) message.value then
         -- It stores the request words at the tail of the queue, and logs the caller and the key.
-        Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
-          (logData message.caller message.data) state substate evm
+        Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.calldata)
+          (logData message.caller message.calldata) state substate evm
       -- Otherwise it reverts with no output, and its state reads as the state it starts from.
       else Answer state none evm := by
   have hscale := one_le_storageGasScale fork
@@ -428,7 +428,7 @@ theorem spec_add_covered
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the builder.
-    (hsize : message.data.size = 48)
+    (hsize : message.calldata.size = 48)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
@@ -445,8 +445,9 @@ theorem spec_add_covered
         -- When the value pays the fee, the frame adds the request of the caller and the key.
         if BUILDER_EXIT_REQUEST.pays (storageOf state message.currentTarget) message.value then
           -- It stores the request words at the tail of the queue, and logs the caller and the key.
-          Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
-            (logData message.caller message.data) state substate evm
+          Added SLOTS_PER_REQUEST message.currentTarget
+            (requestWords message.caller message.calldata)
+            (logData message.caller message.calldata) state substate evm
         -- Otherwise it reverts with no output, and its state reads as the state it starts from.
         else Answer state none evm) :=
   (spec_add (returnData := returnData) hfork hcaller hstatic hacc hsize hfits hgas).covered
@@ -611,7 +612,7 @@ private theorem deq_rest
     -- The counters of `r` meet the bounds under which the code computes as the EIP.
     (hb : Bounded r)
     -- The input has fewer than `2^256` bytes.
-    (hdata : message.data.size < 2 ^ 256)
+    (hdata : message.calldata.size < 2 ^ 256)
     -- The frame has at least 295,000 gas, five times that from Glamsterdam.
     (hg : 295000 * storageGasScale fork ≤ g) :
     -- The run from byte 247, with 0, the number taken, the head and the tail on the stack, stops.
@@ -622,7 +623,8 @@ private theorem deq_rest
       -- It returns the records of the requests taken, at most 16, from the head.
       evm.output = taken record r (numDequeued 16 r) ∧
       -- The contract holds the storage after the system call, and the rest of the state stays.
-      WritesStorage message.currentTarget (afterSystemCall 16 2 message.data r) S evm.state := by
+      WritesStorage message.currentTarget (afterSystemCall 16 2 message.calldata r) S
+        evm.state := by
   have hscale := one_le_storageGasScale fork
   have hc2 : numDequeued 16 r ≤ 16 := Nat.min_le_right _ _
   have hdg := deqGas_le 9000 hc2
@@ -658,7 +660,7 @@ theorem spec_dequeue
     -- The counters of the storage meet the bounds under which the code computes as the EIP.
     (hbounded : Bounded (storageOf state message.currentTarget))
     -- The input has fewer than `2^256` bytes, so the size word of the EVM is its size.
-    (hdata : message.data.size < 2 ^ 256)
+    (hdata : message.calldata.size < 2 ^ 256)
     -- The one-counter frame has at least 300,000 gas before Glamsterdam and 1,500,000 from it.
     (hgas : 300000 * storageGasScale fork ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
@@ -671,7 +673,7 @@ theorem spec_dequeue
       -- The contract holds the storage after the take and the count reset; the rest stays.
       WritesStorage message.currentTarget
         -- An input sets the inhibitor; no input clears it or updates the excess as EIP-7002 does.
-        (afterSystemCall MAX_EXIT_REQUESTS_PER_BLOCK TARGET_EXIT_REQUESTS_PER_BLOCK message.data
+        (afterSystemCall MAX_EXIT_REQUESTS_PER_BLOCK TARGET_EXIT_REQUESTS_PER_BLOCK message.calldata
           (storageOf state message.currentTarget))
         state evm.state :=
   BUILDER_EXIT_REQUEST.spec_dequeue (rest := 295000) systemJumpCode_CODE dequeueStartCode_CODE
@@ -696,13 +698,13 @@ theorem systemCall_dequeue
       -- It ends with no error.
       out.error = none ∧
       -- Its output is the records, of 68 bytes each, of at most 16 requests from the head.
-      out.output = dequeued MAX_EXIT_REQUESTS_PER_BLOCK record
+      out.returnData = dequeued MAX_EXIT_REQUESTS_PER_BLOCK record
         (storageOf (.ofBlock block) BUILDER_EXIT_CONTRACT_ADDRESS) ∧
       -- The contract holds the storage after the call; other storage, accounts and codes stay.
       WritesStorage BUILDER_EXIT_CONTRACT_ADDRESS
         (afterSystemCall MAX_EXIT_REQUESTS_PER_BLOCK TARGET_EXIT_REQUESTS_PER_BLOCK data
           (storageOf (.ofBlock block) BUILDER_EXIT_CONTRACT_ADDRESS))
-        (.ofBlock block) out.state :=
+        (.ofBlock block) out.postState :=
   SystemContract.systemCall_of_writesStorage (P := Bounded) _ _ (Nat.le_trans (by decide) hfork)
     (fun _ => supportedCode_CODE) hcode BUILDER_EXIT_REQUEST.size_ne_zero
     BUILDER_EXIT_REQUEST.addedAt

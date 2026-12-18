@@ -366,9 +366,9 @@ theorem spec_getFee {m : Nat}
     -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The input is not a deposit.
-    (hsize : message.data.size ≠ INPUT_SIZE)
+    (hsize : message.calldata.size ≠ INPUT_SIZE)
     -- The input has fewer than `2^256` bytes, so the size word of the EVM is its size.
-    (hbound : message.data.size < 2 ^ 256)
+    (hbound : message.calldata.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
@@ -384,7 +384,7 @@ theorem spec_getFee {m : Nat}
         state
         -- The fee counts the requests of the block so far above the target of 8.
         (BUILDER_DEPOSIT_REQUEST.getFeeResult (storageOf state message.currentTarget)
-          message.data message.value)) := by
+          message.calldata message.value)) := by
   refine user_start hcaller (by omega) ?_
   have h := builderFeeCode_CODE.spec_getFee (message := message) (state := state)
     (substate := substate) (returnData := returnData) (gas := gas - 21) hfork hsize hbound hfits
@@ -403,13 +403,13 @@ private theorem add_checks {S : TransactionState} {ss : Substate} {g F : Nat}
     -- The frame has at least 100 gas.
     (hg : 100 ≤ g)
     -- A check fails unless the stake is at least the minimum and the value pays it and the fee.
-    (hrev : ¬ (BUILDER_MIN_DEPOSIT ≤ amount message.data * GWEI_TO_WEI ∧
-      amount message.data * GWEI_TO_WEI + F ≤ message.value.toNat) →
+    (hrev : ¬ (BUILDER_MIN_DEPOSIT ≤ amount message.calldata * GWEI_TO_WEI ∧
+      amount message.calldata * GWEI_TO_WEI + F ≤ message.value.toNat) →
       -- On a failed check, a revert with no output, whose state reads as `S`, meets `Q`.
       ∀ evm, Answer S none evm → Q evm)
     -- When the stake is at least the minimum and the value pays it and the fee, the code goes on.
-    (next : BUILDER_MIN_DEPOSIT ≤ amount message.data * GWEI_TO_WEI →
-      amount message.data * GWEI_TO_WEI + F ≤ message.value.toNat →
+    (next : BUILDER_MIN_DEPOSIT ≤ amount message.calldata * GWEI_TO_WEI →
+      amount message.calldata * GWEI_TO_WEI + F ≤ message.value.toNat →
       -- The checks spent at most 100 gas.
       ∀ g', g ≤ g' + 100 →
       -- The code is at byte 205, with the stack and memory empty.
@@ -440,12 +440,12 @@ private theorem add_checks {S : TransactionState} {ss : Substate} {g F : Nat}
   code_step
   code_step
   code_step
-  have hamt : (bitwiseAnd 18446744073709551615#256 (loadWord message.data 56 32)).toNat =
-      amount message.data := by
+  have hamt : (bitwiseAnd 18446744073709551615#256 (loadWord message.calldata 56 32)).toNat =
+      amount message.calldata := by
     rw [toNat_bitwiseAnd, Nat.and_comm, amount]
     rw [show (18446744073709551615#256 : U256).toNat = 2 ^ 64 - 1 from rfl,
       Nat.and_two_pow_sub_one_eq_mod]
-  generalize bitwiseAnd 18446744073709551615#256 (loadWord message.data 56 32) = a at hamt
+  generalize bitwiseAnd 18446744073709551615#256 (loadWord message.calldata 56 32) = a at hamt
   -- The stake is at least the minimum.
   code_step
   code_step
@@ -472,14 +472,14 @@ private theorem add_checks {S : TransactionState} {ss : Substate} {g F : Nat}
   code_step
   code_step
   have ha64 : a.toNat < 2 ^ 64 := by rw [hamt, amount]; exact Nat.mod_lt _ (by decide)
-  have hm : (mul 1000000000#256 a).toNat = amount message.data * 1000000000 := by
+  have hm : (mul 1000000000#256 a).toNat = amount message.calldata * 1000000000 := by
     simp only [mul, BitVec.toNat_mul, h9]
     rw [Nat.mod_eq_of_lt (by omega), hamt, Nat.mul_comm]
   have hs : (sub message.value (BitVec.ofNat 256 F)).toNat = message.value.toNat - F := by
     simp only [sub, BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hF]
     have := message.value.isLt
     omega
-  by_cases hv : message.value.toNat - F < amount message.data * 1000000000
+  by_cases hv : message.value.toNat - F < amount message.calldata * 1000000000
   · have hlt : lessThan (sub message.value (BitVec.ofNat 256 F)) (mul 1000000000#256 a) ≠ 0 := by
       simp only [lessThan, hm, hs, hv, ↓reduceIte]
       decide
@@ -509,7 +509,7 @@ private theorem add_head {S : TransactionState} {ss : Substate} {g : Nat}
     (hgas : 60000 * storageGasScale fork ≤ g)
     -- With the count of the block up by one and word 0 stored, the code goes on.
     (next : ∀ S' g' ss', WritesStorage message.currentTarget
-        (AddPathCode.addedPrefix SLOTS_PER_REQUEST (requestWords message.data)
+        (AddPathCode.addedPrefix SLOTS_PER_REQUEST (requestWords message.calldata)
           (storageOf S message.currentTarget) 1) S S' →
       -- The account of the contract still exists.
       (S'.getAccountOptional message.currentTarget).isSome = true →
@@ -589,7 +589,7 @@ private theorem slot_succ (A : U256) (j : Nat) :
 private theorem written_succ {S0 S S' : TransactionState} {k : Nat} {key v : U256}
     -- The state `S` is `S0` with the count of the block up by one and the first `k` words stored.
     (hw : WritesStorage message.currentTarget (AddPathCode.addedPrefix SLOTS_PER_REQUEST
-      (requestWords message.data) (storageOf S0 message.currentTarget) k) S0 S)
+      (requestWords message.calldata) (storageOf S0 message.currentTarget) k) S0 S)
     -- The state `S'` is `S` with `v` written to the slot `key`.
     (hw' : WritesStorage message.currentTarget
       (setSlot (storageOf S message.currentTarget) key v) S S')
@@ -599,13 +599,13 @@ private theorem written_succ {S0 S S' : TransactionState} {k : Nat} {key v : U25
     (hkey : key = 4 + storageOf S0 message.currentTarget 3 *
       BitVec.ofNat 256 SLOTS_PER_REQUEST + BitVec.ofNat 256 k)
     -- The value `v` is the word of the input from byte `32 * k`.
-    (hv : v = loadWord message.data (32 * k) 32) :
+    (hv : v = loadWord message.calldata (32 * k) 32) :
     -- Then `S'` is `S0` with the count up by one and the first `k + 1` words stored.
     WritesStorage message.currentTarget (AddPathCode.addedPrefix SLOTS_PER_REQUEST
-      (requestWords message.data) (storageOf S0 message.currentTarget) (k + 1)) S0 S' := by
+      (requestWords message.calldata) (storageOf S0 message.currentTarget) (k + 1)) S0 S' := by
   rw [funext hw.1] at hw'
   rw [AddPathCode.addedPrefix_succ (by simpa [requestWords] using hk), ← hkey]
-  have e : (requestWords message.data)[k]'(by simpa [requestWords] using hk) = v := by
+  have e : (requestWords message.calldata)[k]'(by simpa [requestWords] using hk) = v := by
     simp [requestWords, hv]
   rw [e]
   exact hw.trans hw'
@@ -625,10 +625,10 @@ private theorem add_word (j : Nat) {S0 S : TransactionState} {ss : Substate} {g 
     (hgas : 26000 * storageGasScale fork ≤ g)
     -- The state `S` is `S0` with the count of the block up by one and the words 0 to `j` stored.
     (hw : WritesStorage message.currentTarget (AddPathCode.addedPrefix SLOTS_PER_REQUEST
-      (requestWords message.data) (storageOf S0 message.currentTarget) (j + 1)) S0 S)
+      (requestWords message.calldata) (storageOf S0 message.currentTarget) (j + 1)) S0 S)
     -- With the count up by one and the words 0 to `j + 1` stored, the code goes on.
     (next : ∀ S' g' ss', WritesStorage message.currentTarget
-        (AddPathCode.addedPrefix SLOTS_PER_REQUEST (requestWords message.data)
+        (AddPathCode.addedPrefix SLOTS_PER_REQUEST (requestWords message.calldata)
           (storageOf S0 message.currentTarget) (j + 2)) S0 S' →
       -- The account of the contract still exists.
       (S'.getAccountOptional message.currentTarget).isSome = true →
@@ -671,10 +671,10 @@ private theorem add_last {S0 S : TransactionState} {ss : Substate} {g : Nat} {t 
     (hgas : 26000 * storageGasScale fork ≤ g)
     -- The state `S` is `S0` with the count of the block up by one and the words 0 to 4 stored.
     (hw : WritesStorage message.currentTarget (AddPathCode.addedPrefix SLOTS_PER_REQUEST
-      (requestWords message.data) (storageOf S0 message.currentTarget) 5) S0 S)
+      (requestWords message.calldata) (storageOf S0 message.currentTarget) 5) S0 S)
     -- With the count up by one and all six words stored, the code goes on.
     (next : ∀ S' g' ss', WritesStorage message.currentTarget
-        (AddPathCode.addedPrefix SLOTS_PER_REQUEST (requestWords message.data)
+        (AddPathCode.addedPrefix SLOTS_PER_REQUEST (requestWords message.calldata)
           (storageOf S0 message.currentTarget) 6) S0 S' →
       -- The account of the contract still exists.
       (S'.getAccountOptional message.currentTarget).isSome = true →
@@ -708,7 +708,7 @@ private theorem add_log {S : TransactionState} {ss : Substate} {g : Nat} {t : U2
     -- The account of the contract exists.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     -- The input is a deposit, 184 bytes.
-    (hsize : message.data.size = INPUT_SIZE)
+    (hsize : message.calldata.size = INPUT_SIZE)
     -- The frame has at least 30,000 gas before Glamsterdam and 150,000 from it.
     (hgas : 30000 * storageGasScale fork ≤ g) :
     -- The code runs from byte 268, with `t` alone on the stack and memory empty.
@@ -722,7 +722,7 @@ private theorem add_log {S : TransactionState} {ss : Substate} {g : Nat} {t : U2
         (setSlot (storageOf S message.currentTarget) 3 (t + 1)) S evm.state ∧
       -- It adds one log of the input from the contract, with no topic.
       evm.substate.logs = ss.logs.push
-        { address := message.currentTarget, topics := [], data := message.data } := by
+        { address := message.currentTarget, topics := [], data := message.calldata } := by
   have hscale := one_le_storageGasScale fork
   -- The copy of the input to memory, which grows to 192 bytes.
   code_step
@@ -737,20 +737,20 @@ private theorem add_log {S : TransactionState} {ss : Substate} {g : Nat} {t : U2
     (by rw [hext, hwc]; dsimp only; omega)) ?_
   rw [hext, hwc]
   dsimp only
-  have hb : (⟨(bufferRead message.data (0 : U256).toNat (184#256 : U256).toNat).toArray⟩ :
-      ByteArray) = message.data := by
-    rw [show (184#256 : U256).toNat = message.data.size by rw [hsize]; rfl,
+  have hb : (⟨(bufferRead message.calldata (0 : U256).toNat (184#256 : U256).toNat).toArray⟩ :
+      ByteArray) = message.calldata := by
+    rw [show (184#256 : U256).toNat = message.calldata.size by rw [hsize]; rfl,
       show (0 : U256).toNat = 0 from rfl, bufferRead_zero_size]
   rw [hb, show BitVec.toNat (0 : U256) = 0 from rfl]
-  have hMs : (memoryWrite (memoryExtend ByteArray.empty 192) 0 message.data).size = 192 := by
+  have hMs : (memoryWrite (memoryExtend ByteArray.empty 192) 0 message.calldata).size = 192 := by
     rw [size_memoryWrite (by rw [size_memoryExtend, hsize]; decide), size_memoryExtend]
     rfl
-  have hM : memoryReadBytes (memoryWrite (memoryExtend ByteArray.empty 192) 0 message.data) 0
-      184 = message.data := by
+  have hM : memoryReadBytes (memoryWrite (memoryExtend ByteArray.empty 192) 0 message.calldata) 0
+      184 = message.calldata := by
     have h := memoryReadBytes_memoryWrite (memory := memoryExtend ByteArray.empty 192)
-      (start := 0) (value := message.data) (by rw [size_memoryExtend, hsize]; decide)
+      (start := 0) (value := message.calldata) (by rw [size_memoryExtend, hsize]; decide)
     rwa [hsize] at h
-  generalize memoryWrite (memoryExtend ByteArray.empty 192) 0 message.data = M at hMs hM
+  generalize memoryWrite (memoryExtend ByteArray.empty 192) 0 message.calldata = M at hMs hM
   -- The log of the input.
   code_step
   code_step
@@ -792,7 +792,7 @@ theorem spec_add {m : Nat}
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is a deposit.
-    (hsize : message.data.size = INPUT_SIZE)
+    (hsize : message.calldata.size = INPUT_SIZE)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
@@ -805,10 +805,10 @@ theorem spec_add {m : Nat}
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
       -- When the deposit is accepted, the frame queues the input.
-      if accepts (storageOf state message.currentTarget) message.data message.value then
+      if accepts (storageOf state message.currentTarget) message.calldata message.value then
         -- It counts the request, stores its six words at the tail, moves the tail, and logs it.
-        Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.data) message.data
-          state substate evm
+        Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.calldata)
+          message.calldata state substate evm
       -- Otherwise it reverts with no output, and its state reads as the state it starts from.
       else Answer state none evm := by
   have hscale := one_le_storageGasScale fork
@@ -826,9 +826,9 @@ theorem spec_add {m : Nat}
       obtain ⟨h1, h2, -, -⟩ := hfits hinh
       rw [Fees.BlobBaseFee.fakeExponential_eq_partialSum h1]
       exact Nat.lt_of_le_of_lt (Nat.div_le_self _ _) h2
-    have hacc' : accepts (storageOf state message.currentTarget) message.data message.value =
-        decide (BUILDER_MIN_DEPOSIT ≤ amount message.data * GWEI_TO_WEI ∧
-          amount message.data * GWEI_TO_WEI + Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
+    have hacc' : accepts (storageOf state message.currentTarget) message.calldata message.value =
+        decide (BUILDER_MIN_DEPOSIT ≤ amount message.calldata * GWEI_TO_WEI ∧
+          amount message.calldata * GWEI_TO_WEI + Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
             (effectiveExcess TARGET_DEPOSIT_REQUESTS_PER_BLOCK
               (storageOf state message.currentTarget))
             REQUEST_FEE_UPDATE_FRACTION (by decide) ≤ message.value.toNat) := by
@@ -860,7 +860,7 @@ theorem spec_add {m : Nat}
     refine ⟨herr, hout, ?_, by rw [hlog, hl6, hl5, hl4, hl3, hl2, hl1, hlogs]⟩
     rw [funext hw6.1] at hw7
     rw [AddPathCode.afterAdd_eq,
-      show (requestWords message.data).length = 6 by simp [requestWords, SLOTS_PER_REQUEST]]
+      show (requestWords message.calldata).length = 6 by simp [requestWords, SLOTS_PER_REQUEST]]
     exact hw6.trans hw7
 
 /-- The rule of a call that adds a deposit holds under the state gas meter of EIP-8037. -/
@@ -874,7 +874,7 @@ theorem spec_add_covered {m : Nat}
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is a deposit.
-    (hsize : message.data.size = INPUT_SIZE)
+    (hsize : message.calldata.size = INPUT_SIZE)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
@@ -890,9 +890,9 @@ theorem spec_add_covered {m : Nat}
       (Covered (At CODE message 0 [] .empty gas state substate returnData))
       (Covered fun evm =>
         -- When the deposit is accepted, the frame stores and logs the input.
-        if accepts (storageOf state message.currentTarget) message.data message.value then
-          Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.data) message.data
-            state substate evm
+        if accepts (storageOf state message.currentTarget) message.calldata message.value then
+          Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.calldata)
+            message.calldata state substate evm
         -- Otherwise it reverts with no output, and its state reads as the state it starts from.
         else Answer state none evm) :=
   (spec_add (returnData := returnData) hfork hcaller hstatic hacc hsize hfits hgas).covered
@@ -1426,7 +1426,7 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
     -- The counters of the storage meet the bounds under which the code computes as the EIP.
     (hb : Bounded r)
     -- The input has fewer than `2^256` bytes, so the size word of the EVM is its size.
-    (hdata : message.data.size < 2 ^ 256)
+    (hdata : message.calldata.size < 2 ^ 256)
     -- The frame has at least 1,100,000 gas before Glamsterdam and 5,500,000 from it.
     (hg : 1100000 * storageGasScale fork ≤ g) :
     -- The code runs from byte 307, with 0, the number of requests to take, the head and the tail.
@@ -1440,7 +1440,7 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
       -- The storage of the contract is that after the system call, and the rest of the state stays.
       WritesStorage message.currentTarget
         (afterSystemCall MAX_DEPOSIT_REQUESTS_PER_BLOCK TARGET_DEPOSIT_REQUESTS_PER_BLOCK
-          message.data r) S evm.state := by
+          message.calldata r) S evm.state := by
   have hscale := one_le_storageGasScale fork
   have hc2 : numDequeued MAX_DEPOSIT_REQUESTS_PER_BLOCK r ≤ 64 := Nat.min_le_right _ _
   have hdg := deqGas_le 15000 hc2
@@ -1475,7 +1475,7 @@ theorem spec_dequeue
     -- The counters of the storage meet the bounds under which the code computes as the EIP.
     (hbounded : Bounded (storageOf state message.currentTarget))
     -- The input has fewer than `2^256` bytes, so the size word of the EVM is its size.
-    (hdata : message.data.size < 2 ^ 256)
+    (hdata : message.calldata.size < 2 ^ 256)
     -- The one-counter frame has at least 2,000,000 gas before Glamsterdam and 10,000,000 from it.
     (hgas : 2000000 * storageGasScale fork ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
@@ -1490,7 +1490,7 @@ theorem spec_dequeue
         -- The new storage takes the requests, then a non-empty input sets the inhibitor.
         (afterSystemCall MAX_DEPOSIT_REQUESTS_PER_BLOCK TARGET_DEPOSIT_REQUESTS_PER_BLOCK
           -- With an empty input, a set inhibitor is cleared, or else the excess is updated.
-          message.data (storageOf state message.currentTarget))
+          message.calldata (storageOf state message.currentTarget))
         -- The state keeps the storage of every other account, the accounts and the codes.
         state evm.state :=
   BUILDER_DEPOSIT_REQUEST.spec_dequeue (rest := 1100000) systemJumpCode_CODE
@@ -1517,14 +1517,14 @@ theorem systemCall_dequeue {fork : Fork} {env : BlockEnvironment fork}
       -- It ends with no error.
       out.error = none ∧
       -- It returns the records of at most 64 requests from the head.
-      out.output = dequeued MAX_DEPOSIT_REQUESTS_PER_BLOCK record
+      out.returnData = dequeued MAX_DEPOSIT_REQUESTS_PER_BLOCK record
         (storageOf (.ofBlock block) BUILDER_DEPOSIT_CONTRACT_ADDRESS) ∧
       -- The storage of the contract is then the storage after the call with that data.
       WritesStorage BUILDER_DEPOSIT_CONTRACT_ADDRESS
         (afterSystemCall MAX_DEPOSIT_REQUESTS_PER_BLOCK TARGET_DEPOSIT_REQUESTS_PER_BLOCK data
           (storageOf (.ofBlock block) BUILDER_DEPOSIT_CONTRACT_ADDRESS))
         -- The call keeps the storage of every other account, the accounts and the codes.
-        (.ofBlock block) out.state :=
+        (.ofBlock block) out.postState :=
   SystemContract.systemCall_of_writesStorage (P := Bounded) _ _ (Nat.le_trans (by decide) hfork)
     (fun _ => supportedCode_CODE) hcode BUILDER_DEPOSIT_REQUEST.size_ne_zero
     BUILDER_DEPOSIT_REQUEST.addedAt

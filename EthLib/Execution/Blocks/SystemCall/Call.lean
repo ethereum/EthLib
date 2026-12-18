@@ -25,55 +25,52 @@ open EthLib.Execution.Transactions (TransactionObserver processMessageCallWith)
 /-- What a system call leaves. -/
 structure SystemCallOutput where
   /-- The state of the call once it has run, before its writes join the block. -/
-  state : TransactionState
+  postState : TransactionState
   /-- The data that the call returned. -/
-  output : ByteArray
+  returnData : ByteArray
   /-- The error that stopped the call, or none when it succeeded. -/
   error : Option EvmError
 
 /-- The block state, with the writes of the call. -/
-def SystemCallOutput.block (output : SystemCallOutput) : BlockState :=
-  output.state.incorporateTxIntoBlock.blockState
+def SystemCallOutput.block (callOutput : SystemCallOutput) : BlockState :=
+  callOutput.postState.incorporateTxIntoBlock.blockState
 
-/-- Make a system call to `target` with the data `data`, on the block state `block` at `fork`.
+/-- Make a system call to `target` with the calldata `calldata`, on the block state `preState`.
 
 It runs in the monad `M`, and the observer sees each event of the run of its frames.
 
 A call that fails leaves the block state as it was, and its logs enter no receipt. -/
 @[specialize]
 def systemCallWith {fork : Fork} {M : Type → Type} [Monad M] [MonadExceptOf EvmError M]
-    (observe : TransactionObserver M fork) (env : BlockEnvironment fork) (block : BlockState)
-    (target : Address) (data : ByteArray) : M SystemCallOutput := do
-  let message := systemMessage env target data
-  let state := TransactionState.ofBlock block
-  -- The call runs as the message of a transaction, from the accesses of its start.
-  --
-  -- EIP-2935: the history storage account and its slots stay cold for every later transaction.
-  --
-  -- The accesses of the call end with it, since its output keeps no substate.
-  let substate := systemSubstate env target
-  -- If the observer never fails, the call fails only with an error that aborts the execution.
-  --
-  -- Missing code is such an error.
-  --
-  -- Up to BPO5, the gas meter is one counter of the gas left.
-  --
-  -- From Glamsterdam, the meter of EIP-8037 also meters state gas.
-  let out ← if fork ≥ .glamsterdam then
-      processMessageCallWith (Meter := StateGasMeter) observe env.chainId.toNat message state
+    (observe : TransactionObserver M fork) (blockEnv : BlockEnvironment fork)
+    (preState : BlockState) (target : Address) (calldata : ByteArray) : M SystemCallOutput := do
+  let message := systemMessage blockEnv target calldata
+  -- The call runs as the message of a transaction, on the block state before it.
+  let startState := TransactionState.ofBlock preState
+  -- EIP-2935: the accesses end with the call, so the history storage account stays cold after it.
+  let substate := systemSubstate blockEnv target
+  -- With an observer that never fails, only an aborting error, such as missing code, fails it.
+  let messageCallOutput ← if fork ≥ .glamsterdam then
+      -- From Glamsterdam, the meter of EIP-8037 also meters state gas.
+      processMessageCallWith (Meter := StateGasMeter) observe blockEnv.chainId.toNat message
+        startState substate
+    -- Up to BPO5, the gas meter is one counter of the gas left.
+    else
+      processMessageCallWith (Meter := Nat) observe blockEnv.chainId.toNat message startState
         substate
-    else processMessageCallWith (Meter := Nat) observe env.chainId.toNat message state substate
-  return ⟨out.state, out.output, out.error⟩
+  return { postState := messageCallOutput.state
+           returnData := messageCallOutput.output
+           error := messageCallOutput.error }
 
-/-- Make a system call to `target` with the data `data`, on the block state `block` at `fork`.
+/-- Make a system call to `target` with the calldata `calldata`, on the block state `preState`.
 
 It is the call with no observer, in the monad of errors.
 
 A call that fails leaves the block state as it was.
 
 It fails only with an error that aborts the whole execution, such as missing code. -/
-def systemCall {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
-    (target : Address) (data : ByteArray) : Except EvmError SystemCallOutput :=
-  systemCallWith (fun _ => pure ()) env block target data
+def systemCall {fork : Fork} (blockEnv : BlockEnvironment fork) (preState : BlockState)
+    (target : Address) (calldata : ByteArray) : Except EvmError SystemCallOutput :=
+  systemCallWith (fun _ => pure ()) blockEnv preState target calldata
 
 end EthLib.Execution.Blocks

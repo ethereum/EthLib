@@ -56,7 +56,7 @@ theorem applyTransactions_noncesFit {env : BlockEnvironment fork} {body : BodySt
 /-- A system call keeps every nonce within the bound, at every fork. -/
 theorem systemCall_noncesFit {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput} (hfit : block.NoncesFit)
-    (h : systemCall env block target data = .ok out) : out.state.NoncesFit := by
+    (h : systemCall env block target data = .ok out) : out.postState.NoncesFit := by
   simp only [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
@@ -68,7 +68,7 @@ private theorem joinCall_systemCall_noncesFit {env : BlockEnvironment fork} {bod
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
       (hfit : body.blockState.NoncesFit)
     (hcall : systemCall env body.blockState target data = .ok out)
-    (hjoin : body.joinCall out.state = .ok body') : body'.blockState.NoncesFit :=
+    (hjoin : body.joinCall out.postState = .ok body') : body'.blockState.NoncesFit :=
   BodyState.noncesFit_joinCall hjoin (systemCall_noncesFit hfit hcall)
 
 /-- From Pectra, the request contracts keep every nonce within the bound. -/
@@ -325,7 +325,7 @@ private theorem BodyFits.joinCall {body body' : BodyState} {tx : TransactionStat
 private theorem BodyFits.systemCall {env : BlockEnvironment fork} {body body' : BodyState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput} (hb : BodyFits body)
     (hcall : systemCall env body.blockState target data = .ok out)
-    (hjoin : body.joinCall out.state = .ok body') : BodyFits body' :=
+    (hjoin : body.joinCall out.postState = .ok body') : BodyFits body' :=
   hb.joinCall (systemCall_noncesFit hb.1 hcall) hjoin
 
 /-- The body of a block records every new nonce within the bound of EIP-2681.

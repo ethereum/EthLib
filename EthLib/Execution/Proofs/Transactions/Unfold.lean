@@ -144,8 +144,8 @@ theorem transactionMessage_eq
     -- The message comes from the sender, with the recipient of the transaction as its target.
     transactionMessage env txEnv sender target gas tx =
       .ok { blockEnv := env, txEnv, caller := sender, target := tx.to, currentTarget := target,
-            -- It carries the value, and the data of the transaction only for a call.
-            gas, value := tx.value, data := if tx.to.isSome then tx.data else .empty,
+            -- It carries the value, and the data of the transaction as calldata only for a call.
+            gas, value := tx.value, calldata := if tx.to.isSome then tx.data else .empty,
             -- It runs the data of the transaction as code only for a creation, at depth 0.
             codeAddress := tx.to, code := if tx.to.isSome then .empty else tx.data, depth := 0,
             -- It moves its value, is not static and keeps the precompiles.

@@ -269,7 +269,7 @@ def callNewAccountStateGas (fork : Fork) (kind : CallKind) (state : State.Transa
 
 /-- The message that a call of kind `kind` sends from its calling frame `evm`.
 
-It carries `subCall` gas, the reservoir `reservoir`, and the bytes of the input range as data.
+It carries `subCall` gas, the reservoir `reservoir`, and the bytes of the input range as calldata.
 
 CALL and STATICCALL run on the address, and CALLCODE and DELEGATECALL on the current account. -/
 def callMessage (kind : CallKind) (call : CallOperands) (callee : Callee) (subCall reservoir : Nat)
@@ -293,7 +293,7 @@ def callMessage (kind : CallKind) (call : CallOperands) (callee : Callee) (subCa
     reservoir
     -- DELEGATECALL keeps the value of the current message.
     value := if kind = .delegatecall then evm.message.value else call.value
-    data := memoryReadBytes evm.memory call.inputStart.toNat call.inputSize.toNat
+    calldata := memoryReadBytes evm.memory call.inputStart.toNat call.inputSize.toNat
     codeAddress := some callee.codeAddress
     code := callee.code
     depth := evm.message.depth + 1

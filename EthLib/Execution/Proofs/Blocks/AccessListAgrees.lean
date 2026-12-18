@@ -173,7 +173,7 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
           ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
           .ok out ∧
         -- Its state joins the body, which gives the body `mid`.
-        (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).joinCall out.state = .ok mid ∧
+        (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).joinCall out.postState = .ok mid ∧
         -- The call to the history storage contract runs on the block state of `mid`.
         systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
           .ok out' ∧
@@ -186,21 +186,21 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
               ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
               .ok o ∧
             -- It returns the same data and error.
-            o = { out with state := o.state } ∧
+            o = { out with postState := o.postState } ∧
             -- It leaves a state that agrees on what the list names.
             TransactionState.AgreesOnList output.body.accessListBuilder.build ⟨chain.state, ∅, ∅,
               ∅, ∅⟩
-              out.state o.state) ∧
+              out.postState o.postState) ∧
         -- Take a block state that agrees with the one of the second call on what the list names.
         ∀ other, BlockState.AgreesOnList output.body.accessListBuilder.build mid.blockState other →
           -- The second call runs there too, with the output `o`.
           ∃ o, systemCall env other HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
               .ok o ∧
             -- It returns the same data and error.
-            o = { out' with state := o.state } ∧
+            o = { out' with postState := o.postState } ∧
             -- It leaves a state that agrees on what the list names.
             TransactionState.AgreesOnList output.body.accessListBuilder.build mid.blockState
-              out'.state o.state) ∧
+              out'.postState o.postState) ∧
       -- The system calls at the start run on the state of the chain, and leave the body `body`.
       startSystemCalls env block.header.parentHash (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok body ∧
       -- The transactions run after them, with the output `txOutput`.
@@ -234,10 +234,10 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
           -- The call runs there too and succeeds, with the output `o`.
           ∃ o, checkedSystemCall env other (requestContracts fork)[j].2 .empty = .ok o ∧
             -- It returns the same data and error.
-            o = { out with state := o.state } ∧
+            o = { out with postState := o.postState } ∧
             -- It leaves a state that agrees on what the list names.
             TransactionState.AgreesOnList output.body.accessListBuilder.build mid.1.blockState
-              out.state o.state := by
+              out.postState o.postState := by
   obtain ⟨hashes, env, output, body, txOutput, withdrawn, hHashes, hEnv, hOutput, hBal,
     ⟨out, mid, out', hOut, hMid, hOut', hCovers, hCovers'⟩, hStart, hTx, -,
     ⟨tx, hWithdrawn, hJoin, hCoversTx⟩, hRequests⟩ := stateTransition_accessList_covers hFork h

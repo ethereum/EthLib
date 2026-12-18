@@ -472,7 +472,7 @@ theorem calldataloadStep_cons {evm : Evm fork Meter} {start : U256} {rest : List
     (h : evm.stack.val = start :: rest) :
     calldataloadStep evm = (GasMeter.charge evm.gas OPCODE_CALLDATALOAD).map fun gas =>
       { evm with
-        stack := ⟨loadWord evm.message.data start.toNat 32 :: rest,
+        stack := ⟨loadWord evm.message.calldata start.toNat 32 :: rest,
           length_cons_le (dropped := [start]) h (by simp)⟩,
         gas, pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨start :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
@@ -495,7 +495,7 @@ theorem calldataloadStep_cons_nat {evm : Evm fork Nat} {start : U256} {rest : Li
       -- Otherwise it succeeds with the frame below.
       else .ok { evm with
         -- The offset is replaced by the word of the 32 bytes of call data from the offset.
-        stack := ⟨loadWord evm.message.data start.toNat 32 :: rest,
+        stack := ⟨loadWord evm.message.calldata start.toNat 32 :: rest,
           length_cons_le (dropped := [start]) h (by simp)⟩
         -- It charges the price of the opcode.
         gas := evm.gas - OPCODE_CALLDATALOAD

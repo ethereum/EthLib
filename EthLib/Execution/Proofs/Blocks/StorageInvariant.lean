@@ -119,7 +119,7 @@ theorem goodAt_systemCall (hyp : CodeHyp code)
     {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
     {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
     (apart : SystemCallApart code env block target data)
-    (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.state := by
+    (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.postState := by
   -- The message of the call runs at its target.
   have recipient : ∀ to, (systemMessage env target data).target = some to →
       to = (systemMessage env target data).currentTarget := fun _ hto => (Option.some.inj hto).symm
@@ -157,7 +157,7 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
     -- From Pectra, the call to the history storage contract, from the body after the first call.
     (∀ mid : BodyState, (∀ hDencun : .dencun ≤ fork, ∃ out,
         systemCall env state BEACON_ROOTS_ADDRESS ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ =
-          .ok out ∧ (BodyState.init state).joinCall out.state = .ok mid) →
+          .ok out ∧ (BodyState.init state).joinCall out.postState = .ok mid) →
       (¬.dencun ≤ fork → mid = .init state) → .pectra ≤ fork →
       SystemCallApart code env mid.blockState HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩) ∧
@@ -214,7 +214,7 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
   let P : BlockState → Prop := fun b => GoodAt address code Inv (.ofBlock b)
   have call : ∀ {b : BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput},
       P b → systemCall env b target data = .ok out → SystemCallApart code env b target data →
-        GoodAt address code Inv out.state :=
+        GoodAt address code Inv out.postState :=
     fun hb hout hapart => goodAt_systemCall hyp frames framesState hout hapart hb
   obtain ⟨run, rfl⟩ := applyBody_steps h
   obtain ⟨hBeacon, hHistory, hRest⟩ := apart run.transferred run.transferredOk

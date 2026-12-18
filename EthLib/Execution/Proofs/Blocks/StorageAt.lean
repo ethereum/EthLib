@@ -31,7 +31,7 @@ Every frame at `address` runs from a state that has read the account. -/
 theorem keptOrRead_systemCall {env : BlockEnvironment fork} {block : State.BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (h : systemCall env block target data = .ok out) :
-    KeptOrRead address (.ofBlock block) out.state := by
+    KeptOrRead address (.ofBlock block) out.postState := by
   -- The message of the call runs at its target.
   have recipient : ∀ to, (systemMessage env target data).target = some to →
       to = (systemMessage env target data).currentTarget := fun _ hto => (Option.some.inj hto).symm
@@ -59,7 +59,7 @@ theorem keptOrWipedEmpty_systemCall_of_away {env : BlockEnvironment fork}
       env.chainId.toNat (systemMessage env target data) (.ofBlock block) (systemSubstate env target)
       [] ∅) :
     -- The account keeps its storage or was empty and is wiped, and ends empty only if it was empty.
-    KeptOrWipedEmpty address (.ofBlock block) out.state := by
+    KeptOrWipedEmpty address (.ofBlock block) out.postState := by
   -- The message of the call moves no value, creates nothing and has no authorization.
   have funded : SenderHasNonce address (systemMessage env target data) (.ofBlock block) :=
     fun _ hv _ => absurd (by simp [systemMessage]) hv

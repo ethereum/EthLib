@@ -108,7 +108,7 @@ theorem BodyState.hasCodes_joinCall {body body' : BodyState} {tx : TransactionSt
 /-- A system call on a block that holds every code keeps the code of each account available. -/
 theorem systemCall_hasCodes {env : BlockEnvironment fork} {block : BlockState} {target : Address}
     {data : ByteArray} {out : SystemCallOutput} (available : HasCodes (.ofBlock block))
-    (h : systemCall env block target data = .ok out) : HasCodes out.state := by
+    (h : systemCall env block target data = .ok out) : HasCodes out.postState := by
   simp only [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
@@ -153,7 +153,7 @@ private theorem joinCall_systemCall_hasCodes {env : BlockEnvironment fork} {body
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (available : HasCodes (.ofBlock body.blockState))
     (hcall : systemCall env body.blockState target data = .ok out)
-    (hjoin : body.joinCall out.state = .ok body') : HasCodes (.ofBlock body'.blockState) :=
+    (hjoin : body.joinCall out.postState = .ok body') : HasCodes (.ofBlock body'.blockState) :=
   BodyState.hasCodes_joinCall hjoin (systemCall_hasCodes available hcall)
 
 /-- The reads of the request contracts keep the code of each account available. -/

@@ -126,7 +126,7 @@ theorem specG_set
       evm.output = .empty ∧
       -- The contract holds the input word at that slot; other storage, accounts and codes stay.
       WritesStorage message.currentTarget
-        (fun s => if s = setKey message.blockEnv.number then inputWord message.data
+        (fun s => if s = setKey message.blockEnv.number then inputWord message.calldata
           else storageOf state message.currentTarget s)
         state evm.state := by
   have hscale := one_le_storageGasScale fork
@@ -147,7 +147,7 @@ theorem specG_set
   have hberlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
   obtain ⟨s1, hs1, ho1, -, ha1, hc1, -, h1⟩ := sstore_of_accountG (code := CODE) (pc := 81)
     (gas := gas - 43) (rest := []) (key := setKey message.blockEnv.number)
-    (new := loadWord message.data 0 32)
+    (new := loadWord message.calldata 0 32)
     hberlin (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER]) hstatic rfl
     (by simp only [CALL_STIPEND]; omega)
     (Nat.le_trans (sstoreTotalCost_le hberlin _ _ _ _)
@@ -192,7 +192,7 @@ theorem spec_set
       evm.output = .empty ∧
       -- The slot of the parent number holds the input word; the rest of the state stays.
       WritesStorage message.currentTarget
-        (setHash message.blockEnv.number message.data (storageOf state message.currentTarget))
+        (setHash message.blockEnv.number message.calldata (storageOf state message.currentTarget))
         state evm.state := by
   refine Spec.consequence (specG_set hfork hcaller hstatic hacc hbound hgas).toSpec
     (fun _ h => h) ?_
@@ -277,14 +277,14 @@ theorem specG_get
     -- The block number is less than `2^256`.
     (hbound : message.blockEnv.number < 2 ^ 256)
     -- The input has fewer than `2^256` bytes.
-    (hsize : message.data.size < 2 ^ 256)
+    (hsize : message.calldata.size < 2 ^ 256)
     -- The frame has at least 5,000 gas.
     (hgas : 5000 ≤ gas) :
     -- Over the steps that are monotone in gas, the frame from the first byte stops as below.
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
       -- It returns the stored hash or reverts with no output, and its state reads as at the start.
       (Answer state (getHash message.blockEnv.number
-        (storageOf state message.currentTarget) message.data)) := by
+        (storageOf state message.currentTarget) message.calldata)) := by
   have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
@@ -297,8 +297,8 @@ theorem specG_get
   evm_stepG [CODE, CODE_NUMBER]
   rw [getHash_eq]
   simp only [inputWord]
-  by_cases h : message.data.size = 32
-  · have hs : sub (BitVec.ofNat 256 message.data.size) 32#256 = 0 := by rw [h]; rfl
+  by_cases h : message.calldata.size = 32
+  · have hs : sub (BitVec.ofNat 256 message.calldata.size) 32#256 = 0 := by rw [h]; rfl
     evm_stepG [CODE, CODE_NUMBER]
     evm_stepG [CODE, CODE_NUMBER]
     evm_stepG [CODE, CODE_NUMBER]
@@ -310,8 +310,8 @@ theorem specG_get
     have hpar : (sub (BitVec.ofNat 256 message.blockEnv.number) 1#256).toNat =
         message.blockEnv.number - 1 := toNat_sub_of_le (by simpa using hnumber) hbound
     simp only [h, ite_true]
-    by_cases hlt : (loadWord message.data 0 32).toNat < message.blockEnv.number
-    · have hc1 : greaterThan (loadWord message.data 0 32)
+    by_cases hlt : (loadWord message.calldata 0 32).toNat < message.blockEnv.number
+    · have hc1 : greaterThan (loadWord message.calldata 0 32)
           (sub (BitVec.ofNat 256 message.blockEnv.number) 1#256) = 0 := by
         rw [greaterThan, ite_eq_right_iff, hpar]
         intro e
@@ -324,12 +324,12 @@ theorem specG_get
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
-      have hdiff := toNat_sub_of_le (n := loadWord message.data 0 32) (Nat.le_of_lt hlt) hbound
+      have hdiff := toNat_sub_of_le (n := loadWord message.calldata 0 32) (Nat.le_of_lt hlt) hbound
       simp only [hlt, ite_true]
       by_cases hle : message.blockEnv.number ≤
-          (loadWord message.data 0 32).toNat + HISTORY_SERVE_WINDOW
+          (loadWord message.calldata 0 32).toNat + HISTORY_SERVE_WINDOW
       · have hc2 : greaterThan (sub (BitVec.ofNat 256 message.blockEnv.number)
-            (loadWord message.data 0 32)) 8191#256 = 0 := by
+            (loadWord message.calldata 0 32)) 8191#256 = 0 := by
           rw [greaterThan, ite_eq_right_iff, hdiff]
           simp only [BitVec.toNat_ofNat, HISTORY_SERVE_WINDOW] at hle ⊢
           omega
@@ -338,25 +338,25 @@ theorem specG_get
         refine get_loadG hfork ?_
         omega
       · have hc2 : greaterThan (sub (BitVec.ofNat 256 message.blockEnv.number)
-            (loadWord message.data 0 32)) 8191#256 ≠ 0 := by
+            (loadWord message.calldata 0 32)) 8191#256 ≠ 0 := by
           rw [greaterThan, hdiff]
           simp only [BitVec.toNat_ofNat, HISTORY_SERVE_WINDOW] at hle ⊢
-          have hgt : message.blockEnv.number - (loadWord message.data 0 32).toNat >
+          have hgt : message.blockEnv.number - (loadWord message.calldata 0 32).toNat >
               8191 % 2 ^ 256 := by omega
           simp [hgt]
         evm_stepG [CODE, CODE_NUMBER]
         simp only [hle, ite_false]
         exact get_revertG hfork (by simp) (by omega)
-    · have hc1 : greaterThan (loadWord message.data 0 32)
+    · have hc1 : greaterThan (loadWord message.calldata 0 32)
           (sub (BitVec.ofNat 256 message.blockEnv.number) 1#256) ≠ 0 := by
         rw [greaterThan, hpar]
-        have hgt : (loadWord message.data 0 32).toNat > message.blockEnv.number - 1 := by omega
+        have hgt : (loadWord message.calldata 0 32).toNat > message.blockEnv.number - 1 := by omega
         simp [hgt]
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
       simp only [hlt, ite_false]
       exact get_revertG hfork (by simp) (by omega)
-  · have hs : sub (BitVec.ofNat 256 message.data.size) 32#256 ≠ 0 := by
+  · have hs : sub (BitVec.ofNat 256 message.calldata.size) 32#256 ≠ 0 := by
       intro e
       have := congrArg BitVec.toNat e
       simp [sub, BitVec.toNat_sub, Nat.mod_eq_of_lt hsize] at this
@@ -396,7 +396,7 @@ theorem specG_reads (hfork : .shapella ≤ fork)
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
-  by_cases hs : sub (BitVec.ofNat 256 message.data.size) 32#256 = 0
+  by_cases hs : sub (BitVec.ofNat 256 message.calldata.size) 32#256 = 0
   · evm_stepG [CODE, CODE_NUMBER]
     evm_stepG [CODE, CODE_NUMBER]
     evm_stepG [CODE, CODE_NUMBER]
@@ -405,7 +405,7 @@ theorem specG_reads (hfork : .shapella ≤ fork)
     evm_stepG [CODE, CODE_NUMBER]
     evm_stepG [CODE, CODE_NUMBER]
     evm_stepG [CODE, CODE_NUMBER]
-    by_cases hc1 : greaterThan (loadWord message.data 0 32)
+    by_cases hc1 : greaterThan (loadWord message.calldata 0 32)
         (sub (BitVec.ofNat 256 message.blockEnv.number) 1#256) = 0
     · evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
@@ -416,7 +416,7 @@ theorem specG_reads (hfork : .shapella ≤ fork)
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
       by_cases hc2 : greaterThan (sub (BitVec.ofNat 256 message.blockEnv.number)
-          (loadWord message.data 0 32)) 8191#256 = 0
+          (loadWord message.calldata 0 32)) 8191#256 = 0
       · evm_stepG [CODE, CODE_NUMBER]
         exact load (by omega)
       · evm_stepG [CODE, CODE_NUMBER]
@@ -438,14 +438,14 @@ theorem spec_get
     -- The block number is less than `2^256`.
     (hbound : message.blockEnv.number < 2 ^ 256)
     -- The input has fewer than `2^256` bytes, which the size word of the EVM can hold.
-    (hsize : message.data.size < 2 ^ 256)
+    (hsize : message.calldata.size < 2 ^ 256)
     -- The frame has at least 5,000 gas.
     (hgas : 5000 ≤ gas) :
     -- One counter meters the run; from Glamsterdam, a run with no error carries to the state meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- It returns the stored hash or reverts with no output, and its state reads as at the start.
       (Answer state (getHash message.blockEnv.number (storageOf state message.currentTarget)
-        message.data)) :=
+        message.calldata)) :=
   (specG_get hfork hcaller hnumber hbound hsize hgas).toSpec
 
 /-! ## The system call -/
@@ -477,11 +477,11 @@ theorem systemCall_set
       -- The call ends with no error.
       out.error = none ∧
       -- The call has no output.
-      out.output = .empty ∧
+      out.returnData = .empty ∧
       -- The slot of the parent number holds the data word, zero-padded; the rest stays.
       WritesStorage HISTORY_STORAGE_ADDRESS
         (setHash env.number data (storageOf (.ofBlock block) HISTORY_STORAGE_ADDRESS))
-        (.ofBlock block) out.state :=
+        (.ofBlock block) out.postState :=
   systemCall_of_writesStorage (P := fun _ => True) (fun _ => .empty) _
     (Nat.le_trans (by decide) hfork) (fun _ => supportedCode_CODE) hcode
     (by simp [CODE, NatCode.size_ofNat])
@@ -511,7 +511,7 @@ theorem startSystemCalls_of_empty
     (hbeacon : systemCall env body.blockState BEACON_ROOTS_ADDRESS
       ⟨(env.parentBeaconBlockRoot (Nat.le_trans (by decide) hfork)).toArray⟩ = .ok out)
     -- Joining the state of that call to the body gives `mid`.
-    (hjoin : body.joinCall out.state = .ok mid)
+    (hjoin : body.joinCall out.postState = .ok mid)
     -- The history storage code is empty in `mid`, not necessarily before the beacon call.
     (hcode : (TransactionState.ofBlock mid.blockState).getAccountCode HISTORY_STORAGE_ADDRESS =
         .ok .empty) :

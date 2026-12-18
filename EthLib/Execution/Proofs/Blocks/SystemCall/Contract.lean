@@ -320,7 +320,7 @@ private theorem processSystemMessage_of_run
       -- The first frame comes from the system address, to the contract.
       message.caller = SYSTEM_ADDRESS → message.currentTarget = target →
       -- It may change the state, and it carries the block and the data.
-      message.isStatic = false → message.blockEnv = env → message.data = data →
+      message.isStatic = false → message.blockEnv = env → message.calldata = data →
       -- It runs the code of the contract.
       message.code = code →
       -- It starts from the state of the block, with the read of the contract recorded.
@@ -344,7 +344,8 @@ private theorem processSystemMessage_of_run
       -- The message ends with no error.
       out.error = none ∧
       -- Its state and output meet `Q`, with the state of the block and the read recorded.
-      Q ((TransactionState.ofBlock block).recordAccountRead target) out.state out.output := by
+      Q ((TransactionState.ofBlock block).recordAccountRead target) out.postState
+        out.returnData := by
   have hfirst := prepareFirstFrame_of_value_eq_zero (Meter := Meter)
     (chainId := env.chainId.toNat) (message := systemMessage env target data)
     (state := .ofBlock block) (substate := systemSubstate env target) (paid := ∅) rfl rfl
@@ -406,7 +407,7 @@ theorem systemCall_of_spec
       -- Such a frame comes from the system address, to the contract.
       message.caller = SYSTEM_ADDRESS → message.currentTarget = target →
       -- It may change the state, and it carries the block and the data.
-      message.isStatic = false → message.blockEnv = env → message.data = data →
+      message.isStatic = false → message.blockEnv = env → message.calldata = data →
       -- It has the gas of a system call, and the account of the contract exists.
       message.gas = SYSTEM_TRANSACTION_GAS → (state.getAccountOptional target).isSome = true →
       -- It starts from the state of the block, with the read of the contract recorded.
@@ -420,7 +421,8 @@ theorem systemCall_of_spec
       -- The call ends with no error.
       out.error = none ∧
       -- Its state and output meet `Q`, with the state that the frame starts from.
-      Q ((TransactionState.ofBlock block).recordAccountRead target) out.state out.output := by
+      Q ((TransactionState.ofBlock block).recordAccountRead target) out.postState
+        out.returnData := by
   have hacc : ∀ state : TransactionState,
       state = (TransactionState.ofBlock block).recordAccountRead target →
       (state.getAccountOptional target).isSome = true := by
@@ -484,7 +486,7 @@ theorem systemCall_of_writesStorage
       -- Such a frame comes from the system address, to the contract.
       message.caller = SYSTEM_ADDRESS → message.currentTarget = target →
       -- It may change the state, and it carries the block and the data.
-      message.isStatic = false → message.blockEnv = env → message.data = data →
+      message.isStatic = false → message.blockEnv = env → message.calldata = data →
       -- It has the gas of a system call, and the account of the contract exists.
       message.gas = SYSTEM_TRANSACTION_GAS → (state.getAccountOptional target).isSome = true →
       -- The storage of the contract meets `P`.
@@ -500,10 +502,10 @@ theorem systemCall_of_writesStorage
       -- The call ends with no error.
       out.error = none ∧
       -- It returns `output` of the storage in the block.
-      out.output = output (storageOf (.ofBlock block) target) ∧
+      out.returnData = output (storageOf (.ofBlock block) target) ∧
       -- Its state holds `store` of the storage in the block at the contract, and keeps the rest.
       WritesStorage target (store (storageOf (.ofBlock block) target)) (.ofBlock block)
-        out.state :=
+        out.postState :=
   systemCall_of_spec (Q := fun S post out => out = output (storageOf S target) ∧
       WritesStorage target (store (storageOf S target)) S post)
     hparis supported hcode hsize hpre hdelegate
@@ -555,7 +557,7 @@ theorem systemCall_of_mem_systemContracts
       -- Such a frame comes from the system address, to the contract.
       message.caller = SYSTEM_ADDRESS → message.currentTarget = contract.address →
       -- It may change the state, and it carries the block and the data.
-      message.isStatic = false → message.blockEnv = env → message.data = data →
+      message.isStatic = false → message.blockEnv = env → message.calldata = data →
       -- It has the gas of a system call.
       message.gas = SYSTEM_TRANSACTION_GAS →
       -- The account of the contract exists.
@@ -571,8 +573,8 @@ theorem systemCall_of_mem_systemContracts
       -- The call ends with no error.
       out.error = none ∧
       -- Its state and output meet `Q`, with the state that the frame starts from.
-      Q ((TransactionState.ofBlock block).recordAccountRead contract.address) out.state
-        out.output :=
+      Q ((TransactionState.ofBlock block).recordAccountRead contract.address) out.postState
+        out.returnData :=
   systemCall_of_spec (paris_le_of_mem_systemContracts hmem) supported hcode hsize
     (addedAt_of_mem_SYSTEM_CONTRACTS (List.mem_filter.mp hmem).1) hdelegate hspec
 
