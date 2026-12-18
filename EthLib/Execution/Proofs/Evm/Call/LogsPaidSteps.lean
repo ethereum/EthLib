@@ -306,32 +306,23 @@ theorem potential_instruction [LawfulGasMeter Meter] {op : Op}
     (hrun : instruction fork op = some run) (h : run evm = .ok after)
     (running : evm.running = true) : p.potential after ≤ p.potential evm := by
   -- Every step but LOG and SELFDESTRUCT keeps the logs, and holds no more gas than before.
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_rec hrun <;> intro hf
   · exact p.potential_le_of_logs (stackOnlyStep_sameContext hf h).logs
       (gasHeld_le_of_measure_lt (stackOnlyStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (controlFlowStep_sameContext hf h).logs
       (gasHeld_le_of_measure_lt (controlFlowStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (memoryDataStep_sameContext hf h).logs
       (gasHeld_le_of_measure_lt (memoryDataStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (logs_returnOpStep hf h)
       (gasHeld_le_of_measure_lt (returnOpStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (environmentStep_sameContext hf h).logs
       (gasHeld_le_of_measure_lt (environmentStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (logs_accountStep hf h)
       (gasHeld_le_of_measure_lt (accountStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (logs_storageStep hf h)
       (gasHeld_le_of_measure_lt (storageStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (logs_transientStorageStep hf h)
       (gasHeld_le_of_measure_lt (transientStorageStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hf
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     -- A LOG step adds a log and pays at least the factor times its weight.

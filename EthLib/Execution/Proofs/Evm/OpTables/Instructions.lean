@@ -23,28 +23,19 @@ theorem instruction_follows {op : Op} {run : Evm fork Meter → Except EvmError 
     {evm after : Evm fork Meter} {takes leaves : Nat} (hrun : instruction fork op = some run)
     (hw : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
     (h : run evm = .ok after) : FollowsTables takes leaves (op.constantGas fork) evm after := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_rec hrun <;> intro hf
   · exact (stackOnlyStep_moves hf hw h).toFollows
-  rcases orElse_eq_some hrun with hf | hrun
   · exact (controlFlowStep_moves hf hw h).toFollows
-  rcases orElse_eq_some hrun with hf | hrun
   · exact (memoryDataStep_moves hf hw h).toFollows
-  rcases orElse_eq_some hrun with hf | hrun
   · exact (returnOpStep_moves hf hw h).toFollows
-  rcases orElse_eq_some hrun with hf | hrun
   · exact (environmentStep_moves hf hw h).toFollows
-  rcases orElse_eq_some hrun with hf | hrun
   · exact (accountStep_moves hf hw h).toFollows
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
     · exact (sloadStep_moves h).toFollows
     · exact sstoreStep_follows h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact (transientStorageStep_moves hf hw h).toFollows
-  rcases orElse_eq_some hrun with hf | hf
   · exact (logOpStep_moves hf hw h).toFollows
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf

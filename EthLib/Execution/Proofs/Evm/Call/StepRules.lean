@@ -178,29 +178,20 @@ theorem instruction (rules : FrameStepRules fork R) {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (ordinary : op ≠ .selfdestruct) (hrun : instruction fork op = some run)
     (h : run evm = .ok after) : R evm after := by
-  unfold Evm.instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_rec hrun <;> intro hf
   · exact rules.sameContext (stackOnlyStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.sameContext (controlFlowStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.sameContext (memoryDataStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.static (staticStep_returnOpStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.sameContext (environmentStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.static (staticStep_accountStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf
     case sload => subst hf; exact rules.static (staticStep_sloadStep h)
     case sstore => subst hf; exact rules.sstoreStep h
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
       simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
     · exact rules.sameContext (tloadStep_sameContext h)
     · exact rules.tstoreStep h
-  rcases orElse_eq_some hrun with hf | hf
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     obtain ⟨log, -, -, hm, hc, hs, hsub⟩ := logStep_eq_ok h

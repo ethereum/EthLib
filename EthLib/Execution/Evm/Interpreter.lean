@@ -34,6 +34,56 @@ def instruction (fork : Fork) (op : Op) :
     environmentStep fork op <|> accountStep fork op <|> storageStep op <|>
     transientStorageStep fork op <|> logOpStep op <|> selfdestructOpStep fork op
 
+/-- A goal holds for the instruction of an opcode when it holds for each of the ten groups.
+
+Each case assumes that its group gives that instruction. -/
+theorem instruction_rec {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    {goal : Prop}
+    -- The instruction of the opcode is `run`.
+    (hrun : instruction fork op = some run)
+    -- The goal holds when the opcodes that read and write only the stack, or KECCAK256, give `run`.
+    (stackOnly : stackOnlyStep fork op = some run → goal)
+    -- It holds when the opcodes that move or read the program counter, or STOP, give it.
+    (controlFlow : controlFlowStep op = some run → goal)
+    -- It holds when the opcodes that move bytes to or from memory or a buffer give it.
+    (memoryData : memoryDataStep op = some run → goal)
+    -- It holds when RETURN or REVERT gives it.
+    (returnOp : returnOpStep fork op = some run → goal)
+    -- It holds when the opcodes that push a value of the environment give it.
+    (environment : environmentStep fork op = some run → goal)
+    -- It holds when the opcodes that read another account give it.
+    (account : accountStep fork op = some run → goal)
+    -- It holds when the opcodes that use storage give it.
+    (storage : storageStep op = some run → goal)
+    -- It holds when the opcodes of transient storage give it.
+    (transientStorage : transientStorageStep fork op = some run → goal)
+    -- It holds when the LOG opcodes give it.
+    (logOp : logOpStep op = some run → goal)
+    -- It holds when SELFDESTRUCT gives it.
+    (selfdestructOp : selfdestructOpStep fork op = some run → goal) :
+    -- Then the goal holds.
+    goal := by
+  unfold instruction at hrun
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact stackOnly hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact controlFlow hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact memoryData hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact returnOp hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact environment hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact account hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact storage hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact transientStorage hf
+  rcases orElse_eq_some hrun with hf | hf
+  · exact logOp hf
+  · exact selfdestructOp hf
+
 /-- Run the opcode at the program counter, with the given result and message handlers. -/
 @[inline]
 def stepWith {α : Type} (fork : Fork)
@@ -105,24 +155,15 @@ theorem instruction_measure_lt [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hrun : instruction fork op = some run) (h : run evm = .ok after)
     (running : evm.running = true) : measure after < measure evm := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_rec hrun <;> intro hf
   · exact stackOnlyStep_measure_lt hf h running
-  rcases orElse_eq_some hrun with hf | hrun
   · exact controlFlowStep_measure_lt hf h running
-  rcases orElse_eq_some hrun with hf | hrun
   · exact memoryDataStep_measure_lt hf h running
-  rcases orElse_eq_some hrun with hf | hrun
   · exact returnOpStep_measure_lt hf h running
-  rcases orElse_eq_some hrun with hf | hrun
   · exact environmentStep_measure_lt hf h running
-  rcases orElse_eq_some hrun with hf | hrun
   · exact accountStep_measure_lt hf h running
-  rcases orElse_eq_some hrun with hf | hrun
   · exact storageStep_measure_lt hf h running
-  rcases orElse_eq_some hrun with hf | hrun
   · exact transientStorageStep_measure_lt hf h running
-  rcases orElse_eq_some hrun with hf | hf
   · exact logOpStep_measure_lt hf h running
   · exact selfdestructOpStep_measure_lt hf h running
 

@@ -24,24 +24,15 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 /-- Each instruction that gives the next frame, but CODESIZE, runs the same on the same bytes. -/
 theorem instruction_swapsCode {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) (hsize : op ≠ .codesize) : SwapsCode run := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_rec hrun <;> intro hf
   · exact stackOnlyStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact controlFlowStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact memoryDataStep_swapsCode hf hsize
-  rcases orElse_eq_some hrun with hf | hrun
   · exact returnOpStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact environmentStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact accountStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact storageStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact transientStorageStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hf
   · exact logOpStep_swapsCode hf
   · exact selfdestructOpStep_swapsCode hf
 

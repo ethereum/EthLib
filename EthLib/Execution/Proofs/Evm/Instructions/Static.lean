@@ -535,24 +535,15 @@ theorem staticStep_instruction_of_isStatic {op : Op}
     (hrun : instruction fork op = some run) (static : evm.message.isStatic = true)
     (h : run evm = .ok after) : StaticStep evm after := by
   -- The instructions that give the next frame fall in ten groups, tried in turn.
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_rec hrun <;> intro hf
   · exact StaticStep.of_sameContext (stackOnlyStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact StaticStep.of_sameContext (controlFlowStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact StaticStep.of_sameContext (memoryDataStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_returnOpStep hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact StaticStep.of_sameContext (environmentStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_accountStep hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_storageStep_of_isStatic hf static h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_transientStorageStep_of_isStatic hf static h
-  rcases orElse_eq_some hrun with hf | hf
   · exact staticStep_logOpStep_of_isStatic hf static h
   · exact staticStep_selfdestructOpStep_of_isStatic hf static h
 

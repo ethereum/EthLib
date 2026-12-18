@@ -651,24 +651,15 @@ private theorem selfdestructOpStep_keeps {op : Op}
 private theorem instruction_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) : Keeps run := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_rec hrun <;> intro hf
   · exact stackOnlyStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact controlFlowStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact memoryDataStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact returnOpStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact environmentStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact accountStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact storageStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact transientStorageStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hf
   · exact logOpStep_keeps hf
   · exact selfdestructOpStep_keeps hf
 

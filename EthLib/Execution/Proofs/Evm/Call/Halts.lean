@@ -221,24 +221,15 @@ private theorem errKept_instruction {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) {evm after : Evm fork Meter}
     (h : run evm = .ok after) : ErrKept evm after := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_rec hrun <;> intro hf
   · exact errKept_stackOnly hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_controlFlow hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_memoryData hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_returnOp hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_environment hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_account hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_storage hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_transient hf h
-  rcases orElse_eq_some hrun with hf | hf
   · exact errKept_log hf h
   · exact errKept_selfdestruct hf h
 

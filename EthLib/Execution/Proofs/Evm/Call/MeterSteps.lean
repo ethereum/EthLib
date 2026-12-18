@@ -182,25 +182,16 @@ theorem selfdestructOpStep_keeps (rules : MeterRules Q) {op : Op}
 theorem instruction_keeps (rules : MeterRules Q) {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : Q evm.gas after.gas := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_rec hrun <;> intro hf
   · exact rules.toChargeRules.stackOnlyStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.toChargeRules.controlFlowStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.toChargeRules.memoryDataStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   -- REVERT keeps the meter of the step before it.
   · rcases rules.toChargeRules.returnOpStep_keeps hf h with r | ⟨_, r, -, rfl⟩ <;> exact r
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.toChargeRules.environmentStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.toChargeRules.accountStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.storageStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.toChargeRules.transientStorageStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hf
   · exact rules.toChargeRules.logOpStep_keeps hf h
   · exact rules.selfdestructOpStep_keeps hf h
 

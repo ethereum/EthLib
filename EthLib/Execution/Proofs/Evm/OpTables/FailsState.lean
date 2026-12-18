@@ -242,33 +242,24 @@ theorem instruction_fails {op : Op} {run : Evm fork Meter → Except EvmError (E
     (hrun : instruction fork op = some run)
     (hw : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
     (h : run evm = .error e) : FailsByTables takes leaves evm e := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_rec hrun <;> intro hf
   · exact stackOnlyStep_fails hf hw h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact controlFlowStep_fails hf hw h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact memoryDataStep_fails hf hw h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact returnOpStep_fails hf hw h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact environmentStep_fails hf hw h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact accountStep_fails hf hw h
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
     · exact sloadStep_fails h
     · exact sstoreStep_fails h
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
       simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf <;>
       simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
       obtain ⟨rfl, rfl⟩ := hw
     · exact tloadStep_fails h
     · exact tstoreStep_fails h
-  rcases orElse_eq_some hrun with hf | hf
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
