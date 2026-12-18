@@ -165,24 +165,31 @@ theorem advanceSlot_pending
     · show run.epoched.currentEpochAttestations before = _
       rw [kept, cachedEq]
 
-/-- Before Altair, a run of slots acts on the two lists of pending attestations by its epoch gap.
-
-Within one epoch it keeps both lists.
-
-One epoch later it has rotated them once.
-
-Two or more epochs later both lists are empty. -/
-private theorem advanceSlots_pending {fork : Fork} (before : fork < .altair) :
+/-- Before Altair, a run of slots acts on the two lists of pending attestations by its epoch gap. -/
+private theorem advanceSlots_pending {fork : Fork}
+    -- The fork is before Altair.
+    (before : fork < .altair) :
+    -- The result holds for every count of slots and every pair of states.
     ∀ (count : Nat) {state after : BeaconState preset fork},
+      -- The run of `count` slots takes `state` to `after`.
       advanceSlots config checks count state = .ok after →
+      -- Within one epoch, the run keeps both lists.
       ((getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat →
+        -- The list of the previous epoch stays.
         after.previousEpochAttestations before = state.previousEpochAttestations before ∧
+        -- The list of the current epoch stays.
         after.currentEpochAttestations before = state.currentEpochAttestations before) ∧
+      -- One epoch later, the run has rotated the lists once.
       ((getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat + 1 →
+        -- The list of the previous epoch is the old list of the current epoch.
         after.previousEpochAttestations before = state.currentEpochAttestations before ∧
+        -- The list of the current epoch is empty.
         (after.currentEpochAttestations before).data = #[]) ∧
+      -- Two or more epochs later, both lists are empty.
       ((getCurrentEpoch state).toNat + 2 ≤ (getCurrentEpoch after).toNat →
+        -- The list of the previous epoch is empty.
         (after.previousEpochAttestations before).data = #[] ∧
+        -- The list of the current epoch is empty.
         (after.currentEpochAttestations before).data = #[])
   | 0, state, after, computed => by
     simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed

@@ -207,10 +207,13 @@ private theorem getBaseRewardPerIncrement_eq
 theorem rewardReads_congr
     -- Another state of the fork.
     {other : BeaconState preset fork}
-    -- It has the registry and the slot of `state`.
-    (validators : other.validators = state.validators) (slot : other.slot = state.slot)
-    -- It has the flags of both recent epochs of `state`, which the reads use from Altair.
+    -- The state `other` has the registry of `state`.
+    (validators : other.validators = state.validators)
+    -- The state `other` has the slot of `state`.
+    (slot : other.slot = state.slot)
+    -- It has the flags of the previous epoch of `state`, which the reads use from Altair.
     (previous : other.previousEpochParticipation = state.previousEpochParticipation)
+    -- It has the flags of the current epoch of `state`, which the reads use from Altair.
     (current : other.currentEpochParticipation = state.currentEpochParticipation) :
     -- The total active balance is the same.
     getTotalActiveBalance other = getTotalActiveBalance state ∧
@@ -368,8 +371,10 @@ theorem measure_le_of_head
     (raise : DeltasRaise measure)
     -- The measure reads only the registry, the balances and the queue.
     (reads : ReadsSupply measure)
-    -- The fork is Altair or later, and the registry is within its limit.
-    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The base reward of one increment fits.
@@ -450,8 +455,10 @@ theorem measure_le_of_head
 theorem supply_le_of_head
     -- A configuration and the signature checks.
     {config : Config} {checks : SignatureChecks}
-    -- The fork is Altair or later, and the registry is within its limit.
-    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The base reward of one increment fits.
@@ -545,8 +552,10 @@ theorem processPendingConsolidations_effectiveSupply_eq {electra : .pectra ≤ f
 theorem processEpoch_supply_le
     -- A configuration and the signature checks.
     {config : Config} {checks : SignatureChecks}
-    -- The fork is Altair or later, and the registry is within its limit.
-    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The base reward of one increment fits.

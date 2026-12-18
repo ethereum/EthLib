@@ -228,9 +228,11 @@ theorem getBuilderWithdrawals_loop_run {prior : Array Withdrawal} {limit : UInt6
         rest'
 
 theorem getBuildersSweepWithdrawals_loop_run
-    -- From Gloas, a state, the prior withdrawals, the epoch, the wrap count `count`, the limit.
     {state : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {prior : Array Withdrawal} {epoch : Epoch} {count : Nat}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The prior withdrawals, the epoch, the wrap count `count` and the limit are those of the loop.
+    {prior : Array Withdrawal} {epoch : Epoch} {count : Nat}
     {limit : UInt64} {start : Nat} :
     -- The visits left, the withdrawals so far, the next withdrawal index, the builder, the count.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
@@ -889,13 +891,14 @@ theorem processWithdrawals_of
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
     -- It relates `state` to itself.
     (refl : R state state)
-    -- From Capella, it holds across the expected withdrawals, once applied.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The relation holds across the expected withdrawals, once applied.
     (applied : ∀ {expected : ExpectedWithdrawals},
       getExpectedWithdrawals state capella = .ok expected →
       applyExpectedWithdrawals state capella expected = .ok after → R state after)
-    -- The withdrawal step takes `state` to `after`.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after) :
     -- The relation holds from `state` to `after`.
     R state after := by
@@ -1143,8 +1146,8 @@ theorem withdrawnFrom_cons (withdrawal : Withdrawal) (rest : List Withdrawal)
 
 /-- Withdrawals within a validator's balance lower it by exactly their total. -/
 theorem applyWithdrawals_balance
-    -- The fork is before Gloas, or the index names no builder.
     {index : ValidatorIndex}
+    -- The fork is before Gloas, or the index names no builder.
     (named : fork < .glamsterdam ∨ isBuilderIndex index = false) :
     -- Some withdrawals, the states before and after, and a balance.
     ∀ (withdrawals : List Withdrawal) (state after : BeaconState preset fork) (balance : Gwei),
@@ -1220,8 +1223,9 @@ theorem applyWithdrawal_eq {state after : BeaconState preset fork} {withdrawal :
 
 /-- After the withdrawals themselves, the steps that apply them keep three fields. -/
 private theorem applyExpectedWithdrawals_after
-    -- The states before and after, and from Capella the expected withdrawals.
+    -- The states before and after are `state` and `after`.
     {state after : BeaconState preset fork}
+    -- The fork is Capella or later, and `expected` holds the expected withdrawals.
     {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
     -- Applying the expected withdrawals takes `state` to `after`.
     (computed : applyExpectedWithdrawals state capella expected = .ok after) :
@@ -1481,10 +1485,10 @@ private theorem getBuildersSweepWithdrawals_loop_pays
 
 /-- From Gloas, what each withdrawal of the sweep of builders pays. -/
 theorem getBuildersSweepWithdrawals_pays
-    -- From Gloas, a first withdrawal index.
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {start : WithdrawalIndex}
-    -- The sweep of builders after `prior` gives `swept`, the next index and its count.
     {prior swept : Array Withdrawal} {next : WithdrawalIndex} {processed : Nat}
+    -- The sweep of builders after `prior` gives `swept`, the next index and its count.
     (computed : getBuildersSweepWithdrawals state gloas start prior =
       .ok (swept, next, processed)) :
     -- Each withdrawal of the sweep names a builder index `index`, with the builder flag set.
@@ -1737,9 +1741,13 @@ theorem getPendingPartialWithdrawals_loop_latestBlockHeader {state : BeaconState
 
 /-- The sweep of builders does not read the latest block header. -/
 theorem getBuildersSweepWithdrawals_loop_latestBlockHeader
-    -- From Gloas, a state, a header, the prior withdrawals, the epoch, the wrap count, the limit.
+    -- The loop runs on a state, with a header to put in it.
     {state : BeaconState preset fork}
-    {header : BeaconBlockHeader} {gloas : .glamsterdam ≤ fork} {prior : Array Withdrawal}
+    {header : BeaconBlockHeader}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The prior withdrawals, the epoch, the wrap count and the limit are those of the loop.
+    {prior : Array Withdrawal}
     {epoch : Epoch} {count : Nat} {limit : UInt64} :
     -- The visits left, the withdrawals so far, the next withdrawal index, the builder, the count.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)

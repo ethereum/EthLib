@@ -94,8 +94,10 @@ private theorem four_mul_componentReward_le
     (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
     -- Their total balance is `attestingBalance`.
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
-    -- The signers hold no more balance than is active, and `j` is a position of the registry.
-    (kept : attestingBalance ≤ total) {j : Nat} (inside : j < state.validators.data.size) :
+    -- The signers hold no more balance than is active.
+    (kept : attestingBalance ≤ total)
+    -- The position `j` is a position of the registry.
+    {j : Nat} (inside : j < state.validators.data.size) :
     -- Four times the reward at `j` is at most its weight if it signed, and zero otherwise.
     4 * (rewards.getD j 0).toNat ≤
       -- The weight is its effective balance times the factor, over the root of the active balance.
@@ -199,17 +201,20 @@ private theorem sum_range_ite_le (n position amount : Nat) :
   by_cases h : position < n <;>
     simp [sum_map_ite_eq_sum_filter, eq_comm (a := position), List.filter_eq, h]
 
-/-- The inclusion shares, summed over the first positions, are at most their base rewards.
-
-The proposer part and the attester part of a share together are at most its base reward. -/
+/-- The inclusion shares, summed over the first positions, are at most their base rewards. -/
 private theorem sum_range_shares_le (n : Nat) :
+    -- The bound holds for every list of shares, each an attester, its vote and a base reward.
     ∀ shares : List (ValidatorIndex × PendingAttestation preset × Gwei),
+      -- The sum runs over the first `n` positions, and over the shares at each position.
       ((List.range n).map fun j => (shares.map fun share =>
+        -- The proposer of the vote takes the base reward divided by the proposer quotient.
         (if share.2.1.proposerIndex.toNat = j then
           share.2.2.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat else 0) +
+        -- The attester takes the rest of the base reward divided by the inclusion delay.
         if share.1.toNat = j then
           (share.2.2.toNat - share.2.2.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat) /
             share.2.1.inclusionDelay.toNat else 0).sum).sum ≤
+        -- That sum is at most the sum of the base rewards of the shares.
         (shares.map fun share => share.2.2.toNat).sum
   | [] => by simp
   | share :: rest => by
@@ -225,6 +230,7 @@ private theorem sum_range_shares_le (n : Nat) :
       (share.2.2.toNat - share.2.2.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat)
       share.2.1.inclusionDelay.toNat
     have part := Nat.div_le_self share.2.2.toNat preset.PROPOSER_REWARD_QUOTIENT.toNat
+    -- The proposer part and the attester part of a share together are at most its base reward.
     omega
 
 /-- Before Altair, four times the inclusion rewards are at most the source signers' weights. -/
@@ -369,8 +375,10 @@ private theorem four_mul_componentReward_le_of_subset
     (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
     -- Their total balance is `attestingBalance`.
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
-    -- The source signers hold no more balance than is active, and `j` is in the registry.
-    (kept : attestingBalance ≤ total) {j : Nat} (inside : j < state.validators.data.size) :
+    -- The source signers hold no more balance than is active.
+    (kept : attestingBalance ≤ total)
+    -- The position `j` is a position of the registry.
+    {j : Nat} (inside : j < state.validators.data.size) :
     -- Four times the reward at `j` is at most its weight if it signed the source, else zero.
     4 * (rewards.getD j 0).toNat ≤
       -- The weight is its effective balance times the factor, over the root of the active balance.
@@ -483,8 +491,10 @@ theorem processRewardsAndPenalties_measure_le_of_lt_altair
     {measure : BeaconState preset fork → Nat}
     -- The deltas raise the measure by at most their rewards.
     (raise : DeltasRaise measure)
-    -- The fork is before Altair, and the registry is within its limit.
-    (before : fork < .altair) (within : state.RegistryWithinLimit)
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
     -- The increment is above zero.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The rewards and penalties take `state` to `after`.
@@ -523,8 +533,10 @@ theorem processRewardsAndPenalties_measure_le_of_lt_altair
 theorem processRewardsAndPenalties_balanceSum_le_of_lt_altair
     -- A configuration.
     {config : Config}
-    -- The fork is before Altair, and the registry is within its limit.
-    (before : fork < .altair) (within : state.RegistryWithinLimit)
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
     -- The increment is above zero.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The rewards and penalties take `state` to `after`.
@@ -617,8 +629,10 @@ theorem measure_le_of_head_of_lt_altair
     (raise : DeltasRaise measure)
     -- The measure reads only the registry, the balances and the queue.
     (reads : ReadsSupply measure)
-    -- The fork is before Altair, and the registry is within its limit.
-    (before : fork < .altair) (within : state.RegistryWithinLimit)
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
     -- The increment is above zero.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The total active balance of the state before the epoch is `total`.
@@ -677,8 +691,10 @@ theorem measure_le_of_head_of_lt_altair
 theorem processEpoch_supply_le_of_lt_altair
     -- A configuration and the signature checks.
     {config : Config} {checks : SignatureChecks}
-    -- The fork is before Altair, and the registry is within its limit.
-    (before : fork < .altair) (within : state.RegistryWithinLimit)
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
     -- The increment is above zero.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The total active balance of the state before the epoch is `total`.

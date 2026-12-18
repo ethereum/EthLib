@@ -246,8 +246,10 @@ theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork
 theorem carryFields_spec
     -- The forks before and after, and the state before.
     {fork post : Fork} (pre : BeaconState preset fork)
-    -- The fork after is later, and before Gloas.
-    (upgrade : fork < post) (before : post < .glamsterdam) :
+    -- The fork after is later than the fork before.
+    (upgrade : fork < post)
+    -- The fork after is before Gloas.
+    (before : post < .glamsterdam) :
     -- The registry stays.
     (carryFields config post pre upgrade before).validators.data = pre.validators.data ∧
       -- The balances stay.
@@ -269,10 +271,14 @@ theorem carryFields_spec
 theorem carryFields_of_lt_altair
     -- The forks before and after, and the state before.
     {fork post : Fork} (pre : BeaconState preset fork)
-    -- The fork after is later, and before Gloas.
-    (upgrade : fork < post) (before : post < .glamsterdam)
-    -- The fork before is Phase 0, and the fork after is Altair or later.
-    (phase0 : fork < .altair) (altair : .altair ≤ post) :
+    -- The fork after is later than the fork before.
+    (upgrade : fork < post)
+    -- The fork after is before Gloas.
+    (before : post < .glamsterdam)
+    -- The fork before is Phase 0.
+    (phase0 : fork < .altair)
+    -- The fork after is Altair or later.
+    (altair : .altair ≤ post) :
     -- Each validator has zero flags in the previous epoch.
     ((carryFields config post pre upgrade before).previousEpochParticipation altair).data =
         Array.replicate pre.validators.data.size 0 ∧
@@ -1332,9 +1338,12 @@ private theorem queuePreActivation_bands {state after : BeaconState preset .pect
 
 /-- Queueing the excess balance of a validator keeps the validators. -/
 private theorem queueExcessActiveBalance_balances
-    -- The Electra states before and after, and the index of a validator.
+    -- The Electra states before and after.
     {state after : BeaconState preset .pectra}
-    {electra : .pectra ≤ Fork.pectra} {index : ValidatorIndex}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ Fork.pectra}
+    -- The index of a validator.
+    {index : ValidatorIndex}
     -- Queueing the excess balance at `index` takes `state` to `after`.
     (computed : queueExcessActiveBalance state electra index = .ok after) :
     -- The registry stays.

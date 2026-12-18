@@ -497,8 +497,10 @@ private theorem ScheduledFree.effective
     -- The cap of each validator of `s` is at least `MAX_EFFECTIVE_BALANCE`.
     (caps : ∀ v ∈ s.validators.data,
       preset.MAX_EFFECTIVE_BALANCE ≤ maxEffectiveBalanceAtFork preset f v)
-    -- The position `i` of `s` holds `v`, with the balance `balance`.
-    (found : getValidatorAt s i = .ok v) (read : getBalanceAt s i = .ok balance)
+    -- The position `i` of `s` holds `v`.
+    (found : getValidatorAt s i = .ok v)
+    -- The balance at the position `i` of `s` is `balance`.
+    (read : getBalanceAt s i = .ok balance)
     -- The update of the effective balance of `v`, under its cap, gives `result`.
     (scalar : updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset f v)
       balance v.effectiveBalance = .ok result)
@@ -607,8 +609,10 @@ private theorem UnassignedEligibleBalance.effective
     -- The cap of each validator of `s` is at least `MAX_EFFECTIVE_BALANCE`.
     (caps : ∀ v ∈ s.validators.data,
       preset.MAX_EFFECTIVE_BALANCE ≤ maxEffectiveBalanceAtFork preset f v)
-    -- The position `i` of `s` holds `v`, with the balance `balance`.
-    (found : getValidatorAt s i = .ok v) (read : getBalanceAt s i = .ok balance)
+    -- The position `i` of `s` holds `v`.
+    (found : getValidatorAt s i = .ok v)
+    -- The balance at the position `i` of `s` is `balance`.
+    (read : getBalanceAt s i = .ok balance)
     -- The update of the effective balance of `v`, under its cap, gives `result`.
     (scalar : updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset f v)
       balance v.effectiveBalance = .ok result)
@@ -639,9 +643,12 @@ private theorem UnassignedEligibleBalance.effective
   · exact held j w located pending
 
 private theorem UnassignedEligibleBalance.withdrawals
-    -- From Capella, two states and an execution payload, which exists before Gloas.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork}
-    {s t : BeaconState preset f} {capella : .shapella ≤ f}
+    {s t : BeaconState preset f}
+    -- The fork `f` is Capella or later.
+    {capella : .shapella ≤ f}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam f (ExecutionPayload preset f)}
     -- The unassigned validators of `s` keep their funding and eligibility threshold.
     (held : UnassignedEligibleBalance s)
@@ -989,8 +996,9 @@ private theorem ScheduledFree.attestation {f : Fork}
   exact ⟨c, located, UInt64.le_trans low raised⟩
 
 private theorem sync_member_not_unassigned
-    -- From Altair, a state and the indices of its current sync committee.
+    -- The state `s` is of the fork `f`.
     {f : Fork} {s : BeaconState preset f}
+    -- The fork `f` is Altair or later, and `members` is an array of validator indices.
     {altair : .altair ≤ f} {members : Array ValidatorIndex}
     -- The keys of the current sync committee map to the indices `members` in the registry.
     (mapped : (s.currentSyncCommittee altair).value.pubkeys.toArray.mapM
@@ -1000,7 +1008,7 @@ private theorem sync_member_not_unassigned
     -- No key of the current sync committee is the key of `v`.
     (excluded : ∀ key ∈ (s.currentSyncCommittee altair).value.pubkeys.toList,
       key ≠ v.pubkey)
-    -- An index `member` among `members`.
+    -- The index `member` is among `members`.
     {member : ValidatorIndex} (named : member ∈ members.toList) :
     -- That index is not `i`.
     member.toNat ≠ i := by
@@ -1023,13 +1031,15 @@ private theorem sync_member_not_unassigned
   · cases image
 
 private theorem sync_excluded_balance_not_lowered
-    -- From Altair, two states and a sync aggregate.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork}
-    {s t : BeaconState preset f} {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
+    {s t : BeaconState preset f}
+    -- The fork `f` is Altair or later, and `aggregate` is a sync aggregate.
+    {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
     -- The sync aggregate takes `s` to `t`.
     (ok : processSyncAggregate config checks s altair aggregate = .ok t)
-    -- The position `i` of the registry holds `v`.
     {i : Nat} {v : Validator} {b : Gwei}
+    -- The position `i` of the registry holds `v`.
     (found : s.validators.data[i]? = some v)
     -- No key of the current sync committee is the key of `v`.
     (excluded : ∀ key ∈ (s.currentSyncCommittee altair).value.pubkeys.toList, key ≠ v.pubkey)
@@ -1056,9 +1066,11 @@ private theorem sync_excluded_balance_not_lowered
   · simpa [signed, apart member inside] using previous
 
 private theorem UnassignedEligibleBalance.sync
-    -- From Altair, two states and a sync aggregate.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork}
-    {s t : BeaconState preset f} {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
+    {s t : BeaconState preset f}
+    -- The fork `f` is Altair or later, and `aggregate` is a sync aggregate.
+    {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
     -- The unassigned validators of `s` keep their funding and eligibility threshold.
     (held : UnassignedEligibleBalance s)
     -- No key of the current sync committee is the key of an unassigned validator.
@@ -1223,9 +1235,11 @@ private theorem property_of_key_provenance
   exact active
 
 private theorem UnassignedEligibleBalance.sync_of_provenance
-    -- From Altair, two states and a sync aggregate.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork}
-    {s t : BeaconState preset f} {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
+    {s t : BeaconState preset f}
+    -- The fork `f` is Altair or later, and `aggregate` is a sync aggregate.
+    {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
     -- The unassigned validators of `s` keep their funding and eligibility threshold.
     (held : UnassignedEligibleBalance s)
     -- No two validators of `s` share a key.
@@ -1244,9 +1258,11 @@ private theorem UnassignedEligibleBalance.sync_of_provenance
     unique assigned key member i v found equal.symm pending
 
 private theorem ScheduledFree.sync
-    -- From Altair, two states and a sync aggregate.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork}
-    {s t : BeaconState preset f} {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
+    {s t : BeaconState preset f}
+    -- The fork `f` is Altair or later, and `aggregate` is a sync aggregate.
+    {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
     -- In `s`, each key scheduled after the current epoch keeps its activation reserve.
     (held : ScheduledFree s)
     -- No two validators of `s` share a key.
@@ -1425,9 +1441,12 @@ private theorem unassigned_withdrawable_far {f : Fork} {s : BeaconState preset f
   omega
 
 private theorem UnassignedEligibleBalance.withdrawals_of_provenance
-    -- From Capella, two states and an execution payload, which exists before Gloas.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork}
-    {s t : BeaconState preset f} {capella : .shapella ≤ f}
+    {s t : BeaconState preset f}
+    -- The fork `f` is Capella or later.
+    {capella : .shapella ≤ f}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam f (ExecutionPayload preset f)}
     -- The unassigned validators of `s` keep their funding and eligibility threshold.
     (held : UnassignedEligibleBalance s)
@@ -1456,9 +1475,12 @@ private theorem UnassignedEligibleBalance.withdrawals_of_provenance
       partials.excludes found pending electra entry member) ok
 
 private theorem ScheduledFree.withdrawals
-    -- From Capella, two states and an execution payload, which exists before Gloas.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork}
-    {s t : BeaconState preset f} {capella : .shapella ≤ f}
+    {s t : BeaconState preset f}
+    -- The fork `f` is Capella or later.
+    {capella : .shapella ≤ f}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam f (ExecutionPayload preset f)}
     -- In `s`, each key scheduled after the current epoch keeps its activation reserve.
     (held : ScheduledFree s)
@@ -1998,15 +2020,17 @@ private theorem preKeyCharge_setValidatorAt
     -- Two states, the candidates, and the validators `v` before and `w` after one write.
     {f : Fork} {s t : BeaconState preset f}
     (candidate : Nat → Bool) {i : Nat} {v w : Validator}
-    -- The position `i` of `s` holds `v`, and writing `w` there takes `s` to `t`.
-    (found : getValidatorAt s i = .ok v) (set : s.setValidatorAt i w = .ok t)
-    -- The effective balance stays.
+    -- The position `i` of `s` holds `v`.
+    (found : getValidatorAt s i = .ok v)
+    -- Writing `w` at the position `i` takes `s` to `t`.
+    (set : s.setValidatorAt i w = .ok t)
+    -- The effective balance of `w` is that of `v`.
     (effective : w.effectiveBalance = v.effectiveBalance)
-    -- The cap stays.
+    -- The cap of `w` is the cap of `v`.
     (cap : maxEffectiveBalanceAtFork preset f w = maxEffectiveBalanceAtFork preset f v)
-    -- An assigned activation epoch stays assigned.
+    -- If `v` has an assigned activation epoch, so does `w`.
     (assigned : v.activationEpoch ≠ FAR_FUTURE_EPOCH → w.activationEpoch ≠ FAR_FUTURE_EPOCH)
-    -- A newly assigned activation needs an effective balance of at least `MAX_EFFECTIVE_BALANCE`.
+    -- If only `w` has an assigned activation epoch, `v` has at least `MAX_EFFECTIVE_BALANCE`.
     (reserve : v.activationEpoch = FAR_FUTURE_EPOCH →
       w.activationEpoch ≠ FAR_FUTURE_EPOCH →
       preset.MAX_EFFECTIVE_BALANCE ≤ v.effectiveBalance) :
@@ -2513,9 +2537,12 @@ private theorem CapStep.applyDeposit
       scheduled⟩
 
 private theorem CapStepR.processDeposit
-    -- Before Heze, two states and a deposit of a block.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
-    {before : f < .hegota} {deposit : Deposit}
+    -- The fork `f` is before Heze.
+    {before : f < .hegota}
+    -- The deposit `deposit` comes from a block.
+    {deposit : Deposit}
     -- The deposit takes `s` to `t`.
     (ok : processDeposit config checks before s deposit = .ok t) :
     -- The step keeps the facts of every validator and of the ends of the queued consolidations.
@@ -2836,8 +2863,9 @@ private theorem CapStepR.registry
         activationEpoch_of_isEligibleForActivation eligible⟩
 
 private theorem CapStep.excess
-    -- From Electra, two states and the index `i` of a validator.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
+    -- The fork `f` is Electra or later, and `i` is a validator index.
     {electra : .pectra ≤ f} {i : ValidatorIndex}
     -- Queueing the excess active balance of `i` takes `s` to `t`.
     (ok : queueExcessActiveBalance s electra i = .ok t) :
@@ -2906,8 +2934,9 @@ private theorem preKeyCharge_excess {f : Fork} {s t : BeaconState preset f}
   · exact ⟨amount, located, UInt64.le_refl _⟩
 
 private theorem CapStep.compounding
-    -- From Electra, two states and the index `i` of a validator.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
+    -- The fork `f` is Electra or later, and `i` is a validator index.
     {electra : .pectra ≤ f} {i : ValidatorIndex}
     -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (order : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
@@ -3059,8 +3088,9 @@ private theorem CapStepR.blsChange {f : Fork} {s t : BeaconState preset f}
     (by simpa only [setValidator_eq_setValidatorAt] using run.nextOk) run.blsPrefix
 
 private theorem CapStep.consolidate
-    -- From Electra, two states, the source and target indices, and the source validator.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
+    -- The fork `f` is Electra or later, with source and target indices and a source validator.
     {electra : .pectra ≤ f} {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
     -- The source index holds `source`.
     (found : s.validators.data[sourceIndex.toNat]? = some source)
@@ -3196,8 +3226,9 @@ private theorem CapStep.consolidate
           Array.getElem?_set, Ne.symm eq, validators] using foundTarget
 
 private theorem CapStepR.consolidationRequest
-    -- From Electra, two states and a consolidation request.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
+    -- The fork `f` is Electra or later, and `request` is a consolidation request.
     {electra : .pectra ≤ f} {request : ConsolidationRequest}
     -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (order : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
@@ -3237,9 +3268,12 @@ private theorem CapStepR.consolidationRequest
         assigned_and_le_of_active (epoch := getCurrentEpoch s) accepted.targetActive⟩ queued
 
 private theorem CapStep.partialWithdrawal
-    -- From Electra, two states, the index `i`, its validator `v`, an amount and the amount pending.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
-    {electra : .pectra ≤ f} {i : ValidatorIndex} {v : Validator} {amount owed : Gwei}
+    -- The fork `f` is Electra or later, with a validator index `i` and a validator `v`.
+    {electra : .pectra ≤ f} {i : ValidatorIndex} {v : Validator}
+    -- The request asks for `amount`, and `owed` is the amount already pending for `i`.
+    {amount owed : Gwei}
     -- The partial withdrawal request of `i` takes `s` to `t`.
     (ok : requestPartialWithdrawal config s electra i v amount owed = .ok t) :
     -- The step keeps the facts of every validator and of the ends of the queued consolidations.
@@ -3335,8 +3369,9 @@ private theorem CapStep.depositRequest {f : Fork} {s t : BeaconState preset f}
       (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
 
 private theorem CapStep.requests
-    -- From Electra and before Gloas, two states and a block body.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
+    -- The block body is `body`, and the fork `f` is Electra or later and before Gloas.
     {body : BeaconBlockBody preset f} {electra : .pectra ≤ f ∧ f < .glamsterdam}
     -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (order : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
@@ -3534,9 +3569,11 @@ private theorem preKeyCharge_attestation {f : Fork} {s t : BeaconState preset f}
   exact same ▸ located
 
 private theorem preKeyCharge_sync
-    -- From Altair, two states, a sync aggregate and the candidates.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
+    -- The fork `f` is Altair or later, and `aggregate` is a sync aggregate.
     {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
+    -- The function `candidate` selects the positions whose charge counts.
     (candidate : Nat → Bool)
     -- The balances of `s` match its registry.
     (matched : BalancesMatch s)
@@ -3580,9 +3617,12 @@ private theorem preKeyCharge_sync
   exact same ▸ located
 
 private theorem CapStep.withdrawals
-    -- From Capella, two states and an execution payload, which exists before Gloas.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
-    {capella : .shapella ≤ f} {payload : Until .glamsterdam f (ExecutionPayload preset f)}
+    -- The fork `f` is Capella or later.
+    {capella : .shapella ≤ f}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
+    {payload : Until .glamsterdam f (ExecutionPayload preset f)}
     -- The withdrawal step takes `s` to `t`.
     (ok : processWithdrawals s capella payload = .ok t) :
     -- The step keeps the facts of every validator and of the ends of the queued consolidations.
@@ -3645,9 +3685,10 @@ private theorem CapStep.withdrawals
       held.withdrawals activation exits partials kept.2.2.1 capped ok⟩
 
 private theorem CapStep.execution
-    -- From Bellatrix, two states, an execution engine and a block body.
+    -- The states `s` and `t`, the engine and the block body are of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
     {engine : ExecutionEngine preset f} {body : BeaconBlockBody preset f}
+    -- The fork `f` is Bellatrix or later.
     {bellatrix : .bellatrix ≤ f}
     -- The execution part of the block takes `s` to `t`.
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t) :
@@ -3719,8 +3760,9 @@ private theorem CapStep.execution
 
 /-- From Gloas, the payload of the parent keeps the caps, the queues and the reserves. -/
 private theorem CapStepR.parentPayload
-    -- From Gloas, two states and a block body.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
+    -- The fork `f` is Gloas or later, and `body` is a block body.
     {gloas : .glamsterdam ≤ f} {body : BeaconBlockBody preset f}
     -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (order : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
@@ -4092,8 +4134,9 @@ private theorem CapStepR.block
     exact lastFunded
 
 private theorem CapStep.pending
-    -- From Electra, two states.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
+    -- The fork `f` is Electra or later.
     {electra : .pectra ≤ f}
     -- The pending deposits take `s` to `t`.
     (ok : processPendingDeposits config checks s electra = .ok t) :
@@ -4289,19 +4332,25 @@ private theorem epoch_stageSchedule_step
     · simpa only [(EpochStage.Edge.frame edge justification).finalized] using checkpoint
 
 private theorem preKeyCharge_epochEdge
-    -- A stage `k` of the epoch processing, from `a` to `b`.
+    -- The states `a` and `b` are of the fork `f`, and `k` is a stage of the epoch processing.
     {f : Fork} {a b : BeaconState preset f} {k : EpochStage}
-    -- The stage `k` takes `a` to `b`, and it is not the stage of the pending deposits.
-    (edge : EpochStage.Edge config checks k a b) (other : k ≠ .pendingDeposits)
-    -- From Electra, and the registry of `a` holds at most `2^64` validators.
-    (electra : .pectra ≤ f) (indexable : a.RegistryIndexable)
+    -- The stage `k` takes `a` to `b`.
+    (edge : EpochStage.Edge config checks k a b)
+    -- The stage `k` is not the stage of the pending deposits.
+    (other : k ≠ .pendingDeposits)
+    -- The fork `f` is Electra or later.
+    (electra : .pectra ≤ f)
+    -- The registry of `a` holds at most `2^64` validators.
+    (indexable : a.RegistryIndexable)
     -- `MAX_EFFECTIVE_BALANCE` is at most `MIN_ACTIVATION_BALANCE`.
     (activation : preset.MAX_EFFECTIVE_BALANCE ≤ preset.MIN_ACTIVATION_BALANCE)
-    -- Unassigned keys keep funding and threshold, and queued consolidations have assigned ends.
-    (held : UnassignedEligibleBalance a) (targets : AssignedTargets a)
+    -- The unassigned validators of `a` keep their funding and eligibility threshold.
+    (held : UnassignedEligibleBalance a)
+    -- From Electra, both ends of each queued consolidation of `a` have assigned activation epochs.
+    (targets : AssignedTargets a)
     -- The finalized epoch of `a` is below `FAR_FUTURE_EPOCH`.
     (finite : a.finalizedCheckpoint.epoch < FAR_FUTURE_EPOCH)
-    -- The candidates.
+    -- The function `candidate` selects the positions whose charge counts.
     (candidate : Nat → Bool) :
     -- No charge grows.
     ∀ i, preKeyCharge candidate b i ≤ preKeyCharge candidate a i := by
@@ -4800,15 +4849,17 @@ private theorem CapStepR.slot
         (fun _ _ b _ _ _ read low => ⟨b, read, low⟩)⟩
 
 private theorem CapStep.carry
-    -- A state `s` and a state `t` at a fork at or after it.
+    -- The state `s` is of the fork `f`, and the state `t` of the fork `h`.
     {f h : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h}
-    -- The registry stays.
+    -- The registry of `t` is the registry of `s`.
     (same : t.validators.data = s.validators.data)
     -- The caps of the preset are in order.
     (caps : CapOrder preset)
-    -- The fork of `t` is at or after that of `s`, and the slot stays.
-    (forks : f ≤ h) (slot : t.slot = s.slot := by rfl)
+    -- The fork of `t` is at or after that of `s`.
+    (forks : f ≤ h)
+    -- The slot of `t` is the slot of `s`.
+    (slot : t.slot = s.slot := by rfl)
     -- From Fulu, the lookahead keeps proposers with assigned activation epochs.
     (proposers : AssignedProposers s → AssignedProposers t := by
       intro _
@@ -5048,8 +5099,9 @@ private theorem ScheduledFree.compoundingExcess {config : Config}
         (by rw [queueExcessActiveBalance_validators excess] at member; exact member)⟩
 
 private theorem CapStepR.upgrade
-    -- A state and the state after the next upgrade, at a later fork.
+    -- The state `s` comes with its fork.
     {s : ForkedBeaconState preset}
+    -- The state `t` comes with a fork later than that of `s`.
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
     -- The caps of the preset are in order.
     (caps : CapOrder preset)
@@ -5599,18 +5651,23 @@ private theorem preKeyCharge_assigned {f h : Fork} {s : BeaconState preset f}
     ↓reduceIte, Option.getD_some]
 
 private theorem preKeyCharge_pending
-    -- From Electra, two states and the candidates.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
+    -- The fork `f` is Electra or later, and `candidate` selects the positions whose charge counts.
     {electra : .pectra ≤ f} (candidate : Nat → Bool)
     -- The pending deposits take `s` to `t`.
     (ok : processPendingDeposits config checks s electra = .ok t)
-    -- The balances match the registry, and each validator activates at or before it exits.
-    (matched : BalancesMatch s) (activation : ActivationExitOrder s)
-    -- Each validator exits at or before it withdraws, and the current epoch is not far future.
-    (exits : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
-    -- A budget.
+    -- The balances of `s` match its registry.
+    (matched : BalancesMatch s)
+    -- Each validator of `s` activates at or before its exit epoch.
+    (activation : ActivationExitOrder s)
+    -- Each validator of `s` exits at or before its withdrawable epoch.
+    (exits : ExitsOrdered s)
+    -- The current epoch of `s` is below `FAR_FUTURE_EPOCH`.
+    (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- The number `budget` bounds the growth below.
     (budget : Nat)
-    -- Sum the balance growth of the keys that are not withdrawable by the current epoch of `s`.
+    -- The sum adds the balance growth of each key not withdrawable at the current epoch of `s`.
     (funded : (∑ i ∈ Finset.range t.validators.data.size,
       if (s.validators.data[i]?.map (fun v =>
         decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch s).toNat))).getD false then 0
@@ -5654,8 +5711,9 @@ private theorem preKeyCharge_pending
   omega
 
 private theorem preKeyCharge_epoch
-    -- From Electra, two states.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
+    -- The fork `f` is Electra or later.
     (electra : .pectra ≤ f)
     -- `MAX_EFFECTIVE_BALANCE` is at most `MIN_ACTIVATION_BALANCE`.
     (activation : preset.MAX_EFFECTIVE_BALANCE ≤ preset.MIN_ACTIVATION_BALANCE)
@@ -5664,12 +5722,20 @@ private theorem preKeyCharge_epoch
     -- Each cap, at every fork, is at least `MAX_EFFECTIVE_BALANCE`.
     (minimum : ∀ {h : Fork} (v : Validator),
       preset.MAX_EFFECTIVE_BALANCE ≤ maxEffectiveBalanceAtFork preset h v)
-    -- The invariant holds, activations precede exits, and queued consolidations have assigned ends.
-    (valid : Invariant s) (ordered : ActivationExitOrder s) (targets : AssignedTargets s)
-    -- Unassigned keys keep funding and threshold, and the current epoch is not far future.
-    (held : UnassignedEligibleBalance s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
-    -- The candidates, and the cap of the growth of one epoch.
-    (candidate : Nat → Bool) (cap : Nat)
+    -- The invariant of the transition holds for `s`.
+    (valid : Invariant s)
+    -- Each validator of `s` activates at or before its exit epoch.
+    (ordered : ActivationExitOrder s)
+    -- From Electra, both ends of each queued consolidation of `s` have assigned activation epochs.
+    (targets : AssignedTargets s)
+    -- The unassigned validators of `s` keep their funding and eligibility threshold.
+    (held : UnassignedEligibleBalance s)
+    -- The current epoch of `s` is below `FAR_FUTURE_EPOCH`.
+    (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- The function `candidate` selects the positions whose charge counts.
+    (candidate : Nat → Bool)
+    -- The number `cap` bounds the growth of one epoch.
+    (cap : Nat)
     -- With matched balances, pending deposits add at most `cap` to growth and amount to consume.
     (pendingLaw : ∀ (a b : BeaconState preset f),
       processPendingDeposits config checks a electra = .ok b → BalancesMatch a →
@@ -5753,9 +5819,14 @@ private theorem preKeyCharge_epoch
     using whole.2.2.2.2.2.2.2.2.2
 
 private theorem preKeyCharge_slot
-    -- From Electra, two states, the candidates and the cap of the growth of one epoch.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
-    (electra : .pectra ≤ f) (candidate : Nat → Bool) (cap : Nat)
+    -- The fork `f` is Electra or later.
+    (electra : .pectra ≤ f)
+    -- The function `candidate` selects the positions whose charge counts.
+    (candidate : Nat → Bool)
+    -- The number `cap` bounds the growth of one epoch.
+    (cap : Nat)
     -- After the slot is cached, the epoch processing grows the charges by at most `cap`.
     (epochBound : ∀ (a b : BeaconState preset f),
       processSlot s = .ok a →
@@ -6008,9 +6079,12 @@ theorem CapStep.exit {f : Fork} {s t : BeaconState preset f}
     fun held early => scheduled (held early)⟩
 
 theorem CapStep.processDeposit
-    -- Before Heze, two states and a deposit of a block.
+    -- Two states `s` and `t` of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
-    {before : f < .hegota} {deposit : Deposit}
+    -- The fork `f` is before Heze.
+    {before : f < .hegota}
+    -- The deposit `deposit` comes from a block.
+    {deposit : Deposit}
     -- The deposit takes `s` to `t`.
     (ok : processDeposit config checks before s deposit = .ok t) :
     -- The step from `s` to `t` keeps the facts of every validator.
@@ -6264,8 +6338,9 @@ theorem CapStep.slot
         (fun electra => (Nat.not_le_of_lt early electra).elim) unassigned (held early)⟩
 
 theorem CapStep.upgrade
-    -- A state and the state after the next upgrade, at a later fork.
+    -- The state `s` comes with its fork.
     {s : ForkedBeaconState preset}
+    -- The state `t` comes with a fork later than that of `s`.
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
     -- The caps of the preset are in order.
     (caps : CapOrder preset)

@@ -444,19 +444,25 @@ private theorem queueCompoundingExcess_exists_ok {state : BeaconState preset .pe
     · exact ⟨_, rfl, Nat.le_succ _⟩
   · exact ⟨_, rfl, Nat.le_succ _⟩
 
-/-- The queueing of some validators of the registry succeeds when the queue has room for all.
-
-It keeps the registry size and one balance for each validator.
-
-It adds at most one pending deposit for each validator queued. -/
+/-- The queueing of some validators of the registry succeeds when the queue has room for all. -/
 private theorem foldlM_queuePreActivation_exists_ok :
+    -- The result holds for every list of validator indices and every Electra state.
     ∀ (indices : List ValidatorIndex) (state : BeaconState preset .pectra),
-      BalancesMatch state → (∀ index ∈ indices, index.toNat < state.validators.data.size) →
+      -- The registry and the balances have one entry for each validator.
+      BalancesMatch state →
+      -- Each listed index is a position of the registry.
+      (∀ index ∈ indices, index.toNat < state.validators.data.size) →
+      -- The pending deposits plus one for each index are at most `PENDING_DEPOSITS_LIMIT`.
       (state.pendingDeposits (by decide)).data.size + indices.length ≤
         preset.PENDING_DEPOSITS_LIMIT.toNat →
+      -- The queueing of the listed validators, in order, succeeds with some `after`.
       ∃ after, indices.foldlM (fun state index => queuePreActivation state (by decide) index)
           state = .ok after ∧
-        BalancesMatch after ∧ after.validators.data.size = state.validators.data.size ∧
+        -- It keeps one balance for each validator.
+        BalancesMatch after ∧
+        -- It keeps the size of the registry.
+        after.validators.data.size = state.validators.data.size ∧
+        -- It adds at most one pending deposit for each validator queued.
         (after.pendingDeposits (by decide)).data.size ≤
           (state.pendingDeposits (by decide)).data.size + indices.length
   | [], state, matched, _, _ => ⟨state, rfl, matched, rfl, Nat.le_refl _⟩

@@ -121,8 +121,10 @@ theorem balanceWeightedSearch_ok
     -- The candidates, their balances, the order, the seed, the size and the selection so far.
     {indices : Array ValidatorIndex} {balances : Array Gwei}
     {order : Nat → Nat} {seed : Bytes32} {size : Nat} {selected : Array ValidatorIndex}
-    -- The bound on the selection, the next draw number `i` and its hash.
-    {bound : selected.size ≤ size} {i : Nat} {random : { random // random = drawHash fork seed i }}
+    -- The selection holds at most `size` members.
+    {bound : selected.size ≤ size}
+    -- The next draw number is `i`, and `random` is its hash.
+    {i : Nat} {random : { random // random = drawHash fork seed i }}
     -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
     (fits : DrawFits preset fork)
     -- Each balance that the order reads is at most the cap, so that no draw fails.

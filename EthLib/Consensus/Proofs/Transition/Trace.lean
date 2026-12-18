@@ -435,8 +435,9 @@ theorem Run.exists_of_mem_stepList {γ : Type}
 
 /-- Each value of a run's list has a property, when `f` gives no value at a slot. -/
 theorem Run.of_mem_stepList
-    -- A type of values, a list `f` of values for each step, and a property `P` of values.
+    -- A type of values.
     {γ : Type}
+    -- A list `f` of values for each step, and a property `P` of values.
     (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ) {P : γ → Prop}
     -- Assume that `f` gives no value at a slot.
     (slot : ∀ {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y),
@@ -460,6 +461,7 @@ theorem Run.of_mem_stepList
 
 /-- A run gives at most `bound` values for each of its blocks, when `f` gives none at a slot. -/
 theorem Run.length_stepList_le {γ : Type}
+    -- A list `f` of values for each step, and a count `bound` of values.
     (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ) (bound : Nat)
     -- Assume that `f` gives no value at a slot.
     (slot : ∀ {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y),
@@ -471,7 +473,9 @@ theorem Run.length_stepList_le {γ : Type}
       (ok : applySignedBlock config checks engine before signed true = .ok after),
       (f (.block engine signed due ok)).length ≤ bound)
     {first : ForkedBeaconState preset} :
+    -- The bound holds for every run from `first`.
     ∀ {last : ForkedBeaconState preset} (run : Run config checks first last),
+      -- The list of the run has at most `bound` values for each block of the run.
       (run.stepList f).length ≤ run.blockCount * bound
   | _, .nil => by simp [Run.stepList]
   | _, .snoc pre step => by
