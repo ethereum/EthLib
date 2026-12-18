@@ -1,6 +1,8 @@
 module
 
+public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Execution.Evm.Interpreter
+import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
 # Proofs: `Evm.Interpreter`
@@ -9,6 +11,8 @@ This file proves what a step does at each byte of the code.
 
 It also proves how the loop runs steps until the frame stops.
 
+It lifts a property of the errors of each instruction to a step.
+
 No opcode lacks an instruction, so a step never fails at its dispatch for want of one.
 -/
 
@@ -16,7 +20,7 @@ No opcode lacks an instruction, so a step never fails at its dispatch for want o
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Fork)
+open EthLib.Base (ErrorsMeet Fork)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -93,6 +97,83 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
     | none =>
       obtain ⟨run, hrun⟩ := Option.isSome_iff_exists.mp hm
       exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun⟩
+
+/-! ## A property of the errors of a step -/
+
+/-- An instruction that gives the next frame meets a property of its errors.
+
+It needs the property of each error that halts only the frame.
+
+Only four groups of instructions need their own proof. -/
+theorem errorsMeet_instruction [LawfulGasMeter Meter] {P : EvmError → Prop}
+    -- Each error that halts only the frame meets the property.
+    (noAbort : ∀ e : EvmError, e.aborts = false → P e)
+    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The instruction of the opcode is `run`.
+    {op : Op} (hrun : instruction fork op = some run) {evm : Evm fork Meter}
+    -- Each instruction of the environment meets the property at `evm`.
+    (environment : ∀ {groupRun}, environmentStep fork op = some groupRun →
+      ErrorsMeet P (groupRun evm))
+    -- So does each instruction that reads another account.
+    (account : ∀ {groupRun}, accountStep fork op = some groupRun →
+      ErrorsMeet P (groupRun evm))
+    -- So does each instruction of storage.
+    (storage : ∀ {groupRun}, storageStep op = some groupRun →
+      ErrorsMeet P (groupRun evm))
+    -- So does SELFDESTRUCT.
+    (selfdestruct : ∀ {groupRun}, selfdestructOpStep fork op = some groupRun →
+      ErrorsMeet P (groupRun evm)) :
+    -- Then the instruction meets it at `evm`.
+    ErrorsMeet P (run evm) := by
+  -- The errors of each other group of instructions halt only the frame.
+  unfold Evm.instruction at hrun
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact (errorsMeet_stackOnlyStep hf evm).imp noAbort
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact (errorsMeet_controlFlowStep hf evm).imp noAbort
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact (errorsMeet_memoryDataStep hf evm).imp noAbort
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact (errorsMeet_returnOpStep hf evm).imp noAbort
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact environment hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact account hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact storage hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact (errorsMeet_transientStorageStep hf evm).imp noAbort
+  rcases orElse_eq_some hrun with hf | hf
+  · exact (errorsMeet_logOpStep hf evm).imp noAbort
+  · exact selfdestruct hf
+
+/-- A step meets a property of its errors when the instruction of every opcode meets it.
+
+The property must also hold of the error of a byte that is no opcode.
+
+No hypothesis covers an unspecified opcode: every opcode of a fork has an instruction there. -/
+theorem errorsMeet_step {P : EvmError → Prop}
+    -- The error of a byte that is no opcode meets the property.
+    (invalid : ∀ byte, P (.invalidOpcode byte)) {evm : Evm fork Meter}
+    -- Each instruction that gives the next frame meets it at `evm`.
+    (next : ∀ {op run}, instruction fork op = some run → ErrorsMeet P (run evm))
+    -- So does each instruction that may send a message.
+    (message : ∀ {op run}, messageInstruction fork op = some run → ErrorsMeet P (run evm)) :
+    -- Then the step meets it.
+    ErrorsMeet P (step fork evm) := by
+  by_cases inCode : evm.pc < evm.code.size
+  · cases decoded : Op.ofByte fork evm.code[evm.pc] with
+    | none =>
+      rw [step_of_ofByte_eq_none inCode decoded]
+      exact ErrorsMeet.error (invalid _)
+    | some op =>
+      rcases step_of_ofByte_eq_some inCode decoded with ⟨run, hrun, h⟩ | ⟨run, -, hrun, h⟩
+      · rw [h]
+        exact ErrorsMeet.map _ (next hrun)
+      · rw [h]
+        exact message hrun
+  · rw [step_of_size_le (Nat.le_of_not_lt inCode)]
+    exact ErrorsMeet.ok _
 
 /-- A step that gives charges ran the message instruction of the opcode at the program counter.
 -/
