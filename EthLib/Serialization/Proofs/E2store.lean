@@ -758,7 +758,7 @@ theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
     -- The data reads as the index exactly when the facts below hold.
     readIndex data = .ok index ↔
       -- The first number is below `2^64`.
-      index.start < 2 ^ 64 ∧
+      index.startingNumber < 2 ^ 64 ∧
         -- The count is below `2^64`.
         index.offsets.length < 2 ^ 64 ∧
         -- Each offset lies in `[-2^63, 2^63)`.
@@ -767,7 +767,7 @@ theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
         data = encodeIndex index := by
   -- The data is that of the writer exactly when it has the list of bytes of the writer.
   have bytes : data = encodeIndex index ↔
-      data.data.toList = (ByteOrder.toLE 8 index.start).toList ++
+      data.data.toList = (ByteOrder.toLE 8 index.startingNumber).toList ++
       index.offsets.flatMap (fun offset => (ByteOrder.toLE 8 (offset % 2 ^ 64).toNat).toList) ++
       (ByteOrder.toLE 8 index.offsets.length).toList := by
     constructor
@@ -858,7 +858,7 @@ theorem readUint_flatMap_uint64Bytes {words : List Nat} {j : Nat} (hj : j < word
   rwa [ByteArray.append_empty] at this
 
 /-- The data that the writer gives reads back as the index, when its numbers fit in 8 bytes. -/
-theorem readIndex_encodeIndex {index : Index} (start : index.start < 2 ^ 64)
+theorem readIndex_encodeIndex {index : Index} (start : index.startingNumber < 2 ^ 64)
     (count : index.offsets.length < 2 ^ 64)
     (range : ∀ offset ∈ index.offsets, -2 ^ 63 ≤ offset ∧ offset < 2 ^ 63) :
     readIndex (encodeIndex index) = .ok index :=

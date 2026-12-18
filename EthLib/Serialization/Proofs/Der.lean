@@ -27,7 +27,7 @@ open EthLib.Base
 
 /-- A header moved `a` octets later. -/
 private def shift (a : Nat) (h : Header) : Header :=
-  ⟨h.tag, h.offset + a, h.start + a, h.stop + a⟩
+  ⟨h.tag, h.encodingStart + a, h.contentStart + a, h.contentEnd + a⟩
 
 /-- A header at an offset is the header at the start of the bytes from there, shifted back. -/
 private theorem headerAt_shift {input : ByteArray} {stop : Nat} (pos : Nat)
@@ -128,8 +128,8 @@ theorem read_eq (input : ByteArray) :
 /-- A header that the reader returns starts at its offset, and ends after its contents. -/
 private theorem headerAt_ok {input : ByteArray} {pos stop : Nat} {h : Header}
     (hh : headerAt input pos stop = .ok h) :
-    h.offset = pos ∧ pos + 2 ≤ h.start ∧ h.start ≤ h.stop ∧ h.stop ≤ stop ∧
-      stop ≤ input.size := by
+    h.encodingStart = pos ∧ pos + 2 ≤ h.contentStart ∧ h.contentStart ≤ h.contentEnd ∧
+      h.contentEnd ≤ stop ∧ stop ≤ input.size := by
   unfold headerAt at hh
   split at hh
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind, pure,
@@ -162,7 +162,7 @@ private theorem headers_go_acc (input : ByteArray) (stop : Nat) :
       | ok h =>
         simp only
         rw [ih _ (h :: acc), ih _ [h]]
-        cases headers.go input stop fuel h.stop [] <;> simp [Functor.map, Except.map]
+        cases headers.go input stop fuel h.contentEnd [] <;> simp [Functor.map, Except.map]
 
 /-- The headers of siblings are the same for any fuel that covers the octets left. -/
 private theorem headers_go_fuel (input : ByteArray) (stop : Nat) :
@@ -226,20 +226,21 @@ private theorem headers_go_shift {input : ByteArray} {stop a : Nat} (hs : stop �
       cases hH : headerAt (input.extract a stop) (pos - a) (stop - a) with
       | error e => rfl
       | ok h =>
-        have := ih (h.stop + a) (h :: acc) (by omega)
-        rw [show h.stop + a - a = h.stop by omega] at this
+        have := ih (h.contentEnd + a) (h :: acc) (by omega)
+        rw [show h.contentEnd + a - a = h.contentEnd by omega] at this
         exact this
 
 /-- Where a header lies: from `pos`, with a header of two octets or more, and ending by `stop`. -/
 private def Within (pos stop : Nat) (h : Header) : Prop :=
-  pos ≤ h.offset ∧ h.offset + 2 ≤ h.start ∧ h.start ≤ h.stop ∧ h.stop ≤ stop
+  pos ≤ h.encodingStart ∧ h.encodingStart + 2 ≤ h.contentStart ∧ h.contentStart ≤ h.contentEnd ∧
+    h.contentEnd ≤ stop
 
 /-- The total length of the encodings of some headers. -/
-private def span (hs : List Header) : Nat := (hs.map fun h => h.stop - h.offset).sum
+private def span (hs : List Header) : Nat := (hs.map fun h => h.contentEnd - h.encodingStart).sum
 
 /-- The span of a header and more is its length and the span of the rest. -/
 private theorem span_cons (h : Header) (hs : List Header) :
-    span (h :: hs) = (h.stop - h.offset) + span hs := by
+    span (h :: hs) = (h.contentEnd - h.encodingStart) + span hs := by
   simp [span]
 
 /-- The span of two lists of headers is the sum of their spans. -/
@@ -272,7 +273,7 @@ private theorem headers_go_within {input : ByteArray} {stop : Nat} :
       | ok h =>
         simp only [hH] at hg
         rw [headers_go_acc] at hg
-        cases hr : headers.go input stop fuel h.stop [] with
+        cases hr : headers.go input stop fuel h.contentEnd [] with
         | error e => simp [hr, Functor.map, Except.map] at hg
         | ok rs =>
           simp only [hr, Functor.map, Except.map, List.reverse_cons, List.reverse_nil,
@@ -291,7 +292,7 @@ private theorem headers_go_within {input : ByteArray} {stop : Nat} :
 
 /-- The value of a shifted header is the value of the header in the bytes from the shift on. -/
 private theorem value_shift {input : ByteArray} {a stop : Nat} {h : Header}
-    (hh : h.stop + a ≤ stop) :
+    (hh : h.contentEnd + a ≤ stop) :
     (shift a h).value input = h.value (input.extract a stop) := by
   simp only [Header.value, shift, ByteArray.extract_extract, Nat.add_comm a]
   rw [Nat.min_eq_left hh]
@@ -324,20 +325,20 @@ theorem children_eq (input : ByteArray) :
     | error e => rfl
     | ok h =>
       obtain ⟨-, h1, h2, h3, -⟩ := headerAt_ok hH
-      have hR : (input.extract h.stop input.size).size = input.size - h.stop := by
+      have hR : (input.extract h.contentEnd input.size).size = input.size - h.contentEnd := by
         simp [ByteArray.size_extract]
-      have key : headers.go input input.size (input.size - 1) h.stop [] =
-          List.map (shift h.stop) <$> headers.go (input.extract h.stop input.size)
-            (input.size - h.stop) (input.size - h.stop) 0 [] := by
-        rw [headers_go_fuel input input.size (input.size - 1) (input.size - h.stop) h.stop []
-          (by omega) (by omega)]
-        have := headers_go_shift (a := h.stop) (Nat.le_refl input.size) (input.size - h.stop)
-          h.stop [] (Nat.le_refl _)
+      have key : headers.go input input.size (input.size - 1) h.contentEnd [] =
+          List.map (shift h.contentEnd) <$> headers.go (input.extract h.contentEnd input.size)
+            (input.size - h.contentEnd) (input.size - h.contentEnd) 0 [] := by
+        rw [headers_go_fuel input input.size (input.size - 1) (input.size - h.contentEnd)
+          h.contentEnd [] (by omega) (by omega)]
+        have := headers_go_shift (a := h.contentEnd) (Nat.le_refl input.size)
+          (input.size - h.contentEnd) h.contentEnd [] (Nat.le_refl _)
         simpa using this
       simp only [bind, Except.bind, pure, Except.pure]
       rw [children_eq_headers, hR, headers_go_acc, key]
-      cases hr : headers.go (input.extract h.stop input.size) (input.size - h.stop)
-          (input.size - h.stop) 0 [] with
+      cases hr : headers.go (input.extract h.contentEnd input.size) (input.size - h.contentEnd)
+          (input.size - h.contentEnd) 0 [] with
       | error e => rfl
       | ok rs =>
         simp only [Functor.map, Except.map, List.reverse_cons, List.reverse_nil, List.nil_append,
@@ -1788,14 +1789,15 @@ private theorem encodingLe_eq {input : ByteArray} {i j k l : Nat} (hj : j ≤ in
 
 /-- The order check of siblings holds exactly when all their encodings come in order. -/
 private theorem ascending_iff {input : ByteArray} : ∀ hs : List Header,
-    (∀ h ∈ hs, h.stop ≤ input.size) → (ascending input hs = true ↔
-      (hs.map fun h => (input.extract h.offset h.stop).data.toList).Pairwise (· ≤ ·))
+    (∀ h ∈ hs, h.contentEnd ≤ input.size) → (ascending input hs = true ↔
+      (hs.map fun h => (input.extract h.encodingStart h.contentEnd).data.toList).Pairwise (· ≤ ·))
   | [], _ => by simp [ascending]
   | [a], _ => by simp [ascending]
   | a :: b :: rest, hb => by
     have ih := ascending_iff (b :: rest) (fun h hh => hb h (List.mem_cons_of_mem a hh))
     have e : ascending input (a :: b :: rest) =
-        (encodingLe input a.offset a.stop b.offset b.stop && ascending input (b :: rest)) := rfl
+        (encodingLe input a.encodingStart a.contentEnd b.encodingStart b.contentEnd &&
+          ascending input (b :: rest)) := rfl
     rw [e]
     simp only [Bool.and_eq_true, ih,
       encodingLe_eq (hb a (by simp)) (hb b (by simp)), decide_eq_true_eq, List.map_cons,
@@ -1886,24 +1888,29 @@ private theorem walk_ok_iff : ∀ (fuel : Nat) (input : ByteArray) (hs : List He
   · simp only [validate.walk, ite_eq_left ht]
     -- The value of the header is validated on its own contents.
     have hval : validate (h.value input) = (do
-        let found ← components (input.extract h.start h.stop) h.tag 0 (h.stop - h.start)
-        validate.walk (input.extract h.start h.stop) (h.stop - h.start + 1) found) := by
-      have hE : (input.extract h.start h.stop).size = h.stop - h.start := by
+        let found ← components (input.extract h.contentStart h.contentEnd) h.tag 0
+          (h.contentEnd - h.contentStart)
+        validate.walk (input.extract h.contentStart h.contentEnd)
+          (h.contentEnd - h.contentStart + 1) found) := by
+      have hE :
+          (input.extract h.contentStart h.contentEnd).size = h.contentEnd - h.contentStart := by
         simp [ByteArray.size_extract]
         omega
       rw [validate]
       simp [Header.value, ht, hE]
     rw [components_shift h3 h2, hval]
-    cases hc : components (input.extract h.start h.stop) h.tag 0 (h.stop - h.start) with
+    cases hc : components (input.extract h.contentStart h.contentEnd) h.tag 0
+        (h.contentEnd - h.contentStart) with
     | error e => simp [Functor.map, Except.map, bind, Except.bind]
     | ok found =>
       obtain ⟨w, sp⟩ := headers_go_within _ _ _ (headers_of_components hc)
-      have hE : (input.extract h.start h.stop).size = h.stop - h.start := by
+      have hE :
+          (input.extract h.contentStart h.contentEnd).size = h.contentEnd - h.contentStart := by
         simp [ByteArray.size_extract]
         omega
       simp only [Functor.map, Except.map, bind, Except.bind]
-      have hspan' : span (found.map (shift h.start) ++ rest) ≤ fuel := by
-        have : span (found.map (shift h.start)) = span found := by
+      have hspan' : span (found.map (shift h.contentStart) ++ rest) ≤ fuel := by
+        have : span (found.map (shift h.contentStart)) = span found := by
           simp only [span, List.map_map]
           congr 1
           apply List.map_congr_left
@@ -1920,7 +1927,7 @@ private theorem walk_ok_iff : ∀ (fuel : Nat) (input : ByteArray) (hs : List He
             exact ⟨by omega, by simp only [shift]; omega, by simp only [shift]; omega,
               by simp only [shift]; omega⟩
           · exact hrest g hg) hspan',
-        ih (h.stop - h.start + 1) (by omega) _ _ (by
+        ih (h.contentEnd - h.contentStart + 1) (by omega) _ _ (by
           intro g hg
           obtain ⟨-, a2, a3, a4⟩ := w g hg
           exact ⟨by omega, a2, a3, by omega⟩) (by omega)]
@@ -1928,10 +1935,10 @@ private theorem walk_ok_iff : ∀ (fuel : Nat) (input : ByteArray) (hs : List He
       constructor
       · intro hall
         refine ⟨fun g hg => ?_, fun g hg => hall g (.inr hg)⟩
-        rw [← value_shift (stop := h.stop) (by have := (w g hg).2.2.2; omega)]
+        rw [← value_shift (stop := h.contentEnd) (by have := (w g hg).2.2.2; omega)]
         exact hall _ (.inl ⟨g, hg, rfl⟩)
       · rintro ⟨hf, hr⟩ g (⟨g', hg', rfl⟩ | hg)
-        · rw [value_shift (stop := h.stop) (by have := (w g' hg').2.2.2; omega)]
+        · rw [value_shift (stop := h.contentEnd) (by have := (w g' hg').2.2.2; omega)]
           exact hf g' hg'
         · exact hr g hg
   · simp only [validate.walk, ite_eq_right ht]

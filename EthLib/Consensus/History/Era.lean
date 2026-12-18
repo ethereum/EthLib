@@ -226,7 +226,7 @@ def indexedSlots (versionAt indexAt : Nat) (index : Index) : List (Nat × Int) :
   -- Another offset than that of an empty slot counts bytes from the beginning of the index record.
   index.offsets.zipIdx.filterMap fun (offset, i) =>
     if IsEmptyOffset versionAt indexAt offset then none
-    else some (index.start + i, (indexAt : Int) + offset)
+    else some (index.startingNumber + i, (indexAt : Int) + offset)
 
 /-- The block records with their slots, if the index points each slot at the next block record. -/
 def matchBlocks : List (Nat × Int) → List Located → Except EraError (List (Nat × Record))
@@ -277,7 +277,7 @@ def checkEmptySlots {fork : Fork} {preset : Preset} (state : BeaconState preset 
     --
     -- A group holds no era before, so EthLib skips that slot.
     if IsEmptyOffset versionAt indexAt offset ∧ i ≠ 0 then
-      let slot := index.start + i
+      let slot := index.startingNumber + i
       -- The state holds the same block root for the empty slot as for the slot before it.
       let before ← (getBlockRootAtSlot state (UInt64.ofNat (slot - 1))).mapError .accessor
       let root ← (getBlockRootAtSlot state (UInt64.ofNat slot)).mapError .accessor
@@ -312,7 +312,7 @@ def readGroup (preset : Preset) (config : Config) (versionAt : Nat) (group : Lis
     throw (.stateIndex stateIndex.offsets.length
       (stateIndex.offsets.head?.map ((stateIndexAt.1 : Int) + ·)) stateAt.1)
   -- The start slot field of the state slot index identifies the era of the group.
-  let slot := stateIndex.start
+  let slot := stateIndex.startingNumber
   -- CompressedBeaconState: the fork, and so the format of the state, is that of its slot.
   let fork := forkAtSlot preset config slot
   -- CompressedBeaconState: `data: snappyFramed(ssz(BeaconState))`.
@@ -347,8 +347,8 @@ def readGroup (preset : Preset) (config : Config) (versionAt : Nat) (group : Lis
   -- EthLib's reading: its first slot is the first slot of the era, one era before the state.
   let some blockIndexAt := blockIndexAt | throw (.noBlockIndex era)
   let blockIndex ← (E2store.readIndex blockIndexAt.2.data).mapError .e2store
-  unless blockIndex.start + slotsPerEra = slot ∧ blockIndex.offsets.length = slotsPerEra do
-    throw (.blockIndexRange blockIndex.start blockIndex.offsets.length (slot - slotsPerEra)
+  unless blockIndex.startingNumber + slotsPerEra = slot ∧ blockIndex.offsets.length = slotsPerEra do
+    throw (.blockIndexRange blockIndex.startingNumber blockIndex.offsets.length (slot - slotsPerEra)
       slotsPerEra)
   -- Offsets within indices point to entries of the correct kind, here each block record in turn.
   let slots ← matchBlocks (indexedSlots versionAt blockIndexAt.1 blockIndex) blockRecords

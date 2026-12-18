@@ -63,7 +63,7 @@ theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszTyp
         · simp only [decodeSlots, descs, dite_eq_left present, ite_eq_left present,
             checkInline, read, dec, bind, Except.bind, ← rest]
           cases SszFields.decodeSlots (β := β) slots <;> rfl
-      | .body _ :: slots =>
+      | .offset _ :: slots =>
         simp only [decodeSlots, descs, dite_eq_left present, ite_eq_left present,
           checkInline, ← LawfulSszFields.decodeSlots_check (β := β) slots, bind,
           Except.bind]
@@ -93,7 +93,7 @@ theorem lawful_presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszTyp
           rcases deserializeFields (descs β) (fillSlots slots bodies) with _ | values
           · rfl
           · cases others : SszFields.ofValues (β := β) values <;> simp [others, conv]
-      | .body _ :: slots, made, count, starts =>
+      | .offset _ :: slots, made, count, starts =>
         cases rest : SszFields.decodeSlots (β := β) slots with
         | error fault => simp [decodeSlots, present, rest, bind, Except.bind] at made
         | ok reader =>
@@ -214,7 +214,7 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
           ⟨fault, read, dec⟩ | ⟨value, a, read, -, dec⟩ <;>
         simp [decodeSlots, descs, present, checkInline, read, dec, bind,
           Except.bind, Functor.map, Except.map, pure, Except.pure]
-      | .body _ :: _ | [] =>
+      | .offset _ :: _ | [] =>
         simp [decodeSlots, descs, present, checkInline, Functor.map, Except.map]
     · simp [decodeSlots, descs, present, checkInline, Functor.map, Except.map]
   case decodeSlots_read =>
@@ -232,7 +232,7 @@ theorem lawful_presentFields (p : Prop) [Decidable p] (α : Type) [SszType α]
           subst made
           simp [descs, present, fillSlots, deserializeFields, read, ofValues, conv, bind,
             Except.bind, pure, Except.pure, Functor.map, Except.map]
-      | [.body _], made, _, starts =>
+      | [.offset _], made, _, starts =>
         match bodies, starts with
         | [bytes], _ =>
           simp only [decodeSlots, dite_eq_left present, Except.ok.injEq] at made

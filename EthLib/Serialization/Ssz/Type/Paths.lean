@@ -165,9 +165,9 @@ structure ChunkPosition where
   /-- Leaf the element lands in, which is what a generalized index names. -/
   chunk : Nat
   /-- First byte of the element inside that leaf. -/
-  start : Nat
+  byteStart : Nat
   /-- One past its last byte, equal to the first where the element is a single bit. -/
-  stop : Nat
+  byteEnd : Nat
   deriving Repr, BEq
 
 /-- Where one element sits: the node holding it, and its byte range inside that node. -/
@@ -177,12 +177,12 @@ def Desc.chunkPosition (shape : Desc) (step : PathStep) : Except Err ChunkPositi
   -- A progressive container merkleizes a field at its layout position, not at its ordinal.
   | .progressiveContainer active names _, step =>
     return { chunk := ← layoutPosition active (← fieldOrdinal names step)
-             start := 0
-             stop := width }
+             byteStart := 0
+             byteEnd := width }
   -- A container: field `i` takes chunk `i`, from its first byte.
   | .container names _, step => return { chunk := ← fieldOrdinal names step
-                                         start := 0
-                                         stop := width }
+                                         byteStart := 0
+                                         byteEnd := width }
   -- A sequence counts its elements, so a name is no position there.
   | _, .field _ => throw .notAPosition
   | _, .position position =>
@@ -195,15 +195,15 @@ def Desc.chunkPosition (shape : Desc) (step : PathStep) : Except Err ChunkPositi
     --
     -- One bit occupies no whole byte, so a bit reports an empty range inside its node.
     | .bitVector _ | .bitList _ | .progressiveBitList _ =>
-      return { chunk := position / (8 * bytesPerChunk), start := 0, stop := 0 }
+      return { chunk := position / (8 * bytesPerChunk), byteStart := 0, byteEnd := 0 }
     | _ =>
       -- Element `i` of item length `L` starts at byte `s = i * L` of the packed contents.
       --
       -- It sits in chunk `floor(s / 32)`, at bytes `s mod 32` to `s mod 32 + L` of that chunk.
       let offset := position * width
       return { chunk := offset / bytesPerChunk
-               start := offset % bytesPerChunk
-               stop := offset % bytesPerChunk + width }
+               byteStart := offset % bytesPerChunk
+               byteEnd := offset % bytesPerChunk + width }
   | _, _ => throw .notSteppable
 
 /-- Whether a type mixes in the word a reserved step names. -/

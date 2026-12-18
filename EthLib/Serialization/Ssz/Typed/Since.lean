@@ -71,7 +71,7 @@ abbrev presentFieldsProd (p : Prop) [Decidable p] (α β : Type) [SszType α] [S
         let rest ← SszFields.decodeSlots slots
         return fun bodies => return (fun _ => field, ← rest bodies)
       -- A variable-size field decodes from the next body, in declaration order.
-      | .body _ :: slots => do
+      | .offset _ :: slots => do
         let rest ← SszFields.decodeSlots slots
         return fun
           | bytes :: bodies => do

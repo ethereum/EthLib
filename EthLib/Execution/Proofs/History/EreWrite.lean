@@ -742,7 +742,7 @@ private theorem toInt_ofNat_toNat_emod {x : Int} (h1 : -2 ^ 63 ≤ x) (h2 : x < 
 
 The index names 2 to 5 parts, and each block has one offset per part. -/
 theorem readDynamicIndex_encodeDynamicIndex {index : DynamicIndex}
-    (hstart : index.start < 2 ^ 64) (hlo : 2 ≤ index.componentCount)
+    (hstart : index.startingNumber < 2 ^ 64) (hlo : 2 ≤ index.componentCount)
     (hhi : index.componentCount ≤ 5)
     (hrows : ∀ r ∈ index.offsets, r.length = index.componentCount)
     (hn : index.offsets.length < 2 ^ 64)

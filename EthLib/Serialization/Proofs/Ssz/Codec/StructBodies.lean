@@ -25,10 +25,10 @@ def takeSlots (data : Bytes) : List FixedPartSlot → List Nat → Except Err (L
   -- An inline field consumes no body span because its payload is already present.
   | .inline bytes :: rest, spans => do return bytes :: (← takeSlots data rest spans)
   -- A variable field consumes exactly one validated span and extracts those payload bytes.
-  | .body start :: rest, span :: spans => do
+  | .offset start :: rest, span :: spans => do
       return data.extract start (start + span) :: (← takeSlots data rest spans)
   -- A body with no span left means a table shorter than the fields that read it.
-  | .body _ :: _, [] => .error .badDeclaration
+  | .offset _ :: _, [] => .error .badDeclaration
 
 /-- A successful offset table gives one span per body. -/
 theorem offsetSpans_length {offsets spans : List Nat} {scope : Nat}
@@ -140,7 +140,7 @@ private theorem takeSlots_eq (data : Bytes) (slots : List FixedPartSlot) (spans 
     | inline bytes =>
       simp only [bodyStarts] at h ⊢
       simp [takeSlots, fillSlots, ih spans h, Functor.map, Except.map]
-    | body start =>
+    | offset start =>
       cases spans with
       | nil => simp [bodyStarts] at h
       | cons span spans =>
@@ -155,7 +155,7 @@ private theorem fillSlots_nil (slots : List FixedPartSlot) (h : bodyStarts slots
   | cons slot slots ih =>
     cases slot with
     | inline bytes => simp_all [bodyStarts, fillSlots, FixedPartSlot.held]
-    | body start => simp [bodyStarts] at h
+    | offset start => simp [bodyStarts] at h
 
 /-- The bytes of the fields are the fields cut slot by slot, once the offsets are checked. -/
 theorem structBodies_eq_takeSlots (data : Bytes) (slots : List FixedPartSlot) (leading : Nat) :

@@ -87,7 +87,7 @@ theorem readDynamicIndex_size {data : ByteArray} {index : DynamicIndex}
 /-- An index that reads has its first number and count below `2^64`, and each offset in range. -/
 theorem readDynamicIndex_bounds {data : ByteArray} {index : DynamicIndex}
     (h : readDynamicIndex data = .ok index) :
-    index.start < 2 ^ 64 ∧ index.offsets.length < 2 ^ 64 ∧
+    index.startingNumber < 2 ^ 64 ∧ index.offsets.length < 2 ^ 64 ∧
       ∀ r ∈ index.offsets, ∀ o ∈ r, -2 ^ 63 ≤ o ∧ o < 2 ^ 63 := by
   unfold readDynamicIndex at h
   split at h
@@ -714,11 +714,11 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere}
       -- The index has one list of offsets per header.
       index.offsets.length = headers.length ∧
       -- The first number of the index is a multiple of 8192.
-      index.start % MAX_ERA1_BLOCKS = 0 ∧
+      index.startingNumber % MAX_ERA1_BLOCKS = 0 ∧
       -- The file keeps the offsets of the index.
       ere.offsets = index.offsets ∧
       -- The file starts at the first number of the index.
-      ere.startingNumber = index.start ∧
+      ere.startingNumber = index.startingNumber ∧
       -- From the start of the index record, offset `k` of block `i` is the start of its record.
       (∀ i < headers.length, ∀ k (hk : k < ere.components.length),
         ((bytes.size - 8 - idx.data.size : Nat) : Int) + (index.offsets.getD i []).getD k 0 =
@@ -729,7 +729,7 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere}
               else if ere.components[k] = PROOF then 1 + 2 * headers.length + receipts.length
               else 1 + 2 * headers.length + receipts.length + proofs.length) + i) 0 : Nat)) ∧
       -- The tuples of records of the blocks read as the blocks of the file, from its first number.
-      readEreBlocks index.start 0 none (headers.zip (bodies.zip
+      readEreBlocks index.startingNumber 0 none (headers.zip (bodies.zip
         ((partOf receipts headers.length).zip ((partOf tds headers.length).zip
           (partOf proofs headers.length))))) = .ok ere.blocks ∧
       -- Where the blocks tell, it holds total difficulties exactly when it holds pre-Merge history.
@@ -812,7 +812,7 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere}
   rotate_left
   · rw [ite_eq_right hol] at h; cases h
   rw [ite_eq_left hol] at h
-  by_cases hsn : index.start % MAX_ERA1_BLOCKS = 0
+  by_cases hsn : index.startingNumber % MAX_ERA1_BLOCKS = 0
   rotate_left
   · rw [ite_eq_right hsn] at h; cases h
   rw [ite_eq_left hsn] at h
@@ -821,7 +821,7 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere}
   rotate_left
   · cases h
   dsimp only at h
-  rcases hrb : readEreBlocks index.start 0 none (headers.zip (bodies.zip
+  rcases hrb : readEreBlocks index.startingNumber 0 none (headers.zip (bodies.zip
       ((partOf receipts headers.length).zip ((partOf tds headers.length).zip
         (partOf proofs headers.length))))) with e | blocks
   · rw [hrb] at h; cases h
@@ -876,7 +876,8 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere}
     rw [e1, e2, e3] at hk'
     exact hk'
   -- A file holds total difficulties exactly when its first block comes before the Merge.
-  rcases hctd : checkTotalDifficulties (!tds.isEmpty) (preMergeHistory index.start blocks) with
+  rcases hctd :
+      checkTotalDifficulties (!tds.isEmpty) (preMergeHistory index.startingNumber blocks) with
     e | ⟨⟩
   · rw [hctd] at h; cases h
   rw [hctd] at h

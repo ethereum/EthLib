@@ -218,7 +218,7 @@ def EreError.code : EreError → UInt32
 /-- What a DynamicBlockIndex record holds. -/
 structure DynamicIndex where
   /-- The number of the first block. -/
-  start : Nat
+  startingNumber : Nat
   /-- The number of parts of each block that the index finds. -/
   componentCount : Nat
   /-- For each block, the offset of each of its parts from the start of the index record. -/
@@ -454,7 +454,7 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
   -- `count` is the number of blocks.
   unless index.offsets.length = count do throw (.blockCount index.offsets.length count)
   -- The file's `starting-number` is `era-number * 8192`.
-  unless index.start % MAX_ERA1_BLOCKS = 0 do throw (.startingNumber index.start)
+  unless index.startingNumber % MAX_ERA1_BLOCKS = 0 do throw (.startingNumber index.startingNumber)
   -- Every index is the offset of a part of a block, from the start of the index record.
   --
   -- The part `k` of the index is the part whose type is `k` of the parts the file holds.
@@ -472,13 +472,13 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
   -- The blocks, numbered from `starting-number`, each checked against the one before by EthLib.
   let parts := headers.zip (bodies.zip ((partOf receipts count).zip
     ((partOf tds count).zip (partOf proofs count))))
-  let blocks ← readEreBlocks index.start 0 none parts
+  let blocks ← readEreBlocks index.startingNumber 0 none parts
   -- EthLib's reading, from EIP-3675: a block after the Merge has zero difficulty.
   --
   -- So once a block has zero difficulty, every later block has zero difficulty too.
   checkMerge 0 false blocks
   -- Total difficulties in every block exactly when the file holds a block before the Merge.
-  checkTotalDifficulties (!tds.isEmpty) (preMergeHistory index.start blocks)
+  checkTotalDifficulties (!tds.isEmpty) (preMergeHistory index.startingNumber blocks)
   -- `AccumulatorRoot` is optional and only defined for epochs with pre-merge data.
   --
   -- A file holds total difficulties exactly when it holds pre-merge data, so the root needs them.
@@ -492,7 +492,7 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
     let root ← preMergeRoot blocks
     unless root = accumulator do throw (.accumulator root accumulator)
     return accumulator
-  return ⟨index.start, components, index.offsets, blocks, others, accumulator⟩
+  return ⟨index.startingNumber, components, index.offsets, blocks, others, accumulator⟩
 
 /-! ### The writer -/
 
@@ -501,7 +501,7 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
 Each offset is written as its two's complement, its value modulo `2^64`. -/
 def encodeDynamicIndex (index : DynamicIndex) : ByteArray :=
   -- `block-index := starting-number | indexes | indexes ... | component-count | count`.
-  ⟨(E2store.uint64Bytes index.start ++ index.offsets.flatten.flatMap E2store.int64Bytes ++
+  ⟨(E2store.uint64Bytes index.startingNumber ++ index.offsets.flatten.flatMap E2store.int64Bytes ++
     E2store.uint64Bytes index.componentCount ++ E2store.uint64Bytes index.offsets.length).toArray⟩
 
 /-- The Proof record of the block `i`.
