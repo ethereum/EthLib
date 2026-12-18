@@ -5,15 +5,13 @@ public import EthLib.Execution.Proofs.Evm.Logic.Accounts
 public import EthLib.Execution.Proofs.Evm.Logic.Create
 
 /-!
-# Proofs: a static frame neither changes the state nor emits a log
+# Proofs: a static frame stops at an opcode that writes the state or emits a log
 
-A message that STATICCALL sends is static.
+EIP-214 forbids SSTORE, LOG0 to LOG4, SELFDESTRUCT, CREATE, CREATE2 and CALL with a value there.
 
-In a static frame, a step at each opcode below stops the frame.
+EIP-1153 forbids TSTORE there too.
 
-EIP-214 forbids SSTORE, LOG0 to LOG4, SELFDESTRUCT, CREATE and CALL with a value there.
-
-CREATE2 of EIP-1014 acts as CREATE does, and EIP-1153 forbids TSTORE too.
+In a static frame, a step at each of these opcodes stops the frame.
 
 A failed step that aborts the run gives no step at all, so it is not covered here.
 
@@ -32,7 +30,7 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U2
   {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
   {returnData : ByteArray}
 
-/-- A frame of a code at a byte that decodes to `op` has its counter in the code, at `op`. -/
+/-- A frame at a counter whose byte decodes to `op` decodes `op` at its own counter. -/
 private theorem At.decoded {byte : UInt8} {op : Op} {evm : Evm fork Nat} (hlt : pc < code.size)
     (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
     (hat : At code message pc stack memory gas state substate returnData evm) :
@@ -118,7 +116,7 @@ theorem running_eq_false_of_tstore_of_isStatic (hlt : pc < code.size) (hbyte : c
 
 /-- In a static frame, a step at SELFDESTRUCT halts the frame with an error.
 
-Outside a static frame, a step that completes SELFDESTRUCT stops the frame with no error. -/
+A step that completes SELFDESTRUCT stops any frame, so the rule also gives the error. -/
 theorem running_eq_false_and_error_ne_none_of_selfdestruct_of_isStatic (hlt : pc < code.size)
     (hbyte : code[pc] = 0xff) (hstatic : message.isStatic = true) {evm after : Evm fork Nat}
     (hat : At code message pc stack memory gas state substate returnData evm)
@@ -148,15 +146,16 @@ private theorem running_eq_false_of_createStep_of_isStatic {create2 : Bool} {byt
     (hlt : pc < code.size) (hbyte : code[pc] = byte)
     -- At this fork, that byte decodes to the opcode `op`.
     (decoded : Op.ofByte fork byte = some op)
-    -- The opcode is no instruction of the frame alone.
+    -- The table of steps that stay in the frame has no entry for the opcode.
     (hnone : instruction (Meter := Nat) fork op = none)
-    -- It runs the step of a creation.
+    -- The table of steps that send a message runs a creation for it.
     (hrun : messageInstruction (Meter := Nat) fork op = some (createStep create2))
     -- The frame is static.
     (hstatic : message.isStatic = true)
-    -- The frame `evm` runs the code at the counter, and `after` is the frame of its next step.
+    -- The frame `evm` runs the code at the counter.
     {evm after : Evm fork Nat}
     (hat : At code message pc stack memory gas state substate returnData evm)
+    -- The frame `after` is the frame of its next step.
     (hs : Step fork evm after) :
     -- The frame stops.
     after.running = false := by
