@@ -533,7 +533,7 @@ theorem queueConsolidation_eq_error_iff
         addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawableEpoch ∧
         churned.setValidator sourceIndex { source with exitEpoch, withdrawableEpoch } =
           .ok written ∧
-        appendWithinLimit (written.pendingConsolidations electra) ⟨sourceIndex, targetIndex⟩ =
+        appendWithinLimit (written.pendingConsolidations electra) { sourceIndex, targetIndex } =
           .error err ∧ error = .accessor err) := by
   constructor
   · intro failed

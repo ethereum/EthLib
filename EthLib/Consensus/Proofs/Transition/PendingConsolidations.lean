@@ -985,7 +985,8 @@ theorem queueConsolidation_queued
       after.validators = written.validators ∧
       -- The queue of consolidations gains one entry, from the source to the target, at its end.
       (after.pendingConsolidations electra).data.toList =
-        (state.pendingConsolidations electra).data.toList ++ [⟨sourceIndex, targetIndex⟩] := by
+        (state.pendingConsolidations electra).data.toList ++
+          [{ sourceIndex := sourceIndex, targetIndex := targetIndex }] := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
   have churnOk := run.churned
   have queueEq := (QueueKept.setValidator run.writtenOk).queue

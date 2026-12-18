@@ -692,8 +692,8 @@ def BlockStep.mainnet : BlockStep :=
     --
     -- The slashed balances rise by at most 400 million ETH.
     whistle := 778 * 10 ^ 12, slashed := 4 * 10 ^ 17,
-    allowance := ⟨10 ^ 15, 2 ^ 24⟩,
-    reserve := ⟨10 ^ 13, 2 ^ 14⟩ }
+    allowance := { deposits := 10 ^ 15, load := 2 ^ 24 },
+    reserve := { deposits := 10 ^ 13, load := 2 ^ 14 } }
 
 /-- On mainnet the step covers the limits, at a budget of `2^57` Gwei and over 6500 epochs. -/
 theorem blockStep_covers_mainnet (startEpoch : Nat) :

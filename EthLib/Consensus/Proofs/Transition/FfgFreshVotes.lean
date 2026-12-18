@@ -138,11 +138,26 @@ theorem exists_fresh_votes (validator : ValidatorIndex) (root : Root) :
     -- Some sets `old` and `new` of attestation data exist.
     ∃ old new : Set (ValidatorIndex × AttestationData),
       -- The old vote, with source epoch 8 and target epoch 9, is in `old`.
-      (validator, ⟨0, 0, root, ⟨8, root⟩, ⟨9, root⟩⟩) ∈ old ∧
+      (validator,
+        { slot := 0
+          index := 0
+          beaconBlockRoot := root
+          source := { epoch := 8, root }
+          target := { epoch := 9, root } }) ∈ old ∧
       -- A new vote with source epoch 9 and target epoch 10 is in `new`.
-      (validator, ⟨0, 0, root, ⟨9, root⟩, ⟨10, root⟩⟩) ∈ new ∧
+      (validator,
+        { slot := 0
+          index := 0
+          beaconBlockRoot := root
+          source := { epoch := 9, root }
+          target := { epoch := 10, root } }) ∈ new ∧
       -- A new vote with source epoch 10 and target epoch 11 is in `new`.
-      (validator, ⟨0, 0, root, ⟨10, root⟩, ⟨11, root⟩⟩) ∈ new ∧
+      (validator,
+        { slot := 0
+          index := 0
+          beaconBlockRoot := root
+          source := { epoch := 10, root }
+          target := { epoch := 11, root } }) ∈ new ∧
       -- The validator is not slashable in `old`.
       ¬SlashableIn old validator ∧
       -- Each old vote has a source epoch of at most 9.

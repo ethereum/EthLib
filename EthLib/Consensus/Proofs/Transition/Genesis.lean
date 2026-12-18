@@ -163,9 +163,11 @@ theorem initializeBeaconStateFromEth1_checkpoints {eth1BlockHash : Hash32}
     -- The state is at the genesis slot.
     after.slot = GENESIS_SLOT ∧
       -- The previous justified checkpoint is the genesis epoch with the zero root.
-      after.previousJustifiedCheckpoint = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∧
+      after.previousJustifiedCheckpoint =
+          { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∧
       -- The current justified checkpoint is the genesis epoch with the zero root.
-      after.currentJustifiedCheckpoint = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ := by
+      after.currentJustifiedCheckpoint =
+          { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } := by
   obtain ⟨_, _, _, _, frame, rfl⟩ := initializeBeaconStateFromEth1_frame computed
   exact ⟨frame.slot, frame.previousJustified, frame.currentJustified⟩
 
@@ -182,7 +184,7 @@ theorem initializeBeaconStateFromEth1_finality {eth1BlockHash : Hash32}
     -- Every bit of justification is clear.
     after.justificationBits.bits = Vector.replicate _ false ∧
       -- The finalized checkpoint is the genesis epoch with the zero root.
-      after.finalizedCheckpoint = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ := by
+      after.finalizedCheckpoint = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } := by
   obtain ⟨_, _, _, _, frame, rfl⟩ := initializeBeaconStateFromEth1_frame computed
   exact ⟨congrArg (·.bits) frame.justificationBits, frame.finalized⟩
 

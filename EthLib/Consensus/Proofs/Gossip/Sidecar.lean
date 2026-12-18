@@ -1098,9 +1098,10 @@ theorem partialCountsOutcome_ne_ignore {reason : String} :
 
 /-- An empty partial sidecar: no bit, no cell, no proof and no header. -/
 def emptyPartialSidecar : PartialDataColumnSidecar preset fork :=
-  ⟨⟨#[], Serialization.Ssz.withinBound_zero _⟩, ⟨#[], Serialization.Ssz.withinBound_zero _⟩,
-    ⟨#[], Serialization.Ssz.withinBound_zero _⟩,
-    fun _ => ⟨#[], by simp⟩⟩
+  { cellsPresentBitmap := ⟨#[], Serialization.Ssz.withinBound_zero _⟩
+    partialColumn := ⟨#[], Serialization.Ssz.withinBound_zero _⟩
+    kzgProofs := ⟨#[], Serialization.Ssz.withinBound_zero _⟩
+    header := fun _ => ⟨#[], by simp⟩ }
 
 /-- An empty partial sidecar is rejected as empty, so that reason can occur. -/
 theorem partialCountsOutcome_emptyPartialSidecar :

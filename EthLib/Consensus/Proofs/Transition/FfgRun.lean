@@ -34,7 +34,8 @@ def Run.checkpointWeights (run : Run config checks g last) (block : Root → β)
     -- Only a slot step that ends an epoch moves the epoch, as in the weights of any chain.
     getCurrentEpoch before.state < getCurrentEpoch after.state ∧
     ∃ epoch root, (epoch = getCurrentEpoch before.state ∨ epoch = getPreviousEpoch before.state) ∧
-      getBlockRoot before.state epoch = .ok root ∧ c = ⟨block root, epoch.toNat⟩ ∧
+      getBlockRoot before.state epoch = .ok root ∧
+      c = { block := block root, epoch := epoch.toNat } ∧
       weights = fun index => balanceAt before.state index.toNat}
 
 /-- The votes of any block that leads from one state of this run to the next. -/

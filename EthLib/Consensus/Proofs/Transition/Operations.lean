@@ -1972,14 +1972,16 @@ theorem applyDeposit_cases {pubkey : BLSPubkey} {credentials : Bytes32} {amount 
           addValidatorToRegistry state pubkey credentials 0 = .ok middle) ∧
         -- The queue `pending` is that of `middle` with the deposit appended, at the genesis slot.
         pending.data = (middle.pendingDeposits electra).data.push
-          ⟨pubkey, credentials, amount, signature, GENESIS_SLOT⟩ ∧
+          { pubkey, withdrawalCredentials := credentials, amount, signature,
+            slot := GENESIS_SLOT } ∧
         -- The state `after` is `middle` with the queue `pending`.
         after = { middle with pendingDeposits := fun _ => pending }) ∨
     -- Or the fork is before Electra.
     (fork < .pectra ∧
       -- Then the deposit applies at once as a pending deposit at the genesis slot.
       applyPendingDeposit config checks state
-        ⟨pubkey, credentials, amount, signature, GENESIS_SLOT⟩ = .ok after) := by
+        { pubkey, withdrawalCredentials := credentials, amount, signature, slot := GENESIS_SLOT } =
+            .ok after) := by
   unfold applyDeposit at computed
   split at computed
   · rename_i electra
@@ -2152,11 +2154,17 @@ theorem recordDepositRequestsStart_of_fusaka (fulu : .fusaka ≤ fork) {index : 
 /-- From Fulu, a deposit request only joins its deposit to the pending deposits.
 
 The deposit takes the current slot. -/
-theorem processDepositRequest_of_fusaka {electra : .pectra ≤ fork} (fulu : .fusaka ≤ fork)
-    {request : DepositRequest} :
+theorem processDepositRequest_of_fusaka {electra : .pectra ≤ fork}
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork) {request : DepositRequest} :
+    -- The request adds its deposit, with the slot of the state, to the pending deposits.
     processDepositRequest state electra request =
-      liftAccessor (addPendingDeposit state electra ⟨request.pubkey,
-        request.withdrawalCredentials, request.amount, request.signature, state.slot⟩) := by
+      liftAccessor (addPendingDeposit state electra
+        { pubkey := request.pubkey
+          withdrawalCredentials := request.withdrawalCredentials
+          amount := request.amount
+          signature := request.signature
+          slot := state.slot }) := by
   rw [processDepositRequest, recordDepositRequestsStart_of_fusaka fulu]
 
 /-- From Electra: the values of a successful deposit request, each value with its fact.

@@ -144,7 +144,10 @@ theorem processExecutionPayloadBid_eq {signed : SignedExecutionPayloadBid preset
 
 /-- The payment of a bid pays its value, from its builder, to the address it names. -/
 theorem bidPayment_withdrawal (bid : ExecutionPayloadBid preset fork) (proposer : ValidatorIndex) :
-    (bidPayment bid proposer).withdrawal = ⟨bid.feeRecipient, bid.value, bid.builderIndex⟩ ∧
+    (bidPayment bid proposer).withdrawal =
+        { feeRecipient := bid.feeRecipient
+          amount := bid.value
+          builderIndex := bid.builderIndex } ∧
       (bidPayment bid proposer).weight = 0 ∧ (bidPayment bid proposer).proposerIndex = proposer :=
   ⟨rfl, rfl, rfl⟩
 

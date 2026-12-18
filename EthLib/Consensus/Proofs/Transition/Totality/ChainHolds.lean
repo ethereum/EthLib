@@ -54,15 +54,15 @@ structure ChainSpend where
   load : Nat
 
 /-- Nothing spent. -/
-instance : Zero ChainSpend := ⟨⟨0, 0⟩⟩
+instance : Zero ChainSpend := ⟨{ deposits := 0, load := 0 }⟩
 
 /-- Two amounts spent, added field by field. -/
 instance : Add ChainSpend :=
-  ⟨fun s t => ⟨s.deposits + t.deposits, s.load + t.load⟩⟩
+  ⟨fun s t => { deposits := s.deposits + t.deposits, load := s.load + t.load }⟩
 
 /-- What is left of an amount after spending another, field by field, and at least zero. -/
 instance : Sub ChainSpend :=
-  ⟨fun s t => ⟨s.deposits - t.deposits, s.load - t.load⟩⟩
+  ⟨fun s t => { deposits := s.deposits - t.deposits, load := s.load - t.load }⟩
 
 /-- One amount is within another in each field. -/
 instance : LE ChainSpend :=

@@ -238,12 +238,19 @@ When an entry has started by the epoch, the limit is that of a latest such entry
 
 Otherwise the limit of Electra holds. -/
 theorem getBlobParameters_spec (epoch : Epoch) :
+    -- Either an entry of the blob schedule has started by the epoch.
     (∃ entry ∈ config.BLOB_SCHEDULE, entry.EPOCH ≤ epoch ∧
-        config.getBlobParameters epoch = ⟨entry.EPOCH, entry.MAX_BLOBS_PER_BLOCK⟩ ∧
-        ∀ other ∈ config.BLOB_SCHEDULE, other.EPOCH ≤ epoch → other.EPOCH ≤ entry.EPOCH) ∨
-      ((∀ other ∈ config.BLOB_SCHEDULE, epoch < other.EPOCH) ∧
+        -- The parameters are then the first epoch and the blob limit of that entry.
         config.getBlobParameters epoch =
-          ⟨config.ELECTRA_FORK_EPOCH, config.MAX_BLOBS_PER_BLOCK_ELECTRA⟩) := by
+          { epoch := entry.EPOCH, maxBlobsPerBlock := entry.MAX_BLOBS_PER_BLOCK } ∧
+        -- No entry that has started by the epoch starts after that entry.
+        ∀ other ∈ config.BLOB_SCHEDULE, other.EPOCH ≤ epoch → other.EPOCH ≤ entry.EPOCH) ∨
+      -- Or every entry of the blob schedule starts after the epoch.
+      ((∀ other ∈ config.BLOB_SCHEDULE, epoch < other.EPOCH) ∧
+        -- The parameters are then the first epoch and the blob limit of Electra.
+        config.getBlobParameters epoch =
+          { epoch := config.ELECTRA_FORK_EPOCH
+            maxBlobsPerBlock := config.MAX_BLOBS_PER_BLOCK_ELECTRA }) := by
   unfold getBlobParameters
   rcases latestStarted_spec (·.EPOCH) config.BLOB_SCHEDULE epoch with
     ⟨entry, found, member, started, latest⟩ | ⟨found, early⟩ <;> rw [found]
@@ -331,8 +338,16 @@ theorem getBlobParameters_le_of_blobScheduleValid {preset : Preset}
 
 So the rule that the epochs are distinct is needed for the order to be free. -/
 theorem getBlobParameters_sharedEpoch :
-    { config with BLOB_SCHEDULE := [⟨5, 1⟩, ⟨5, 2⟩] }.getBlobParameters 5 = ⟨5, 1⟩ ∧
-      { config with BLOB_SCHEDULE := [⟨5, 2⟩, ⟨5, 1⟩] }.getBlobParameters 5 = ⟨5, 2⟩ := by
+    -- With the entry of limit 1 listed first, the blob limit at epoch 5 is 1.
+    { config with BLOB_SCHEDULE :=
+        [{ EPOCH := 5, MAX_BLOBS_PER_BLOCK := 1 },
+         { EPOCH := 5, MAX_BLOBS_PER_BLOCK := 2 }] }.getBlobParameters 5 =
+          { epoch := 5, maxBlobsPerBlock := 1 } ∧
+      -- With the entry of limit 2 listed first, the blob limit at epoch 5 is 2.
+      { config with BLOB_SCHEDULE :=
+          [{ EPOCH := 5, MAX_BLOBS_PER_BLOCK := 2 },
+           { EPOCH := 5, MAX_BLOBS_PER_BLOCK := 1 }] }.getBlobParameters 5 =
+            { epoch := 5, maxBlobsPerBlock := 2 } := by
   -- Both lists are already sorted by descending epoch, so the stable sort keeps them.
   simp only [getBlobParameters, latestStarted]
   rw [List.mergeSort_of_pairwise (by decide), List.mergeSort_of_pairwise (by decide)]

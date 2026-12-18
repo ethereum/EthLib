@@ -1781,7 +1781,8 @@ theorem appendWithdrawal_eq {withdrawals : Array Withdrawal} {next : WithdrawalI
     {index : ValidatorIndex} {address : ExecutionAddress} {amount : Gwei}
     (room : next.toNat + 1 < 2 ^ 64) :
     appendWithdrawal withdrawals next index address amount =
-      .ok (withdrawals.push ⟨next, index, address, amount⟩, next + 1) := by
+      .ok (withdrawals.push { index := next, validatorIndex := index, address, amount },
+        next + 1) := by
   have one : (1 : UInt64).toNat = 1 := rfl
   simp only [appendWithdrawal, liftArith, Uint64.addChecked, one, room, ↓reduceIte,
     Except.mapError]

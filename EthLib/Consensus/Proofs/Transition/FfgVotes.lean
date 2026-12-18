@@ -46,14 +46,14 @@ variable {ν β : Type*}
 
 /-- The checkpoint of the model: the block of the root, with the epoch as a natural number. -/
 def Checkpoint.toFfg (block : Root → β) (c : Checkpoint) : Models.Ffg.Checkpoint β :=
-  ⟨block c.root, c.epoch.toNat⟩
+  { block := block c.root, epoch := c.epoch.toNat }
 
 /-- The vote of the model that a validator casts when it signs attestation data.
 
 It links the source checkpoint of the data to its target checkpoint. -/
 def AttestationData.toFfgVote (block : Root → β) (validator : ν) (data : AttestationData) :
     Vote ν β :=
-  ⟨validator, data.source.toFfg block, data.target.toFfg block⟩
+  { validator, source := data.source.toFfg block, target := data.target.toFfg block }
 
 /-- The votes of the model that a set of signed attestation data casts.
 

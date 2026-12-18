@@ -101,7 +101,7 @@ theorem mem_signers_of_linkVote {block : Root → β} {votes : Set (Vote Validat
         else state.previousJustifiedCheckpoint).toFfg block)
       -- The link goes to the checkpoint of that epoch and `root`.
       (Checkpoint.toFfg block
-        ⟨if current then getCurrentEpoch state else getPreviousEpoch state, root⟩) := by
+        { epoch := if current then getCurrentEpoch state else getPreviousEpoch state, root }) := by
   obtain ⟨position, epoch, source, targetRoot⟩ := link
   obtain ⟨validator, data⟩ := vote
   have same : validator = index := UInt64.toNat_inj.mp position
@@ -330,7 +330,7 @@ theorem linkWithChurn_of_test
         else state.previousJustifiedCheckpoint).toFfg block)
       -- The link goes to the checkpoint of that epoch and `root`.
       (Checkpoint.toFfg block
-        ⟨if current then getCurrentEpoch state else getPreviousEpoch state, root⟩) := by
+        { epoch := if current then getCurrentEpoch state else getPreviousEpoch state, root }) := by
   unfold LinkWithChurn
   refine stake_le_of_justificationTest totalOk balanceOk thresholdOk weightOk passed large
     fun index member => ?_
@@ -379,7 +379,7 @@ private theorem linkWithChurn_of_weigh
         else state.previousJustifiedCheckpoint).toFfg block)
       -- The link goes to the checkpoint of that epoch and `root`.
       (Checkpoint.toFfg block
-        ⟨if recent then getCurrentEpoch state else getPreviousEpoch state, root⟩) := by
+        { epoch := if recent then getCurrentEpoch state else getPreviousEpoch state, root }) := by
   have balanceOk : getTotalBalance state (if recent then current else previous) =
       .ok (if recent then currentBalance else previousBalance) := by
     cases recent
@@ -431,7 +431,9 @@ theorem processJustificationAndFinalization_weighed
                   else state.previousJustifiedCheckpoint).toFfg block)
                 -- Its target is the checkpoint of the epoch and `root`.
                 (Checkpoint.toFfg block
-                  ⟨if recent then getCurrentEpoch state else getPreviousEpoch state, root⟩) := by
+                  { root
+                    epoch :=
+                      if recent then getCurrentEpoch state else getPreviousEpoch state }) := by
   rcases processJustificationAndFinalization_reads computed with early | ⟨late, previous, current,
     total, previousBalance, currentBalance, previousOk, currentOk, totalOk, previousBalanceOk,
     currentBalanceOk, weighed⟩

@@ -246,7 +246,10 @@ private theorem partialWithdrawal_call {fork : Fork} {s t : BeaconState preset f
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first ∧
         -- The queue of partial withdrawals gains an entry for `index` with the amount of the call.
         ∃ withdrawable : Epoch, (t.pendingPartialWithdrawals electra).data =
-            (s.pendingPartialWithdrawals electra).data.push ⟨index, call.amount, withdrawable⟩ ∧
+            (s.pendingPartialWithdrawals electra).data.push
+              { validatorIndex := index
+                amount := call.amount
+                withdrawableEpoch := withdrawable } ∧
           -- The entry is withdrawable from the epoch of the call plus the withdrawability delay.
           withdrawable.toNat =
             call.epoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) := by

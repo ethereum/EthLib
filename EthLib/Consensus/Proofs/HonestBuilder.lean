@@ -333,8 +333,8 @@ theorem verifyExecutionPayloadEnvelope_of_payloadForSlot {config : Config}
     -- The signature `signature` is the envelope signed with `key` on the state after the block.
     (signedBy : getExecutionPayloadEnvelopeSignature config post envelope key = .ok signature) :
     -- The whole check of the signed envelope passes on the state after the block.
-    verifyExecutionPayloadEnvelope config .bls engine post gloas ⟨envelope, signature⟩ =
-      .ok () := by
+    verifyExecutionPayloadEnvelope config .bls engine post gloas
+        { message := envelope, signature } = .ok () := by
   obtain ⟨stateRoot, parentRoot, builder, randao, gasLimit, blockHash, requestsRoot, -,
     parentHash⟩ := getExecutionPayloadEnvelope_checks gloas built processed committed enveloped
   have signatureOk := verifyExecutionPayloadEnvelopeSignature_of_sign (state := post) gloas

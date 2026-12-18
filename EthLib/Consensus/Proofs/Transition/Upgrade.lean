@@ -264,7 +264,9 @@ theorem carryFields_spec
         pre.currentJustifiedCheckpoint ∧
       -- The fork version moves to that of the later fork at the current epoch.
       (carryFields config post pre upgrade before).forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.forkVersion post, getCurrentEpoch pre⟩ :=
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.forkVersion post
+          epoch := getCurrentEpoch pre } :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- An upgrade from Phase 0 gives each validator zero flags and a zero inactivity score. -/
@@ -365,7 +367,9 @@ private theorem upgradeToAltair_frame_spec
       after.currentSyncCommittee (by decide) = after.nextSyncCommittee (by decide) ∧
       -- The fork version moves to Altair at the current epoch.
       after.forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.ALTAIR_FORK_VERSION, getCurrentEpoch pre⟩ := by
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.ALTAIR_FORK_VERSION
+          epoch := getCurrentEpoch pre } := by
   obtain ⟨_, folded, _, rfl⟩ := upgradeToAltair_ok computed
   obtain ⟨participation, rfl, same⟩ := foldlM_translateAttestation folded
   obtain ⟨previous, current, scores⟩ := carryFields_of_lt_altair (config := config)
@@ -400,7 +404,9 @@ theorem upgradeToAltair_spec
       after.currentSyncCommittee (by decide) = after.nextSyncCommittee (by decide) ∧
       -- The fork version moves to Altair at the current epoch.
       after.forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.ALTAIR_FORK_VERSION, getCurrentEpoch pre⟩ :=
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.ALTAIR_FORK_VERSION
+          epoch := getCurrentEpoch pre } :=
   (upgradeToAltair_frame_spec computed).2
 
 /-- What each step of the Electra upgrade keeps.
@@ -535,7 +541,9 @@ private theorem upgradeToElectra_frame_spec
       after.depositRequestsStartIndex (by decide) = UNSET_DEPOSIT_REQUESTS_START_INDEX ∧
       -- The fork version moves to Electra at the current epoch.
       after.forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.ELECTRA_FORK_VERSION, getCurrentEpoch pre⟩ := by
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.ELECTRA_FORK_VERSION
+          epoch := getCurrentEpoch pre } := by
   simp only [upgradeToElectra, bind_ok_iff] at computed
   obtain ⟨_, -, _, -, _, -, _, -, middle, queued, compounded⟩ := computed
   have first := foldlM_ok_rel ElectraKept (fun s => ⟨SameSizes.refl s, rfl, rfl, fun _ => rfl⟩)
@@ -559,21 +567,40 @@ private theorem upgradeToElectra_frame_spec
 /-- The upgrade to Electra keeps the number of validators and of balances.
 
 The index of the first deposit request starts unset, and the fork version moves to Electra. -/
-theorem upgradeToElectra_spec {pre : BeaconState preset .dencun}
-    {after : BeaconState preset .pectra} (computed : upgradeToElectra config pre = .ok after) :
+theorem upgradeToElectra_spec
+    -- The Deneb state before and the Electra state after.
+    {pre : BeaconState preset .dencun} {after : BeaconState preset .pectra}
+    -- The upgrade to Electra takes `pre` to `after`.
+    (computed : upgradeToElectra config pre = .ok after) :
+    -- The number of validators stays.
     after.validators.data.size = pre.validators.data.size ∧
+      -- The number of balances stays.
       after.balances.data.size = pre.balances.data.size ∧
+      -- The start index of the deposit requests is unset.
       after.depositRequestsStartIndex (by decide) = UNSET_DEPOSIT_REQUESTS_START_INDEX ∧
+      -- The fork version moves to Electra at the current epoch.
       after.forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.ELECTRA_FORK_VERSION, getCurrentEpoch pre⟩ :=
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.ELECTRA_FORK_VERSION
+          epoch := getCurrentEpoch pre } :=
   (upgradeToElectra_frame_spec computed).2
 
-private theorem upgradeToFulu_frame_spec {pre : BeaconState preset .pectra}
-    {after : BeaconState preset .fusaka} (computed : upgradeToFulu config pre = .ok after) :
+private theorem upgradeToFulu_frame_spec
+    -- The Electra state before and the Fulu state after.
+    {pre : BeaconState preset .pectra} {after : BeaconState preset .fusaka}
+    -- The upgrade to Fulu takes `pre` to `after`.
+    (computed : upgradeToFulu config pre = .ok after) :
+    -- The upgrade keeps the frame of an upgrade.
     UpgradeFrame config pre after ∧
-    after.validators.data = pre.validators.data ∧ after.balances.data = pre.balances.data ∧
+      -- The registry stays.
+      after.validators.data = pre.validators.data ∧
+      -- The balances stay.
+      after.balances.data = pre.balances.data ∧
+      -- The fork version moves to Fulu at the current epoch.
       after.forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.FULU_FORK_VERSION, getCurrentEpoch pre⟩ := by
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.FULU_FORK_VERSION
+          epoch := getCurrentEpoch pre } := by
   simp only [upgradeToFulu, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
   obtain ⟨_, -, rfl⟩ := computed
   have altair : Fork.altair ≤ Fork.pectra := by decide
@@ -590,7 +617,9 @@ theorem upgradeToFulu_spec {pre : BeaconState preset .pectra}
     {after : BeaconState preset .fusaka} (computed : upgradeToFulu config pre = .ok after) :
     after.validators.data = pre.validators.data ∧ after.balances.data = pre.balances.data ∧
       after.forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.FULU_FORK_VERSION, getCurrentEpoch pre⟩ :=
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.FULU_FORK_VERSION
+          epoch := getCurrentEpoch pre } :=
   (upgradeToFulu_frame_spec computed).2
 
 /-- The upgrade carries the registry, the balances and the queues as the same sequences. -/
@@ -628,7 +657,9 @@ theorem upgradeGloasFields_payload
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
       -- The version moves to Gloas at the current epoch, and the Fulu version becomes previous.
       (upgradeGloasFields config pre requestsRoot).forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.GLOAS_FORK_VERSION, getCurrentEpoch pre⟩ :=
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.GLOAS_FORK_VERSION
+          epoch := getCurrentEpoch pre } :=
   ⟨rfl, rfl, rfl⟩
 
 /-- One pending deposit stays in the queue, funds a builder with its amount, or is dropped. -/
@@ -891,7 +922,9 @@ private theorem upgradeToGloas_frame_spec
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
       -- The fork version moves to Gloas at the current epoch.
       after.forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.GLOAS_FORK_VERSION, getCurrentEpoch pre⟩ := by
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.GLOAS_FORK_VERSION
+          epoch := getCurrentEpoch pre } := by
   unfold upgradeToGloas at computed
   obtain ⟨root, -, rest⟩ := bind_ok_iff.mp computed
   obtain ⟨window, -, onboarded⟩ := bind_ok_iff.mp rest
@@ -919,7 +952,9 @@ theorem upgradeToGloas_spec
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
       -- The fork version moves to Gloas at the current epoch.
       after.forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.GLOAS_FORK_VERSION, getCurrentEpoch pre⟩ :=
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.GLOAS_FORK_VERSION
+          epoch := getCurrentEpoch pre } :=
   (upgradeToGloas_frame_spec computed).2
 
 /-- The upgrade of a Fulu state keeps its slot, its queue of consolidations and its deposit carry.
@@ -1100,7 +1135,9 @@ theorem upgradeHezeFields_kept
       post.slot = pre.slot ∧
       -- The fork version moves to Heze at the current epoch, and Gloas becomes the previous one.
       post.forkVersions =
-        ⟨pre.forkVersions.currentVersion, config.HEZE_FORK_VERSION, getCurrentEpoch pre⟩ ∧
+        { previousVersion := pre.forkVersions.currentVersion
+          currentVersion := config.HEZE_FORK_VERSION
+          epoch := getCurrentEpoch pre } ∧
       -- The latest block header, and the roots of the recent blocks and states, stay.
       post.latestBlockHeader = pre.latestBlockHeader ∧
       post.blockRoots = pre.blockRoots ∧
