@@ -51,7 +51,7 @@ Gap D asks whether the use of EthLib holds together.
 | D1 | A client misuses an operation | Docstrings in Lean | R B |
 | D2 | A dependency changes | Pinned in `lake-manifest.json` | P R B |
 | D3 | The KZG trusted setup is not what it should be | `bindings/python/tests/kzg/test_trusted_setup.py` checks that the bytes match the pinned consensus-specs setup file | P R B V |
-| D4 | The vectors are wrong | They match their pinned upstream sources, and CI checks their pinned digests | V |
+| D4 | The vectors are wrong | They match their pinned upstream sources, and CI checks their pinned digests. `tests/generators.toml` names the program that computed each set, where a record names one | V |
 
 The sections after the next one explain each row.
 
@@ -12451,8 +12451,24 @@ The list below is generated from that file, and it is empty when none remains.
 A definition can differ from its source while every theorem about it holds, because the theorems are proved about the definition, not about the source.
 Three things guard against that.
 Each definition is named and shaped after its source, so that a reader can compare them line by line.
-The KZG and BLS vectors in `tests/cryptography/` match consensus-specs `v1.7.0-alpha.12` and `ethereum/bls12-381-tests` `v0.1.2` byte for byte, and EthLib produced none of them.
+The KZG and BLS vectors in `tests/cryptography/` match byte for byte the upstream releases that D4 names, and EthLib produced none of them.
 Finally, the consistency theorems on the constants, listed under BLS12-381, catch a wrong digit.
+
+A vector shows agreement with the program that computed its expected values, not with the source itself.
+`tests/generators.toml` names that program for each pinned directory and release archive, or marks it `not established` when no record names it.
+Most consensus vectors come from the test releases of consensus-specs, computed by its Python specification, with the arithmetic libraries that each record names.
+The fixtures of the test releases of execution-specs are filled by its own reference code.
+Contributors may read that code to understand a rule and to check the work ([ARCHITECTURE.md, Sources](ARCHITECTURE.md#sources)).
+So a mistake that EthLib shares with that code passes these vectors.
+It also passes the parity tests, which run every case of those releases at the forks in scope.
+Other sets come from programs written apart from both specifications.
+Examples are Wycheproof, NIST CAVP, the known-answer files of the Keccak team, and the fixtures of `ethereum/tests` and `ethereum/legacytests` that EVMs written apart from execution-specs filled.
+The `recover` cases of secp256k1 are the one set whose generator is `ethlib`.
+They hold EthLib's own output, so they are a regression test of EthLib, not a check of it.
+A set marked `not established` never counts as independent.
+The table `runtime.oracles` of the same file lists the libraries that compute expected values while the tests run.
+One of them, `py_ecc`, at another version, also computed the signing and verification values of `ethereum/bls12-381-tests`.
+So a test that checks one against the other is not two independent checks.
 
 Two definitions also do what their sources do not.
 The PeerDAS custody search fails after `2^16` node IDs in the export, where its source loops on, and no theorem bounds the steps it needs.
@@ -13481,10 +13497,14 @@ The sketch shows where each gap sits.
 The Lean compiler turns the definitions into C, a C compiler turns that into machine code, and the Lean runtime runs it.
 No theorem covers that path.
 
-The vectors can test it end to end, but only through a comparison.
+Every vector outside `tests/kernel/` runs the compiled code, through the bindings or the `known-answers` runner, and not the definitions as the kernel reads them.
+Of the known answers, only those of `KernelVectors`, in `tests/kernel/`, are proved in the kernel ([CONTRIBUTING.md, Known answers](CONTRIBUTING.md#known-answers)).
+B2 and B5 say where the compiled code can run something other than the definitions.
+
+The vectors can test that path end to end, but only through a comparison.
 The Python suite regenerates every vector through the bindings and writes it over the committed one.
 For most operations it does not compare the result with an expected answer, so a passing run proves nothing on its own.
-The check is that the regenerated files are identical to the committed ones, which match consensus-specs `v1.7.0-alpha.12`.
+The check is that the regenerated files are identical to the committed ones, whose sources `tests/sources.toml` records.
 `uv run --no-project --python 3.12 python tests/cryptography/check_vectors.py` makes that comparison against the pinned digests.
 
 On every change, CI regenerates the vectors through the bindings.
@@ -13758,6 +13778,7 @@ The setup raises three separate assumptions, and each use of KZG relies on a dif
 ### D4. The vectors
 
 A client that tests against the vectors trusts whatever produced their expected values.
-The KZG vectors and the `eth_*` BLS vectors match the consensus-specs `v1.7.0-alpha.12` general vectors byte for byte.
+`tests/generators.toml` names that program for each pinned set, where a record names one, and A1 says what a match with each kind of program shows.
+The KZG vectors match the consensus-specs `v1.7.0-alpha.12` general vectors byte for byte, and the `eth_*` BLS vectors match the general vectors of `v1.7.0-beta.6`.
 The other BLS vectors match `ethereum/bls12-381-tests` `v0.1.2`, and the hash-to-curve vectors come from RFC 9380.
 `v1.7.0-alpha.12` was the last release before consensus-specs removed its KZG specification, in ethereum/consensus-specs#5398.
