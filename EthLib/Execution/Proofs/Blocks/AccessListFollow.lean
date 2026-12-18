@@ -65,6 +65,15 @@ def storageAfter (bal : BlockAccessList) (address : Address) (key : Bytes32) (ba
   ((((bal.entry? address).bind fun e => e.storageChanges.find? (·.slot = U256.fromBeBytes key)).bind
     (·.changes.getLast?)).map (·.value)).getD base
 
+/-- The list with, in each entry, only the changes at a position of at most `j`. -/
+def upTo (bal : BlockAccessList) (j : BlockAccessIndex) : BlockAccessList :=
+  bal.map fun e => { e with
+    storageChanges := e.storageChanges.map fun s =>
+      { s with changes := s.changes.filter (·.blockAccessIndex ≤ j) }
+    balanceChanges := e.balanceChanges.filter (·.blockAccessIndex ≤ j)
+    nonceChanges := e.nonceChanges.filter (·.blockAccessIndex ≤ j)
+    codeChanges := e.codeChanges.filter (·.blockAccessIndex ≤ j) }
+
 end BlockAccessList
 
 /-! ## The calls that the builder follows -/
@@ -561,6 +570,40 @@ theorem recordCall_position {b b' : AccessListBuilder} {tx : TransactionState}
   rw [← hb'] at this
   exact ⟨(Prod.mk.inj this).1.trans hP₃.1, (Prod.mk.inj this).2.trans hP₃.2⟩
 
+/-- Recording a call sets the changes of a key at the position of the builder, and keeps the rest.
+
+At the position, the change is the word that the call wrote there, if it differs from the start. -/
+private theorem recordCall_slotChanges {b b' : AccessListBuilder} {tx : TransactionState}
+    -- Recording the call `tx` in `b` succeeds and gives `b'`.
+    (hrecord : b.recordCall tx = .ok b')
+    -- An address, a key and a position.
+    (a : Address) (k : Bytes32) (j : BlockAccessIndex) :
+    -- The change of key `k` of `a` at `j` in `b'` depends on the word that the call wrote there.
+    (b'.slotChanges a k)[j]? =
+      match tx.storageWrites.slot a k with
+      -- With a word `v`, the position of `b` holds `v` if it differs from the start word.
+      | some v => if j = b.blockAccessIndex then
+        (if b.positionStartStorage a k ≠ v then some v else none)
+        -- At any other position it is the change in `b`.
+        else (b.slotChanges a k)[j]?
+      -- With no write at `k`, it is the change in `b`.
+      | none => (b.slotChanges a k)[j]? := by
+  obtain ⟨b₂, b₃, hkeep, h₃, -, hP₃, hb'⟩ := recordCall_eq hrecord
+  have h3 := foldlM_ok_rel (fun x y : AccessListBuilder =>
+      (y.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?) =
+        x.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?)
+    (fun _ => rfl) (fun one two => two.trans one) (fun _ _ _ h => recordAccountWrite_slot h a k j)
+    h₃
+  have h2 := hkeep
+    (fun c => c.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?)
+    (fun c a' => modifyRecord_id_at c a' a (fun r => r.storageChanges.getD k ∅) (by simp) j)
+    (fun c a' keys => modifyRecord_at_of_get c a' a
+      (fun r => { r with storageReads := r.storageReads.insertMany keys })
+      (fun r => r.storageChanges.getD k ∅) (fun _ => rfl) (by simp) j)
+  rw [getElem?_slotChanges, getElem?_slotChanges, hb', storageWrites_slot, hP₃.1]
+  unfold positionStartStorage
+  rw [hP₃.2, h3, h2]
+
 /-- A builder that records a call it can follow then follows the block state after the call. -/
 theorem Tracks.recordCall {b b' : AccessListBuilder} {base block : BlockState}
     {tx : TransactionState} (h : b.Tracks base block) (hfollow : Followable block tx)
@@ -585,27 +628,7 @@ theorem Tracks.recordCall {b b' : AccessListBuilder} {base block : BlockState}
         (fun c a' _ => modifyRecord_at_of_get c a' a _ get
           (fun r => hget r r.storageChanges _) hempty j)
   -- Only the storage writes change the storage changes.
-  have hslot : ∀ (a : Address) (k : Bytes32) (j : BlockAccessIndex), (b'.slotChanges a k)[j]? =
-      match tx.storageWrites.slot a k with
-      | some v => if j = b.blockAccessIndex then
-        (if b.positionStartStorage a k ≠ v then some v else none)
-        else (b.slotChanges a k)[j]?
-      | none => (b.slotChanges a k)[j]? := by
-    intro a k j
-    have h3 := foldlM_ok_rel (fun x y : AccessListBuilder =>
-        (y.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?) =
-          x.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?)
-      (fun _ => rfl) (fun one two => two.trans one) (fun _ _ _ h => recordAccountWrite_slot h a k j)
-      h₃
-    have h2 := hkeep
-      (fun c => c.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?)
-      (fun c a' => modifyRecord_id_at c a' a (fun r => r.storageChanges.getD k ∅) (by simp) j)
-      (fun c a' keys => modifyRecord_at_of_get c a' a
-        (fun r => { r with storageReads := r.storageReads.insertMany keys })
-        (fun r => r.storageChanges.getD k ∅) (fun _ => rfl) (by simp) j)
-    rw [getElem?_slotChanges, getElem?_slotChanges, hb', storageWrites_slot, hP₃.1]
-    unfold positionStartStorage
-    rw [hP₃.2, h3, h2]
+  have hslot := recordCall_slotChanges hrecord
   -- A field of an account follows the block, given what the account writes record for it.
   have hfield : ∀ {β γ : Type} [DecidableEq γ] (view : β → γ)
       (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β) (F : Account → γ)
@@ -711,6 +734,97 @@ theorem Tracks.recordCall {b b' : AccessListBuilder} {base block : BlockState}
       refine (h.storage a k).write v (fun j hj => ?_) ?_
       · simp only [hslot, hs, hj, ↓reduceIte]
       · simp [hslot, hs]
+
+/-! ## The changes at earlier positions -/
+
+/-- Recording a call keeps a field of an account at each position other than its own.
+
+The field is one that reads and storage writes keep, as each account write keeps it there. -/
+private theorem recordCall_field_of_ne {β : Type} {b b' : AccessListBuilder}
+    -- Recording the call `tx` in `b` succeeds and gives `b'`.
+    {tx : TransactionState} (hrecord : b.recordCall tx = .ok b')
+    -- A field `get` of a record, by position; the empty record has no value of it.
+    (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β) (hempty : get {} = ∅)
+    -- The field lies outside the storage.
+    (hget : ∀ r s c, get { r with storageChanges := s, storageReads := c } = get r)
+    -- A position `j`.
+    {j : BlockAccessIndex}
+    -- An account write at a position other than `j` keeps the field of its account at `j`.
+    (hwrite : ∀ (c c' : AccessListBuilder) (a : Address) (w : Option Account),
+      c.recordAccountWrite tx a w = .ok c' → j ≠ c.blockAccessIndex →
+        (c'.accounts[a]?.bind fun r => (get r)[j]?) = c.accounts[a]?.bind fun r => (get r)[j]?)
+    -- The position `j` is not that of `b`, and an address.
+    (hj : j ≠ b.blockAccessIndex) (address : Address) :
+    -- The field of the address at `j` is the same in `b'` as in `b`.
+    ((b'.accounts[address]?.map get).getD ∅)[j]? = ((b.accounts[address]?.map get).getD ∅)[j]? := by
+  obtain ⟨b₂, b₃, hkeep, h₃, hP₂, -, hb'⟩ := recordCall_eq hrecord
+  rw [getElem?_field, getElem?_field, hb',
+    storageWrites_keep tx b₃ (fun c => c.accounts[address]?.bind fun r => (get r)[j]?)
+      (fun d a' k v => recordStorageWrite_keep d a' address k v get hget hempty j)]
+  have h3 := foldlM_ok_invariant
+    (fun c : AccessListBuilder => c.blockAccessIndex = b.blockAccessIndex ∧
+      (c.accounts[address]?.bind fun r => (get r)[j]?) =
+        b₂.accounts[address]?.bind fun r => (get r)[j]?)
+    (fun c x c' hc h => ⟨(recordAccountWrite_position h).1.trans hc.1, Eq.trans (by
+      by_cases hx : x.1 = address
+      · subst hx
+        exact hwrite c c' x.1 x.2 h fun heq => hj (heq.trans hc.1)
+      · rw [recordAccountWrite_ne h hx]) hc.2⟩) ⟨hP₂.1, rfl⟩ h₃
+  rw [h3.2]
+  exact hkeep (fun c => c.accounts[address]?.bind fun r => (get r)[j]?)
+    (fun c a' => modifyRecord_id_at c a' address get hempty j)
+    (fun c a' _ => modifyRecord_at_of_get c a' address _ get
+      (fun r => hget r r.storageChanges _) hempty j)
+
+/-- Two builders hold the same changes of each field at positions of at most `j`. -/
+structure SameChangesThrough (j : BlockAccessIndex) (b c : AccessListBuilder) : Prop where
+  /-- The same balance changes. -/
+  balance : ∀ address k, k ≤ j → (b.balances address)[k]? = (c.balances address)[k]?
+  /-- The same nonce changes. -/
+  nonce : ∀ address k, k ≤ j → (b.nonces address)[k]? = (c.nonces address)[k]?
+  /-- The same code changes. -/
+  code : ∀ address k, k ≤ j → (b.codes address)[k]? = (c.codes address)[k]?
+  /-- The same changes of each word of storage. -/
+  storage : ∀ address key k, k ≤ j →
+    (b.slotChanges address key)[k]? = (c.slotChanges address key)[k]?
+
+/-- A builder holds its own changes at positions of at most `j`. -/
+theorem SameChangesThrough.refl (j : BlockAccessIndex) (b : AccessListBuilder) :
+    SameChangesThrough j b b :=
+  ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
+
+/-- Holding the same changes at positions of at most `j` is transitive. -/
+theorem SameChangesThrough.trans {j : BlockAccessIndex} {b c d : AccessListBuilder}
+    (hbc : SameChangesThrough j b c) (hcd : SameChangesThrough j c d) : SameChangesThrough j b d :=
+  ⟨fun a k hk => (hbc.balance a k hk).trans (hcd.balance a k hk),
+    fun a k hk => (hbc.nonce a k hk).trans (hcd.nonce a k hk),
+    fun a k hk => (hbc.code a k hk).trans (hcd.code a k hk),
+    fun a key k hk => (hbc.storage a key k hk).trans (hcd.storage a key k hk)⟩
+
+/-- Recording a call at a position past `j` keeps every change at a position of at most `j`. -/
+theorem recordCall_sameChangesThrough {b b' : AccessListBuilder} {tx : TransactionState}
+    {j : BlockAccessIndex} (hrecord : b.recordCall tx = .ok b') (hj : j < b.blockAccessIndex) :
+    SameChangesThrough j b' b := by
+  have hne : ∀ k, k ≤ j → k ≠ b.blockAccessIndex := fun k hk heq =>
+    absurd (UInt32.lt_of_le_of_lt hk hj) (heq ▸ UInt32.lt_irrefl _)
+  refine ⟨fun a k hk => ?_, fun a k hk => ?_, fun a k hk => ?_, fun a key k hk => ?_⟩
+  · exact recordCall_field_of_ne hrecord (·.balanceChanges) rfl (fun _ _ _ => rfl)
+      (fun c c' _ _ h hk' => by simp only [recordAccountWrite_balance_at h, hk', ↓reduceIte])
+      (hne k hk) a
+  · exact recordCall_field_of_ne hrecord (·.nonceChanges) rfl (fun _ _ _ => rfl)
+      (fun c c' _ _ h hk' => by simp only [recordAccountWrite_nonce_at h, hk', ↓reduceIte])
+      (hne k hk) a
+  · exact recordCall_field_of_ne hrecord (·.codeChanges) rfl (fun _ _ _ => rfl)
+      (fun c c' _ _ h hk' => by simp only [recordAccountWrite_code_at h, hk', ↓reduceIte])
+      (hne k hk) a
+  · rw [recordCall_slotChanges hrecord]
+    split <;> simp only [hne k hk, ↓reduceIte]
+
+/-- Starting a position keeps every change of the builder. -/
+theorem sameChangesThrough_beginBlockAccessIndex (j : BlockAccessIndex) (b : AccessListBuilder)
+    (blockAccessIndex : BlockAccessIndex) (positionStartState : BlockState) :
+    SameChangesThrough j (b.beginBlockAccessIndex blockAccessIndex positionStartState) b :=
+  ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
 
 /-! ## The list -/
 
@@ -851,6 +965,181 @@ theorem Tracks.storage_build {b : AccessListBuilder} {base now : BlockState}
     simp only [Option.map_some, Option.bind_some]
     rw [storage_find, Std.ExtTreeMap.getD_eq_getD_getElem?]
     cases (r.storageChanges[key]?.getD ∅).toList.getLast? <;> rfl
+
+/-! ## The list up to a position -/
+
+/-- The entry of an account in the list up to `j` is its entry, with only the changes up to `j`. -/
+private theorem entry?_upTo (bal : BlockAccessList) (j : BlockAccessIndex) (address : Address) :
+    (bal.upTo j).entry? address = (bal.entry? address).map fun e => { e with
+      storageChanges := e.storageChanges.map fun s =>
+        { s with changes := s.changes.filter (·.blockAccessIndex ≤ j) }
+      balanceChanges := e.balanceChanges.filter (·.blockAccessIndex ≤ j)
+      nonceChanges := e.nonceChanges.filter (·.blockAccessIndex ≤ j)
+      codeChanges := e.codeChanges.filter (·.blockAccessIndex ≤ j) } := by
+  simp only [BlockAccessList.upTo, BlockAccessList.entry?, List.find?_map]
+  rfl
+
+/-- The changes up to `j` are those of a map whose positions are at most `j`, where both agree. -/
+private theorem filter_le_eq {α : Type} {changes changes' : Std.ExtTreeMap BlockAccessIndex α}
+    {j : BlockAccessIndex} (hle : ∀ k ∈ changes, k ≤ j)
+    (hsame : ∀ k, k ≤ j → changes'[k]? = changes[k]?) :
+    changes'.filter (fun k _ => decide (k ≤ j)) = changes := by
+  apply Std.ExtTreeMap.ext_getElem?
+  intro k
+  rw [Std.ExtTreeMap.getElem?_filter']
+  by_cases hk : k ≤ j
+  · simp only [hk, decide_true, hsame k hk]
+    cases changes[k]? <;> rfl
+  · have hnone : changes[k]? = none :=
+      Std.ExtTreeMap.getElem?_eq_none fun hmem => hk (hle k hmem)
+    simp [hk, hnone]
+
+/-- The list up to `j` gives each balance as the last balance change up to `j`, or `base`. -/
+private theorem balanceAfter_upTo_build (b : AccessListBuilder) (address : Address)
+    (j : BlockAccessIndex) (base : U256) :
+    (b.build.upTo j).balanceAfter address base =
+      lastOr id ((b.balances address).filter fun k _ => decide (k ≤ j)) base := by
+  simp only [BlockAccessList.balanceAfter, entry?_upTo, entry?_build, balances, lastOr]
+  cases b.accounts[address]? <;>
+    simp [AccountRecord.toChanges, List.getLast?_map, toList_empty, List.filter_map,
+      Function.comp_def] <;>
+    rfl
+
+/-- The list up to `j` gives each nonce as the last nonce change up to `j`, or `base`. -/
+private theorem nonceAfter_upTo_build (b : AccessListBuilder) (address : Address)
+    (j : BlockAccessIndex) (base : Nat) :
+    (b.build.upTo j).nonceAfter address (UInt64.ofNat base) =
+      UInt64.ofNat (lastOr id ((b.nonces address).filter fun k _ => decide (k ≤ j)) base) := by
+  simp only [BlockAccessList.nonceAfter, entry?_upTo, entry?_build, nonces, lastOr]
+  cases b.accounts[address]? with
+  | none => simp [toList_empty]
+  | some r =>
+    simp only [Option.map_some, Option.getD_some, Option.bind_some, AccountRecord.toChanges,
+      List.filter_map, Function.comp_def, List.getLast?_map, Option.map_map,
+      Std.ExtTreeMap.toList_filter]
+    cases (r.nonceChanges.toList.filter fun p => decide (p.1 ≤ j)).getLast? <;> rfl
+
+/-- The list up to `j` gives each code hash as that of the last code change up to `j`, or `base`. -/
+private theorem codeHashAfter_upTo_build (b : AccessListBuilder) (address : Address)
+    (j : BlockAccessIndex) (base : Hash32) :
+    (b.build.upTo j).codeHashAfter address base =
+      lastOr keccak256 ((b.codes address).filter fun k _ => decide (k ≤ j)) base := by
+  simp only [BlockAccessList.codeHashAfter, entry?_upTo, entry?_build, codes, lastOr]
+  cases b.accounts[address]? <;>
+    simp [AccountRecord.toChanges, List.getLast?_map, toList_empty, List.filter_map,
+      Function.comp_def] <;>
+    rfl
+
+/-- The changes up to `j` of the slot of a key in the entry of a record are those of that key. -/
+private theorem storage_find_upTo (r : AccountRecord) (address : Address) (key : Bytes32)
+    (j : BlockAccessIndex) :
+    ((((r.toChanges address).storageChanges.find? (·.slot = U256.fromBeBytes key)).map fun s =>
+        { s with changes := s.changes.filter (·.blockAccessIndex ≤ j) }).bind
+        (·.changes.getLast?)).map (·.value) =
+      ((((r.storageChanges.getD key ∅).filter fun k _ => decide (k ≤ j)).toList.getLast?).map
+        (·.2)) := by
+  cases hf : (r.toChanges address).storageChanges.find? (·.slot = U256.fromBeBytes key) with
+  | some s =>
+    have hp := List.find?_some hf
+    have hs := List.mem_of_find?_eq_some hf
+    simp only [AccountRecord.toChanges] at hs
+    obtain ⟨⟨k, vs⟩, hmem, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp hs)
+    obtain ⟨hmem, -⟩ := List.mem_filter.mp hmem
+    simp only [decide_eq_true_eq] at hp
+    have hk := U256.fromBeBytes_injective hp
+    subst hk
+    rw [Std.ExtTreeMap.getD_eq_getD_getElem?,
+      Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hmem]
+    simp only [Option.map_some, Option.bind_some, Option.getD_some, List.getLast?_map,
+      Option.map_map, List.filter_map, Function.comp_def, Std.ExtTreeMap.toList_filter]
+  | none =>
+    rw [List.find?_eq_none] at hf
+    simp only [Option.map_none, Option.bind_none, Std.ExtTreeMap.getD_eq_getD_getElem?]
+    cases hk : r.storageChanges[key]? with
+    | none => simp [toList_empty]
+    | some vs =>
+      cases he : vs.isEmpty
+      · refine absurd (by simp) (hf ⟨U256.fromBeBytes key,
+          vs.toList.map fun (blockAccessIndex, value) => ⟨blockAccessIndex, value⟩⟩ ?_)
+        simp only [AccountRecord.toChanges]
+        refine List.mem_mergeSort.mpr (List.mem_map.mpr ⟨(key, vs), ?_, rfl⟩)
+        exact List.mem_filter.mpr
+          ⟨Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr hk, by simp [he]⟩
+      · simp [Std.ExtTreeMap.isEmpty_iff.mp he, toList_empty]
+
+/-- The list up to `j` gives each word of storage as its last change up to `j`, or `base`. -/
+private theorem storageAfter_upTo_build (b : AccessListBuilder) (address : Address)
+    (key : Bytes32) (j : BlockAccessIndex) (base : U256) :
+    (b.build.upTo j).storageAfter address key base =
+      lastOr id ((b.slotChanges address key).filter fun k _ => decide (k ≤ j)) base := by
+  simp only [BlockAccessList.storageAfter, entry?_upTo, entry?_build, slotChanges, lastOr]
+  cases b.accounts[address]? with
+  | none => simp [toList_empty]
+  | some r =>
+    simp only [Option.map_some, Option.bind_some, List.find?_map, Function.comp_def]
+    rw [storage_find_upTo, Std.ExtTreeMap.getD_eq_getD_getElem?]
+    cases ((r.storageChanges[key]?.getD ∅).filter fun k _ => decide (k ≤ j)).toList.getLast? <;>
+      rfl
+
+/-- The list of `b` up to `j` gives each balance in `now`.
+
+There, `c` follows the block from `base` to `now`, at a position of at most `j`.
+
+And `b` holds the changes of `c` at positions of at most `j`. -/
+theorem Tracks.balance_build_upTo {b c : AccessListBuilder} {base now : BlockState}
+    {j : BlockAccessIndex} (h : c.Tracks base now) (hc : c.blockAccessIndex ≤ j)
+    (hsame : SameChangesThrough j b c) (address : Address) :
+    ((TransactionState.ofBlock now).getAccount address).balance =
+      (b.build.upTo j).balanceAfter address
+        ((TransactionState.ofBlock base).getAccount address).balance := by
+  rw [balanceAfter_upTo_build, filter_le_eq (fun k hk => UInt32.le_trans
+    ((h.balance address).le k hk) hc) (hsame.balance address)]
+  exact (h.balance address).lastOr_eq.symm
+
+/-- The list of `b` up to `j` gives each nonce in `now`, in 64 bits.
+
+There, `c` follows the block from `base` to `now`, at a position of at most `j`.
+
+And `b` holds the changes of `c` at positions of at most `j`. -/
+theorem Tracks.nonce_build_upTo {b c : AccessListBuilder} {base now : BlockState}
+    {j : BlockAccessIndex} (h : c.Tracks base now) (hc : c.blockAccessIndex ≤ j)
+    (hsame : SameChangesThrough j b c) (address : Address) :
+    UInt64.ofNat ((TransactionState.ofBlock now).getAccount address).nonce =
+      (b.build.upTo j).nonceAfter address
+        (UInt64.ofNat ((TransactionState.ofBlock base).getAccount address).nonce) := by
+  rw [nonceAfter_upTo_build, filter_le_eq (fun k hk => UInt32.le_trans
+    ((h.nonce address).le k hk) hc) (hsame.nonce address)]
+  exact congrArg UInt64.ofNat (h.nonce address).lastOr_eq.symm
+
+/-- The list of `b` up to `j` gives each code hash in `now`.
+
+There, `c` follows the block from `base` to `now`, at a position of at most `j`.
+
+And `b` holds the changes of `c` at positions of at most `j`. -/
+theorem Tracks.codeHash_build_upTo {b c : AccessListBuilder} {base now : BlockState}
+    {j : BlockAccessIndex} (h : c.Tracks base now) (hc : c.blockAccessIndex ≤ j)
+    (hsame : SameChangesThrough j b c) (address : Address) :
+    ((TransactionState.ofBlock now).getAccount address).codeHash =
+      (b.build.upTo j).codeHashAfter address
+        ((TransactionState.ofBlock base).getAccount address).codeHash := by
+  rw [codeHashAfter_upTo_build, filter_le_eq (fun k hk => UInt32.le_trans
+    ((h.code address).le k hk) hc) (hsame.code address)]
+  exact (h.code address).lastOr_eq.symm
+
+/-- The list of `b` up to `j` gives each word of storage in `now`.
+
+There, `c` follows the block from `base` to `now`, at a position of at most `j`.
+
+And `b` holds the changes of `c` at positions of at most `j`. -/
+theorem Tracks.storage_build_upTo {b c : AccessListBuilder} {base now : BlockState}
+    {j : BlockAccessIndex} (h : c.Tracks base now) (hc : c.blockAccessIndex ≤ j)
+    (hsame : SameChangesThrough j b c) (address : Address) (key : Bytes32) :
+    (TransactionState.ofBlock now).getStorage address key =
+      (b.build.upTo j).storageAfter address key
+        ((TransactionState.ofBlock base).getStorage address key) := by
+  rw [storageAfter_upTo_build, filter_le_eq (fun k hk => UInt32.le_trans
+    ((h.storage address key).le k hk) hc) (hsame.storage address key)]
+  exact (h.storage address key).lastOr_eq.symm
 
 end AccessListBuilder
 
