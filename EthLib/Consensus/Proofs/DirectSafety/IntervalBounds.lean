@@ -1319,7 +1319,11 @@ private theorem intervalLoss_record_event {fork : Fork} {source : BalanceSource}
     (prior : ∀ e ∈ pre.2, P e)
     -- The event from the current state to any output of the action, with its limits, has it.
     (added : ∀ t credit debit, limits pre.1 = .ok (credit, debit) → action pre.1 = .ok t →
-      P ⟨source, ⟨fork, pre.1⟩, ⟨fork, t⟩, credit, debit⟩)
+      P { source
+          before := ⟨fork, pre.1⟩
+          after := ⟨fork, t⟩
+          creditLimit := credit
+          debitLimit := debit })
     -- Recording the action gives the replay `post`.
     (ok : recordBalance source limits action pre = .ok post) :
     -- Every event of `post` has the property.
@@ -1443,7 +1447,12 @@ private theorem intervalLoss_block_record {fork : Fork} {start : BeaconState pre
       (source = .excess →
         intervalLoss_ExcessSite (config := config) pre.1 t) ∧
       -- The event, with any limits, has the plain facts of an event of a block or an epoch.
-      ∀ credit debit, intervalLoss_Plain ⟨source, ⟨fork, pre.1⟩, ⟨fork, t⟩, credit, debit⟩)
+      ∀ credit debit, intervalLoss_Plain
+        { source
+          before := ⟨fork, pre.1⟩
+          after := ⟨fork, t⟩
+          creditLimit := credit
+          debitLimit := debit })
     -- Recording the action gives the replay `post`.
     (ok : recordBalance source limits action pre = .ok post)
     -- A slashing event starts at the registry size of `start`, and its action is one slashing.

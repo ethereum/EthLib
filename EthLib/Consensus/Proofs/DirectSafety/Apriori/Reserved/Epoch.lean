@@ -152,8 +152,12 @@ private theorem futureCover_pendingTransfer {x : ForkedBeaconState preset} {fork
     (credited : increaseBalance d c.targetIndex (min b w.effectiveBalance) = .ok t)
     -- This payment moves the ownership from `before` to `after`.
     (transfer : OwnedTransfer position
-      ⟨c.sourceIndex.toNat, c.targetIndex.toNat, (min b w.effectiveBalance).toNat, next.toNat,
-        ⟨fork, u⟩, ⟨fork, t⟩⟩ allocation before after)
+      { source := c.sourceIndex.toNat
+        target := c.targetIndex.toNat
+        amount := (min b w.effectiveBalance).toNat
+        epoch := next.toNat
+        before := ⟨fork, u⟩
+        after := ⟨fork, t⟩ } allocation before after)
     -- The source differs from the target.
     (apart : c.sourceIndex ≠ c.targetIndex)
     -- The epoch `next` is the current epoch of `u` plus one, without overflow.
@@ -671,7 +675,11 @@ private theorem tagEvent_consolidations {fork : Fork} {s t u : BeaconState prese
     -- The tagged queue erases to the actual queue of `s`.
     (incoming : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :
     -- The step, recorded with the limits `0` and `0`, is a tagged event with no departure call.
-    TagEvent (config := config) ⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩
+    TagEvent (config := config) { source := .consolidations
+                                  before := ⟨fork, s⟩
+                                  after := ⟨fork, t⟩
+                                  creditLimit := 0
+                                  debitLimit := 0 }
       position queue suffix consumed payments [] :=
   ⟨incoming, processPendingConsolidations_erasure ok pass nextOk incoming,
     Or.inr (Or.inr ⟨fork, s, t, u, electra, next, rfl, rfl, rfl,
@@ -732,7 +740,11 @@ private theorem reservedEvent_consolidations {x : ForkedBeaconState preset} {hig
       QueueErasure suffix (pendingQueue ⟨fork, t⟩) ∧
       -- The step is a reserved consolidation event from `before` to `after`.
       ReservedEvent x high eventPosition position rounding
-        ⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ queue suffix payments allocations before after
+        { source := .consolidations
+          before := ⟨fork, s⟩
+          after := ⟨fork, t⟩
+          creditLimit := 0
+          debitLimit := 0 } queue suffix payments allocations before after
             ∧
       -- Each token of `after` was issued before the event and the payment the step ends at.
       OwnershipBefore eventPosition (position + payments.length) after ∧
@@ -774,11 +786,13 @@ private theorem reservedEvent_consolidations_payload {x : ForkedBeaconState pres
     {allocations : List OwnedRelease} {owned owned' : Ownership} :
     -- Take the reserved accounting of the event with the limits `credit` and `debit`.
     ReservedEvent x high eventPosition paymentPosition rounding
-        ⟨.consolidations, before, after, credit, debit⟩ queue suffix tagged allocations
+        { source := .consolidations, before, after, creditLimit := credit, debitLimit := debit }
+            queue suffix tagged allocations
         owned owned' ↔
       -- It holds exactly when it holds with the limits `credit'` and `debit'`.
       ReservedEvent x high eventPosition paymentPosition rounding
-        ⟨.consolidations, before, after, credit', debit'⟩ queue suffix tagged allocations
+        { source := .consolidations, before, after, creditLimit := credit', debitLimit := debit' }
+            queue suffix tagged allocations
         owned owned' := by
   -- The epoch replay records the pending consolidations.
   --
@@ -807,10 +821,12 @@ private theorem tagEvent_consolidations_payload {before after : ForkedBeaconStat
     {payments : List (TaggedEntry × Payment preset)}
     {calls : List (IndexedDepartureCall preset config)} :
     -- Take the tag of the event with the limits `credit` and `debit`.
-    TagEvent (config := config) ⟨.consolidations, before, after, credit, debit⟩
+    TagEvent (config := config)
+        { source := .consolidations, before, after, creditLimit := credit, debitLimit := debit }
         position queue suffix consumed payments calls ↔
       -- It holds exactly when it holds with the limits `credit'` and `debit'`.
-      TagEvent (config := config) ⟨.consolidations, before, after, credit', debit'⟩
+      TagEvent (config := config)
+          { source := .consolidations, before, after, creditLimit := credit', debitLimit := debit' }
         position queue suffix consumed payments calls :=
   Iff.rfl
 
@@ -835,7 +851,11 @@ private theorem reservedReplay_consolidations_cons_payload {fork : Fork}
       start ⟨fork, s⟩ startEpoch (getCurrentEpoch s) queue before eventOwned)
     -- The reserved event is the one the readers construct, with limits `0` and `0`.
     (event : ReservedEvent x high eventPosition paymentPosition rounding
-      ⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ queue middle tagged allocations
+      { source := .consolidations
+        before := ⟨fork, s⟩
+        after := ⟨fork, t⟩
+        creditLimit := 0
+        debitLimit := 0 } queue middle tagged allocations
       eventOwned midOwned)
     -- The reserved replay of `events` runs from `t` at `next`, from `midOwned` to `after`.
     (rest : ReservedReplay (config := config) (checks := checks) x high rounding
@@ -844,7 +864,11 @@ private theorem reservedReplay_consolidations_cons_payload {fork : Fork}
     -- The replay of the step with any limits, then `events`, runs from `before` to `after`.
     ReservedReplay (config := config) (checks := checks) x high rounding
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition
-      (⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ :: events) queue final
+      ({ source := .consolidations
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit } :: events) queue final
       (tagged ++ payments) (allocations ++ restAllocations) restCalls before after := by
   -- The replay records the event with the limits the caller needs.
   --
@@ -1310,7 +1334,11 @@ private theorem reservedEvent_consolidations_suffix_retired {x : ForkedBeaconSta
       t.validators = u.validators ∧ t.balances = u.balances ∧
       -- The step is a reserved consolidation event from `before` to `after`.
       ReservedEvent x high eventPosition position rounding
-        ⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ queue suffix payments allocations before after
+        { source := .consolidations
+          before := ⟨fork, s⟩
+          after := ⟨fork, t⟩
+          creditLimit := 0
+          debitLimit := 0 } queue suffix payments allocations before after
             ∧
       -- Each token of `after` was issued before the event and the payment the step ends at.
       OwnershipBefore eventPosition (position + payments.length) after ∧
@@ -1423,8 +1451,16 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
       eventPosition paymentPosition callPosition
       -- Its events are the rewards, the slashings and the deposits, in the order of the stages.
       (epoch.recorded ++
-        [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩,
-        ⟨.deposits, ⟨fork, reset⟩, ⟨fork, t⟩, consumedDeposits reset t electra, 0⟩])
+        [{ source := .slashings
+           before := ⟨fork, epoch.registered⟩
+           after := ⟨fork, epoch.slashed⟩
+           creditLimit := 0
+           debitLimit := epoch.limit },
+        { source := .deposits
+          before := ⟨fork, reset⟩
+          after := ⟨fork, t⟩
+          creditLimit := consumedDeposits reset t electra
+          debitLimit := 0 }])
       queue queue [] [] [] owned after ∧
       -- At `t`, the empty frame holds the cuts and the queue erasure for `after`.
       ReservedFrame (config := config) (checks := checks) x high rounding
@@ -1623,8 +1659,16 @@ theorem reservedReplay_epochPrefixDeposits_facts {fork : Fork}
       eventPosition paymentPosition callPosition
       -- Its events are the rewards, the slashings and the deposits, in the order of the stages.
       (epoch.recorded ++
-        [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩,
-        ⟨.deposits, ⟨fork, reset⟩, ⟨fork, t⟩, consumedDeposits reset t electra, 0⟩])
+        [{ source := .slashings
+           before := ⟨fork, epoch.registered⟩
+           after := ⟨fork, epoch.slashed⟩
+           creditLimit := 0
+           debitLimit := epoch.limit },
+        { source := .deposits
+          before := ⟨fork, reset⟩
+          after := ⟨fork, t⟩
+          creditLimit := consumedDeposits reset t electra
+          debitLimit := 0 }])
       queue queue [] [] [] owned after ∧
       -- At `t`, the empty frame holds the cuts and the queue erasure for `after`.
       ReservedFrame (config := config) (checks := checks) x high rounding
@@ -1725,7 +1769,11 @@ private theorem reservedReplay_consolidations_suffix {x : ForkedBeaconState pres
       -- The replay of the step with any limits runs from `start` to `z`, from `owned` to `after`.
       ReservedReplay (config := config) (checks := checks) x high rounding
         start startEpoch ⟨fork, z⟩ next eventPosition position callPosition
-        [⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] queue suffix payments
+        [{ source := .consolidations
+           before := ⟨fork, s⟩
+           after := ⟨fork, t⟩
+           creditLimit := credit
+           debitLimit := debit }] queue suffix payments
         allocations [] owned after ∧
       -- A reserved frame at `next` runs from `t` to `z` for the suffix and keeps `after`.
       ReservedFrame (config := config) (checks := checks) x high rounding
@@ -1833,8 +1881,16 @@ private theorem reservedReplay_epoch_facts {fork : Fork}
       ⟨fork, s⟩ (getCurrentEpoch s) ⟨fork, deposited⟩ (getCurrentEpoch deposited)
       eventPosition paymentPosition callPosition
       (epoch.recorded ++
-        [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩,
-        ⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩, consumedDeposits reset deposited electra, 0⟩])
+        [{ source := .slashings
+           before := ⟨fork, epoch.registered⟩
+           after := ⟨fork, epoch.slashed⟩
+           creditLimit := 0
+           debitLimit := epoch.limit },
+        { source := .deposits
+          before := ⟨fork, reset⟩
+          after := ⟨fork, deposited⟩
+          creditLimit := consumedDeposits reset deposited electra
+          debitLimit := 0 }])
       queue queue [] [] [] owned after ∧
       -- Each token of `after` was issued before the event and the payment the prefix ends at.
       OwnershipBefore (eventPosition + (epoch.recorded.length + 2)) paymentPosition after ∧
@@ -1871,13 +1927,22 @@ private theorem reservedReplay_epoch_facts {fork : Fork}
             callPosition
             -- Its events are the rewards, the slashings, the deposits and the consolidations.
             (epoch.recorded ++
-              [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩] ++
+              [{ source := .slashings
+                 before := ⟨fork, epoch.registered⟩
+                 after := ⟨fork, epoch.slashed⟩
+                 creditLimit := 0
+                 debitLimit := epoch.limit }] ++
               if electra : .pectra ≤ fork then
-                [⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩,
-                  consumedDeposits reset deposited electra, 0⟩,
-                ⟨.consolidations, ⟨fork, deposited⟩, ⟨fork, consolidated⟩,
-                  consumedConsolidations deposited consolidated electra,
-                  consumedConsolidations deposited consolidated electra⟩]
+                [{ source := .deposits
+                   before := ⟨fork, reset⟩
+                   after := ⟨fork, deposited⟩
+                   creditLimit := consumedDeposits reset deposited electra
+                   debitLimit := 0 },
+                { source := .consolidations
+                  before := ⟨fork, deposited⟩
+                  after := ⟨fork, consolidated⟩
+                  creditLimit := consumedConsolidations deposited consolidated electra
+                  debitLimit := consumedConsolidations deposited consolidated electra }]
               else [])
             queue suffix payments allocations [] owned final ∧
           -- The rest of the epoch is a reserved frame at `next` for the suffix and `final`.
@@ -2030,8 +2095,16 @@ private theorem reservedReplay_epochReserved {fork : Fork}
       eventPosition paymentPosition callPosition
       -- Its events are the rewards, the slashings and the deposits, in the order of the stages.
       (epoch.recorded ++
-        [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩,
-        ⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩, consumedDeposits reset deposited electra, 0⟩])
+        [{ source := .slashings
+           before := ⟨fork, epoch.registered⟩
+           after := ⟨fork, epoch.slashed⟩
+           creditLimit := 0
+           debitLimit := epoch.limit },
+        { source := .deposits
+          before := ⟨fork, reset⟩
+          after := ⟨fork, deposited⟩
+          creditLimit := consumedDeposits reset deposited electra
+          debitLimit := 0 }])
       queue queue [] [] [] owned after ∧
       -- Each token of `after` was issued before the event and the payment the prefix ends at.
       OwnershipBefore (eventPosition + (epoch.recorded.length + 2)) paymentPosition after ∧
@@ -2070,13 +2143,22 @@ private theorem reservedReplay_epochReserved {fork : Fork}
             callPosition
             -- Its events are the rewards, the slashings, the deposits and the consolidations.
             (epoch.recorded ++
-              [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩] ++
+              [{ source := .slashings
+                 before := ⟨fork, epoch.registered⟩
+                 after := ⟨fork, epoch.slashed⟩
+                 creditLimit := 0
+                 debitLimit := epoch.limit }] ++
               if electra : .pectra ≤ fork then
-                [⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩,
-                  consumedDeposits reset deposited electra, 0⟩,
-                ⟨.consolidations, ⟨fork, deposited⟩, ⟨fork, consolidated⟩,
-                  consumedConsolidations deposited consolidated electra,
-                  consumedConsolidations deposited consolidated electra⟩]
+                [{ source := .deposits
+                   before := ⟨fork, reset⟩
+                   after := ⟨fork, deposited⟩
+                   creditLimit := consumedDeposits reset deposited electra
+                   debitLimit := 0 },
+                { source := .consolidations
+                  before := ⟨fork, deposited⟩
+                  after := ⟨fork, consolidated⟩
+                  creditLimit := consumedConsolidations deposited consolidated electra
+                  debitLimit := consumedConsolidations deposited consolidated electra }]
               else [])
             queue suffix payments allocations [] owned final ∧
           -- The rest of the epoch is a reserved frame at `next` for the suffix and `final`.
@@ -2480,13 +2562,22 @@ theorem reservedReplay_epochNext {fork : Fork}
             callPosition
             -- Its events are the rewards, the slashings, the deposits and the consolidations.
             (epoch.recorded ++
-              [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩] ++
+              [{ source := .slashings
+                 before := ⟨fork, epoch.registered⟩
+                 after := ⟨fork, epoch.slashed⟩
+                 creditLimit := 0
+                 debitLimit := epoch.limit }] ++
               if electra : .pectra ≤ fork then
-                [⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩,
-                  consumedDeposits reset deposited electra, 0⟩,
-                ⟨.consolidations, ⟨fork, deposited⟩, ⟨fork, consolidated⟩,
-                  consumedConsolidations deposited consolidated electra,
-                  consumedConsolidations deposited consolidated electra⟩]
+                [{ source := .deposits
+                   before := ⟨fork, reset⟩
+                   after := ⟨fork, deposited⟩
+                   creditLimit := consumedDeposits reset deposited electra
+                   debitLimit := 0 },
+                { source := .consolidations
+                  before := ⟨fork, deposited⟩
+                  after := ⟨fork, consolidated⟩
+                  creditLimit := consumedConsolidations deposited consolidated electra
+                  debitLimit := consumedConsolidations deposited consolidated electra }]
               else [])
             queue suffix payments allocations [] owned final ∧
           -- The rest of the epoch is a reserved frame at `next` for the suffix and `final`.

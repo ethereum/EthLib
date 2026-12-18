@@ -39,7 +39,11 @@ def SlashableLinksBy (link : Checkpoint β → Checkpoint β → Prop) (genesis 
     -- For each validator, its votes for the two links make a double vote or a surround vote.
     --
     -- So each validator that votes for both links is slashable.
-    ∀ v : ν, DoubleVote ⟨v, s₁, t₁⟩ ⟨v, s₂, t₂⟩ ∨ SurroundVote ⟨v, s₁, t₁⟩ ⟨v, s₂, t₂⟩
+    ∀ v : ν, DoubleVote { validator := v, source := s₁, target := t₁ }
+        { validator := v, source := s₂, target := t₂ } ∨ SurroundVote
+        { validator := v
+          source := s₁
+          target := t₁ } { validator := v, source := s₂, target := t₂ }
 
 omit [Preorder β] in
 theorem SlashableLinksBy.mono {lo hi lo' hi' : ℕ}
@@ -185,7 +189,8 @@ theorem two_mul_stake_le_of_slashable {s₁ t₁ s₂ t₂ : Checkpoint β} {w�
     (h₂ : 2 * stake w₂ (V t₂) ≤
       3 * stake w₂ (signers (V t₂) votes s₂ t₂) + 2 * stake w₂ (V t₂ \ U t₂))
     -- Each validator that votes for both links is slashable.
-    (h : ∀ v : ν, ⟨v, s₁, t₁⟩ ∈ votes → ⟨v, s₂, t₂⟩ ∈ votes → Slashable votes v)
+    (h : ∀ v : ν, { validator := v, source := s₁, target := t₁ } ∈ votes →
+        { validator := v, source := s₂, target := t₂ } ∈ votes → Slashable votes v)
     -- `V₀` is any reference set, and the stake of `L \ V₀` and `V₀ \ R` counts the change since it.
     (V₀ : Finset ν)
     -- Any reference weights `w₀` measure every stake of the bound but the change and slack terms.

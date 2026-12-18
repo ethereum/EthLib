@@ -113,7 +113,7 @@ def getBlockEpoch (root : Root) : Except ForkChoiceError Epoch :=
 /-- The checkpoint of an epoch in the chain of a block. -/
 def getCheckpointForBlock (root : Root) (epoch : Epoch) : Except ForkChoiceError Checkpoint :=
   -- The epoch, with the ancestor of the block at the first slot of the epoch.
-  return ⟨epoch, ← store.getCheckpointBlock root epoch⟩
+  return { epoch, root := ← store.getCheckpointBlock root epoch }
 
 /-- The target of the current epoch in the chain of the head. -/
 def getCurrentTarget (head : Root) : Except ForkChoiceError Checkpoint := do

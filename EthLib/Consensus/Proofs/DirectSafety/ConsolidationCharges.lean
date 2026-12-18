@@ -89,11 +89,29 @@ private theorem ReplayQueue.edge {s : BeaconState preset fork}
 
 Its credit limit is at most the effective balances at `s` of their sources. -/
 private theorem ReplayQueue.pass {s : BeaconState preset fork} {a : BalanceReplay preset fork}
-    {t : BeaconState preset fork} (held : ReplayQueue s a)
+    {t : BeaconState preset fork}
+    -- The queue of `a` is the queue of `s` without a prefix.
+    --
+    -- The replay `a` keeps the effective balances of `s`, and its registry is at least as large.
+    --
+    -- The credits of `a` are at most the effective balances at `s` of the dropped sources.
+    (held : ReplayQueue s a)
+    -- The source of each entry of the pending queue of `s` is in the registry of `s`.
     (present : ∀ c ∈ pendingQueue ⟨fork, s⟩, c.sourceIndex.toNat < s.validators.data.size)
-    (electra : .pectra ≤ fork) (ok : processPendingConsolidations a.1 electra = .ok t) :
-    ReplayQueue s (t, a.2 ++ [⟨.consolidations, ⟨fork, a.1⟩, ⟨fork, t⟩,
-      consumedConsolidations a.1 t electra, consumedConsolidations a.1 t electra⟩]) := by
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The pass of pending consolidations takes the state of `a` to `t`.
+    (ok : processPendingConsolidations a.1 electra = .ok t) :
+    -- The facts hold of `t` with the events of `a` and the event of the pass.
+    --
+    -- Both limits of that event are the consolidations that the pass consumes.
+    ReplayQueue s
+      (t, a.2 ++
+        [{ source := .consolidations
+           before := ⟨fork, a.1⟩
+           after := ⟨fork, t⟩
+           creditLimit := consumedConsolidations a.1 t electra
+           debitLimit := consumedConsolidations a.1 t electra }]) := by
   obtain ⟨n, dropped, effective, size, bound⟩ := held
   have validators := (processPendingConsolidations_kept ok).1
   have queue := processPendingConsolidations_fundingSources ok

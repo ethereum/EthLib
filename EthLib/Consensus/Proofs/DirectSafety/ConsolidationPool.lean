@@ -325,11 +325,24 @@ private theorem pass_total {fork : Fork} (epoch : Epoch) (n : Nat) :
 
 /-- A pass of pending consolidations credits exactly what it debits. -/
 private theorem consolidations_exact {fork : Fork} {s t : BeaconState preset fork}
-    {electra : .pectra ≤ fork} (ok : processPendingConsolidations s electra = .ok t)
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    -- The pass of pending consolidations takes `s` to `t`.
+    (ok : processPendingConsolidations s electra = .ok t)
+    -- The event has any credit limit `credit` and debit limit `debit`.
     (credit debit : Nat) :
-    (⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ : BalanceEvent preset).credits =
-      (⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ :
-        BalanceEvent preset).debits := by
+    -- Take the balance gains of the event of the pass from `s` to `t` with those limits.
+    ({ source := .consolidations
+       before := ⟨fork, s⟩
+       after := ⟨fork, t⟩
+       creditLimit := credit
+       debitLimit := debit } : BalanceEvent preset).credits =
+      -- They equal the balance losses of the same event.
+      ({ source := .consolidations
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit } : BalanceEvent preset).debits := by
   obtain ⟨-, passed, read, -, pass, -, rfl⟩ := processPendingConsolidations_eq ok
   have facts := pass_total _ s.balances.data.size _ s passed read pass rfl
   -- At each key, the credit and the start balance equal the debit and the end balance.

@@ -338,7 +338,11 @@ private theorem partial_event_expected_le
     -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state (Nat.le_trans (by decide) electra) = .ok expected) :
     -- The event costs at most the selected ones among the queue entries that `expected` counts.
-    cost ⟨.withdrawals, ⟨fork, state⟩, ⟨fork, finish⟩, credit, debit⟩ ≤
+    cost { source := .withdrawals
+           before := { fork, state }
+           after := ⟨fork, finish⟩
+           creditLimit := credit
+           debitLimit := debit } ≤
       ((((state.pendingPartialWithdrawals electra).data.toList.take
         expected.processedPartialWithdrawalsCount.toNat).filter keep).map (·.amount.toNat)).sum ∧
       -- Every queue entry that `expected` counts is due by the current epoch of `state`.
@@ -370,7 +374,11 @@ private theorem execution_partial_consumption
         (t.pendingPartialWithdrawals electra).data.toList =
           (s.pendingPartialWithdrawals electra).data.toList ∧
       -- The withdrawals event from `s` to `t` costs at most the selected ones among those entries.
-      cost ⟨.withdrawals, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ ≤
+      cost { source := .withdrawals
+             before := ⟨fork, s⟩
+             after := ⟨fork, t⟩
+             creditLimit := credit
+             debitLimit := debit } ≤
         ((((s.pendingPartialWithdrawals electra).data.toList.take
           expected.processedPartialWithdrawalsCount.toNat).filter keep).map (·.amount.toNat)).sum ∧
       -- Every one of those entries is due by the current epoch of `s`.
@@ -448,7 +456,11 @@ private theorem block_execution_partial_bound
     (execution : processBlockExecution config checks engine headed signed.message.body
       (Nat.le_trans (by decide) electra) = .ok executed) :
     -- The withdrawals event from `headed` to `executed` costs at most the selected removed entries.
-    cost ⟨.withdrawals, ⟨fork, headed⟩, ⟨fork, executed⟩, credit, debit⟩ ≤
+    cost { source := .withdrawals
+           before := ⟨fork, headed⟩
+           after := ⟨fork, executed⟩
+           creditLimit := credit
+           debitLimit := debit } ≤
       ((((Step.block engine signed due applied).partialsRemoved).filter keep).map
         (·.amount.toNat)).sum ∧
     -- Every entry that the block removes is due by the current epoch of `s`.
@@ -502,7 +514,11 @@ private theorem block_withdrawal_filter {fork : Fork} {s : BeaconState preset fo
         (Nat.le_trans (by decide) electra) = .ok executed ∧
       -- The only withdrawals event of the replay goes from `headed` to `executed`.
       post.2.filter (fun e => e.source == .withdrawals) =
-        [⟨.withdrawals, ⟨fork, headed⟩, ⟨fork, executed⟩, credit, debit⟩] := by
+        [{ source := .withdrawals
+           before := ⟨fork, headed⟩
+           after := ⟨fork, executed⟩
+           creditLimit := credit
+           debitLimit := debit }] := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
   have preserve {pre post : BalanceReplay preset fork}
       {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
@@ -634,7 +650,11 @@ private theorem gloas_block_withdrawal_filter {fork : Fork} {s : BeaconState pre
         (Nat.le_trans (by decide) gloas) = .ok executed ∧
       -- The only withdrawals event of the replay goes from `headed` to `executed`.
       post.2.filter (fun e => e.source == .withdrawals) =
-        [⟨.withdrawals, ⟨fork, headed⟩, ⟨fork, executed⟩, credit, debit⟩] := by
+        [{ source := .withdrawals
+           before := ⟨fork, headed⟩
+           after := ⟨fork, executed⟩
+           creditLimit := credit
+           debitLimit := debit }] := by
   unfold gloasBlockBalanceReplay at ok
   obtain ⟨paid, paidOk, ok⟩ := bind_ok_iff.mp ok
   have parentedOk := parentBalanceReplay_parent paidOk

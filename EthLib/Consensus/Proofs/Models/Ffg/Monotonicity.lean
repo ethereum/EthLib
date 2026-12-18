@@ -87,7 +87,8 @@ theorem SlackJustified.congr_sets {V' U' : Checkpoint β → Finset ν} {c : Che
 
 /-- A slack-justified checkpoint is the genesis checkpoint, or has a weight. -/
 theorem SlackJustified.genesis_or_weighed {c : Checkpoint β}
-    (justified : SlackJustified V U W genesis votes c) : c = ⟨genesis, 0⟩ ∨ (W c).Nonempty := by
+    (justified : SlackJustified V U W genesis votes c) :
+    c = { block := genesis, epoch := 0 } ∨ (W c).Nonempty := by
   cases justified with
   -- The root is the genesis checkpoint.
   | root => exact .inl rfl

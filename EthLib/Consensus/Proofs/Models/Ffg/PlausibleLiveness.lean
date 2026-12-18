@@ -45,7 +45,8 @@ theorem Justified.mono (h : votes ⊆ votes') {c : Checkpoint β}
 
 /-- With positive stake in the set of its target, a supermajority link has a vote. -/
 theorem SupermajorityLink.exists_vote {s t : Checkpoint β} (hV : 0 < stake w (V t))
-    (hl : SupermajorityLink V w votes s t) : ∃ v, (⟨v, s, t⟩ : Vote ν β) ∈ votes := by
+    (hl : SupermajorityLink V w votes s t) :
+    ∃ v, ({ validator := v, source := s, target := t } : Vote ν β) ∈ votes := by
   classical
   by_contra hne
   have hempty : signers (V t) votes s t = ∅ := by
@@ -94,7 +95,7 @@ theorem plausible_liveness
       -- Honest validators cast every added vote.
       (∀ x ∈ votes', x.validator ∈ H) ∧
       -- With the added votes, the checkpoint of `b` at epoch `e` is finalized.
-      Finalized V w genesis (votes ∪ votes') ⟨b, e⟩ ∧
+      Finalized V w genesis (votes ∪ votes') { block := b, epoch := e } ∧
       -- Each added vote has a justified source.
       (∀ x ∈ votes', Justified V w genesis (votes ∪ votes') x.source) ∧
       -- No honest validator becomes slashable.

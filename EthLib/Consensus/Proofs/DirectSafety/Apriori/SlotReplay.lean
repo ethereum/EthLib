@@ -1292,11 +1292,19 @@ theorem operationReplay_deposit {x : ForkedBeaconState preset} {high : Nat}
     -- Processing the deposit `dep` takes `a` to `b`.
     (ok : processDeposit config checks before a dep = .ok b)
     -- The credits of the deposit event from `a` to `b` are at most `credit`.
-    (_bounded : (⟨.deposits, ⟨fork, a⟩, ⟨fork, b⟩, credit, debit⟩ : BalanceEvent preset).credits ≤
+    (_bounded : ({ source := .deposits
+                   before := ⟨fork, a⟩
+                   after := ⟨fork, b⟩
+                   creditLimit := credit
+                   debitLimit := debit } : BalanceEvent preset).credits ≤
       credit) :
     -- The deposit event from `a` to `b` replays the operation, with no call site.
     OperationReplay (config := config) (checks := checks) x high rounding electra a b
-        [⟨.deposits, ⟨fork, a⟩, ⟨fork, b⟩, credit, debit⟩] [] ∧
+        [{ source := .deposits
+           before := ⟨fork, a⟩
+           after := ⟨fork, b⟩
+           creditLimit := credit
+           debitLimit := debit }] [] ∧
       -- The current epoch is unchanged.
       getCurrentEpoch b = getCurrentEpoch a ∧
       -- Assume `a` has one balance per validator, each with exit epoch at most withdrawable epoch.

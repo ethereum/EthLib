@@ -519,8 +519,9 @@ def validatePtcMessage (checks : SignatureChecks) (state : BeaconState preset fo
     throw (.ptcVoteNotCurrent message.data.slot currentSlot)
   -- Its signature is valid as an indexed vote with the validator as its only signer.
   let indexed : IndexedPayloadAttestation preset :=
-    ⟨⟨#[message.validatorIndex], by simpa using Nat.succ_le_of_lt bound⟩, message.data,
-      message.signature⟩
+    { attestingIndices := ⟨#[message.validatorIndex], by simpa using Nat.succ_le_of_lt bound⟩
+      data := message.data
+      signature := message.signature }
   unless ← (isValidIndexedPayloadAttestation config checks state indexed).mapError .transition do
     throw (.invalidPayloadAttestation message.validatorIndex message.data.slot)
 
@@ -582,7 +583,8 @@ def notifyPtcMessages (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
     let indexed ← (getIndexedPayloadAttestation config state gloas attestation).mapError .accessor
     indexed.attestingIndices.data.toList.foldlM (init := store) fun store index =>
       store.onPayloadAttestationMessage config checks gloas
-        ⟨index, attestation.data, Vector.replicate 96 0⟩ true
+        { validatorIndex := index, data := attestation.data, signature := Vector.replicate 96 0 }
+            true
 
 /-- The store with whether a block arrived in its own slot, before the attestations are due.
 

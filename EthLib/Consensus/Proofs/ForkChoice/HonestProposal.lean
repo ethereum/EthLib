@@ -918,29 +918,44 @@ variable {ν' μ σ : Type*} [DecidableEq ν'] {time tickTime laterTime : ℕ} {
 
 private theorem worldAt_take_two :
     worldAt (World.initial time state) (takeEvents tickTime laterTime v ticked taken caught m) 2 =
-      ⟨tickTime, ∅, fun _ => ∅, Function.update state v ticked⟩ := by
+      { time := tickTime
+        sent := ∅
+        view := fun _ => ∅
+        state := Function.update state v ticked } := by
   simp [worldAt, takeEvents, World.initial, World.apply]
 
 private theorem worldAt_take_three :
     worldAt (World.initial time state) (takeEvents tickTime laterTime v ticked taken caught m) 3 =
-      ⟨tickTime, {m}, Function.update (fun _ => ∅) v {m}, Function.update state v ticked⟩ := by
+      { time := tickTime
+        sent := {m}
+        view := Function.update (fun _ => ∅) v {m}
+        state := Function.update state v ticked } := by
   simp [worldAt, takeEvents, World.initial, World.apply]
 
 private theorem worldAt_take_four :
     worldAt (World.initial time state) (takeEvents tickTime laterTime v ticked taken caught m) 4 =
-      ⟨tickTime, {m}, Function.update (fun _ => ∅) v {m}, Function.update state v taken⟩ := by
+      { time := tickTime
+        sent := {m}
+        view := Function.update (fun _ => ∅) v {m}
+        state := Function.update state v taken } := by
   simp [worldAt, takeEvents, World.initial, World.apply]
 
 private theorem worldAt_take_five :
     worldAt (World.initial time state) (takeEvents tickTime laterTime v ticked taken caught m) 5 =
-      ⟨laterTime, {m}, Function.update (fun _ => ∅) v {m}, Function.update state v taken⟩ := by
+      { time := laterTime
+        sent := {m}
+        view := Function.update (fun _ => ∅) v {m}
+        state := Function.update state v taken } := by
   simp [worldAt, takeEvents, World.initial, World.apply]
 
 /-- After the second tick, the clock moves on by one at each event. -/
 private theorem worldAt_take (n : ℕ) :
     worldAt (World.initial time state) (takeEvents tickTime laterTime v ticked taken caught m)
         (n + 6) =
-      ⟨laterTime + n, {m}, Function.update (fun _ => ∅) v {m}, Function.update state v caught⟩ := by
+      { time := laterTime + n
+        sent := {m}
+        view := Function.update (fun _ => ∅) v {m}
+        state := Function.update state v caught } := by
   induction n with
   | zero => simp [worldAt, takeEvents, World.initial, World.apply]
   | succ n ih =>

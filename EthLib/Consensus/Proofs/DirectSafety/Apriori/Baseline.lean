@@ -253,13 +253,22 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
             callPosition
             -- Its events are the rewards, the slashings, the deposits and the consolidations.
             (epoch.recorded ++
-              [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩] ++
+              [{ source := .slashings
+                 before := ⟨fork, epoch.registered⟩
+                 after := ⟨fork, epoch.slashed⟩
+                 creditLimit := 0
+                 debitLimit := epoch.limit }] ++
               if electra : .pectra ≤ fork then
-                [⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩,
-                  consumedDeposits reset deposited electra, 0⟩,
-                ⟨.consolidations, ⟨fork, deposited⟩, ⟨fork, consolidated⟩,
-                  consumedConsolidations deposited consolidated electra,
-                  consumedConsolidations deposited consolidated electra⟩]
+                [{ source := .deposits
+                   before := ⟨fork, reset⟩
+                   after := ⟨fork, deposited⟩
+                   creditLimit := consumedDeposits reset deposited electra
+                   debitLimit := 0 },
+                { source := .consolidations
+                  before := ⟨fork, deposited⟩
+                  after := ⟨fork, consolidated⟩
+                  creditLimit := consumedConsolidations deposited consolidated electra
+                  debitLimit := consumedConsolidations deposited consolidated electra }]
               else [])
             queue suffix payments allocations [] owned
               (lowerOriginal final ⟨fork, z⟩) ∧

@@ -67,7 +67,11 @@ def recordBalance {fork : Fork} (source : BalanceSource)
     (pre : BalanceReplay preset fork) : Except TransitionError (BalanceReplay preset fork) := do
   let (credit, debit) ← limits pre.1
   let post ← action pre.1
-  return (post, pre.2 ++ [⟨source, ⟨fork, pre.1⟩, ⟨fork, post⟩, credit, debit⟩])
+  return (post, pre.2 ++ [{ source
+                            before := ⟨fork, pre.1⟩
+                            after := ⟨fork, post⟩
+                            creditLimit := credit
+                            debitLimit := debit }])
 
 def carryBalance {fork : Fork}
     (action : BeaconState preset fork → Except TransitionError (BeaconState preset fork))
@@ -129,15 +133,22 @@ def epochReplayAction {fork : Fork} (stage : EpochStage) (pre : BalanceReplay pr
   | .pendingDeposits =>
     if electra : .pectra ≤ fork then do
       let deposited ← processPendingDeposits config checks pre.1 electra
-      return (deposited, pre.2 ++ [⟨.deposits, ⟨fork, pre.1⟩, ⟨fork, deposited⟩,
-        consumedDeposits pre.1 deposited electra, 0⟩])
+      return (deposited, pre.2 ++ [{ source := .deposits
+                                     before := ⟨fork, pre.1⟩
+                                     after := ⟨fork, deposited⟩
+                                     creditLimit := consumedDeposits pre.1 deposited electra
+                                     debitLimit := 0 }])
     else pure pre
   | .pendingConsolidations =>
     if electra : .pectra ≤ fork then do
       let consolidated ← processPendingConsolidations pre.1 electra
       let moved := consumedConsolidations pre.1 consolidated electra
       return (consolidated, pre.2 ++
-        [⟨.consolidations, ⟨fork, pre.1⟩, ⟨fork, consolidated⟩, moved, moved⟩])
+        [{ source := .consolidations
+           before := ⟨fork, pre.1⟩
+           after := ⟨fork, consolidated⟩
+           creditLimit := moved
+           debitLimit := moved }])
     else pure pre
   -- A stage that is absent at the fork, or that runs after the payments, leaves the pair unchanged.
   | _ => pure pre
@@ -1249,7 +1260,11 @@ def upgradeBalanceReplay (s : ForkedBeaconState preset) :
       if electra : .pectra ≤ next.val.fork then
         let queued := ((next.val.state.pendingDeposits electra).data.toList.map
           fun d => d.amount.toNat).sum
-        return ⟨.crossing, s, next.val, 0, queued⟩ :: rest
+        return { source := .crossing
+                 before := s
+                 after := next.val
+                 creditLimit := 0
+                 debitLimit := queued } :: rest
       else return rest
     else return rest
   else return []
@@ -4875,7 +4890,11 @@ theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset for
         -- It adds the deposit cap, which bounds one epoch of churn.
         Apriori.depositCapFor config gloas +
         -- It adds the withdrawn credit, still over the sources of the state's own queue.
-        withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ := by
+        withdrawnConsolidationCredit { source := .deposits
+                                       before := ⟨fork, s⟩
+                                       after := ⟨fork, t⟩
+                                       creditLimit := 0
+                                       debitLimit := 0 } := by
   let indices := (Finset.range s.validators.data.size).filter fun i =>
     (s.validators.data[i]?.map fun v =>
       v.withdrawableEpoch.toNat ≤ (getCurrentEpoch s).toNat ∧
@@ -4938,7 +4957,11 @@ private theorem funding_pending_funded {fork : Fork} {s t : BeaconState preset f
         -- It adds the deposit cap.
         Apriori.depositCapFor config gloas +
         -- It adds the credit to withdrawn sources of pending consolidations.
-        withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ := by
+        withdrawnConsolidationCredit { source := .deposits
+                                       before := ⟨fork, s⟩
+                                       after := ⟨fork, t⟩
+                                       creditLimit := 0
+                                       debitLimit := 0 } := by
   rw [← fundingPotential_eq s, ← fundingPotential_eq t]
   simpa only [List.append_nil] using funding_pending_funded_extra electra gloas flag matched ordered
     activation [] (by simp) ok
@@ -4972,7 +4995,12 @@ theorem funding_pending_balances {fork : Fork} {s t : BeaconState preset fork}
           -- It adds the deposit cap, which bounds one epoch of churn.
           Apriori.depositCapFor config gloas +
           -- The deposit credit of withdrawn validators is the only other credit.
-          withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, deposited⟩, 0, 0⟩ := by
+          withdrawnConsolidationCredit
+            { source := .deposits
+              before := ⟨fork, s⟩
+              after := ⟨fork, deposited⟩
+              creditLimit := 0
+              debitLimit := 0 } := by
   simp only [processPendingBalances, electra, ↓reduceDIte, bind_ok_iff] at ok
   obtain ⟨deposited, depositedOk, consolidatedOk⟩ := ok
   have deposit := funding_pending_funded electra gloas flag matched ordered activation
@@ -5480,14 +5508,23 @@ theorem funding_epoch_site {fork : Fork} {s t : BeaconState preset fork}
       -- The events start with those of the rewards replay.
       events = epoch.recorded ++
         -- The slashings event follows, with the limit computed before the slashings.
-        [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩] ++
+        [{ source := .slashings
+           before := ⟨fork, epoch.registered⟩
+           after := ⟨fork, epoch.slashed⟩
+           creditLimit := 0
+           debitLimit := epoch.limit }] ++
         -- From Electra, the pending deposits and consolidations events end the list.
         if electra : .pectra ≤ fork then
-          [⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩,
-            consumedDeposits reset deposited electra, 0⟩,
-          ⟨.consolidations, ⟨fork, deposited⟩, ⟨fork, t⟩,
-            consumedConsolidations deposited t electra,
-            consumedConsolidations deposited t electra⟩]
+          [{ source := .deposits
+             before := ⟨fork, reset⟩
+             after := ⟨fork, deposited⟩
+             creditLimit := consumedDeposits reset deposited electra
+             debitLimit := 0 },
+          { source := .consolidations
+            before := ⟨fork, deposited⟩
+            after := ⟨fork, t⟩
+            creditLimit := consumedConsolidations deposited t electra
+            debitLimit := consumedConsolidations deposited t electra }]
         else [] := by
   have trace :=
     EpochTrace.run_ok_iff.mp ((epochBeforePayments_eq_run config checks s).symm.trans ok)

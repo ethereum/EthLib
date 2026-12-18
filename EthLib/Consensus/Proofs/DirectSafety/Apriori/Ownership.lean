@@ -155,7 +155,8 @@ def ActualPaymentCoverage (events : List (BalanceEvent preset))
       !initial.any (fun c => c.sourceIndex.toNat == p.source)
 
 def initialTags (queue : List PendingConsolidation) : List TaggedEntry :=
-  (queue.zipIdx).map fun (entry, position) => ⟨entry, .initial position, 0, 0⟩
+  (queue.zipIdx).map fun (entry, position) =>
+    { entry, tag := .initial position, amount := 0, epoch := 0 }
 inductive TaggedPass {fork : Fork} (next : Epoch) :
     BeaconState preset fork → List TaggedEntry → BeaconState preset fork →
     List TaggedEntry → List TaggedEntry → List (TaggedEntry × Payment preset) → Prop where
@@ -193,8 +194,10 @@ def TagEvent (e : BalanceEvent preset) (position : Nat)
       called.call.left = t.consolidationBalanceToConsume electra ∧
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first ∧
       getConsolidationChurnLimit config s = .ok called.call.rate ∧
-      after = before ++ [⟨⟨sourceIndex, targetIndex⟩, .fresh position,
-        called.call.amount.toNat, called.call.epoch.toNat⟩] ∧
+      after = before ++ [{ entry := { sourceIndex, targetIndex }
+                           tag := .fresh position
+                           amount := called.call.amount.toNat
+                           epoch := called.call.epoch.toNat }] ∧
       consumed = [] ∧ payments = [] ∧ calls = [called]) ∨
     (∃ fork, ∃ s t u : BeaconState preset fork, ∃ electra : .pectra ≤ fork, ∃ next,
       e.source = .consolidations ∧ e.before = ⟨fork, s⟩ ∧ e.after = ⟨fork, t⟩ ∧

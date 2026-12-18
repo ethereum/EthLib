@@ -993,7 +993,7 @@ private theorem reserveCut_queueConsolidation {x : ForkedBeaconState preset} {hi
     -- The reserve cut holds at `t` at the same epoch.
     ReserveCut x high ⟨fork, t⟩ (getCurrentEpoch s)
       -- The new entry is appended to the queue.
-      (suffix ++ [⟨sourceIndex, targetIndex⟩]) o := by
+      (suffix ++ [{ sourceIndex := sourceIndex, targetIndex := targetIndex }]) o := by
   -- Every other validator and every balance is unchanged.
   obtain ⟨balances, _, exitEpoch, withdrawableEpoch, later, delayed, atSource, others⟩ :=
     queueConsolidation_facts found ok
@@ -1212,12 +1212,18 @@ theorem reservedReplay_consolidationRequest {fork : Fork} {s t : BeaconState pre
       ReservedReplay (config := config) (checks := checks) x high rounding
         ⟨fork, s⟩ (getCurrentEpoch s) ⟨fork, t⟩ (getCurrentEpoch t)
         eventPosition paymentPosition callPosition
-        [⟨.excess, ⟨fork, s⟩, ⟨fork, t⟩, 0,
-          match findValidatorByPubkey s request.sourcePubkey with
-          -- With no source in the registry, the debit limit is zero.
-          | none => 0
-          -- Otherwise it is the balance of the source above the activation balance.
-          | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat⟩]
+        [{ source := .excess
+           before := ⟨fork, s⟩
+           after := ⟨fork, t⟩
+           creditLimit := 0
+           debitLimit :=
+             match findValidatorByPubkey s request.sourcePubkey with
+             -- With no source in the registry, the debit limit is zero.
+             | none => 0
+             -- Otherwise it is the balance of the source above the activation balance.
+             | some i =>
+               actualBalanceAt ⟨fork, s⟩ i.val -
+                 preset.MIN_ACTIVATION_BALANCE.toNat }]
         queue queue' [] [] calls' owned owned' ∧
       -- The state `t` is a reserved frame to itself at its epoch, with `queue'` and `owned'`.
       ReservedFrame (config := config) (checks := checks) x high rounding

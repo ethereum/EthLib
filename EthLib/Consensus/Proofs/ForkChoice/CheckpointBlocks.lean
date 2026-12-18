@@ -833,7 +833,7 @@ private theorem Store.Traced.origin
     (traced : store.Traced anchorState anchorBlock field checkpoint) :
     -- Either it has the epoch of the anchor state and the root of the anchor block.
     (∃ root, SszType.hashTreeRoot anchorBlock = .ok root ∧
-      checkpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
+      checkpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
       -- Or it is the field of a block state of the store.
       (∃ (root : Root) (state : BeaconState preset fork), store.blockStates[root]? = some state ∧
         checkpoint = field state) ∨
@@ -861,7 +861,7 @@ theorem Store.Reachable.justified_origins {config : Config}
       checkpoint = store.unrealizedJustifiedCheckpoint) →
       -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
       (∃ root, SszType.hashTreeRoot anchorBlock = .ok root ∧
-        checkpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
+        checkpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
       -- The second is the current justified checkpoint of a held state.
       (∃ (root : Root) (state : BeaconState preset fork), store.blockStates[root]? = some state ∧
         checkpoint = state.currentJustifiedCheckpoint) ∨
@@ -885,7 +885,7 @@ theorem Store.Reachable.finalized_origins {config : Config}
       checkpoint = store.unrealizedFinalizedCheckpoint) →
       -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
       (∃ root, SszType.hashTreeRoot anchorBlock = .ok root ∧
-        checkpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
+        checkpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
       -- The second is the finalized checkpoint of a held state.
       (∃ (root : Root) (state : BeaconState preset fork), store.blockStates[root]? = some state ∧
         checkpoint = state.finalizedCheckpoint) ∨
@@ -1571,7 +1571,7 @@ The epoch of that block satisfies `bound`. -/
 private def FromHeld (store : Store preset fork) (checkpoint : Checkpoint)
     (bound : Epoch → Prop) : Prop :=
   (∃ root, Serialization.Ssz.SszType.hashTreeRoot anchorBlock = .ok root ∧
-    checkpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
+    checkpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
   (∃ (root : Root) (state : BeaconState preset fork), store.blockStates[root]? = some state ∧
     checkpoint = state.currentJustifiedCheckpoint) ∨
   ∃ (root : Root) (block : BeaconBlock preset fork) (state pulled : BeaconState preset fork),
@@ -1790,7 +1790,7 @@ theorem Store.ForwardReachable.justified_origins_epoch
     (currentOk : store.getCurrentSlot config = .ok current) :
     -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
     (∃ root, hashTreeRoot anchorBlock = .ok root ∧
-      store.justifiedCheckpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
+      store.justifiedCheckpoint = ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
     -- The second is the current justified checkpoint of a held state.
     (∃ (root : Root) (state : BeaconState preset fork), store.blockStates[root]? = some state ∧
       store.justifiedCheckpoint = state.currentJustifiedCheckpoint) ∨
@@ -1819,7 +1819,7 @@ theorem Store.ForwardReachable.unrealizedJustified_origins_epoch
     -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
     (∃ root, hashTreeRoot anchorBlock = .ok root ∧
       store.unrealizedJustifiedCheckpoint =
-        (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
+        ({ epoch := getCurrentEpoch anchorState, root } : Checkpoint)) ∨
     -- The second is the current justified checkpoint of a held state.
     (∃ (root : Root) (state : BeaconState preset fork), store.blockStates[root]? = some state ∧
       store.unrealizedJustifiedCheckpoint = state.currentJustifiedCheckpoint) ∨

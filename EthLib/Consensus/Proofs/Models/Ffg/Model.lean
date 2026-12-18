@@ -44,7 +44,7 @@ open scoped Classical in
 /-- The validators of `V` that vote for the link from `s` to `t`. -/
 noncomputable def signers (V : Finset ν) (votes : Set (Vote ν β)) (s t : Checkpoint β) :
     Finset ν :=
-  {v ∈ V | ⟨v, s, t⟩ ∈ votes}
+  {v ∈ V | { validator := v, source := s, target := t } ∈ votes}
 
 /-- Two distinct votes with one target epoch break the first slashing condition. -/
 def DoubleVote (x y : Vote ν β) : Prop :=
@@ -179,7 +179,8 @@ def KFinalizedBy (link : Checkpoint β → Checkpoint β → Prop) (genesis : β
     -- The checkpoints `(b i, e + i)` for `i < k` are justified, where `e` is the epoch of `c`.
     --
     -- A link goes from `c` to `(b k, e + k)`.
-    (∀ i < k, JustifiedBy link genesis ⟨b i, c.epoch + i⟩) ∧ link c ⟨b k, c.epoch + k⟩
+    (∀ i < k, JustifiedBy link genesis { block := b i, epoch := c.epoch + i }) ∧
+        link c { block := b k, epoch := c.epoch + k }
 
 /-- The checkpoints finalized by a kind of link.
 
@@ -188,7 +189,7 @@ They are the genesis checkpoint, and every `k`-finalized one with `k ≥ 1`.
 The case `k = 1` is the finalization of Casper FFG §2. -/
 def FinalizedBy (link : Checkpoint β → Checkpoint β → Prop) (genesis : β)
     (c : Checkpoint β) : Prop :=
-  c = ⟨genesis, 0⟩ ∨ ∃ k, 1 ≤ k ∧ KFinalizedBy link genesis k c
+  c = { block := genesis, epoch := 0 } ∨ ∃ k, 1 ≤ k ∧ KFinalizedBy link genesis k c
 
 /-- The checkpoints justified by supermajority links. -/
 abbrev Justified (V : Checkpoint β → Finset ν) (w : ν → ℕ) (genesis : β)
