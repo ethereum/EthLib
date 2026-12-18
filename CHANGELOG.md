@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, eight proofs about the RPC filter and subscription tables and the gossip router maps read `List.lookup_filter_bne_self` and `List.lookup_filter_bne_of_ne` (`Base/Proofs/List.lean`) ([#6781](https://github.com/ethereum/EthLib/pull/6781)).
+  After the pairs with a key are filtered out, a lookup finds no value for that key and the same value for every other key.
+  The proofs in `Execution/Proofs/Rpc/FilterChanges.lean`, `Execution/Proofs/Rpc/Subscribe.lean`, `Networking/Proofs/Gossip/Router.lean` and `Networking/Proofs/Gossip/Membership.lean` repeated these two list facts by hand.
+  They are `find_uninstall`, `find_uninstall_of_ne`, `find_unsubscribe`, `find_unsubscribe_of_ne`, `peersOf_filter_ne`, `backoffEnd_setBackoff`, `countOf_setCount_ne` and the private `peersOf_filter`.
+  No existing statement changes.
+
 - In Lean, from Glamsterdam, the changes of a committed block access list at positions up to `i` rebuild the balance, the nonce in 64 bits, the code hash and the storage after the system calls and the first `i` transactions ([#6783](https://github.com/ethereum/EthLib/pull/6783)).
   `stateTransition_rebuild_upTo` (new, `Execution/Proofs/Blocks/AccessListRebuild.lean`) states it for every `i` up to the number of transactions, with the hypotheses of `stateTransition_rebuild`.
   `stateTransition_rebuild_upTo_of_wipeAllowed` (new, `Execution/Proofs/Blocks/BodyFollow.lean`) states it with the hypotheses of `stateTransition_rebuild_of_wipeAllowed`.
