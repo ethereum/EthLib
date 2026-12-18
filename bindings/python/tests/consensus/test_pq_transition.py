@@ -1,4 +1,4 @@
-"""The transition exports at PQ, on a state upgraded from Heze, with attester slashings."""
+"""PQ transitions and slashings on a state upgraded from Heze."""
 
 import struct
 import sys
@@ -16,6 +16,7 @@ from raising import raises
 from .ssz_bytes import container, uint
 from .test_fork import FILES
 from .test_honest_validator import gloas_state
+from .test_operations import header_root, signing_root
 from .test_parameters import PRESETS
 
 PRESET = "minimal"
@@ -109,11 +110,11 @@ POSITIONS = positions(pq_fields(PRESET))
 
 
 # A validator at PQ:
-# - the leanXMSS key and the VRF root, 36 bytes each, then the 32-byte withdrawal credentials;
+# - the leanXMSS key and the VRF root, 40 bytes each, then the 32-byte withdrawal credentials;
 # - the effective balance, then the slashed flag;
 # - four epochs, the exit and withdrawable epochs last.
-VALIDATOR_SIZE = 2 * 36 + 32 + 8 + 1 + 4 * 8
-EFFECTIVE_BALANCE_OFFSET = 2 * 36 + 32
+VALIDATOR_SIZE = 2 * 40 + 32 + 8 + 1 + 4 * 8
+EFFECTIVE_BALANCE_OFFSET = 2 * 40 + 32
 SLASHED_OFFSET = EFFECTIVE_BALANCE_OFFSET + 8
 EXIT_EPOCH_OFFSET = SLASHED_OFFSET + 1 + 2 * 8
 
@@ -334,6 +335,47 @@ def test_double_vote_at_target_epoch(pq_state: bytes, target_epoch: int) -> None
     assert all(post.balances[i] == pre.balances[i] for i in others)
 
 
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="py-lean-pq requires Python 3.11 or later")
+def test_proposer_slashing_checks_the_leaf_in_the_signature(active_pq_state: bytes) -> None:
+    """A header verifies at another leaf only with a signature made there."""
+    import py_lean_pq
+
+    # Give validator zero a test key with leaves 0 through 1023.
+    key = py_lean_pq.XmssSecretKey.from_seed_pruned(bytes(32), 0, 1023)
+    start = _offset(active_pq_state, "validators")
+    pre = active_pq_state[:start] + key.public_key + active_pq_state[start + 40 :]
+    slot = read_state(pre).slot
+    # The headers name the same slot and proposer and differ in the body root.
+    first = slot.to_bytes(8, "little") + bytes(8 + 3 * 32)
+    second = first[:-1] + b"\x01"
+
+    def root(header: bytes) -> bytes:
+        return signing_root(pre, header_root(header), domain_type=0, epoch=slot // SLOTS_PER_EPOCH)
+
+    # Each signing root takes eight zero bytes of padding. Use a fresh leaf for each signature.
+    message = root(first) + bytes(8)
+    original = key.sign(message, 1)
+    other = key.sign(root(second) + bytes(8), 2)
+    signed = key.sign(message, 1023)
+    assert original[:4] == b"\x00\x00\x00\x01"
+    assert signed[:4] == b"\x00\x00\x03\xff"
+
+    def process(signature: bytes) -> bytes:
+        operation = first + signature + second + other
+        return consensus.process_operation(PRESET, "pq", "proposer_slashing", pre, operation)
+
+    post = process(original)
+    assert read_state(post).validators[0].slashed
+    assert process(signed) == post
+    # Check the index, randomizer, first chain value and first node of the authentication path.
+    error = f"EthLib.Consensus.TransitionError.invalidHeaderSignature 0 0x{root(first).hex()}"
+    for at in (3, 4, 4 + 20, 4 + 20 + 80 * 20):
+        changed = original[:at] + bytes([original[at] ^ 1]) + original[at + 1 :]
+        with raises(consensus.TransitionError, error) as info:
+            process(changed)
+        assert info.value.code == 14
+
+
 def test_double_vote_with_the_checks_on(pq_state: bytes) -> None:
     slashing = attester_slashing(read_state(pq_state).slot, 0, (b"\x01" * 32, b"\x02" * 32))
     # The proof of each indexed attestation is empty.
@@ -460,8 +502,8 @@ BLOCK_CALLS: dict[str, Callable[[bytes, bytes], bytes]] = {
 
 @pytest.mark.parametrize("export", sorted(BLOCK_CALLS))
 def test_block_exports_read_a_pq_block(heze_state: bytes, pq_state: bytes, export: str) -> None:
-    # A signed block has a fixed part of 1898 bytes at PQ and 100 at Heze: the PQ form was read.
-    message = "input rejected: EthLib.Serialization.Ssz.Err.scopeTooSmall 1898 0"
+    # A signed block has a fixed part of 2268 bytes at PQ and 100 at Heze: the PQ form was read.
+    message = "input rejected: EthLib.Serialization.Ssz.Err.scopeTooSmall 2268 0"
     with raises(consensus.TransitionError, message) as error:
         BLOCK_CALLS[export](heze_state, pq_state)
     assert error.value.code == 0

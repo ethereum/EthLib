@@ -53,9 +53,9 @@ version = "consensus-specs v1.7.0 (2c9db45b), with the libraries of its uv.lock"
 source = "tests/consensus/large_amounts/README.md"
 imports = ["eth_consensus_specs"]
 
-[generators."pyspec pq ba67f6b0"]
+[generators."pyspec pq 4aa9b2e5"]
 computes = "the consensus-specs Python specification of the pq branch, run by its reference-test plugin, with leanXMSS in py-lean-pq, BLS in py_arkworks_bls12381, SSZ in eth-ssz-specs and Snappy in python-snappy"
-version = "consensus-specs pq (ba67f6b0), py-lean-pq 0.23.0b3, eth-ssz-specs 0.2.0, py_arkworks_bls12381 0.5.0, python-snappy 0.7.3 on cramjam 2.11.0, as its uv.lock gives them"
+version = "consensus-specs pq (4aa9b2e5), py-lean-pq 0.25.0, eth-ssz-specs 0.2.0, py_arkworks_bls12381 0.5.0, python-snappy 0.7.3 on cramjam 2.11.0, with the updated keys described in the README"
 source = "tests/consensus/pq/README.md"
 
 [generators."pyspec v1.7.0-alpha.12"]
@@ -171,9 +171,9 @@ computes = "tests/vector-gen of noise-c, a separate handshake on the primitives 
 version = "not recorded, the file from 2016"
 source = "https://github.com/rweather/noise-c/blob/cfe25410979a87391bb9ac8d4d4bef64e9f268c6/tests/vector-gen/README"
 
-[generators."py-lean-pq 0.23.0"]
+[generators."py-lean-pq 0.25.0"]
 computes = "leanVM proves the signatures of both indexed attestations in the basic_surround case, and the claims of each proof"
-version = "py-lean-pq 0.23.0, protocol 6, with python-snappy 0.7.3 for the input"
+version = "py-lean-pq 0.25.0, protocol 12, with python-snappy 0.7.3 for the input"
 source = "tests/cryptography/leanvm_aggregate/README.md"
 imports = ["py_lean_pq", "snappy"]
 
@@ -204,8 +204,8 @@ version = "KeccakKAT-3.zip (January 2011)"
 source = "bindings/python/tests/keccak/kat/README.md"
 
 [generators."OpenSSL dgst shake256"]
-computes = "the first 36 bytes of SHAKE256 of the literal key and domain bytes in each deposit key case"
-version = "OpenSSL 3.5.5"
+computes = "the first 40 bytes of SHAKE256 of the literal key and domain bytes in each deposit key case"
+version = "OpenSSL 4.0.3"
 source = "tests/consensus/deposit_pubkey/README.md"
 
 [generators."NIST CAVS"]
@@ -394,7 +394,7 @@ generator = "pyspec v1.7.0"
 
 [[directories."tests/consensus/pq"]]
 cases = ["minimal/**", "mainnet/**"]
-generator = "pyspec pq ba67f6b0"
+generator = "pyspec pq 4aa9b2e5"
 
 [[directories."tests/consensus/heze_pq_registration"]]
 cases = ["minimal/**"]
@@ -572,7 +572,7 @@ generator = "Wycheproof, David Benjamin's scripts"
 
 [[directories."tests/cryptography/leanvm_aggregate"]]
 cases = ["*.bin", "claims.txt"]
-generator = "py-lean-pq 0.23.0"
+generator = "py-lean-pq 0.25.0"
 
 [[directories."tests/cryptography/leansphincs"]]
 cases = ["verify/**", "sign/**"]
@@ -954,6 +954,11 @@ tomli = "reads TOML on Python 3.10, which has no tomllib"
 package = "py-ecc"
 version = "8.0.0"
 computes = "BLS12-381 signatures and points, alt_bn128 points and pairings, secp256k1 points"
+
+[runtime.oracles.py_lean_pq]
+package = "py-lean-pq"
+version = "0.25.0"
+computes = "leanXMSS signatures at distinct leaves for the two headers of a proposer slashing"
 
 [runtime.oracles.hashlib]
 package = "python"

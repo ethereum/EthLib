@@ -794,7 +794,7 @@ The statement holds the leanXMSS keys of the honest members, in committee order.
 
 Its message is the signing root of the data, under the attester domain at the target epoch.
 
-leanXMSS signs that root padded to 36 bytes.
+leanXMSS signs that root padded to 40 bytes.
 
 Each honest member of the committee must own its leanXMSS key.
 
@@ -923,7 +923,7 @@ theorem signedAt_of_honestCommitteeAggregate (pq : .pq ≤ fork)
 
 The leaf is that of the attester for the target epoch of the data.
 
-It signs a signing root padded to 36 bytes. -/
+It signs a signing root padded to 40 bytes. -/
 theorem xmssSignature_of_honestCommitteeAggregate (pq : .pq ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver} {xmssKey : ValidatorIndex → Since .pq fork Bytes32}

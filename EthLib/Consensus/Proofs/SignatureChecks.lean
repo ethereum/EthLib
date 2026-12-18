@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Transition.Basic
+import EthLib.Cryptography.Proofs.Xmss.LeanVM
 
 /-!
 # Proofs: assumptions on the signature checks
@@ -121,15 +122,15 @@ theorem SignatureChecks.verifyAt_of_pq_le (checks : SignatureChecks) {fork : For
   have notBefore : ¬fork < .pq := Nat.not_lt.mpr later
   simp [SignatureChecks.verifyAt, notBefore]
 
-/-- From PQ, leanVM verifies the root followed by four zero bytes, for any aggregate check. -/
+/-- From PQ, the check agrees with leanVM on the root followed by eight zero bytes. -/
 theorem SignatureChecks.verifyAt_of_leanVM {checks : SignatureChecks}
     (enabled : checks.xmss.signatures = .leanVM) {fork : Fork} (later : .pq ≤ fork)
     (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
     (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
     checks.verifyAt blsKey xmssKey signingRoot bls xmss =
-      LeanXmss.verifyWithKeccak xmssKey.toLeanVM
-        ⟨signingRoot ++ (Vector.replicate 4 0 : Vector UInt8 4)⟩ (xmss later).toLeanVM := by
-  simp only [checks.verifyAt_of_pq_le later, XMSSChecks.verify, enabled, Cryptography.Xmss.verify,
+      LeanXmss.verify xmssKey.toLeanVM
+        ⟨signingRoot ++ (Vector.replicate 8 0 : Vector UInt8 8)⟩ (xmss later).toLeanVM := by
+  simp only [checks.verifyAt_of_pq_le later, XMSSChecks.verify, enabled, verify_eq_leanVM,
     xmssMessageOf, padToMessage]
 
 /-- From PQ, checks whose rule for leanXMSS signatures rejects them reject every signature. -/

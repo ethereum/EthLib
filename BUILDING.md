@@ -83,9 +83,12 @@ So each module of `Base/Exports/` is listed by name; a missing entry fails the b
 The modules of `Execution/Exports/` and `Engine/Exports/` are listed by name too, since both directories hold modules of `LeanVMExports`.
 This load order lets a property module import a C export.
 
-The specification imports `Statement.LeanXmss`, so precompiling `Exports` also builds `Statement:shared`.
-The pinned statement package lists guest modules whose [inputs leanVM generates with Rust](https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/check-all.sh#L146-L152).
-The `statementShared` build rule in `lakefile.lean` omits modules that need missing guest data from that shared library.
+The specification imports `Spec.Schemes.LeanXmss`, so precompiling `Exports` also builds `Spec:shared`.
+The [pinned package](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/Spec/lakefile.toml) also lists guest modules that require generated inputs.
+The `statementShared` build rule in `lakefile.lean` links every module whose sources are available.
+This lets a precompiled client import other modules such as `Spec.Field` alongside leanXMSS.
+Without guest bytecode, the rule omits `Spec.Guest.Node`.
+`Spec.Guest.Prover` and `Spec.Aggregate` require both bytecode and advice hints.
 It leaves the sources and other targets of the package unchanged.
 Lake registers the rule for the whole workspace.
 It delegates every other library to Lake's default rule, so it can replace a downstream project's custom rule for the same `shared` target.
@@ -100,7 +103,7 @@ require EthLib from "../EthLib" with NameMap.empty.insert `disableStatementShare
 In `lakefile.toml`, add `options = { disableStatementShared = "1" }` to the `[[require]]` entry for EthLib.
 Run `lake -R build` after changing the option so Lake reads the new configuration.
 
-Precompiling a module's imports can build `Statement:shared` even if the module imports only leanXMSS.
+Precompiling a module's imports can build `Spec:shared` even if the module imports only leanXMSS.
 With EthLib's rule disabled, your rule must handle the missing guest data for that target or you must generate the data first.
 
 Conversion laws enter the exports through `public meta import` during elaboration.

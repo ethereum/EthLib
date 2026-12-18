@@ -31,7 +31,7 @@ The two roots are different.
 
 They are the indices whose key at `x` is among the signers of conflicting objects. -/
 noncomputable def signedConflictIndices (config : Config) (genesisRoot : Root)
-    (signed : BLSPubkey → ByteArray → Prop) (xmssSigned : XMSSPubkey → Bytes36 → Prop)
+    (signed : BLSPubkey → ByteArray → Prop) (xmssSigned : XMSSPubkey → Bytes40 → Prop)
     (x : ForkedBeaconState preset) : Finset ValidatorIndex := by
   classical
   exact (unslashedIndices x.state).filter fun i =>
@@ -39,7 +39,7 @@ noncomputable def signedConflictIndices (config : Config) (genesisRoot : Root)
 
 /-- With distinct keys, the signers of conflicting objects are the keys of their indices. -/
 theorem signedConflictKeys_eq_image {x : ForkedBeaconState preset} {genesisRoot : Root}
-    {signed : BLSPubkey → ByteArray → Prop} {xmssSigned : XMSSPubkey → Bytes36 → Prop}
+    {signed : BLSPubkey → ByteArray → Prop} {xmssSigned : XMSSPubkey → Bytes40 → Prop}
     (unique : PubkeysDistinct x.state) :
     signedConflictKeys config genesisRoot signed xmssSigned x =
       (signedConflictIndices config genesisRoot signed xmssSigned x).image
@@ -50,7 +50,7 @@ theorem signedConflictKeys_eq_image {x : ForkedBeaconState preset} {genesisRoot 
 
 /-- With distinct keys, the signers of conflicting objects weigh what their indices weigh. -/
 theorem stake_signedConflictKeys {x : ForkedBeaconState preset} {genesisRoot : Root}
-    {signed : BLSPubkey → ByteArray → Prop} {xmssSigned : XMSSPubkey → Bytes36 → Prop}
+    {signed : BLSPubkey → ByteArray → Prop} {xmssSigned : XMSSPubkey → Bytes40 → Prop}
     (unique : PubkeysDistinct x.state) :
     Models.stake (effectiveWeight x.state)
         (signedConflictKeys config genesisRoot signed xmssSigned x) =
@@ -72,7 +72,7 @@ The second is twice the larger drift of the two tails.
 
 Otherwise SHA-256 collides in the root of a header of the runs, or a header or state has root zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 40 bytes.
 
 The hypotheses are those of the form keyed by BLS key.
 
@@ -143,7 +143,7 @@ The accountable indices hold at least a third of the unslashed active stake at `
 
 Otherwise SHA-256 collides in the root of a header of the runs, or a header or state has root zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 40 bytes.
 
 The hypotheses are those of the one-third form keyed by BLS key.
 
@@ -227,7 +227,7 @@ The second is twice the larger drift of the two tails.
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 40 bytes.
 
 The hypotheses are those of the signed form keyed by BLS key. -/
 theorem accountable_safety_signed_indices {g x a b : ForkedBeaconState preset}
@@ -246,7 +246,7 @@ theorem accountable_safety_signed_indices {g x a b : ForkedBeaconState preset}
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
     -- From PQ it needs the assumptions on the proof and leanXMSS calls of both runs.
-    {xmssSigned : XMSSPubkey → Bytes36 → Prop}
+    {xmssSigned : XMSSPubkey → Bytes40 → Prop}
     (stark : checks.xmss.AggregateSoundOn
       (· ∈ starkCalls (shared.append left) ∪ starkCalls (shared.append right)) xmssSigned)
     (proofs : checks.xmss.AggregateSoundOn
@@ -297,7 +297,7 @@ theorem accountable_safety_signed_indices_of_lt_pq {g x a b : ForkedBeaconState 
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
-    {xmssSigned : XMSSPubkey → Bytes36 → Prop} :
+    {xmssSigned : XMSSPubkey → Bytes40 → Prop} :
     Models.stake (indexWeight x.state) (unslashedIndices x.state) ≤
         3 * Models.stake (indexWeight x.state)
           (signedConflictIndices config g.state.genesisValidatorsRoot signed xmssSigned x) +
@@ -319,7 +319,7 @@ The signing indices hold at least a third of the unslashed active stake at `x`.
 
 Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
 
-Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 36 bytes.
+Or two keys of the prefix derive one legacy key at the upgrade to PQ: SHAKE256 collides at 40 bytes.
 
 The hypotheses are those of the signed one-third form keyed by BLS key. -/
 theorem accountable_safety_signed_third_indices {g x a b : ForkedBeaconState preset}
@@ -338,7 +338,7 @@ theorem accountable_safety_signed_third_indices {g x a b : ForkedBeaconState pre
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
     -- From PQ it needs the assumptions on the proof and leanXMSS calls of both runs.
-    {xmssSigned : XMSSPubkey → Bytes36 → Prop}
+    {xmssSigned : XMSSPubkey → Bytes40 → Prop}
     (stark : checks.xmss.AggregateSoundOn
       (· ∈ starkCalls (shared.append left) ∪ starkCalls (shared.append right)) xmssSigned)
     (proofs : checks.xmss.AggregateSoundOn
@@ -393,7 +393,7 @@ theorem accountable_safety_signed_third_indices_of_lt_pq {g x a b : ForkedBeacon
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
-    {xmssSigned : XMSSPubkey → Bytes36 → Prop}
+    {xmssSigned : XMSSPubkey → Bytes40 → Prop}
     (stableA : ∀ {u : ForkedBeaconState preset} (pre : Run config checks x u)
       (post : Run config checks u a), pre.append post = left →
         (getCurrentEpoch u.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 →

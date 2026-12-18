@@ -6825,6 +6825,18 @@ Not yet released.
   The export `eth_pq_registration_predeploys` returns three accounts.
   The Python tests run a signed proof of possession from sys-asm through the installed contracts, and a consolidation without one.
 
+- Heze now compares all 40 bytes of each leanXMSS key and carries them through the PQ upgrade.
+  Validators keep the next 40 bytes as their VRF root.
+  Lean and Python callers must regenerate PQ states, signatures and proofs with the new widths.
+  A request uses eight zero bytes followed by the 40-byte key.
+  A signature takes 2,264 bytes and starts with a big-endian leaf index.
+  The signed message is the signing root followed by eight zero bytes.
+  Lean uses `Spec.Schemes.LeanXmss` and renames `XMSSSignature.littleEndianBytes_leafIndex_toLeanVM` to `XMSSSignature.bigEndianBytes_leafIndex_toLeanVM`.
+  The verifier uses EthLib's Keccak-256.
+  Proofs that unfolded `Xmss.verify` to reach leanVM's verifier should import `EthLib.Cryptography.Proofs.Xmss.LeanVM` and rewrite with `Xmss.verify_eq_leanVM`.
+  Install the Python `pq` extra again for py-lean-pq 0.25.0 and leanVM protocol 12.
+  [Aggregate verification](README.md#pq-signature-checks-in-python) still leaves the choice of leaf to the signer.
+
 - In Lean and Python on the PQ branch, the signature hash of an EIP-8141 frame transaction is SHAKE256 with 40 bytes of output, and the canonical hash is its first 32 bytes, in place of Keccak-256 ([#6706](https://github.com/ethereum/EthLib/pull/6706), closes [#6686](https://github.com/ethereum/EthLib/issues/6686), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   A zero message of 40 bytes in a claim now resolves to all 40 bytes of that hash.
   The transaction hash binds the 32-byte hash, so every frame transaction hash changes.

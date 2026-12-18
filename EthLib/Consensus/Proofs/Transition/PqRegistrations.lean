@@ -302,9 +302,9 @@ private theorem nodup_map_push {α β : Type} [BEq β] [LawfulBEq β] {keys : α
 
 /-- The key that keeps the registrations of validators apart.
 
-A registration for itself has the first 36 bytes of its data, and a consolidation its validator. -/
+A registration for itself has the first 40 bytes of its data, and a consolidation its validator. -/
 def ValidatorPQRegistration.distinctKey (registration : ValidatorPQRegistration) :
-    Bytes36 ⊕ ValidatorIndex :=
+    Bytes40 ⊕ ValidatorIndex :=
   if registration.targetIndex = registration.validatorIndex then .inl (pqKey registration.pqData)
   else .inr registration.validatorIndex
 
@@ -525,11 +525,11 @@ theorem removeBuilderPqRegistration_nodup {heze : .hegota ≤ fork ∧ fork < .p
 
 /-- The registrations from Heze hold distinct keys and distinct owners.
 
-For a validator registered for itself the key is the first 36 bytes of the data.
+For a validator registered for itself the key is the first 40 bytes of the data.
 
 For a consolidation it is the validator, and for builders it is all 40 bytes of the data.
 
-The PQ fork keeps only the first 36 bytes of a builder's data, so two builders can share a key. -/
+The PQ fork keeps all 40 bytes of a builder's registered key. -/
 def PqRegistrationsDistinct (state : BeaconState preset fork)
     (heze : .hegota ≤ fork ∧ fork < .pq) : Prop :=
   ((state.validatorPqRegistrations heze).data.toList.map (·.distinctKey)).Nodup ∧
@@ -938,20 +938,18 @@ theorem processParentPqRegistrations_provenance {requests : ExecutionRequests pr
 /-! ## The key and the VRF root in the PQ data -/
 
 /-- The PQ key of a key followed by the rest of the PQ data is that key. -/
-theorem pqKey_append {m : Nat} (key : Bytes36) (rest : Vector UInt8 m) :
+theorem pqKey_append {m : Nat} (key : Bytes40) (rest : Vector UInt8 m) :
     pqKey (key ++ rest) (by omega) = key := by
   ext i inside
   simp only [pqKey, Vector.getElem_ofFn]
   exact (Vector.getElem_append_left' inside rest).symm
 
-/-- The VRF root of a 40-byte key slot, a root, then 4 more bytes, is that root. -/
-theorem pqVrfRoot_append (keySlot : Bytes40) (root : Cryptography.Vrf.VRFRoot)
-    (tail : Vector UInt8 4) : pqVrfRoot (keySlot ++ (root ++ tail)) = root := by
+/-- The VRF root occupies the entire second half of the registration. -/
+theorem pqVrfRoot_append (keySlot : Bytes40) (root : Cryptography.Vrf.VRFRoot) :
+    pqVrfRoot (keySlot ++ root) = root := by
   ext i inside
   simp only [pqVrfRoot, Vector.getElem_ofFn, Nat.add_comm 40 i]
-  -- Byte `40 + i` is byte `i` of the rest, which is in the root.
-  rw [← Vector.getElem_append_right' keySlot (by omega : i < 36 + 4)]
-  exact (Vector.getElem_append_left' inside tail).symm
+  exact (Vector.getElem_append_right' keySlot inside).symm
 
 /-- A builder PQ registration request changes the registration at one position at most.
 

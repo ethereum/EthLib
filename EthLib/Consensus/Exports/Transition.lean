@@ -48,7 +48,7 @@ The exports take the tuple of their arguments as typed Python values.
 
 A step that checks signatures takes the checks, or accepts every signature for placeholder ones.
 
-The C exports of those steps sit in `Exports.LeanVM`, which passes leanVM's leanXMSS check at PQ.
+The C exports of those steps sit in `Exports.LeanVM`, which selects the leanXMSS check at PQ.
 
 The vectors fix the answer of the execution layer to a payload, and so does the operation export.
 

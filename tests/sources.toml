@@ -47,7 +47,7 @@ directories = [
 # Its vectors are generated at its pinned commit.
 # The README of each directory records the command.
 [repositories."ethereum/consensus-specs, branch pq"]
-commit = "ba67f6b06e2bfd082f0b70688c47b55c01b75a63"
+commit = "4aa9b2e5dcb4062f6314ec48a780c80ff5673287"
 directories = ["tests/consensus/pq", "tests/cryptography/leanvm_aggregate"]
 
 [repositories."ethereum/beacon-APIs"]
@@ -259,9 +259,9 @@ commit = "7a0710a4a2a425f9280a148561a3ff5af80aa2f5"
 [repositories."libp2p/specs"]
 commit = "5f432e114507f910297e3c1093c0b9e0eed9a1f6"
 
-# The leanVM bindings release for the aggregate proofs, using protocol 6.
+# The leanVM bindings release for the aggregate proofs, using protocol 12.
 [repositories."leanEthereum/leanVM"]
-commit = "549c90a78fec7eb4a74efc0d5b986fc7f69eac06"
+commit = "9e2be15fa108cebd2b374f20e7e5955af6cacdbf"
 directories = ["tests/cryptography/leanvm_aggregate"]
 
 # The leanSPHINCS cases, which the Python reference of the scheme at this commit wrote.

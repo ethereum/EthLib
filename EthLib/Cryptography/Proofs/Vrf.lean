@@ -8,11 +8,11 @@ import EthLib.Base.Proofs.Bytes
 /-!
 # Proofs: leaf and reveal binding for the post-quantum RANDAO VRF
 
-Each leaf hashes an 8-byte ASCII prefix, a 36-byte secret and an 8-byte little-endian slot index.
+Each leaf hashes an 8-byte ASCII prefix, a 40-byte secret and an 8-byte little-endian slot index.
 
-Distinct secret-and-index pairs give distinct 52-byte inputs, so equal leaves expose a collision.
+Distinct secret-and-index pairs give distinct 56-byte inputs, so equal leaves expose a collision.
 
-Distinct child pairs give distinct 72-byte inputs, so equal parent nodes expose a collision.
+Distinct child pairs give distinct 80-byte inputs, so equal parent nodes expose a collision.
 
 Two reveals valid under one root and slot are equal, or expose a leaf or node collision.
 
@@ -30,8 +30,8 @@ open Cryptography.Hash
 
 /-! ## Leaf and node preimage injectivity -/
 
-/-- The 52-byte leaf input determines both the 36-byte secret and the 64-bit index. -/
-private theorem leaf_input_injective {s1 s2 : Bytes36} {i1 i2 : UInt64}
+/-- The 56-byte leaf input determines both the 40-byte secret and the 64-bit index. -/
+private theorem leaf_input_injective {s1 s2 : Bytes40} {i1 i2 : UInt64}
     (h : VRF_LEAF_DOMAIN ++ ⟨s1.toArray⟩ ++ ⟨(ByteOrder.toLE 8 i1.toNat).toArray⟩ =
       VRF_LEAF_DOMAIN ++ ⟨s2.toArray⟩ ++ ⟨(ByteOrder.toLE 8 i2.toNat).toArray⟩) :
     s1 = s2 ∧ i1 = i2 := by
@@ -52,14 +52,14 @@ private theorem leaf_input_injective {s1 s2 : Bytes36} {i1 i2 : UInt64}
   exact ⟨hs, UInt64.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hiNat)⟩
 
 /-- Equal VRF leaves come from one secret and one index, or collide in SHAKE256. -/
-theorem computeVrfLeaf_eq_or_collision {s1 s2 : Bytes36} {i1 i2 : UInt64}
+theorem computeVrfLeaf_eq_or_collision {s1 s2 : Bytes40} {i1 i2 : UInt64}
     (h : computeVrfLeaf s1 i1 = computeVrfLeaf s2 i2) :
     (s1 = s2 ∧ i1 = i2) ∨
       (VRF_LEAF_DOMAIN ++ ⟨s1.toArray⟩ ++ ⟨(ByteOrder.toLE 8 i1.toNat).toArray⟩ ≠
           VRF_LEAF_DOMAIN ++ ⟨s2.toArray⟩ ++ ⟨(ByteOrder.toLE 8 i2.toNat).toArray⟩ ∧
-        Keccak.shake256To36
+        Keccak.shake256To40
             (VRF_LEAF_DOMAIN ++ ⟨s1.toArray⟩ ++ ⟨(ByteOrder.toLE 8 i1.toNat).toArray⟩) =
-          Keccak.shake256To36
+          Keccak.shake256To40
             (VRF_LEAF_DOMAIN ++ ⟨s2.toArray⟩ ++ ⟨(ByteOrder.toLE 8 i2.toNat).toArray⟩)) := by
   by_cases hin :
       VRF_LEAF_DOMAIN ++ ⟨s1.toArray⟩ ++ ⟨(ByteOrder.toLE 8 i1.toNat).toArray⟩ =
@@ -68,12 +68,12 @@ theorem computeVrfLeaf_eq_or_collision {s1 s2 : Bytes36} {i1 i2 : UInt64}
   · exact .inr ⟨hin, h⟩
 
 /-- Equal VRF parent nodes come from one pair of children, or collide in SHAKE256. -/
-theorem hashVrfChildren_eq_or_collision {l1 r1 l2 r2 : Bytes36}
+theorem hashVrfChildren_eq_or_collision {l1 r1 l2 r2 : Bytes40}
     (h : hashVrfChildren l1 r1 = hashVrfChildren l2 r2) :
     (l1 = l2 ∧ r1 = r2) ∨
       ((⟨l1.toArray ++ r1.toArray⟩ : ByteArray) ≠ ⟨l2.toArray ++ r2.toArray⟩ ∧
-        Keccak.shake256To36 ⟨l1.toArray ++ r1.toArray⟩ =
-          Keccak.shake256To36 ⟨l2.toArray ++ r2.toArray⟩) := by
+        Keccak.shake256To40 ⟨l1.toArray ++ r1.toArray⟩ =
+          Keccak.shake256To40 ⟨l2.toArray ++ r2.toArray⟩) := by
   by_cases hin : (⟨l1.toArray ++ r1.toArray⟩ : ByteArray) = ⟨l2.toArray ++ r2.toArray⟩
   · have happ : (⟨l1.toArray⟩ : ByteArray) ++ ⟨r1.toArray⟩ = ⟨l2.toArray⟩ ++ ⟨r2.toArray⟩ := by
       apply ByteArray.ext
@@ -109,29 +109,29 @@ private theorem vrfProof_ext {p q : VRFProof} (h0 : p[0] = q[0])
 
 /-- Two VRF reveals valid under one root and one slot are equal, or expose a collision.
 
-The collision is on two 52-byte leaf inputs, or on two 72-byte node inputs on the path to the root.
+The collision is on two 56-byte leaf inputs, or on two 80-byte node inputs on the path to the root.
 
 The search over the two branches finds the node collision. -/
-theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes36} {slot : UInt64} {p q : VRFProof}
+theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes40} {slot : UInt64} {p q : VRFProof}
     (hp : isValidVrfProof vrfRoot slot p = true)
     (hq : isValidVrfProof vrfRoot slot q = true) :
     p = q ∨
       (p[0] ≠ q[0] ∧
         VRF_LEAF_DOMAIN ++ ⟨p[0].toArray⟩ ++ ⟨(ByteOrder.toLE 8 slot.toNat).toArray⟩ ≠
           VRF_LEAF_DOMAIN ++ ⟨q[0].toArray⟩ ++ ⟨(ByteOrder.toLE 8 slot.toNat).toArray⟩ ∧
-        Keccak.shake256To36
+        Keccak.shake256To40
             (VRF_LEAF_DOMAIN ++ ⟨p[0].toArray⟩ ++ ⟨(ByteOrder.toLE 8 slot.toNat).toArray⟩) =
-          Keccak.shake256To36
+          Keccak.shake256To40
             (VRF_LEAF_DOMAIN ++ ⟨q[0].toArray⟩ ++ ⟨(ByteOrder.toLE 8 slot.toNat).toArray⟩)) ∨
       ∃ c, Merkle.findCollision (m := Id) (fun _ left right => hashVrfChildren left right)
           ⟨0, slot.toNat⟩ (computeVrfLeaf p[0] slot) (computeVrfLeaf q[0] slot)
           (p.toList.drop 1) (q.toList.drop 1) = some c ∧
         (⟨c.x.1.toArray ++ c.x.2.toArray⟩ : ByteArray) ≠ ⟨c.y.1.toArray ++ c.y.2.toArray⟩ ∧
-        Keccak.shake256To36 ⟨c.x.1.toArray ++ c.x.2.toArray⟩ =
-          Keccak.shake256To36 ⟨c.y.1.toArray ++ c.y.2.toArray⟩ := by
+        Keccak.shake256To40 ⟨c.x.1.toArray ++ c.x.2.toArray⟩ =
+          Keccak.shake256To40 ⟨c.y.1.toArray ++ c.y.2.toArray⟩ := by
   unfold isValidVrfProof at hp hq
   have hclimb := (beq_iff_eq.mp hp).trans (beq_iff_eq.mp hq).symm
-  have hbind := Merkle.climb_binding (fun _ left right => (hashVrfChildren left right : Id Bytes36))
+  have hbind := Merkle.climb_binding (fun _ left right => (hashVrfChildren left right : Id Bytes40))
     (p.toList.drop 1) (q.toList.drop 1) ⟨0, slot.toNat⟩
     (computeVrfLeaf p[0] slot) (computeVrfLeaf q[0] slot) (by simp) hclimb
   rcases hbind with ⟨hleaf, hsib⟩ | hsome
@@ -142,7 +142,7 @@ theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes36} {slot : UInt64} {p q
       · exact .inr (.inl ⟨h0, hcol⟩)
   · obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hsome
     obtain ⟨hne, hhash⟩ := (Merkle.findCollision_valid _ _ _ _ _ _ c hc).1
-    -- Distinct child pairs with one parent are distinct 72-byte inputs with one SHAKE256 hash.
+    -- Distinct child pairs with one parent are distinct 80-byte inputs with one SHAKE256 hash.
     rcases hashVrfChildren_eq_or_collision hhash with ⟨h1, h2⟩ | hcol
     · exact absurd (Prod.ext h1 h2) hne
     · exact .inr (.inr ⟨c, hc, hcol⟩)

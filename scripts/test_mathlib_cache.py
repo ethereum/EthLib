@@ -86,6 +86,25 @@ class MathlibCacheTests(unittest.TestCase):
             self.needed("module\nimport VCVio\n")
         self.assertIn("several packages", str(raised.exception))
 
+    def test_sibling_packages_use_the_parent_as_source_directory(self) -> None:
+        # Lake checks out one package directly and reaches the other through a path dependency.
+        packages = self.root / PACKAGES
+        entries = [
+            {"name": "mathlib"},
+            {"name": "spec", "type": "git", "subDir": "formal/Spec"},
+            {"name": "security", "type": "path", "dir": ".lake/packages/common/formal/Security"},
+        ]
+        write(self.root / "lake-manifest.json", json.dumps({"packages": entries}))
+        for clone in ("spec", "common"):
+            for library in ("Spec", "Security"):
+                base = packages / clone / "formal" / library
+                write(base / "lakefile.toml", f'[[lean_lib]]\nname = "{library}"\nsrcDir = ".."\n')
+                # Only the copy in the chosen package may supply an import.
+                write(base / "A.lean", "module\nimport Mathlib.Unused\n")
+        write(packages / "common/formal/Security/A.lean", "module\nimport Spec.A\n")
+        write(packages / "spec/formal/Spec/A.lean", "module\nimport Mathlib.Order.Basic\n")
+        self.assertEqual(self.needed("module\nimport Security.A\n"), ["Mathlib.Order.Basic"])
+
     def test_a_package_in_a_subdirectory_of_its_clone(self) -> None:
         # A quoted name, a clone subdirectory and a library source directory locate the sources.
         packages = self.root / PACKAGES

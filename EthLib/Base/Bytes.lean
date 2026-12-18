@@ -22,7 +22,7 @@ abbrev Bytes8 := Vector UInt8 8
 /-- `B_32`: exactly 32 bytes, such as a storage key. -/
 abbrev Bytes32 := Vector UInt8 32
 
-/-- `B_36`: exactly 36 bytes, such as a message that leanXMSS signs. -/
+/-- `B_36`: exactly 36 bytes. -/
 abbrev Bytes36 := Vector UInt8 36
 
 /-- `B_40`: exactly 40 bytes, such as the PQ data that a builder registers. -/

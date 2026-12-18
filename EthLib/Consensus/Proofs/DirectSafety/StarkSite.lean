@@ -110,7 +110,7 @@ theorem _root_.EthLib.Consensus.Run.xmssSignedIn_of_vote {g a : ForkedBeaconStat
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {x y : ForkedBeaconState preset} {step : Step config checks x y} (member : run.Contains step)
     (pq : .pq ≤ x.fork) {i : ValidatorIndex} {data : AttestationData}
-    (vote : (i, data) ∈ step.votes) {xmssSigned : XMSSPubkey → Bytes36 → Prop}
+    (vote : (i, data) ∈ step.votes) {xmssSigned : XMSSPubkey → Bytes40 → Prop}
     (sound : checks.xmss.AggregateSoundOn (· ∈ starkCalls run) xmssSigned) {v : Validator}
     (found : x.state.validators.data[i.toNat]? = some v) :
     -- The data and domain of the check are a signing of the run, and the signed root is its root.

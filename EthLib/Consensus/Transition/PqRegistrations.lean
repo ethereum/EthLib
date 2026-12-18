@@ -22,14 +22,14 @@ open Base Uint64
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- The first 36 bytes of some PQ data, for the leanXMSS key of a validator or of a builder.
+/-- The first 40 bytes of some PQ data, for the leanXMSS key of a validator or of a builder.
 
-The data starts with a 40-byte key slot, and a leanXMSS key here has 36 bytes. -/
-def pqKey {n : Nat} (pqData : Vector UInt8 n) (long : 36 ≤ n := by decide) : Bytes36 :=
+A validator registration also carries a 40-byte VRF root. -/
+def pqKey {n : Nat} (pqData : Vector UInt8 n) (long : 40 ≤ n := by decide) : Bytes40 :=
   -- Byte `i` of the key is byte `i` of the data.
   Vector.ofFn fun i => pqData[i.val]'(by omega)
 
-/-- The 36 bytes of the PQ data of a validator after its 40-byte key slot, for a VRF root. -/
+/-- The 40 bytes of the PQ data of a validator after its 40-byte key slot, for a VRF root. -/
 def pqVrfRoot (pqData : Vector UInt8 80) : Cryptography.Vrf.VRFRoot :=
   -- Byte `i` of the root is byte `40 + i` of the data.
   Vector.ofFn fun i => pqData[40 + i.val]
@@ -58,9 +58,7 @@ def validatorPqRegistration? (validators : Array Validator)
     Except TransitionError (Option ValidatorPQRegistration) := do
   match consolidationTarget request.pqData with
   | none =>
-    -- No registration of another validator has the same first 36 bytes of PQ data.
-    --
-    -- EIP-8483 compares the 40-byte key slot; the leanXMSS key here has its first 36 bytes.
+    -- EIP-8483 compares the entire 40-byte key across validators.
     if registrations.any fun registration =>
         registration.validatorIndex != validatorIndex &&
           pqKey registration.pqData == pqKey request.pqData then

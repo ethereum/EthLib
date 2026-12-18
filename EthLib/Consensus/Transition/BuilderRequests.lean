@@ -93,7 +93,7 @@ def addBuilderToRegistry (state : BeaconState preset fork) (gloas : .glamsterdam
     (slot : Slot) : Except TransitionError (BeaconState preset fork) := do
   -- Its deposit epoch is the epoch of the slot, and its withdrawable epoch `FAR_FUTURE_EPOCH`.
   --
-  -- From PQ the key is in request form, and its last 36 bytes are the leanXMSS key.
+  -- From PQ the key is in request form, and its last 40 bytes are the leanXMSS key.
   let builder : Builder :=
     { pubkey
       version
@@ -186,7 +186,7 @@ def processBuilderDepositRequest (config : Config) (checks : SignatureChecks)
 
 A request that fails one of its conditions changes nothing.
 
-From PQ the request names the builder by the last 36 bytes of its key, a 144-bit leanXMSS key.
+From PQ the last 40 bytes of the request's key field give the builder's leanXMSS public key.
 
 [EIP-8530] ignores legacy withdrawal and consolidation requests; it names no such rule for exits.
 
@@ -196,7 +196,7 @@ From PQ the request names the builder by the last 36 bytes of its key, a 144-bit
 def processBuilderExitRequest (config : Config) (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) (request : BuilderExitRequest) :
     Except TransitionError (BeaconState preset fork) := do
-  -- The key is that of a builder; from PQ its first 12 bytes are not read, legacy or not.
+  -- From PQ the lookup skips the first 8 bytes even for a legacy key.
   let some index := findBuilderByPubkey state gloas (builderExitRegistryKey fork request.pubkey)
     | return state
   let builderIndex ← liftAccessor (liftArith (ofNatChecked index.val))

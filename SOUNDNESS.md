@@ -8982,8 +8982,8 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   Over the run the conditions require of a validator its vote for each epoch from `e` to `e + 2` (to `e + 4` for the late form) and its block at each slot where it proposes, a handful of leaves against `2^32`.
   `XmssSigning.Room.exists_run` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_lt_keyLeaves` and `XmssDuty.drawnLeaf_ne` show that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
   - Separate theorems account for leaves the same key used before the run.
-    For example, the [proof of possession in EIP-8483 at `03b1c726`](https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#reusing-leaf-0-for-proofs-of-possession) uses leaf zero.
-    If that is the only earlier leaf, a counter of one leaves room for `2^32 - 1` different duties.
+    A [registration proof of possession](https://github.com/ethereum/EIPs/blob/35150b7f2bd6bc6bb7291e2e370d09ddb7d24dc2/EIPS/eip-8483.md#reusing-a-leaf-for-proofs-of-possession) can use any leaf.
+    If the key has signed only that proof at leaf zero, a counter of one leaves room for `2^32 - 1` different duties.
     In general, take any list of distinct earlier leaves below the starting counter of one validator.
     With room for its duties, `XmssSigning.Room.nodup_append_leaves` (`Consensus/Proofs/XmssDutySignatures.lean`) shows that the assigned leaves repeat neither an earlier leaf nor one another.
     The theorem takes the history and counter as inputs and covers only the earlier leaves in that history.
@@ -9001,7 +9001,7 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   `plausible_liveness_beacon_pq_of_share` derives that from a cap on the active balances and room in the honest stake for those validators at the cap.
   With equal balances at the cap, the same active set over the window and the margin set aside, that room is the honest share threshold, plus two validators for the rounding: `35 / 48` on mainnet and `11 / 12` on minimal (`enough_of_honestShare`).
   With unequal balances the cap is the largest balance, so the room grows with it.
-- Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`); such a pair would be a collision of SHAKE256 at 36 bytes.
+- Assume that no two keys of the run derive one legacy key at the upgrade to PQ (`LegacyKeyCollision`); such a pair would be a collision of SHAKE256 at 40 bytes.
 - Assume that the delay for unregistered validators is at least the least withdrawal delay (`Config.WithdrawalDelaysOrdered`).
   Mainnet and minimal meet it (`Config.withdrawalDelaysOrdered_mainnet`, `Config.withdrawalDelaysOrdered_minimal`).
 - Assume that each state of the run from genesis to `x` has a consolidation backlog that fits the delay for unregistered validators (`Run.ConsolidationBacklogsBounded`).
@@ -9113,7 +9113,7 @@ These theorems have one other case, an anchor state that hashes to the zero root
 `Store.ReachableAt.finalized_ancestor_or_accountable` (`Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) ties together the two checkpoints of the store, which may come from the states of different blocks.
 The finalized epoch is at or before the anchor epoch, or the finalized checkpoint is on the chain of the justified checkpoint at the first slot of its epoch.
 Otherwise two runs from the anchor to the held states behind the two checkpoints bound the unslashed active stake at the anchor state by the accountable stake, or show hash evidence.
-A last alternative is that two different keys of the run to the anchor derive one legacy key at the upgrade to PQ, a collision of SHAKE256 at 36 bytes.
+A last alternative is that two different keys of the run to the anchor derive one legacy key at the upgrade to PQ, a collision of SHAKE256 at 40 bytes.
 A checkpoint may come from one justification and finalization step on a held state, as fork choice runs it; `accountable_safety_justified_terminal` (`Safety.lean`) states direct accountable safety for such views.
 The drift of that bound is counted from the anchor, so the bound loosens as the justified epoch moves away from the anchor epoch.
 The theorem assumes that every block was imported with the setting of the signature checks of the run from genesis, and that no upgrade is due at a held slot.
@@ -9204,7 +9204,7 @@ The terminal form also needs that floor at the last state of each view that take
 A run may cross every upgrade before PQ that the transition of this revision defines, from a genesis before Altair.
 The upgrade to PQ rewrites the key field of every validator, so a key names one validator only on one side of it.
 So when a run reaches PQ, `accountable_safety` and its forms assume that the last common state `x` is at PQ or later (`PqInSharedPrefix`, `DirectSafety/Settled.lean`).
-They then add the alternative that two keys of the shared prefix derive one legacy key at the upgrade, a collision of SHAKE256 at 36 bytes (`LegacyKeyCollision`, `Consensus/Proofs/Transition/ValidatorKeysPq.lean`).
+They then add the alternative that two keys of the shared prefix derive one legacy key at the upgrade, a collision of SHAKE256 at 40 bytes (`LegacyKeyCollision`, `Consensus/Proofs/Transition/ValidatorKeysPq.lean`).
 `accountable_safety_of_lt_pq` and `accountable_safety_third_of_lt_pq` are the forms for runs that end before PQ, without that alternative.
 A quorum counts a vote under the key of its own state, so the step that cast the vote must be on the same side of PQ.
 Each step from the first slot of the earlier finalized epoch is then on the side of PQ of the end of its run (`PqSettledFrom`), since with the upgrade in the shared prefix the tails do not cross it, and a vote for a later target is cast in a block at or after that slot.
@@ -9384,7 +9384,7 @@ A registered source ahead of it in the queue keeps its withdrawable epoch.
 Without the assumption, that epoch can be later, so the pass of the queue stops there and keeps the unregistered source after it can withdraw.
 With the mainnet delays of 256 and 16384 epochs, the assumption fails only when the earliest consolidation epoch is more than 16128 epochs, about 72 days, past the fork epoch of PQ.
 The internal lemmas of the a priori drift carry both assumptions in their PQ guard (`Internal.PqGuard`, `DirectSafety/Apriori/Contracts/FirstDrop.lean`), only for a window at PQ.
-The guard also asks that the window not cross into PQ, and that no two keys of the branch derive one legacy key, which would be a collision of SHAKE256 at 36 bytes.
+The guard also asks that the window not cross into PQ, and that no two keys of the branch derive one legacy key, which would be a collision of SHAKE256 at 40 bytes.
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.
 Exits take two envelope rates per epoch, and deposits and the consolidation charge share the third.
@@ -10960,14 +10960,14 @@ The reader of a request refuses more than 64 identifiers in a query string with 
 From Gloas, the builders answer follows the same rule, with the status that the state gives each builder.
 `stateBuilders_mem` says which entries it holds, and `stateBuilders_nodup` that each index appears at most once.
 `resolveBuilderId_index` and `resolveBuilderId_pubkey` say which builder an index or, before PQ, a 48-byte public key names.
-From PQ the keys of validators and builders are 36-byte leanXMSS keys.
+From PQ the keys of validators and builders are 40-byte leanXMSS keys.
 For validators, [ethereum/beacon-APIs#684](https://github.com/ethereum/beacon-APIs/pull/684) (head [e20171e](https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/apis/beacon/states/validator.yaml)), still open, adds any 32 bytes from PQ to the identifiers, and keeps any 48 bytes at every fork.
-That head predates the 144-bit leanXMSS, so EthLib reads the key form as any 36 bytes, the size of a key.
+That head predates the 160-bit leanXMSS, so EthLib reads the key form as any 40 bytes, the size of a key.
 For builders, the pinned schema has no form for such keys, and EthLib follows the reading proposed in [barnabasbusa/beacon-APIs#1](https://github.com/barnabasbusa/beacon-APIs/pull/1) (head [e04a462](https://github.com/tcoratger/beacon-APIs/blob/e04a462036fd969529b83eeaf112567d94d2b98e/apis/beacon/states/builders.yaml)), still open, on top of ethereum/beacon-APIs#684.
 Both registries read and resolve an identifier with one reader and one resolver (`parseRegistryId`, `resolveRegistryId`), at the fork of the state.
-From PQ an identifier may also be any 36 bytes, and a 48-byte key names no validator and no builder: the source says that a key that matches none gives no entry and no error.
-The 48-byte form of 12 zero bytes then a leanXMSS key, which execution requests use, names none either.
-Before PQ, a 36-byte key gets code 400 (`parseValidatorId_xmssPubkey_before`, `parseBuilderId_xmssPubkey_before`).
+From PQ an identifier may also be any 40 bytes, and a 48-byte key names no validator and no builder: the source says that a key that matches none gives no entry and no error.
+The 48-byte form of 8 zero bytes then a leanXMSS key, which execution requests use, names none either.
+Before PQ, a 40-byte key gets code 400 (`parseValidatorId_xmssPubkey_before`, `parseBuilderId_xmssPubkey_before`).
 `parseValidatorId_before` shows that before PQ a validator identifier is an index or any 48-byte key, so the reader is unchanged before PQ, and `parseBuilderId_eq` that a builder identifier reads as a validator identifier, with the builder error.
 `resolveValidatorId_parse_xmssPubkey` and `resolveBuilderId_parse_xmssPubkey` show that from PQ the hex text of a leanXMSS key names the first validator or builder of the registry that holds it.
 `parseValidatorId_pubkey` and `resolveValidatorId_pubkey_pq` show that from PQ a 48-byte key reads with no error but names no validator, and `resolveValidatorId_xmssPubkey_before` that before PQ a leanXMSS key names none; the builder theorems of the same names say the same of builders.
@@ -10977,7 +10977,7 @@ The Python suite (`bindings/python/tests/consensus/test_beacon_api_registries.py
 Its registry holds one validator of each of the nine statuses, and one builder of each of the three.
 It covers a filter on each status and each group, the errors with codes 400, 404 and 414, and the SSZ bodies of the balances and the identities.
 It also upgrades its Gloas state to PQ, and names each validator and each builder there by the leanXMSS key of the answer.
-There it checks the identities, in JSON and in SSZ, with their 36-byte keys.
+There it checks the identities, in JSON and in SSZ, with their 40-byte keys.
 
 The answers that list the committees of a state are in `Consensus/BeaconApi/Committees.lean`: the beacon committees of an epoch, the sync committee and, from Gloas, the payload timeliness committee (PTC) of a slot.
 `epochCommittees_mem` (`Consensus/Proofs/BeaconApi/Committees.lean`) says which committees the committees answer lists.
@@ -11062,7 +11062,7 @@ It checks code 400 for the blinded block from Gloas, and that the attestations a
 The duty answers are in `Consensus/BeaconApi/Duties.lean`: attester, proposer, sync committee and PTC duties, with their dependent roots.
 Attester duties, both versions of proposer duties and PTC duties give the validator's registry key at the fork of the state.
 The [proposed duty types](https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/types/duty.yaml) in [beacon-APIs#684](https://github.com/ethereum/beacon-APIs/pull/684) specify the BLS key before PQ and the leanXMSS key from PQ.
-As for validator identifiers, EthLib takes the 36-byte key of the registry because the proposal predates the change from 32 bytes.
+As for validator identifiers, EthLib takes the 40-byte key of the registry because the proposal predates the change from 32 bytes.
 The 48-byte form used in execution requests would name no validator at PQ.
 The proposal does not say which fork it means, that of the state or that of the requested epoch.
 EthLib's choice is the fork of the state, so a Heze state asked for the first PQ epoch gives BLS keys.
@@ -13189,21 +13189,13 @@ At the fork to Gloas, a pending deposit with builder credentials and a valid sig
 EthLib follows the later rule of the consensus layer, which keeps the two registries apart, as [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) describes.
 [EIPs#12627](https://github.com/ethereum/EIPs/pull/12627), still open, brings that rule to EIP-7732.
 
-At Heze, a validator PQ registration request that names no target is ignored when another validator has registered the same first 36 bytes of PQ data (`validatorPqRegistration?`, `Consensus/Transition/PqRegistrations.lean`).
-[`process_validator_pq_registration_request`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request) in the release `v1.7.0` of consensus-specs compares the first 40 bytes.
-EthLib compares 36 bytes because the leanXMSS key of its PQ fork, which follows the pq branch of consensus-specs, has 36 bytes, and the distinct keys after the upgrade (`upgradeToPq_pubkeysDistinct`) rest on that check.
-So EthLib ignores a request whose first 36 bytes equal those of another validator's registration and whose bytes 36 to 39 differ, where the reference applies it.
-It never applies a request that the reference ignores.
-An ignored registration also cannot become the target of a consolidation.
-The difference ends when the leanXMSS key of the PQ fork takes all 40 bytes.
-
 At the upgrade to PQ, a validator whose registration is a consolidation counts as unregistered, so it exits by the fork epoch and keeps its balance (`getValidatorPqRegistrations`, `Consensus/Transition/UpgradePq.lean`).
 [EIP-8483 at `f34250ba`](https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consolidations-without-pq-material) says that such a validator exits and that its balance moves to the target, and leaves the rule to the fork that migrates the keys.
 The `pq` branch of consensus-specs does not handle consolidations yet, so EthLib only exits the validator.
 
 From PQ, a legacy deposit names the leanXMSS key derived from its BLS key, and no signature is checked.
 [EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests) states only what a legacy deposit to a new key does; a legacy deposit to a known key keeps the earlier top-up rule, which sets no condition on its withdrawal credentials.
-The `pq` branch of consensus-specs at `ba67f6b` does the same, for [validators](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-apply_pending_deposit) and for [builders](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-process_builder_deposit_request), and so does EthLib.
+The `pq` branch of consensus-specs at `4aa9b2e` does the same, for [validators](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#modified-apply_pending_deposit) and for [builders](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#modified-process_builder_deposit_request), and so does EthLib.
 For a validator that is `applyPendingDeposit` (`Consensus/Transition/Operations.lean`), and for a builder `applyBuilderDeposit` (`Consensus/Transition/BuilderRequests.lean`).
 The derived key is public once the BLS key is, so anyone can deposit to it first, with credentials of their own.
 A legacy deposit sent after that tops up the validator or builder that the first deposit made, and the amount goes to the withdrawal credentials of that first deposit, or for a builder to its execution address.
@@ -13214,21 +13206,21 @@ So the first deposit to a new leanXMSS key fixes the withdrawal credentials of i
 A later deposit to that key only tops it up.
 
 At PQ, the window of aggregation committees sits at place 48 of the state, and the voluntary exit requests at place 7 of the execution requests (`BeaconState.fieldPlace_added_pq`, `ExecutionRequests.fieldPlace_voluntaryExits_pq`).
-The `pq` branch of consensus-specs at `ba67f6b` puts them at places 50 and 9, after two lists in each container that ACDE 251 declined for Hegotá.
+The `pq` branch of consensus-specs at `4aa9b2e` puts them at places 50 and 9, after two lists in each container that ACDE 251 declined for Hegotá.
 EthLib leaves those lists out and keeps every place of Heze, so the roots of PQ states and requests differ from those of that commit.
 
 A Heze deposit whose key field starts with the zero prefix of a leanXMSS key, and whose withdrawal credentials are not BLS credentials, is processed in two ways, by the side of the upgrade to PQ where it is applied.
-At Heze its key is no valid BLS key, since a compressed key sets the top bit of its first byte, so the [signature check](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/heze/beacon-chain.md#modified-apply_pending_deposit) rejects it and the deposit changes nothing.
-If it is still pending at the upgrade, [`compute_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/fork.md#new-compute_pending_deposits) keeps it unchanged, since no validator has its key.
-At PQ [`is_legacy_pubkey`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#new-is_legacy_pubkey) reads it as a leanXMSS deposit, and [`apply_pending_deposit`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-apply_pending_deposit) adds a validator with no signature check, which takes the first bytes of its signature field as its VRF root.
-[EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#pending-deposit-migration) states instead that a pending deposit for a new validator keeps its BLS key and is processed as a legacy deposit, and the note above [`compute_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/fork.md#new-compute_pending_deposits) says the same, so the specification disagrees with itself.
-The `pq` branch of consensus-specs at `ba67f6b` keeps the rule above, and so does EthLib: `pendingDeposit_requestPubkey_diverges` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) proves each step.
+At Heze its key is no valid BLS key, since a compressed key sets the top bit of its first byte, so the [signature check](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/heze/beacon-chain.md#modified-apply_pending_deposit) rejects it and the deposit changes nothing.
+If it is still pending at the upgrade, [`compute_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/fork.md#new-compute_pending_deposits) keeps it unchanged, since no validator has its key.
+At PQ [`is_legacy_pubkey`](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-is_legacy_pubkey) reads it as a leanXMSS deposit, and [`apply_pending_deposit`](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#modified-apply_pending_deposit) adds a validator with no signature check, which takes the first bytes of its signature field as its VRF root.
+[EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#pending-deposit-migration) states instead that a pending deposit for a new validator keeps its BLS key and is processed as a legacy deposit, and the note above [`compute_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/fork.md#new-compute_pending_deposits) says the same, so the specification disagrees with itself.
+The `pq` branch of consensus-specs at `4aa9b2e` keeps the rule above, and so does EthLib: `pendingDeposit_requestPubkey_diverges` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) proves each step.
 The outcome of one deposit thus depends on when it is applied.
 The key after the prefix may be another person's leanXMSS key, if that key is known before the fork.
 Such a pending deposit fixes the credentials of that key's validator, as a PQ deposit request does.
-The prefix is 12 zero bytes and the root 36 bytes, in EthLib's tree as at `ba67f6b`.
+The prefix is 8 zero bytes and the root 40 bytes, in EthLib's tree as at `4aa9b2e`.
 
-From PQ, [`compute_deposit_vrf_root`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#new-compute_deposit_vrf_root) gives the validator of a legacy deposit the root derived from its BLS key, whatever its signature field holds.
+From PQ, [`compute_deposit_vrf_root`](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-compute_deposit_vrf_root) gives the validator of a legacy deposit the root derived from its BLS key, whatever its signature field holds.
 `getValidatorFromDeposit_vrfRoot_legacy` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) states it.
 
 A creation at an address that holds storage but no code and nonce 0 has two readings.
@@ -14289,17 +14281,17 @@ Keystore decryption does this itself with a model of the cost, against limits th
 ### D2. Dependencies
 
 `lake-manifest.json` pins every dependency.
-The only direct import of the specification outside EthLib and the Lean toolchain is leanVM's `Statement.LeanXmss`.
-Only the proofs import the companion package `lean-xmss-security`, for its codec laws.
+The only direct import of the specification outside EthLib and the Lean toolchain is leanVM's `Spec.Schemes.LeanXmss`.
+Only the proofs import the companion package `common`, for its codec laws and the equivalence of the two forms of each verifier.
 The leanSPHINCS export reaches Mathlib and VCVio through lean-sphincs.
 
 <!-- generated: pins -->
 The package requires Mathlib, at `v4.36.0`, commit `fc4f59e`.
 The package requires PolyFun, at `7f64d8b`.
 The package requires VCVio, at `de1c84d`.
+The package requires common, at `9e2be15`.
 The package requires leansphincs, at `27c690a`.
-The package requires statement, at `ae8153d`.
-The package requires «lean-xmss-security», at `ae8153d`.
+The package requires spec, at `9e2be15`.
 The Lean toolchain is `leanprover/lean4:v4.36.0`.
 <!-- end generated -->
 
@@ -14361,34 +14353,37 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 No specification file imports it.
 <!-- end generated -->
 
-leanVM's statement package defines the signature schemes leanXMSS and leanSPHINCS, and EthLib defines neither.
+leanVM's `spec` package defines the signature schemes leanXMSS and leanSPHINCS.
 The names in `EthLib/Cryptography/Proofs/HashSignatures.lean` stand for its definitions at the pinned commit.
 So a use of them trusts leanVM's definitions, and EthLib proves no security property of the two schemes yet.
 
 `SignatureChecks.verifyAt_of_leanVM` (`EthLib/Consensus/Proofs/SignatureChecks.lean`) shows what the leanVM check does from PQ.
-It passes the signing root followed by four zero bytes to `LeanXmss.verifyWithKeccak`, with the given key and signature.
+Its result equals that of `LeanXmss.verify` on the signing root followed by eight zero bytes, with the given key and signature.
 This holds for any check of aggregate proofs.
 The leaf index is the one the signature carries, and no rule of the transition restricts it.
 
 For aggregate proofs, `SignatureChecks.leanVM_verifyAggregates` (`EthLib/Engine/Proofs/LeanVM.lean`) describes the call to the verifier.
 Lean passes the proof bytes and every pair of public key and message from the claim-set model.
-The [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/bindings/python/README.md#aggregate) checks exactly this set of leanXMSS claims, with duplicates counted once.
+The [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/bindings/python/README.md#aggregate) checks exactly this set of leanXMSS claims, with duplicates counted once.
 The theorem holds for every verifier, including one that accepts every proof.
 Only the Python bindings supply leanVM's verifier, through a C callback into `ethlib.consensus._aggregate`, and no Lean theorem relates that verifier to the claim-set model.
 So the theorem proves neither the cryptographic soundness of leanVM nor the correctness of the native callback.
 
 [Draft EIP-8530, Keys and Signatures](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures) requires verifiers to reject signatures at leaves the message may not use.
 For an attestation, the target epoch determines the permitted leaf.
-The pinned PQ reference and leanVM protocol 6 apply a weaker check.
-The target epoch contributes to the signed message, but [the aggregate claim](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/doc/leanvm/body/10-ethereum.tex#L6-L10) omits the leaf index.
+The pinned PQ reference and leanVM protocol 12 apply a weaker check.
+The target epoch contributes to the signed message, but [the aggregate claim](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/doc/leanvm/body/10-ethereum.tex#L6-L10) omits the leaf index.
 Neither a successful aggregate check nor the individual signature check establishes that the signer used a permitted leaf.
 
-The Python bindings use `py-lean-pq` 0.23.0, protocol 6, and raise when it cannot run, as the [README](README.md#pq-signature-checks-in-python) explains.
+The Python bindings use `py-lean-pq` 0.25.0, protocol 12, and raise when it cannot run, as the [README](README.md#pq-signature-checks-in-python) explains.
 With signature checks disabled, the caller assumes the signatures and proofs are valid.
 
-Both schemes run verification over leanVM's own Keccak-f[1600].
-The leanXMSS verifier imports [leanVM's proved compiler substitutions for Keccak](https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/Fast/Keccak.lean).
-For example, `keccakF_eq_keccakFScalar` justifies compiling the permutation with one scalar per lane, and `keccak256With_eq_keccak256WithArray` justifies reading the blocks from arrays.
+The two schemes in leanVM's specification use its own Keccak-f[1600].
+EthLib's leanXMSS verifier uses EthLib's Keccak-256 for the digest, the chains and the tree.
+`verify_eq_leanVM` (`EthLib/Cryptography/Proofs/Xmss/LeanVM.lean`) proves equality to leanVM's verifier for every key, message and signature.
+
+The Keccak proofs import [leanVM's proved compiler substitutions for Keccak](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/Proofs/fast/Fast/Keccak.lean).
+The proof uses the round with its lanes written out. Importing that proof leaves the compiled code of `Spec` unchanged.
 `State.ofLeanVM_keccakF1600` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanVM.lean`) proves that permutation equal to EthLib's `keccakF`, lane by lane.
 So `Xmss.verify_eq_verify_keccakF` and `Sphincs.verify_eq_verify_keccakF` (`EthLib/Cryptography/Proofs/HashSignatures/Keccak.lean`) prove each verification as deployed equal to the same verification over `keccakF`, read and written back on leanVM's lanes.
 `toList_keccak256_eq_digestBytes` also proves that leanVM's Keccak-256 returns the bytes of EthLib's `keccak256` on every input.

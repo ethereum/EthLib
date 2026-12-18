@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.Hex
 public import EthLib.Cryptography.Bls.Fp12
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Cryptography.Proofs.Xmss.LeanVM
 public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Networking.Proofs.Quic.Frame
 public import EthLib.Networking.Proofs.Quic.Packet
@@ -11,6 +12,8 @@ public import EthLib.Networking.Proofs.Quic.Varint
 public import EthLib.Serialization.Proofs.Exports.Ssz
 public import EthLib.Serialization.Proofs.Rlp
 public import EthLib.Serialization.Proofs.Ssz.Typed.Root
+-- Loading the precompiled client also runs the initializer for Spec.Field.
+import XmssConsumer
 
 /-!
 # A downstream consumer of EthLib
@@ -25,6 +28,15 @@ When an example fails, the public surface of EthLib changed: keep it, or mark th
 -/
 
 open EthLib
+
+-- The executable verifier agrees with the specification for every key, message and signature.
+open EthLib.Base EthLib.Cryptography.Xmss in
+example (aggregates : Array XMSSAggregateStatement → ByteArray → Bool)
+    (key : XMSSPubkey) (message : Bytes40) (signature : XMSSSignature) :
+    (XMSSChecks.leanVM aggregates).verify key message signature =
+      LeanXmss.verify ⟨key.bytes⟩ ⟨message⟩
+        ⟨signature.cast XMSS_SIGNATURE_SIZE_toNat_eq_signatureByteCount⟩ :=
+  XMSSChecks.leanVM_verify aggregates key message signature
 
 -- A proof that a Keccak-256 circuit or program is right compares its output with this function.
 example : (Cryptography.Hash.Keccak.keccak256 : ByteArray → Vector UInt8 32) =

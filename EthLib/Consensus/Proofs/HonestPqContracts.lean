@@ -34,14 +34,14 @@ theorem vrfLeaves_eq (vrfSeed : Bytes32) (j : Nat) :
   rfl
 
 /-- A node of the tree of a seed hashes its two children, the same way at every position. -/
-theorem vrfNodeHash_eq (position : Cryptography.Merkle.Position) (left right : Bytes36) :
+theorem vrfNodeHash_eq (position : Cryptography.Merkle.Position) (left right : Bytes40) :
     (vrfNodeHash position left right).run = hashVrfChildren left right :=
   rfl
 
 /-- A node of the tree of a seed has a value exactly when every leaf below it is under `2^64`.
 
 That value is the node of the tree at that position. -/
-theorem computeVrfNode_eq_ok_iff {vrfSeed : Bytes32} {height index : UInt64} {value : Bytes36} :
+theorem computeVrfNode_eq_ok_iff {vrfSeed : Bytes32} {height index : UInt64} {value : Bytes40} :
     computeVrfNode vrfSeed height index = .ok value ↔
       (index.toNat + 1) * 2 ^ height.toNat ≤ 2 ^ 64 ∧
         value = (Cryptography.Merkle.node vrfNodeHash (vrfLeaves vrfSeed)
@@ -84,18 +84,18 @@ theorem computeVrfProof_eq_iff {vrfSeed : Bytes32} {slot : Slot} {proof : VRFPro
     · have := (computeVrfNode_branch vrfSeed slot ⟨h, by omega⟩).symm.trans (branch ⟨h, by omega⟩)
       exact Except.ok.inj this
 
-/-- The secret at an index is 36 bytes of SHAKE256 of 50 bytes.
+/-- The secret at an index is 40 bytes of SHAKE256 of 50 bytes.
 
 The hashed bytes are `VRF_SECRET` in ASCII, the seed, then `LE_8(index / 1024)`.
 
-The secret starts at byte `36 (index mod 1024)` of the output. -/
+The secret starts at byte `40 (index mod 1024)` of the output. -/
 theorem computeVrfSecret_eq (vrfSeed : Bytes32) (index : UInt64) :
     (computeVrfSecret vrfSeed index).toArray =
       (Cryptography.Hash.Keccak.shake256Vector
         ⟨#[86, 82, 70, 95, 83, 69, 67, 82, 69, 84] ++ vrfSeed.toArray ++
           Array.ofFn fun k : Fin 8 => UInt8.ofNat ((index / 1024).toNat >>> (8 * k.val))⟩
-        (36 * (index % 1024).toNat + 36)).toArray.extract
-        (36 * (index % 1024).toNat) (36 * (index % 1024).toNat + 36) := by
+        (40 * (index % 1024).toNat + 40)).toArray.extract
+        (40 * (index % 1024).toNat) (40 * (index % 1024).toNat + 40) := by
   -- The hashed bytes, written out.
   have input : (VRF_SECRET_DOMAIN ++ ⟨vrfSeed.toArray⟩ ++
       ⟨(ByteOrder.toLE 8 (index / 1024).toNat).toArray⟩ : ByteArray) =
@@ -110,20 +110,20 @@ theorem computeVrfSecret_eq (vrfSeed : Bytes32) (index : UInt64) :
   simp only [Vector.toArray_cast, Vector.toArray_extract]
   rfl
 
-/-- The leanXMSS key derived from a BLS key is the first 36 bytes of SHAKE256.
+/-- The leanXMSS key derived from a BLS key is the first 40 bytes of SHAKE256.
 
 The hashed bytes are the 48 bytes of the key, then the byte 0. -/
 theorem computeLegacyXmssPubkey_eq (key : Vector UInt8 48) :
     computeLegacyXmssPubkey key =
-      ⟨Cryptography.Hash.Keccak.shake256Vector ⟨key.toArray.push 0⟩ 36⟩ :=
+      ⟨Cryptography.Hash.Keccak.shake256Vector ⟨key.toArray.push 0⟩ 40⟩ :=
   rfl
 
-/-- The VRF root derived from a BLS key is the first 36 bytes of SHAKE256.
+/-- The VRF root derived from a BLS key is the first 40 bytes of SHAKE256.
 
 The hashed bytes are the 48 bytes of the key, then the byte 1. -/
 theorem computeLegacyVrfRoot_eq (key : Vector UInt8 48) :
     computeLegacyVrfRoot key =
-      Cryptography.Hash.Keccak.shake256Vector ⟨key.toArray.push 1⟩ 36 :=
+      Cryptography.Hash.Keccak.shake256Vector ⟨key.toArray.push 1⟩ 40 :=
   rfl
 
 /-- The first single attestation of a committee with some data that a member made, in one search.

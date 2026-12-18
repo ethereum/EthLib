@@ -12,7 +12,7 @@ The consensus exports that check signatures pass the checks of `Exports.LeanVM`.
 
 Before PQ they check a signature as the BLS checks do.
 
-From PQ they check a signature with leanVM's leanXMSS verification of the same bytes.
+From PQ their verdict agrees with leanVM's leanXMSS verification of the same bytes.
 
 The aggregate check passes the proof and every key and message to the supplied verifier.
 
@@ -53,7 +53,7 @@ theorem SignatureChecks.leanVM_verifyAt_of_lt_pq {fork : Fork} (before : fork < 
   -- Both checks share the BLS verification.
   rfl
 
-/-- From PQ, the checks of the bindings run leanVM's leanXMSS verification of the padded root. -/
+/-- From PQ, the bindings agree with leanVM's leanXMSS verifier on the padded root. -/
 theorem SignatureChecks.leanVM_verifyAt_of_pq_le {fork : Fork} (since : .pq ≤ fork)
     (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
     (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :

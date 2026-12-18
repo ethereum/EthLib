@@ -34,7 +34,7 @@ def message(state: bytes, data: bytes) -> bytes:
     source = root(data[48:56], data[56:88])
     target = root(data[88:96], data[96:128])
     vote = root(data[:8], data[8:16], data[16:48], source, target)
-    return root(vote, domain) + bytes(4)
+    return root(vote, domain) + bytes(8)
 
 
 def prove(state: bytes, vote: bytes, *, recursive: bool) -> tuple[bytes, list[str]]:
@@ -43,16 +43,17 @@ def prove(state: bytes, vote: bytes, *, recursive: bool) -> tuple[bytes, list[st
     indices, proof = struct.unpack_from("<I128xI", vote)
     attesters = struct.unpack("<4Q", vote[indices:proof])
     assert attesters == (2, 9, 25, 43)
-    assert len(vote) - proof == 4 * 1894
+    assert len(vote) - proof == 4 * 2264
     # The validators offset follows the fixed header, two vectors of 64 roots and one offset.
     (registry,) = struct.unpack_from("<I", state, 176 + 2 * 64 * 32 + 4)
     signed = message(state, vote[4:132])
     inputs: list[tuple[bytes, bytes, bytes]] = []
     for n, index in enumerate(attesters):
-        # Each 145-byte validator starts with its 36-byte leanXMSS key.
-        start = registry + index * 145
-        key = state[start : start + 36]
-        signature = vote[proof + n * 1894 : proof + (n + 1) * 1894]
+        # Each 153-byte validator begins with a 40-byte leanXMSS key and a 40-byte VRF root.
+        start = registry + index * 153
+        key = state[start : start + 40]
+        signature = vote[proof + n * 2264 : proof + (n + 1) * 2264]
+        assert int.from_bytes(signature[:4], "big") == 1
         pq.xmss_verify(key, signed, signature)
         inputs.append((key, signed, signature))
     aggregate = pq.aggregate(xmss=inputs)
@@ -70,6 +71,7 @@ def prove(state: bytes, vote: bytes, *, recursive: bool) -> tuple[bytes, list[st
 
 def main(case: Path) -> None:
     """Write one direct proof, one proof of a child aggregate, and the claims of both."""
+    assert pq.PROTOCOL_VERSION == 12
     pq.setup(threads=2)
     state = snappy.decompress((case / "pre.ssz_snappy").read_bytes())
     slashing = snappy.decompress((case / "attester_slashing.ssz_snappy").read_bytes())

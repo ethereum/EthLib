@@ -95,7 +95,7 @@ def computeValidators (config : Config) (pre : BeaconState preset .hegota) :
 
 /-- The pending deposits of a Heze state, given its validators with their PQ keys.
 
-A deposit for a validator names its leanXMSS key, after 12 zero bytes, so it still names it.
+A deposit for a validator names its leanXMSS key, after 8 zero bytes, so it still names it.
 
 A deposit for a new key keeps its key field.
 
@@ -125,7 +125,6 @@ def computeBuilders (pre : BeaconState preset .hegota) : Builders .pq :=
     -- A later registration of the same key takes the place of an earlier one.
     match registrations.findRev? (·.builderPubkey == builder.pubkey) with
     | some registration =>
-      -- Heze keeps all 40 bytes distinct, so two builders can still share these 36 bytes.
       { builder with
         pubkey := requestPubkey ⟨pqKey registration.pqData⟩
         xmssPubkey := ⟨pqKey registration.pqData⟩ }

@@ -18,7 +18,7 @@ Each holds the leanXMSS keys of the attesters of its committee, in committee ord
 
 That message is the signing root of the data, under the domain of attesters at the target epoch.
 
-It is padded to 36 bytes.
+It is padded to 40 bytes.
 
 A block hands the statements of its attestations, one after another, with its proof to the check.
 
@@ -94,7 +94,7 @@ private theorem keys_mapM_ok_iff {state : BeaconState preset fork} {group : List
 
 /-- The statements of the groups of attesters hold their keys, each with the one message. -/
 private theorem statements_mapM_ok_iff {state : BeaconState preset fork}
-    {groups : List (List ValidatorIndex)} {message : Bytes36}
+    {groups : List (List ValidatorIndex)} {message : Bytes40}
     {statements : Array XMSSAggregateStatement} :
     (groups.toArray.mapM fun group => do
         let pubkeys ← group.toArray.mapM fun index => do
@@ -126,7 +126,7 @@ Each attester must be a validator.
 
 Each has as message the signing root of the data, under the domain of attesters at its target.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem attestationStatementsOf_eq_ok_iff {state : BeaconState preset fork} (pq : .pq ≤ fork)
     {attestation : Attestation preset fork} {perSlot : UInt64} {active : Array ValidatorIndex}
     {shuffled : Array UInt64} {statements : Array XMSSAggregateStatement} :

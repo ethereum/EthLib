@@ -11,9 +11,11 @@ from ethlib.cryptography import keccak
 RATE = 136
 
 
-# Empty, one byte, around the 36 bytes of a leanXMSS key, around one block, and exactly two.
+# Empty, one byte, around the 40 bytes of a leanXMSS key, around one block, and exactly two.
 # The last is several hundred blocks.
-@pytest.mark.parametrize("length", [0, 1, 35, 36, RATE - 1, RATE, RATE + 1, 2 * RATE, 36 * 1024])
+@pytest.mark.parametrize(
+    "length", [0, 1, 35, 36, 39, 40, 41, RATE - 1, RATE, RATE + 1, 2 * RATE, 40 * 1024]
+)
 def test_output_lengths(length: int) -> None:
     data = b"abc"
     assert keccak.shake256(data, length) == hashlib.shake_256(data).digest(length)

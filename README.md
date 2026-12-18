@@ -58,19 +58,23 @@ The theorems about a module live under `Proofs/` in its layer, and the C exports
 
 For post-quantum (PQ) aggregate verification, use Python 3.11 or later and install the `pq` extra.
 From PyPI, run `pip install "ethlib[pq]"`; in this checkout, run `uv sync --frozen --extra pq`.
-It installs [py-lean-pq 0.23.0](https://pypi.org/project/py-lean-pq/0.23.0/), which verifies leanVM protocol 6 proofs.
+It installs [py-lean-pq 0.25.0](https://pypi.org/project/py-lean-pq/0.25.0/), which verifies leanVM protocol 12 proofs.
+
+The [verifier](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/Spec/Schemes/LeanXmss.lean) reads the 20-byte public parameter first and the 20-byte Merkle root second.
+This matches the [registration proof](tests/execution/pq_registration/README.md) and reverses the order described in the [PQ reference prose](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#new-xmsspubkey).
+The first four bytes of each 2,264-byte signature encode the leaf index in big-endian order.
 
 **At PQ, `verify=True` does not enforce the leaf rule of [draft EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures).**
 A leaf is a one-time signing key in the leanXMSS tree.
 The draft requires the target epoch to determine which leaf may sign an attestation.
 
-The bindings follow the [pinned PQ reference](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#L1075-L1165).
+For verification at the supplied leaf, the bindings follow the [pinned PQ reference](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#L1075-L1165).
 They verify each individual signature at the leaf it names.
-A protocol 6 aggregate proof binds each attester's key to the signed message and omits the leaf index.
+A protocol 12 aggregate proof binds each attester's key to the signed message and omits the leaf index.
 A successful check cannot tell you whether an attester used the permitted leaf.
 
-The [pinned validator guide](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/validator.md#protection-best-practices) leaves the choice of a fresh leaf to the signer.
-The signer must account for earlier uses of the key, including [leaf zero for the registration proof of possession](https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#reusing-leaf-0-for-proofs-of-possession).
+The [pinned validator guide](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/validator.md#protection-best-practices) leaves the choice of a fresh leaf to the signer.
+The signer must account for earlier uses of the key, including [any leaf used for a registration proof of possession](https://github.com/ethereum/EIPs/blob/35150b7f2bd6bc6bb7291e2e370d09ddb7d24dc2/EIPS/eip-8483.md#reusing-a-leaf-for-proofs-of-possession).
 
 If the package is missing or uses another protocol, the call raises an exception when it needs an aggregate proof.
 Any other failure of the verifier, except a malformed or rejected proof, also raises.

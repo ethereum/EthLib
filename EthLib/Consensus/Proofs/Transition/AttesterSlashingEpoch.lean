@@ -117,7 +117,7 @@ theorem isValidIndexedAttestation_total {attestation : IndexedAttestation preset
 
 The statement holds the leanXMSS keys at the indices, in order, and the signing root of the data.
 
-leanXMSS signs that root padded to 36 bytes.
+leanXMSS signs that root padded to 40 bytes.
 
 The domain of that root is the domain of attesters at the fork version of the target epoch.
 
@@ -162,7 +162,7 @@ theorem isValidIndexedAttestation_of_pq_le_eq (pq : .pq ≤ fork)
 
 Its answer is the STARK check of the leanXMSS keys at its indices, on the signing root of its data.
 
-leanXMSS signs that root padded to 36 bytes.
+leanXMSS signs that root padded to 40 bytes.
 
 The domain of that root is that of attesters at the fork version of the target epoch.
 
@@ -194,7 +194,7 @@ theorem isValidIndexedAttestation_of_pq_le (pq : .pq ≤ fork)
 
 Each validity is the STARK check of one statement, on the signing root of the data.
 
-leanXMSS signs that root padded to 36 bytes.
+leanXMSS signs that root padded to 40 bytes.
 
 Inside those checks a target epoch only picks the fork version of the domain, and raises no error.
 

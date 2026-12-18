@@ -461,7 +461,7 @@ Its keys are the leanXMSS keys of the members of the committee that attest, in c
 
 Its message is the signing root of the data, under the attester domain at the target epoch.
 
-leanXMSS signs that root padded to 36 bytes. -/
+leanXMSS signs that root padded to 40 bytes. -/
 theorem getAttestationStatements_constructAggregateOfSingleAttestations
     {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
     {singles : List (SingleAttestation fork)} {aggregate : Attestation preset fork}

@@ -52,7 +52,7 @@ inductive DutyPubkey where
 def dutyPubkey (fork : Fork) (validator : Validator) : DutyPubkey :=
   -- The PQ duty proposal uses the validator's key.
   --
-  -- Take its width from the registry, since the proposal predates the change to 36 bytes.
+  -- Take its width from the registry, since the proposal predates the change to 40 bytes.
   if .pq ≤ fork then .xmss validator.xmssPubkey else .bls validator.pubkey
 
 /-- The key as a validator identifier in lowercase hex. -/

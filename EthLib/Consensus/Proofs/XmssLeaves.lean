@@ -36,7 +36,7 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 The root is under the proposer domain at the epoch of the slot.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem getBlockXmssSignature_eq_ok_iff {state : BeaconState preset fork} {prover : XMSSProver}
     {block : BeaconBlock preset fork} {key : Bytes32} {leaf : UInt64}
     {signature : XMSSSignature} :
@@ -51,7 +51,7 @@ theorem getBlockXmssSignature_eq_ok_iff {state : BeaconState preset fork} {prove
 
 The root is under the attester domain at the target epoch.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem getAttestationXmssSignature_eq_ok_iff {state : BeaconState preset fork}
     {prover : XMSSProver} {data : AttestationData} {key : Bytes32} {leaf : UInt64}
     {signature : XMSSSignature} :
@@ -66,7 +66,7 @@ theorem getAttestationXmssSignature_eq_ok_iff {state : BeaconState preset fork}
 
 The root is under the aggregate and proof domain at the epoch of the slot of the aggregate.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem getAggregateAndProofXmssSignature_eq_ok_iff {state : BeaconState preset fork}
     {prover : XMSSProver} {message : AggregateAndProof preset fork} {key : Bytes32}
     {leaf : UInt64} {signature : XMSSSignature} :
@@ -81,7 +81,7 @@ theorem getAggregateAndProofXmssSignature_eq_ok_iff {state : BeaconState preset 
 
 The root is under the PTC attester domain at the epoch of the slot.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem getPayloadAttestationMessageXmssSignature_eq_ok_iff {state : BeaconState preset fork}
     {prover : XMSSProver} {message : PayloadAttestationMessage fork} {key : Bytes32}
     {leaf : UInt64} {signature : XMSSSignature} :
@@ -97,7 +97,7 @@ theorem getPayloadAttestationMessageXmssSignature_eq_ok_iff {state : BeaconState
 
 The root is under the preferences domain, at the fork version of the proposal epoch.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem getProposerPreferencesXmssSignature_eq_ok_iff {state : BeaconState preset fork}
     {prover : XMSSProver} {preferences : ProposerPreferences} {key : Bytes32} {leaf : UInt64}
     {signature : XMSSSignature} :
@@ -115,7 +115,7 @@ theorem getProposerPreferencesXmssSignature_eq_ok_iff {state : BeaconState prese
 
 /-- From PQ a block signature signs the root of the block at the leaf given.
 
-The message is that root padded to 36 bytes.
+The message is that root padded to 40 bytes.
 
 The root is under the proposer domain at the epoch of the slot. -/
 theorem getBlockXmssSignature_signsAt {state : BeaconState preset fork} {prover : XMSSProver}
@@ -129,7 +129,7 @@ theorem getBlockXmssSignature_signsAt {state : BeaconState preset fork} {prover 
 
 /-- From PQ an aggregate and proof signature signs its root at the leaf given.
 
-The message is that root padded to 36 bytes.
+The message is that root padded to 40 bytes.
 
 The root is under the aggregate and proof domain at the epoch of the slot of the aggregate. -/
 theorem getAggregateAndProofXmssSignature_signsAt {state : BeaconState preset fork}
@@ -145,7 +145,7 @@ theorem getAggregateAndProofXmssSignature_signsAt {state : BeaconState preset fo
 
 /-- From PQ a payload attestation signature signs the root of its data at the leaf given.
 
-The message is that root padded to 36 bytes.
+The message is that root padded to 40 bytes.
 
 The root is under the PTC attester domain at the epoch of the slot. -/
 theorem getPayloadAttestationMessageXmssSignature_signsAt {state : BeaconState preset fork}
@@ -161,7 +161,7 @@ theorem getPayloadAttestationMessageXmssSignature_signsAt {state : BeaconState p
 
 /-- From PQ a signature of preferences signs their root at the leaf given.
 
-The message is that root padded to 36 bytes.
+The message is that root padded to 40 bytes.
 
 The root is under the preferences domain, at the fork version of the proposal epoch. -/
 theorem getProposerPreferencesXmssSignature_signsAt {state : BeaconState preset fork}
@@ -175,7 +175,7 @@ theorem getProposerPreferencesXmssSignature_signsAt {state : BeaconState preset 
 
 /-- From PQ an attestation signature signs the root of its data at the leaf given.
 
-The message is that root padded to 36 bytes.
+The message is that root padded to 40 bytes.
 
 The root is under the attester domain at the target epoch. -/
 theorem getAttestationXmssSignature_signsAt {state : BeaconState preset fork}
@@ -239,7 +239,7 @@ def XmssDuty.SignedAt (config : Config) (state : BeaconState preset fork) (prove
 
 /-- The signature of a duty is a signature of some root by the key, at its leaf.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem XmssDuty.SignedAt.signs {state : BeaconState preset fork} {prover : XMSSProver}
     {key : Bytes32} {leaf : UInt64} {signature : XMSSSignature} {duty : XmssDuty}
     (signed : duty.SignedAt config state prover key leaf signature) :
@@ -296,7 +296,7 @@ This covers only signatures made at one fork.
 
 A leaf then signs one message only if the validator signs one message per duty, not proved here.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem XmssDuty.signsAt_ne {signer last : XmssSigner} {released : List UInt64}
     (run : XmssSignerRun signer released last) {duties : List XmssDuty}
     {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
@@ -325,7 +325,7 @@ theorem XmssDuty.lt_keyLeaves_of_run {signer last : XmssSigner} {released : List
 
 They accept it for the padded root that it signs.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem XmssDuty.SignedAt.verify_of_keyPair {state : BeaconState preset fork}
     {prover : XMSSProver} {key : Bytes32} {leaf : UInt64} {signature : XMSSSignature}
     {duty : XmssDuty} (signed : duty.SignedAt config state prover key leaf signature)
@@ -349,7 +349,7 @@ Under a key pair, the checks accept the signature of the duty for the padded roo
 
 A leaf then signs one message only if the validator signs one message per duty, not proved here.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem XmssDuty.verify_of_run {signer last : XmssSigner} {released : List UInt64}
     (run : XmssSignerRun signer released last) {duties : List XmssDuty}
     {leafOf : XmssDuty → UInt64} (drawn : (duties.map leafOf).Sublist released)
@@ -426,7 +426,7 @@ theorem XmssDuty.verify_drawnLeaf {counter : XMSSLeafCounter} {duties : List Xms
     (room : counter.nextLeafIndex.toNat + duties.length ≤ XMSS_KEY_LEAVES.toNat)
     {duty : XmssDuty} (listed : duty ∈ duties) {checks : XMSSChecks} {prover : XMSSProver}
     {key : Bytes32} {pubkey : XMSSPubkey} (pair : checks.KeyPairOn prover key pubkey)
-    (message : Bytes36) :
+    (message : Bytes40) :
     checks.verify pubkey message
       (prover.sign key (XmssDuty.drawnLeaf counter duties duty) message) = true :=
   pair _ message (XmssDuty.drawnLeaf_lt_keyLeaves nodup room listed)
@@ -517,7 +517,7 @@ theorem XmssSigning.Room.verify {signing : XmssSigning} {validators : Finset Val
     (room : signing.Room validators) {index : ValidatorIndex} (member : index ∈ validators)
     {duty : XmssDuty} (listed : duty ∈ signing.duties index) {checks : XMSSChecks}
     {pubkey : XMSSPubkey} (pair : checks.KeyPairOn signing.prover (signing.key index) pubkey)
-    (message : Bytes36) :
+    (message : Bytes40) :
     checks.verify pubkey message
       (signing.prover.sign (signing.key index) (signing.leaf index duty) message) = true :=
   XmssDuty.verify_drawnLeaf (room index member).1 (room index member).2 listed pair message
@@ -608,7 +608,7 @@ The forks, configurations, states and leaves of the two signatures may differ.
 
 The collision is between messages of the two signing data.
 
-The message is that root padded to 36 bytes. -/
+The message is that root padded to 40 bytes. -/
 theorem XmssDuty.SignedAt.root_ne_or_collision {otherFork : Base.Fork} {otherConfig : Config}
     {state : BeaconState preset fork} {otherState : BeaconState preset otherFork}
     {prover : XMSSProver} {key : Bytes32} {leaf otherLeaf : UInt64}
@@ -625,7 +625,7 @@ theorem XmssDuty.SignedAt.root_ne_or_collision {otherFork : Base.Fork} {otherCon
       -- Each root is that of the signing data of an object root under its domain.
       SszType.hashTreeRoot (SigningData.mk objectRoot domain) = .ok root ∧
       SszType.hashTreeRoot (SigningData.mk otherObjectRoot otherDomain) = .ok otherRoot ∧
-      -- Each signature signs its root, padded to 36 bytes, with the key, at its leaf.
+      -- Each signature signs its root, padded to 40 bytes, with the key, at its leaf.
       signature = prover.sign key leaf (padToMessage root) ∧
       otherSignature = prover.sign key otherLeaf (padToMessage otherRoot) ∧
       (root ≠ otherRoot ∨ ∃ x ∈ signingDataMessages objectRoot domain,

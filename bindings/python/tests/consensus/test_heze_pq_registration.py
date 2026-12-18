@@ -4,11 +4,12 @@ import hashlib
 from pathlib import Path
 
 import pytest
-from ruamel.yaml import YAML
 
 import archives
-from ethlib import consensus
+import yaml_values
+from ethlib import JsonValue, consensus
 from ethlib.networking import snappy
+from json_values import as_object
 
 from .test_data_column import replacements
 
@@ -24,6 +25,10 @@ CASES = [
     for handler in (VALIDATOR, BUILDER)
     for case in sorted((OPERATIONS / handler / "pyspec_tests").iterdir())
 ]
+
+
+def _config(case: Path) -> dict[str, JsonValue]:
+    return replacements(as_object(yaml_values.load(case / "config.yaml")), PRESET)
 
 
 def _request(handler: str, case: Path) -> bytes:
@@ -61,7 +66,7 @@ def test_case_count() -> None:
 def test_case(handler: str, case: Path) -> None:
     # Every case has a post state: a request that fails a condition changes nothing.
     pre = snappy.decompress((case / "pre.ssz_snappy").read_bytes())
-    config = replacements(YAML(typ="safe").load((case / "config.yaml").read_text()), PRESET)
+    config = _config(case)
     request = _request(handler, case)
     got = consensus.process_operation(PRESET, "hegota", handler, pre, request, True, config, True)
     assert got == snappy.decompress((case / "post.ssz_snappy").read_bytes())

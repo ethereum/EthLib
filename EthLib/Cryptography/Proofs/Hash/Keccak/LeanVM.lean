@@ -3,23 +3,23 @@ module
 public import EthLib.Cryptography.Hash.Keccak.Rounds
 public import EthLib.Cryptography.Hash.Keccak.Steps
 public import EthLib.Cryptography.Proofs.Hash.Keccak.State
-public import Statement.Keccak
+public import Spec.Keccak
 import EthLib.Base.Proofs.Bytes
 import EthLib.Cryptography.Proofs.Hash.Keccak.Basic
 import EthLib.Cryptography.Proofs.Hash.Keccak.Permutation
 import EthLib.Cryptography.Proofs.Hash.Keccak.Rounds
 import EthLib.Cryptography.Proofs.Hash.Keccak.Steps
 import Mathlib.Data.Fin.Basic
-import Statement.Fast.Keccak
+import Fast.Keccak
 
 /-!
-# Proofs: the Keccak of leanVM's statement package
+# Proofs: the Keccak of leanVM's Spec package
 
 leanVM's Keccak-f[1600] and Keccak-256, over which leanXMSS and leanSPHINCS verify, are EthLib's.
 
-leanVM defines both in [`formal/Statement/Keccak.lean`][keccak].
+leanVM defines both in [`formal/Spec/Keccak.lean`][keccak].
 
-[keccak]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/Keccak.lean
+[keccak]: https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/Spec/Keccak.lean
 -/
 
 @[expose] public section

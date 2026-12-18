@@ -8,8 +8,8 @@ from ethlib.cryptography._native import (
 )
 from ethlib.errors import BindingError
 
-# A public key is 36 bytes: PK.seed then PK.root, 18 bytes each.
-# A message is 36 bytes, and a signature 5646 bytes.
+# A public key is 40 bytes: PK.seed then PK.root, 20 bytes each.
+# A message is 40 bytes, and a signature 6772 bytes.
 #
 # An argument that is not bytes raises `TypeError`.
 # Bytes of any other length raise `BindingError`, a `ValueError` with code 0.

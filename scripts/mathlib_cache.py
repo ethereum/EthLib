@@ -107,6 +107,7 @@ def module_roots(root: Path) -> dict[str, list[tuple[str, Path]]]:
     roots: dict[str, list[tuple[str, Path]]] = {}
     for entry in manifest_entries(root):
         package = package_name(entry)
+        base = package_dir(root, entry)
         for directory in source_dirs(root, entry):
             for item in sorted(directory.iterdir()):
                 if item.name.startswith("."):
@@ -117,6 +118,13 @@ def module_roots(root: Path) -> dict[str, list[tuple[str, Path]]]:
                     name = item.stem
                 else:
                     continue
+                # With srcDir = "..", the scan also sees sibling Lake packages.
+                # For example, leanVM keeps Spec and Security under the same parent.
+                if directory == base.parent and name != base.name:
+                    sibling = directory / name
+                    configs = ("lakefile.toml", "lakefile.lean")
+                    if any((sibling / file).is_file() for file in configs):
+                        continue
                 # A package often has both `A.lean` and `A/`.
                 holders = roots.setdefault(name, [])
                 if all(holder != package for holder, _ in holders):
