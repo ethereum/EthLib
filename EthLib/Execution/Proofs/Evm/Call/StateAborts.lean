@@ -161,8 +161,8 @@ private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
     (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) : Fine (run evm) :=
   errorsMeet_instruction (fun e h => by cases e <;> first | trivial | cases h) hrun
     -- An instruction of the environment aborts on a number that no word holds.
-    (fine_environmentStep · hwords) (fine_accountStep · evm) (fine_storageStep · evm)
-    (fine_selfdestructOpStep · evm)
+    (fine_environmentStep · hwords)
+    (fine_accountStep · evm) (fine_storageStep · evm) (fine_selfdestructOpStep · evm)
 
 /-! ## The calls and the creations -/
 

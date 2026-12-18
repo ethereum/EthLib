@@ -112,13 +112,17 @@ theorem errorsMeet_instruction [LawfulGasMeter Meter] {P : EvmError → Prop}
     -- The instruction of the opcode is `run`.
     {op : Op} (hrun : instruction fork op = some run) {evm : Evm fork Meter}
     -- Each instruction of the environment meets the property at `evm`.
-    (environment : ∀ {run}, environmentStep fork op = some run → ErrorsMeet P (run evm))
+    (environment : ∀ {groupRun}, environmentStep fork op = some groupRun →
+      ErrorsMeet P (groupRun evm))
     -- So does each instruction that reads another account.
-    (account : ∀ {run}, accountStep fork op = some run → ErrorsMeet P (run evm))
+    (account : ∀ {groupRun}, accountStep fork op = some groupRun →
+      ErrorsMeet P (groupRun evm))
     -- So does each instruction of storage.
-    (storage : ∀ {run}, storageStep op = some run → ErrorsMeet P (run evm))
+    (storage : ∀ {groupRun}, storageStep op = some groupRun →
+      ErrorsMeet P (groupRun evm))
     -- So does SELFDESTRUCT.
-    (selfdestruct : ∀ {run}, selfdestructOpStep fork op = some run → ErrorsMeet P (run evm)) :
+    (selfdestruct : ∀ {groupRun}, selfdestructOpStep fork op = some groupRun →
+      ErrorsMeet P (groupRun evm)) :
     -- Then the instruction meets it at `evm`.
     ErrorsMeet P (run evm) := by
   -- The errors of each other group of instructions halt only the frame.
