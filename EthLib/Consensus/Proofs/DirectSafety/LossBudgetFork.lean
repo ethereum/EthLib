@@ -113,11 +113,11 @@ theorem lossCorrection_le_lossBudgetWith {gloas : Bool} {g x y : ForkedBeaconSta
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The preset keeps one increment within the upward band of hysteresis.
+    -- The increment of the preset is positive and at most its upward band.
     (bands : preset.IncrementWithinUpwardBand)
     -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
-    -- The losses of the unslashed keys active at `x` are at most the budget at `high`.
+    -- The losses of the unslashed keys active at `x` are at most the budget through `high + 1`.
     lossCorrection x events ≤ lossBudgetWith (config := config) gloas x high := by
   obtain ⟨genesis, parameters, caps, aligned, -, endEpoch, guard, -⟩ := id supported
   by_cases pre : x.fork < .pectra
@@ -166,13 +166,13 @@ private theorem exists_cut_balanceEvents {x y : ForkedBeaconState preset}
         sizeLe.trans step.chainStep.registryGrows, endEpoch, ?_⟩
       simp only [same, Run.balanceEvents, inside, ↓reduceIte, bind_pure]
 
-/-- Under the flagged guard, the losses read up to `high` fit the budget at `high + 1`. -/
+/-- Under the flagged guard through `high + 2`, losses read up to `high` fit the budget there. -/
 theorem lossCorrection_le_lossBudgetWith_of_guard {g x y : ForkedBeaconState preset}
     -- A run from `g` to `x`, and a tail from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    -- The preset meets the parameters of the direct safety proof.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
@@ -188,11 +188,11 @@ theorem lossCorrection_le_lossBudgetWith_of_guard {g x y : ForkedBeaconState pre
     (guard : Apriori.aprioriGuardAtWith config gloas x (high + 1))
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The preset keeps one increment within the upward band of hysteresis.
+    -- The increment of the preset is positive and at most its upward band.
     (bands : preset.IncrementWithinUpwardBand)
     -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
-    -- The losses of the unslashed keys active at `x` are at most the budget at `high + 1`.
+    -- The losses of the unslashed keys active at `x` are at most the budget through `high + 2`.
     lossCorrection x events ≤ lossBudgetWith (config := config) gloas x (high + 1) := by
   -- Cut the run after its last step that starts by epoch `high + 1`.
   obtain ⟨m, pre, forkLe, sizeLe, endEpoch, same⟩ :=

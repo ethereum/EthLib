@@ -27,7 +27,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 theorem source_safetyWith {g x a b : ForkedBeaconState preset}
     -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
@@ -61,11 +61,11 @@ theorem source_safetyWith {g x a b : ForkedBeaconState preset}
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint) :
     -- The theorem returns the balance replays that the envelopes read.
     ∃ eventsA eventsB,
-      -- The replay of the left run up to the right run's finalized epoch gives `eventsA`.
+      -- The left run's steps that start by one past the right finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
-      -- The replay of the right run up to its finalized epoch gives `eventsB`.
+      -- The right run's steps that start by one past its finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
-      -- The unslashed active stake at `x` is at most thrice the accountable stake plus a drift.
+      -- The unslashed active stake at `x` is at most three times the accountable stake, plus drift.
       ((Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
         3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           -- The drift is twice the larger envelope, read from `x`, a replay and an exit cohort.
@@ -93,7 +93,7 @@ theorem source_safetyWith {g x a b : ForkedBeaconState preset}
 theorem source_safety {g x a b : ForkedBeaconState preset}
     -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
@@ -122,11 +122,11 @@ theorem source_safety {g x a b : ForkedBeaconState preset}
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint) :
     -- The theorem returns the balance replays that the envelopes read.
     ∃ eventsA eventsB,
-      -- The replay of the left run up to the right run's finalized epoch gives `eventsA`.
+      -- The left run's steps that start by one past the right finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
-      -- The replay of the right run up to its finalized epoch gives `eventsB`.
+      -- The right run's steps that start by one past its finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
-      -- The unslashed active stake at `x` is at most thrice the accountable stake plus a drift.
+      -- The unslashed active stake at `x` is at most three times the accountable stake, plus drift.
       ((Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
         3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           -- The drift is twice the larger envelope, read from `x`, a replay and an exit cohort.

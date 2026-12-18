@@ -14,6 +14,8 @@ It wins when the call names an honest key that never signed, and the aggregate a
 Each key's deposit comes from the genesis or blocks, verified on the tagged deposit-pair oracle.
 
 That oracle hashes tagged messages and deposit pairs, not Ethereum's deposit signing root.
+
+The game's honest signer signs deposit pairs only for its own key.
 -/
 
 @[expose] public section
@@ -423,13 +425,13 @@ theorem snd_map_twoRunsAggregateExperiment (adversary : TwoRunsAggregateAdversar
 theorem twoRunsAggregateForgeAdvantageOn_le_coCdhAdvantage [NeZero n]
     -- The calls `S`; the runs' checks are not tied to the oracle, so they only restrict the win.
     (S : TwoRuns preset → Set (Array BLSPubkey × ByteArray × BLSSignature))
-    -- The forger; the honest signer signs deposit pairs, not signing roots, only for its own key.
+    -- A forger whose honest signer signs deposit pairs only for its own key.
     (adversary : TwoRunsAggregateAdversary preset n) {q qD : ℕ}
     -- Assume that the bound `q` on message hashes is positive.
     (hq0 : 0 < q)
     -- Assume that `2 * qD + 1` is at most the scalar field order `r`.
     (hchar : 2 * qD + 1 ≤ Fr.modulus)
-    -- Assume each execution makes at most `q` message and `qD` tagged deposit-pair hashes.
+    -- The forger makes at most `q` message hashes and `qD` tagged key and extra-data pair hashes.
     (hq : TwoRunsAggregateHashCallBound adversary q qD) :
     -- With honest scalars drawn uniformly, zero included, the forger wins at most this often.
     twoRunsAggregateForgeAdvantageOn S adversary ≤
@@ -445,13 +447,13 @@ theorem twoRunsAggregateForgeAdvantageOn_le_coCdhAdvantage [NeZero n]
 
 /-- **A forged aggregate call of two runs reduces to co-CDH, losing a factor `n * q`.** -/
 theorem twoRunsAggregateForgeAdvantage_le_coCdhAdvantage [NeZero n]
-    -- The forger; the honest signer signs deposit pairs, not signing roots, only for its own key.
+    -- The forger; the runs' checks are not tied to the oracle, so they only restrict its win.
     (adversary : TwoRunsAggregateAdversary preset n) {q qD : ℕ}
     -- Assume that the bound `q` on message hashes is positive.
     (hq0 : 0 < q)
     -- Assume that `2 * qD + 1` is at most the scalar field order `r`.
     (hchar : 2 * qD + 1 ≤ Fr.modulus)
-    -- Assume each execution makes at most `q` message and `qD` tagged deposit-pair hashes.
+    -- The forger makes at most `q` message hashes and `qD` tagged key and extra-data pair hashes.
     (hq : TwoRunsAggregateHashCallBound adversary q qD) :
     -- With honest scalars drawn uniformly, zero included, the forger wins at most this often.
     twoRunsAggregateForgeAdvantage adversary ≤
@@ -460,7 +462,6 @@ theorem twoRunsAggregateForgeAdvantage_le_coCdhAdvantage [NeZero n]
         (Pop.reduction (F := Scalar) g2
           ((adversary.toMultiDeposit.toGroup.guess Scalar g1).toPop Scalar) q) +
         ((q + 4 * qD + 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) :=
-  -- The runs' checks are not tied to the oracle, so the run conditions only restrict the win.
   twoRunsAggregateForgeAdvantageOn_le_coCdhAdvantage TwoRuns.aggregateCalls adversary hq0 hchar hq
 
 end EthLib.Consensus.DirectSafety

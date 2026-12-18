@@ -169,8 +169,7 @@ private theorem mem_support_hashCalls
   refine ⟨?_, h2, h4, h5⟩
   simp [h1, MultiState.tableHash]
 
-/-- When a listed call wins with the table's hash, the forger's pick is a listed call that wins.
--/
+/-- When a listed call wins with the table's hash, the forger's pick is a listed winner. -/
 private theorem TwoRunsOnlyAdversary.pickCall_wins
     -- The honest keys, the listed calls of each pair of runs, and two runs.
     {pks : Fin n → ByteArray}
@@ -208,9 +207,7 @@ private theorem TwoRunsOnlyAdversary.pickCall_wins
 
 /-! ## The bound -/
 
-/-- **With the random oracle, the single check rarely accepts an unsigned header call of two runs.**
-
-Within `q` hash calls and `H` listed calls, the bound is `n * (q + H + 1)` co-CDH advantages. -/
+/-- **The single check rarely accepts an unsigned header call of two runs with a call list.** -/
 theorem twoRunsFailProbability_le_coCdhAdvantage [NeZero n]
     (adversary : TwoRunsOnlyAdversary preset n)
     (calls : TwoRuns preset → List (BLSPubkey × ByteArray × BLSSignature))
@@ -325,8 +322,7 @@ theorem TwoRuns.mem_headerCallList (r : TwoRuns preset)
     call ∈ r.headerCallList :=
   r.mem_stepList _ (member.imp Run.mem_headerCallList Run.mem_headerCallList)
 
-/-- **With the random oracle, the single check rarely accepts an unsigned header call of two runs.**
--/
+/-- **The check rarely accepts an unsigned header call of two runs with at most `B` blocks.** -/
 theorem twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le [NeZero n]
     (adversary : TwoRunsOnlyAdversary preset n)
     {q B : ℕ}

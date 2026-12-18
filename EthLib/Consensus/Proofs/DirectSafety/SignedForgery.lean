@@ -80,9 +80,7 @@ theorem TwoRuns.of_mem_stepList {γ : Type} (r : TwoRuns preset)
   simp only [List.mem_append] at member
   rcases member with (listed | listed) | listed <;> exact runs _ _ listed
 
-/-- The list has at most `bound` values for each block of the shared, left and right runs.
-
-This holds when each run gives at most `bound` values for each of its blocks. -/
+/-- The list has at most `bound` values for each block of the shared, left and right runs. -/
 theorem TwoRuns.length_stepList_le {γ : Type} (r : TwoRuns preset)
     -- A list of values for each step of a run.
     (f : ∀ {x y : ForkedBeaconState preset}, Step r.config r.checks x y → List γ)

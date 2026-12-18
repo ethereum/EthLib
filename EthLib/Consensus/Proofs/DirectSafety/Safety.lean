@@ -114,7 +114,7 @@ open Classical in
 private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
@@ -268,7 +268,7 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
 private theorem view_pair_bound {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
@@ -320,7 +320,7 @@ open Classical in
 theorem accountable_safety_at_calls_reference {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
@@ -368,13 +368,11 @@ theorem accountable_safety_at_calls_reference {g x a b : ForkedBeaconState prese
     exact .inl ⟨.inl one, .inr two, lowerOne, upperOne, lowerTwo, upperTwo, bound⟩
   · exact .inr hashes
 
-/-- A finalized field of the left run conflicts with a field of the right run at its epoch or later.
-
-Then two quorum calls between the two epochs bound the stake at `x`, or there is hash evidence. -/
+/-- Conflicting fields of the runs give two quorum calls that bound the stake, or hash evidence. -/
 theorem accountable_safety_at_calls {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
@@ -401,7 +399,7 @@ theorem accountable_safety_at_calls {g x a b : ForkedBeaconState preset}
         3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
         -- Each drift runs from `x` to the state of a call.
         stateDrift x one.state + stateDrift x two.state) ∨
-      -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
+      -- Otherwise SHA-256 collides in a header root of the runs, or a header or state root is zero.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   exact accountable_safety_at_calls_reference shared left right parameters genesis j enoughA enoughB
     field ordered conflict (fun _ _ => unslashedKeys x.state) (fun _ _ => Finset.Subset.refl _)
@@ -507,7 +505,7 @@ private theorem either_call_drift_le {g x a b : ForkedBeaconState preset}
 theorem accountable_safety {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
@@ -520,9 +518,8 @@ theorem accountable_safety {g x a b : ForkedBeaconState preset}
     -- The conflict puts `x` no later than the first slot of the earlier finalized epoch.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint) :
-    -- The direct-safety bound holds through the finalized epoch of `b` plus one, or hash evidence.
+    -- The direct-safety bound holds to one past the right finalized epoch, or hashes show evidence.
     AccountableOrHashEvidence shared left right b.state.finalizedCheckpoint.epoch.toNat := by
-  -- A tail's drift is the largest over its states up to one epoch past the right finalized epoch.
   rcases accountable_safety_at_calls shared left right parameters genesis
     b.state.finalizedCheckpoint enoughA enoughB (.inr (.inr rfl)) ordered conflict with
     witnesses | hashes
@@ -553,7 +550,7 @@ theorem epoch_le_of_conflict {g x a b : ForkedBeaconState preset}
 theorem accountable_safety_third {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
@@ -566,24 +563,24 @@ theorem accountable_safety_third {g x a b : ForkedBeaconState preset}
     -- The finalized checkpoints of the two runs conflict.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
-    -- Each state `u` of the left tail, `x` included, keeps the keys, with its recent keys active.
+    -- Each state `u` of the left tail, `x` included, keeps the keys and has recent keys active.
     (stableA : ∀ {u : ForkedBeaconState preset} (pre : Run config checks x u)
       (post : Run config checks u a), pre.append post = left →
         -- The current epoch of `u` is at most one past the later finalized epoch.
         (getCurrentEpoch u.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 →
-          -- Its unslashed active keys are those of `x` not slashed since, with their balances.
+          -- Its unslashed active keys and balances are those of `x`, less the keys slashed since.
           StableKeys x u)
-    -- Each state `u` of the right tail, `x` included, keeps the keys, with its recent keys active.
+    -- Each state `u` of the right tail, `x` included, keeps the keys and has recent keys active.
     (stableB : ∀ {u : ForkedBeaconState preset} (pre : Run config checks x u)
       (post : Run config checks u b), pre.append post = right →
         -- The current epoch of `u` is at most one past the later finalized epoch.
         (getCurrentEpoch u.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 →
-          -- Its unslashed active keys are those of `x` not slashed since, with their balances.
+          -- Its unslashed active keys and balances are those of `x`, less the keys slashed since.
           StableKeys x u) :
     -- The accountable keys hold at least a third of the unslashed active stake at `x`.
     Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
         3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) ∨
-      -- Otherwise SHA-256 collides in a header root of the runs, or a header or state has root 0.
+      -- Otherwise SHA-256 collides in a header root of the runs, or a header or state root is zero.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   -- The epoch of `x` is at or before the earlier finalized epoch, so within the window.
   have startEpoch : (getCurrentEpoch x.state).toNat ≤
@@ -620,10 +617,10 @@ private theorem view_drift {g x a : ForkedBeaconState preset}
 /-- Conflicting finalized and justified fields of the views give the bound or hash evidence. -/
 theorem accountable_safety_justified_terminal {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
-    (shared : Run config checks g x) (left : Run config checks x a)
+    (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
     -- A view is the last state of a run, or one justification step on it, as fork choice runs it.
-    (right : Run config checks x b) (va : TerminalView a) (vb : TerminalView b)
-    -- The preset meets the parameters.
+    (va : TerminalView a) (vb : TerminalView b)
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
@@ -645,7 +642,6 @@ theorem accountable_safety_justified_terminal {g x a b : ForkedBeaconState prese
       va.state.finalizedCheckpoint j) :
     -- The direct-safety bound holds through `j.epoch + 1`, or the hashes of the runs show evidence.
     AccountableOrHashEvidence shared left right j.epoch.toNat := by
-  -- The drift of a tail is the largest over its states up to one epoch past the justified epoch.
   rcases view_conflicting_fields_quorums (shared.append left) (shared.append right)
       parameters genesis va vb j (field.imp_right Or.inl) ordered conflict with
     ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩ | hashes
@@ -662,7 +658,7 @@ theorem accountable_safety_justified_terminal {g x a b : ForkedBeaconState prese
 theorem accountable_safety_justified {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
@@ -679,7 +675,6 @@ theorem accountable_safety_justified {g x a b : ForkedBeaconState preset}
     (conflict : Conflict (shared.append left) (shared.append right) a.state.finalizedCheckpoint j) :
     -- The direct-safety bound holds through `j.epoch + 1`, or the hashes of the runs show evidence.
     AccountableOrHashEvidence shared left right j.epoch.toNat :=
-  -- The drift of a tail is the largest over its states up to one epoch past the justified epoch.
   accountable_safety_justified_terminal shared left right .realized .realized parameters genesis
     j enoughA enoughB trivial trivial field ordered conflict
 
@@ -688,7 +683,7 @@ theorem accountable_justified_unique_terminal {g x a b : ForkedBeaconState prese
     -- A shared run from `g` to `x`, two tails from `x` to `a` and to `b`, and their views.
     (shared : Run config checks g x) (left : Run config checks x a)
     (right : Run config checks x b) (va : TerminalView a) (vb : TerminalView b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
@@ -711,7 +706,7 @@ theorem accountable_justified_unique_terminal {g x a b : ForkedBeaconState prese
     (starts : x.state.slot.toNat ≤ j.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     -- The checkpoints are equal.
     j = k ∨
-      -- Or 3 accountable stakes and 2 drifts cover the unslashed stake, or a root collides or is 0.
+      -- Or the direct-safety bound holds through `j.epoch + 1`, or the runs' hashes show evidence.
       AccountableOrHashEvidence shared left right j.epoch.toNat := by
   classical
   by_cases same : j = k
@@ -757,7 +752,7 @@ theorem accountable_justified_unique {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a)
     (right : Run config checks x b)
-    -- The preset meets the parameters.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
@@ -776,9 +771,8 @@ theorem accountable_justified_unique {g x a b : ForkedBeaconState preset}
     (starts : x.state.slot.toNat ≤ j.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     -- The checkpoints are equal.
     j = k ∨
-      -- Or 3 accountable stakes and 2 drifts cover the unslashed stake, or a root collides or is 0.
+      -- Or the direct-safety bound holds through `j.epoch + 1`, or the runs' hashes show evidence.
       AccountableOrHashEvidence shared left right j.epoch.toNat :=
-  -- The drift of a tail is the largest over its states up to one epoch past that epoch.
   accountable_justified_unique_terminal shared left right .realized .realized parameters genesis
     j k enoughA enoughB trivial trivial fieldA fieldB epoch starts
 

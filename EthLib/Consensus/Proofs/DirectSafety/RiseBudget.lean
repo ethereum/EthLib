@@ -159,7 +159,7 @@ theorem riseCorrection_le_gainBudget_of_guard {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    -- The preset meets the parameters of the direct safety proof.
+    -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)

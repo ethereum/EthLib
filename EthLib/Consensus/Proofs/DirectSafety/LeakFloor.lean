@@ -531,21 +531,21 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (high : Nat)
-    -- The key at position `i` of `x` is `v`.
+    -- The validator at index `i` of `x` is `v`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
-    -- The key `v` is active at the current epoch of `x`.
+    -- The validator `v` is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
     -- The floor `low` is at most the effective-balance cap of `v` at the fork of `x`.
     (low : Nat) (lowCap : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     -- The facts below hold for every run `tail` from `x` to a state `y`.
     ∀ {y : ForkedBeaconState preset} (tail : Run config checks x y),
-      -- From Gloas, the registry at `y` has at most `2^40` keys.
+      -- From Gloas, the registry at `y` has at most `2^40` entries.
       (.glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40) →
       -- Either `x` is at Electra or later, or `y` is before Electra.
       (.pectra ≤ x.fork ∨ y.fork < .pectra) →
       -- The current epoch of `y` is at most `high + 1`.
       (getCurrentEpoch y.state).toNat ≤ high + 1 →
-      -- The steps of the run that start by epoch `high + 1` replay to `events`.
+      -- The tail records `events` for its steps that start by the epoch `high + 1`.
       ∀ {events : List (BalanceEvent preset)}, tail.balanceEvents high = .ok events →
         -- The events link the balance of key `i` at `x` to its balance at `y`.
         Linked i (actualBalanceAt x i) (actualBalanceAt y i) events ∧
@@ -555,15 +555,17 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
         (∀ e ∈ events, ¬ Recent i e.before → ¬ Recent i y) ∧
         -- Take an event other than a slashing that starts in the recent support of the key.
         (∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
-          -- The smaller of `low` and its balance before is at most its balance after and debits.
+          -- The smaller of `low` and the balance before is at most the balance after plus debits.
           min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
             Apriori.Internal.floorPenaltyDebit i e +
               Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e) ∧
-        -- A floor below the cap of each sweep at its start is kept too.
+        -- Take a floor `low'` and an event other than a slashing in the recent support of the key.
         ∀ low', ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
+          -- For a withdrawal or excess event, `low'` is at most the cap of the key before it.
           ((e.source = .withdrawals ∨ e.source = .excess) →
             ∀ w, e.before.state.validators.data[i]? = some w →
               low' ≤ (maxEffectiveBalanceAtFork preset e.before.fork w).toNat) →
+          -- The smaller of `low'` and the balance before is at most the balance after plus debits.
           min low' (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
             Apriori.Internal.floorPenaltyDebit i e +
               Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by
@@ -674,15 +676,15 @@ theorem escapeDrop_le_floorWith {gloas : Bool} {g x y : ForkedBeaconState preset
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     {events : List (BalanceEvent preset)}
-    -- The steps of the branch that start by epoch `high + 1` replay to `events`.
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
-    -- The key at position `i` of `x` is `v`.
+    -- The validator at index `i` of `x` is `v`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
-    -- The key `v` is active at the current epoch of `x`.
+    -- The validator `v` is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
     -- The running value falls below the floor by at most its penalties and its pending partials.
     escapeDrop i events ≤
-      -- Its balance at `x` less its floor, the smaller of that and its effective balance, counts.
+      -- Its balance at `x` less its floor, the smaller of balance and effective balance, counts.
       (actualBalanceAt x i - min (effectiveAt x i) (actualBalanceAt x i)) +
         -- The penalty debits of the key over the events count.
         (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
@@ -708,14 +710,14 @@ theorem increment_lt_debits_of_escapesWith {gloas : Bool} {g x y : ForkedBeaconS
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The preset keeps one increment within the upward band of hysteresis.
+    -- The increment of the preset is positive and at most its upward band.
     (bands : preset.IncrementWithinUpwardBand)
     {events : List (BalanceEvent preset)}
-    -- The steps of the branch that start by epoch `high + 1` replay to `events`.
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
-    -- The key at position `i` of `x` is `v`.
+    -- The validator at index `i` of `x` is `v`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
-    -- The key `v` is active at the current epoch of `x`.
+    -- The validator `v` is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
     -- The key escapes from over its upward threshold to under its effective balance at `x`.
     (escaped : Escapes x i events) :
@@ -821,15 +823,15 @@ theorem escapeDrop_le_floor {g x y : ForkedBeaconState preset}
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     {events : List (BalanceEvent preset)}
-    -- The steps of the branch that start by epoch `high + 1` replay to `events`.
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
-    -- The key at position `i` of `x` is `v`.
+    -- The validator at index `i` of `x` is `v`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
-    -- The key `v` is active at the current epoch of `x`.
+    -- The validator `v` is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
     -- The running value falls below the floor by at most its penalties and its pending partials.
     escapeDrop i events ≤
-      -- Its balance at `x` less its floor, the smaller of that and its effective balance, counts.
+      -- Its balance at `x` less its floor, the smaller of balance and effective balance, counts.
       (actualBalanceAt x i - min (effectiveAt x i) (actualBalanceAt x i)) +
         -- The penalty debits of the key over the events count.
         (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
@@ -844,14 +846,14 @@ theorem increment_lt_debits_of_escapes {g x y : ForkedBeaconState preset}
     (supported : Apriori.Internal.Supported shared tail high)
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The preset keeps one increment within the upward band of hysteresis.
+    -- The increment of the preset is positive and at most its upward band.
     (bands : preset.IncrementWithinUpwardBand)
     {events : List (BalanceEvent preset)}
-    -- The steps of the branch that start by epoch `high + 1` replay to `events`.
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
-    -- The key at position `i` of `x` is `v`.
+    -- The validator at index `i` of `x` is `v`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
-    -- The key `v` is active at the current epoch of `x`.
+    -- The validator `v` is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
     -- The key escapes from over its upward threshold to under its effective balance at `x`.
     (escaped : Escapes x i events) :
