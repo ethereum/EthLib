@@ -29,7 +29,9 @@ open Base Cryptography.Bls
 /-- The answer of a builder to the request for an entry: none when it accepts, else its error.
 
 The node calls the builder at the URL of the entry, for the key of its proposer. -/
-abbrev BuilderAnswer := String → BLSPubkey → BuilderPreferencesRequest → Option String
+abbrev BuilderAnswer :=
+  (url : String) → (proposerPubkey : BLSPubkey) → (request : BuilderPreferencesRequest) →
+    Option String
 
 /-- Why an entry fails, if it does: an empty URL or auth data, or the error of its builder. -/
 def _root_.EthLib.Consensus.BuilderPreferencesEntry.failure (answer : BuilderAnswer)

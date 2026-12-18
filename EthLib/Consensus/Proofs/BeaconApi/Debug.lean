@@ -694,8 +694,9 @@ theorem nodeViews_gloas_block (gloas : .glamsterdam ≤ fork) {views : List Fork
 /-- A view gives the three counts of the payload committee for its block. -/
 theorem nodeView_ptcCounts {tally : Except ForkChoiceError VoteTally} {node : ForkChoiceNode}
     {view : ForkChoiceNodeView} (made : nodeView config store optimistic tally node = .ok view) :
-    (view.payloadAttesterCount, view.payloadAvailabilityYesCount,
-      view.payloadDataAvailabilityYesCount) =
+    { attesterCount := view.payloadAttesterCount
+      availabilityYesCount := view.payloadAvailabilityYesCount
+      dataAvailabilityYesCount := view.payloadDataAvailabilityYesCount } =
         ptcCounts store config node.root := by
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
   obtain ⟨_, -, _, -, _, -, _, -, rfl⟩ := made
@@ -705,9 +706,10 @@ theorem nodeView_ptcCounts {tally : Except ForkChoiceError VoteTally} {node : Fo
 
 The votes for on time are among the recorded votes. -/
 theorem ptcCounts_le (root : Root) :
-    (ptcCounts store config root).1.toNat ≤ preset.PTC_SIZE.toNat ∧
-      (ptcCounts store config root).2.1 ≤ (ptcCounts store config root).1 ∧
-      (ptcCounts store config root).2.2.toNat ≤ preset.PTC_SIZE.toNat := by
+    (ptcCounts store config root).attesterCount.toNat ≤ preset.PTC_SIZE.toNat ∧
+      (ptcCounts store config root).availabilityYesCount ≤
+        (ptcCounts store config root).attesterCount ∧
+      (ptcCounts store config root).dataAvailabilityYesCount.toNat ≤ preset.PTC_SIZE.toNat := by
   by_cases gloas : .glamsterdam ≤ fork
   · by_cases gloasBlock : isGloasBlock store config root = true
     · simp only [ptcCounts, gloas, ↓reduceDIte, gloasBlock, ↓reduceIte]
@@ -731,14 +733,16 @@ theorem ptcCounts_le (root : Root) :
 
 /-- In a store before Gloas the three counts are zero. -/
 theorem ptcCounts_preGloas (before : fork < .glamsterdam) (root : Root) :
-    ptcCounts store config root = (0, 0, 0) := by
+    ptcCounts store config root =
+      { attesterCount := 0, availabilityYesCount := 0, dataAvailabilityYesCount := 0 } := by
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   simp [ptcCounts, later]
 
 /-- The three counts of a block before Gloas are zero, whatever the fork of the store. -/
 theorem ptcCounts_preGloas_block {root : Root} {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some block) (early : blockFork config block < .glamsterdam) :
-    ptcCounts store config root = (0, 0, 0) := by
+    ptcCounts store config root =
+      { attesterCount := 0, availabilityYesCount := 0, dataAvailabilityYesCount := 0 } := by
   have below : ¬ .glamsterdam ≤ blockFork config block := Nat.not_le.mpr early
   simp [ptcCounts, isGloasBlock, found, below]
 

@@ -50,8 +50,8 @@ def readIdentifier (identifier : String) : Option BLSPubkey :=
 
 It sees the record, the key, the request and the root that the signer would sign. -/
 abbrev SlashingPolicy (preset : Preset) : Type :=
-  Interchange → BLSPubkey → SigningRequest preset → Root →
-    Except SlashingProtectionError Interchange
+  (record : Interchange) → (pubkey : BLSPubkey) → (request : SigningRequest preset) →
+    (signingRoot : Root) → Except SlashingProtectionError Interchange
 
 /-- The slot of the block of a request of the second block kind. -/
 def BlockV2Body.slot {preset : Preset} : BlockV2Body preset → Slot

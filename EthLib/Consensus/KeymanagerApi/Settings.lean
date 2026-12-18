@@ -36,7 +36,7 @@ structure Setting (α : Type) where
   /-- The mappings of the setting in a state, latest first. -/
   mappings : KeyState → List (BLSPubkey × α)
   /-- The state with other mappings of the setting. -/
-  withMappings : KeyState → List (BLSPubkey × α) → KeyState
+  withMappings : (state : KeyState) → (newMappings : List (BLSPubkey × α)) → KeyState
   /-- The default value, which the client fixes at its start. -/
   default : ClientConfig → α
 
@@ -106,7 +106,7 @@ structure SettingCalls (α : Type) where
   /-- Why a value may not be set, if it may not. -/
   refuse : α → Option String
   /-- The answer of a get, from the settings of the client, the key and its value. -/
-  answer : ClientConfig → BLSPubkey → α → Response
+  answer : (config : ClientConfig) → (pubkey : BLSPubkey) → (value : α) → Response
 
 /-- The response of a call on a setting at the path of a key, and the state after it. -/
 def SettingCalls.handle {α : Type} (calls : SettingCalls α) (config : ClientConfig)

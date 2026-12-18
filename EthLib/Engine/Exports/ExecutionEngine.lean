@@ -47,7 +47,7 @@ def newPayloadRoutesOf (args : PyValue × String × String × ByteArray) :
   let checks : Consensus.ExecutionEngine preset fork := {
     isValidBlockHash := engine.isValidBlockHash
     isValidVersionedHashes := engine.isValidVersionedHashes
-    notifyNewPayload := fun _ _ _ => true }
+    notifyNewPayload := fun _payload _parentBeaconBlockRoot _executionRequests => true }
   let accepted := match checks.verifyAndNotifyNewPayload request with
     | .ok true => true
     | _ => false
