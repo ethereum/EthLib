@@ -27,7 +27,7 @@ open EthLib.Consensus.Exports
 
 The signatures follow the statements in order, and the keys of each statement in order.
 
-It accepts when EthLib verifies each signature and no byte is left after the last.
+It accepts when leanVM verifies each signature and no byte is left after the last.
 
 It hides nothing, and proves only what the signatures prove. -/
 def pyspecStarkStandIn (statements : Array XMSSAggregateStatement) (proof : ByteArray) :

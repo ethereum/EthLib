@@ -4,7 +4,6 @@ public import EthLib.Cryptography.Proofs.HashSignatures
 public import EthLib.Cryptography.Xmss.Checks
 public import Common.LeanXmss.Codec
 public import Mathlib.Logic.Function.Defs
-import EthLib.Cryptography.Proofs.Hash.Keccak.LeanVM
 
 /-!
 # Proofs: the leanXMSS checks, through leanVM
@@ -245,52 +244,16 @@ theorem XMSSSignature.getElem?_authenticationPath_toLeanVM (signature : XMSSSign
 
 end Layout
 
-/-! ## Verification with EthLib's Keccak-256 -/
-
-private theorem hash_eq_keccak (input : HashSig.Bytes) :
-    Internal.hash input = HashSig.keccak input := by
-  rw [Internal.hash, Hash.Keccak.toList_keccak256_eq_digestBytes]
-  simp only [HashSig.keccak]
-
-private theorem th_eq_th : Internal.th = HashSig.th := by
-  funext parameter addr value
-  rw [Internal.th, hash_eq_keccak, HashSig.th]
-
-/-- Pairing values with digits visits the same chains as indexing the digits in leanVM. -/
-private theorem leaf_eq_wotsLeaf (parameter : HashSig.Bytes) (signature : LeanXmss.Signature)
-    (digits : List Nat) (size : digits.length = LeanXmss.chainCount) :
-    Internal.leaf parameter signature digits size =
-      HashSig.wotsLeaf parameter 0 0 signature.leafIndex LeanXmss.chainLength digits
-        signature.chainValues := by
-  have values : signature.chainValues.length = LeanXmss.chainCount := by
-    simp [LeanXmss.Signature.chainValues, HashSig.chunks]
-  simp only [Internal.leaf, th_eq_th, HashSig.wotsLeaf, HashSig.chain]
-  -- The two lists have the same length, so every chain has a digit.
-  congr 2
-  apply List.ext_getElem (by simp [values, size])
-  intro i _ h
-  have hi : i < digits.length := by simpa [values, size] using h
-  simp only [List.getElem_zipWith, List.getElem_map, List.getElem_zipIdx, Nat.zero_add,
-    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-
-/-- On every key, message and signature the optimized verifier gives leanVM's verdict. -/
-theorem verify_eq_leanVM (key : XMSSPubkey) (message : Bytes40) (signature : XMSSSignature) :
-    verify key message signature =
-      LeanXmss.verify key.toLeanVM (xmssMessageOf message) signature.toLeanVM := by
-  -- Replace the digest, chain ends and tree hashes. Both sides use the same path fold.
-  simp only [verify, hash_eq_keccak, th_eq_th, leaf_eq_wotsLeaf, LeanXmss.verify]
-  rfl
-
 /-! ## The checks with leanVM's verification -/
 
-/-- The leanXMSS check agrees with leanVM on the same bytes for any check of aggregate proofs. -/
+/-- The leanXMSS check runs leanVM on the same bytes for any check of aggregate proofs. -/
 theorem XMSSChecks.leanVM_verify
     (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool) (key : XMSSPubkey)
     (message : Bytes40) (signature : XMSSSignature) :
     (XMSSChecks.leanVM verifyAggregates).verify key message signature =
       EthLib.Cryptography.HashSignatures.Xmss.verify key.toLeanVM (xmssMessageOf message)
         signature.toLeanVM := by
-  simp only [XMSSChecks.leanVM, XMSSChecks.verify, verify_eq_leanVM,
+  simp only [XMSSChecks.leanVM, XMSSChecks.verify, EthLib.Cryptography.Xmss.verify,
     EthLib.Cryptography.HashSignatures.Xmss.verify]
 
 /-- A key signed a message under leanVM's leanXMSS: some signature of it verifies. -/

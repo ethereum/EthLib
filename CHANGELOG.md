@@ -6832,8 +6832,6 @@ Not yet released.
   A signature takes 2,264 bytes and starts with a big-endian leaf index.
   The signed message is the signing root followed by eight zero bytes.
   Lean uses `Spec.Schemes.LeanXmss` and renames `XMSSSignature.littleEndianBytes_leafIndex_toLeanVM` to `XMSSSignature.bigEndianBytes_leafIndex_toLeanVM`.
-  The verifier uses EthLib's Keccak-256.
-  Proofs that unfolded `Xmss.verify` to reach leanVM's verifier should import `EthLib.Cryptography.Proofs.Xmss.LeanVM` and rewrite with `Xmss.verify_eq_leanVM`.
   Install the Python `pq` extra again for py-lean-pq 0.25.0 and leanVM protocol 12.
   [Aggregate verification](README.md#pq-signature-checks-in-python) still leaves the choice of leaf to the signer.
 

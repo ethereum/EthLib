@@ -14353,12 +14353,12 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 No specification file imports it.
 <!-- end generated -->
 
-leanVM's `spec` package defines the signature schemes leanXMSS and leanSPHINCS.
+leanVM's `spec` package defines the signature schemes leanXMSS and leanSPHINCS, and EthLib defines neither.
 The names in `EthLib/Cryptography/Proofs/HashSignatures.lean` stand for its definitions at the pinned commit.
 So a use of them trusts leanVM's definitions, and EthLib proves no security property of the two schemes yet.
 
 `SignatureChecks.verifyAt_of_leanVM` (`EthLib/Consensus/Proofs/SignatureChecks.lean`) shows what the leanVM check does from PQ.
-Its result equals that of `LeanXmss.verify` on the signing root followed by eight zero bytes, with the given key and signature.
+It passes the signing root followed by eight zero bytes to `LeanXmss.verify`, with the given key and signature.
 This holds for any check of aggregate proofs.
 The leaf index is the one the signature carries, and no rule of the transition restricts it.
 
@@ -14378,12 +14378,9 @@ Neither a successful aggregate check nor the individual signature check establis
 The Python bindings use `py-lean-pq` 0.25.0, protocol 12, and raise when it cannot run, as the [README](README.md#pq-signature-checks-in-python) explains.
 With signature checks disabled, the caller assumes the signatures and proofs are valid.
 
-The two schemes in leanVM's specification use its own Keccak-f[1600].
-EthLib's leanXMSS verifier uses EthLib's Keccak-256 for the digest, the chains and the tree.
-`verify_eq_leanVM` (`EthLib/Cryptography/Proofs/Xmss/LeanVM.lean`) proves equality to leanVM's verifier for every key, message and signature.
-
+Both schemes run verification over leanVM's own Keccak-f[1600].
 The Keccak proofs import [leanVM's proved compiler substitutions for Keccak](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/Proofs/fast/Fast/Keccak.lean).
-The proof uses the round with its lanes written out. Importing that proof leaves the compiled code of `Spec` unchanged.
+For example, `keccakF_eq_keccakFScalar` justifies compiling the permutation with one scalar per lane, and `keccak256With_eq_keccak256WithArray` justifies reading the blocks from arrays.
 `State.ofLeanVM_keccakF1600` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanVM.lean`) proves that permutation equal to EthLib's `keccakF`, lane by lane.
 So `Xmss.verify_eq_verify_keccakF` and `Sphincs.verify_eq_verify_keccakF` (`EthLib/Cryptography/Proofs/HashSignatures/Keccak.lean`) prove each verification as deployed equal to the same verification over `keccakF`, read and written back on leanVM's lanes.
 `toList_keccak256_eq_digestBytes` also proves that leanVM's Keccak-256 returns the bytes of EthLib's `keccak256` on every input.

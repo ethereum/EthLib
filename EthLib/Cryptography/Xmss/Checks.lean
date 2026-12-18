@@ -5,7 +5,7 @@ public import EthLib.Cryptography.Xmss.Verify
 /-!
 # `Xmss.Checks`
 
-The checks select leanXMSS verification or a constant answer for each signature.
+The checks select a rule for one signature: leanVM's verifier, or a constant answer.
 
 The caller supplies the check of STARK proofs and the prover.
 
@@ -34,7 +34,7 @@ structure XMSSAggregateStatement where
 
 /-- How to check one signature. -/
 inductive XMSSSignatureCheck where
-  /-- Check leanVM's leanXMSS scheme with EthLib's Keccak-256. -/
+  /-- Run leanVM's leanXMSS verifier. -/
   | leanVM
   /-- Reject leanXMSS signatures when only BLS is enabled. -/
   | rejectAll
@@ -62,7 +62,7 @@ def XMSSChecks.verify (checks : XMSSChecks) (key : XMSSPubkey) (message : Bytes4
   | .rejectAll => false
   | .acceptAll => true
 
-/-- Check each signature against leanVM's scheme and use the given check for aggregate proofs. -/
+/-- Use leanVM for each signature and the given check for aggregate proofs. -/
 def XMSSChecks.leanVM (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool) :
     XMSSChecks where
   signatures := .leanVM

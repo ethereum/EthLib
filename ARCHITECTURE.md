@@ -36,8 +36,7 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - Merkle trees: the binary trees of SSZ, with their proofs.
 - Ethash: the proof of work of the execution layer before Paris.
 - leanXMSS and leanSPHINCS are post-quantum hash-based signatures.
-  The leanXMSS verifier uses leanVM to read the key and signature and to fold the authentication path.
-  EthLib's Keccak-256 hashes the message input, chains and tree nodes.
+  The specification passes the bytes of each leanXMSS key, message and signature to leanVM for verification.
   The caller supplies the check of aggregate STARK proofs and the prover.
   The Python bindings pass the Lean exports a verifier, a function from `PyValue` to `Bool`.
   It calls the [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/bindings/python/README.md#aggregate) on the proof and the pairs of key and message.
@@ -628,8 +627,7 @@ It also requires leanVM's `spec` package, for its definitions of the post-quantu
 The `formal` package of lean-sphincs is required as well: its `Scheme/Spec.lean` defines the leanSPHINCS that EIP-8141 names in its section "Protocol Verifiers".
 Only the properties and the models may import these packages, or Batteries, with two exceptions.
 The export `EthLib/Execution/Exports/LeanSphincs.lean` imports lean-sphincs, so that the bindings run the leanSPHINCS verification of EIP-8141.
-Lean callers and the bindings use the same leanXMSS verifier in `EthLib/Cryptography/Xmss/Verify.lean`.
-The theorem `verify_eq_leanVM` in `EthLib/Cryptography/Proofs/Xmss/LeanVM.lean` proves that it agrees with leanVM's specification on all inputs.
+The specification `EthLib/Cryptography/Xmss/Verify.lean` imports leanVM's leanXMSS verifier, so the bindings and Lean callers use the same verification.
 Only the proofs use leanVM's `common` package, for its codec laws and its proofs about Keccak.
 The two direct leanVM dependencies must come from the same commit.
 Lake still downloads these packages for a project that requires EthLib, because a requirement holds for the whole package.
