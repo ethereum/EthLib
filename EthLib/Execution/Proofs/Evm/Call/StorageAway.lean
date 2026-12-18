@@ -498,10 +498,12 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     have hat : evm.message.currentTarget ≠ address := by
       rw [run.message_eq]
       exact htarget
-    rcases kept with hk | hk
+    rcases kept with hk | hk | ⟨codeHash, hk⟩
     · rw [hk]
       exact .refl _ _
     · exact .of_sameOutside (sameOutside_setCode hk) (by simpa using Ne.symm hat)
+    · rw [hk]
+      exact .of_sameOutside (sameOutside_adoptCode _ _ codeHash) (by simpa using Ne.symm hat)
 
 variable [LawfulGasMeter Meter]
 

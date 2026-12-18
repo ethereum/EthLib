@@ -195,12 +195,16 @@ theorem readsLe_prepareCreation {tx tx' : TransactionState} {address : Address}
 /-- A successful deposit of code keeps every read of the frame that ends the init code. -/
 theorem readsLe_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
     (h : depositCode fork snapshot evm = .ok after) : evm.state.ReadsLe after.state := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs | ⟨codeHash, hpending, hs⟩
   · rw [hs]
     exact ⟨fun _ h => h, fun _ _ h => h⟩
   · rw [hs]
     exact .refl _
   · exact readsLe_setCode hs
+  -- Clearing a pending code hash keeps the reads.
+  · have := readsLe_adoptCode evm.state evm.message.currentTarget codeHash
+    rw [hs]
+    exact ⟨this.accountReads, this.storageReads⟩
 
 /-- Every successful call and creation keeps every read of the state it is sent from.
 

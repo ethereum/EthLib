@@ -707,7 +707,7 @@ private theorem setselfdelegateOpStep_keeps {op : Op}
       | error e => rfl
       | ok code =>
         dsimp only
-        by_cases hd : (!isDelegation fork code) = true
+        by_cases hd : (!(e2.message.creating && code.isEmpty) && !isDelegation fork code) = true
         · simp only [hd, ite_true]
           rfl
         simp only [hd, Bool.false_eq_true, ↓reduceIte]
@@ -717,8 +717,9 @@ private theorem setselfdelegateOpStep_keeps {op : Op}
         simp only [hz, ↓reduceIte]
         -- The write reads only the state, and the end of the frame keeps the substate.
         rw [chargeGas_prepend]
-        cases chargeGas e2 (selfDelegateWriteGas e2.state e2.message.currentTarget code
-          (ecdsaDisabledIndicator (Base.toAddressMasked word))) <;> rfl
+        cases chargeGas e2 (if e2.message.creating then 0 else
+          selfDelegateWriteGas e2.state e2.message.currentTarget code
+            (ecdsaDisabledIndicator (Base.toAddressMasked word))) <;> rfl
 
 /-- Each instruction of a frame transaction keeps the logs in front. -/
 private theorem frameStep_keeps {op : Op}
@@ -1090,13 +1091,37 @@ private theorem runPrecompile_prepend (logs : Array Blocks.Log) (address : Nat)
               <;> rfl
         · rfl
 
+/-- The deposit of an indicator keeps the logs in front. -/
+private theorem depositIndicator_prepend (logs : Array Blocks.Log) (snapshot : TransactionState)
+    (evm : Evm fork Meter) (codeHash : Base.Hash32) :
+    depositIndicator fork snapshot (evm.prependSimulatedLogs logs) codeHash =
+      (depositIndicator fork snapshot evm codeHash).prependSimulatedLogs logs := by
+  unfold depositIndicator
+  simp only [prepend_proj]
+  split
+  · rfl
+  · split <;> rfl
+
 /-- The deposit of the code keeps the logs in front. -/
 private theorem depositCode_prepend (logs : Array Blocks.Log) (snapshot : TransactionState)
     (evm : Evm fork Meter) :
     depositCode fork snapshot (evm.prependSimulatedLogs logs) =
       (·.prependSimulatedLogs logs) <$> depositCode fork snapshot evm := by
-  simp only [depositCode]
-  prepend_free [Base.ok_bind]
+  have hp : pendingIndicator fork (evm.prependSimulatedLogs logs) = pendingIndicator fork evm :=
+    rfl
+  unfold depositCode
+  rw [hp]
+  cases pendingIndicator fork evm with
+  | none =>
+    dsimp only
+    prepend_free [Base.ok_bind]
+  | some codeHash =>
+    by_cases he : evm.error.isSome = true
+    · simp only [prepend_proj, he, ite_true]
+      rfl
+    · simp only [prepend_proj, he, Bool.false_eq_true, ite_false]
+      rw [depositIndicator_prepend]
+      rfl
 
 /-- A call that starts with `logs` in front of its simulated logs ends with them in front.
 

@@ -417,7 +417,7 @@ theorem createsFresh_depositCode {state prepared : TransactionState} {address : 
   refine ⟨hn, hpar, fun x hx => hc ▸ h.created x hx, fun x hx hnot => h.fresh x (hc ▸ hx) hnot,
     fun x hx hcode => ?_, fun x hx hcode => ?_⟩
   · rw [hc] at hx
-    rcases (depositCode_cases hd).2.2 with hs | hs | hs
+    rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
     · rw [hs]
       unfold TransactionState.getAccount
       rw [TransactionState.getAccountOptional_restoreTxState h.parent]
@@ -433,7 +433,18 @@ theorem createsFresh_depositCode {state prepared : TransactionState} {address : 
       unfold TransactionState.getAccount
       rw [(TransactionState.getAccount_setCode hs).2 x hne]
       exact h.code x hx hcode
-  · rcases (depositCode_cases hd).2.2 with hs | hs | hs
+    -- So does the deposit of an indicator.
+    · have hne : x ≠ evm.message.currentTarget := by
+        rintro rfl
+        apply hx
+        rw [htarget]
+        exact hm.created _ ((prepareCreation_eq hp).1 ▸ Std.ExtTreeSet.mem_insert_self)
+      rw [hs]
+      unfold TransactionState.getAccount
+      rw [TransactionState.getAccountOptional_clearPendingCode,
+        TransactionState.getAccountOptional_adoptCode_of_ne _ _ hne]
+      exact h.code x hx hcode
+  · rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
     · rw [hs] at hcode
       unfold TransactionState.getAccount at hcode
       rw [TransactionState.getAccountOptional_restoreTxState h.parent] at hcode
@@ -446,6 +457,15 @@ theorem createsFresh_depositCode {state prepared : TransactionState} {address : 
         exact hx
       unfold TransactionState.getAccount at hcode
       rw [(TransactionState.getAccount_setCode hs).2 x hne] at hcode
+      exact h.kept x hx hcode
+    -- So does the deposit of an indicator.
+    · have hne : x ≠ evm.message.currentTarget := by
+        rw [htarget]
+        exact hx
+      rw [hs] at hcode
+      unfold TransactionState.getAccount at hcode
+      rw [TransactionState.getAccountOptional_clearPendingCode,
+        TransactionState.getAccountOptional_adoptCode_of_ne _ _ hne] at hcode
       exact h.kept x hx hcode
 
 /-- The frame that resumes after a message creates only fresh accounts from the frame that sends it.

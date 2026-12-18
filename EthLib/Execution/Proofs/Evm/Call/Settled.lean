@@ -364,12 +364,15 @@ private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat
       have h2 := hn message.currentTarget
       rw [hm]
       omega
-    rcases (depositCode_cases hdep).2.2 with hst | hst | hst
+    rcases (depositCode_cases hdep).2.2 with hst | hst | hst | ⟨codeHash, -, hst⟩
     · rw [hst]
       exact settledLe_restoreTxState hpar
     · rw [hst]
       exact (settledLe_prepareCreation hprep).trans hs
     · exact ((settledLe_prepareCreation hprep).trans hs).trans (settledLe_setCode hnonce hst)
+    · rw [hst]
+      exact ((settledLe_prepareCreation hprep).trans hs).trans
+        (settledLe_adoptCode _ _ codeHash fun hf => .inl (hnonce hf))
 
 /-- A call that returns a frame keeps every settled account, whether or not the frame fails. -/
 theorem settledLe_processMessage [LawfulGasMeter Meter] {message : Message fork}

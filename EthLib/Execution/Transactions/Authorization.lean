@@ -77,7 +77,7 @@ Its code is empty or an indicator of EIP-7702, and its nonce is the nonce of the
 
 From Hegotá, an authority whose code is an indicator of [EIP-7851][eip7851] is skipped.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#validation
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#validation
 -/
 def authorityAccepts (state : TransactionState) (authority : Address) (auth : Authorization) :
     Except StateError Bool := do

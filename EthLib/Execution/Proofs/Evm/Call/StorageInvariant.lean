@@ -680,7 +680,7 @@ theorem goodAt_depositCode (hyp : CodeHyp code) {message : Message fork}
     (hd : depositCode fork state evm = .ok after) : GoodAt address code Inv after.state := by
   -- A deposit after an error rolls the state back.
   by_cases herr : evm.error = none
-  · rcases (depositCode_cases hd).2.2 with hs | hs | hs
+  · rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
     · rw [hs]
       exact good.of_keepsAt (keepsAt_restoreTxState hparent)
     · rw [hs]
@@ -692,6 +692,9 @@ theorem goodAt_depositCode (hyp : CodeHyp code) {message : Message fork}
       have hout := apart evm (run.reaches_of_call selected plain herr)
       rw [hmessage] at hs
       exact hgood.of_keepsAt (keepsAt_setCode hyp hs (Ne.symm hne) hout)
+    -- An indicator is deposited by its hash, at another address.
+    · rw [hs, hmessage]
+      exact hgood.of_keepsAt (keepsAt_adoptCode (Ne.symm hne))
   · have hs : after.state = evm.state.restoreTxState state := by
       unfold depositCode at hd
       have hsome : evm.error.isSome = true := Option.isSome_iff_ne_none.mpr herr
@@ -782,10 +785,11 @@ theorem goodAt_processMessage_induction (hyp : CodeHyp code)
     obtain ⟨hmessage, hp', ⟨log, run⟩, hgood⟩ := hm
     have hparent : evm.state.parent = state.parent := hp'.trans (parent_prepareCreation hp)
     refine ⟨(parent_depositCode hd).trans hparent, ?_, fun hs apart hcode good hne => ?_⟩
-    · rcases (depositCode_cases hd).2.2 with rolled | kept | coded
+    · rcases (depositCode_cases hd).2.2 with rolled | kept | coded | ⟨codeHash, -, adopted⟩
       · exact ⟨_, .createRollback hp run hd rolled hparent⟩
       · exact ⟨_, .createKeep hp run hd (.inl kept)⟩
-      · exact ⟨_, .createKeep hp run hd (.inr coded)⟩
+      · exact ⟨_, .createKeep hp run hd (.inr (.inl coded))⟩
+      · exact ⟨_, .createKeep hp run hd (.inr (.inr ⟨codeHash, adopted⟩))⟩
     have runApart : NoCollision code (.call message prepared substate meter) :=
       fun r hr => apart r (.create hp hr)
     exact goodAt_depositCode hyp run hmessage hparent runApart hcode hne good

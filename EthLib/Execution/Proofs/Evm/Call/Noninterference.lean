@@ -709,7 +709,8 @@ private def createRest (value : Base.U256) (initCode : ByteArray) (current addre
         depth := evm.message.depth + 1
         shouldTransferValue := true
         isStatic := false
-        disablePrecompiles := false }
+        disablePrecompiles := false
+        creating := true }
     .ok (.child evm message (resumeCreate fork evm newAccount address))
   else do
     let evm ← pushWord (refillStateGas evm newAccount) 0

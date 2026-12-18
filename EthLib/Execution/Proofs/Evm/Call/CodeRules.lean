@@ -20,7 +20,7 @@ From Hegotá, it may also be such an indicator.
 [eip170]: https://eips.ethereum.org/EIPS/eip-170#specification
 [eip3541]: https://eips.ethereum.org/EIPS/eip-3541#specification
 [eip7954]: https://eips.ethereum.org/EIPS/eip-7954#specification
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 -/
 
 @[expose] public section
@@ -201,17 +201,32 @@ private theorem codeWrites_prepareCreation {state prepared : TransactionState}
 
 /-- A deposit of code puts back the state before the creation, keeps the state, or writes code.
 
-It writes only an output that meets the rules of its fork. -/
+It writes only an output that meets the rules of its fork.
+
+From Hegotá, it may instead point the account to a pending indicator, and write no code. -/
 theorem depositCode_cases_rules {snapshot : TransactionState}
+    -- The deposit succeeded.
     {evm after : Evm fork Meter} (h : depositCode fork snapshot evm = .ok after) :
+    -- The state is the snapshot restored, or the state of the init code.
     after.state = evm.state.restoreTxState snapshot ∨ after.state = evm.state ∨
+      -- Or the output meets the code rules and is written as code.
       (CodeRules fork evm.output ∧
-        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) := by
+        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) ∨
+      -- Or the account takes the pending indicator, which is then cleared.
+      ∃ codeHash, pendingIndicator fork evm = some codeHash ∧
+        after.state = (evm.state.adoptCode evm.message.currentTarget codeHash).clearPendingCode
+          evm.message.currentTarget := by
   unfold depositCode at h
   dsimp only at h
   split at h
   · cases h
     exact .inl rfl
+  split at h
+  · rename_i codeHash hp
+    cases h
+    rcases (depositIndicator_cases snapshot evm codeHash).2.2 with hs | hs
+    · exact .inl hs
+    · exact .inr (.inr (.inr ⟨codeHash, hp, hs⟩))
   split at h
   · cases h
     exact .inl rfl
@@ -231,8 +246,8 @@ theorem depositCode_cases_rules {snapshot : TransactionState}
   rename_i hcap
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  refine .inr (.inr ⟨⟨fun cap hm => ?_, fun hl hb => hprefix ⟨hl, hb⟩⟩,
-    Base.mapError_ok_iff.mp hst⟩)
+  refine .inr (.inr (.inl ⟨⟨fun cap hm => ?_, fun hl hb => hprefix ⟨hl, hb⟩⟩,
+    Base.mapError_ok_iff.mp hst⟩))
   rw [hm] at hcap
   simpa using hcap
 
@@ -245,13 +260,16 @@ private theorem keepsCodeRules_depositCode {state prepared : TransactionState}
     KeepsCodeRules (MessageCodeRules fork) state after.state := by
   have hprep : KeepsCodeRules (MessageCodeRules fork) state prepared :=
     .of_codeWrites (codeWrites_prepareCreation hp)
-  rcases depositCode_cases_rules hd with hs | hs | ⟨hrules, hs⟩
+  rcases depositCode_cases_rules hd with hs | hs | ⟨hrules, hs⟩ | ⟨codeHash, -, hs⟩
   · rw [hs]
     exact .of_codeWrites (sameWrites_restoreTxState evm.state state).codeWrites
   · rw [hs]
     exact hprep.trans hk
   -- A message writes code only when a creation deploys it, and the deposit checks the rules first.
   · exact (hprep.trans hk).trans (.setCode (.inl hrules) hs)
+  -- An indicator is deposited by its hash, which writes no code.
+  · rw [hs]
+    exact (hprep.trans hk).trans (.of_codeWrites (codeWrites_adoptCode _ _ _))
 
 /-- By induction on gas, calls and creations keep the rules of the written codes. -/
 private theorem keepsCodeRules_induction [LawfulGasMeter Meter] (n : Nat) :

@@ -182,7 +182,9 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
             depth := evm.message.depth + 1
             shouldTransferValue := true
             isStatic := false
-            disablePrecompiles := false }
+            disablePrecompiles := false
+            -- The init code runs for the account that it creates.
+            creating := true }
         .ok (finish (.child evm message (resumeCreate fork evm newAccount address)) none)
       else do
         -- A collision keeps the grant used and pushes 0.

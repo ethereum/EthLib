@@ -263,13 +263,17 @@ The first case is a creation that fails, and rolls back to the snapshot. -/
 theorem supply_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
     (hp : evm.state.parent = snapshot.parent) (h : depositCode fork snapshot evm = .ok after) :
     after.state.supply = snapshot.supply ∨ after.state.supply = evm.state.supply := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs | ⟨codeHash, hpending, hs⟩
   · rw [hs]
     exact .inl (TransactionState.supply_restoreTxState hp)
   · rw [hs]
     exact .inr rfl
   -- A new code keeps the supply.
   · exact .inr (TransactionState.supply_setCode hs)
+  -- So does an indicator, and clearing its pending code hash.
+  · have := TransactionState.supply_adoptCode evm.state evm.message.currentTarget codeHash
+    rw [hs]
+    exact .inr this
 
 /-- A successful deposit of code keeps or lowers the supply of the state before the creation.
 

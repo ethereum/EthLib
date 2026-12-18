@@ -230,12 +230,17 @@ theorem RunBurns.getTransientStorage_eq_of_away {start : BurnStart fork Meter}
     have hstart : prepared.getTransientStorage address key =
         state.getTransientStorage address key := by
       simp [getTransientStorage, hprep]
-    rcases kept with hk | hk
+    rcases kept with hk | hk | ⟨codeHash, hk⟩
     · rw [hk]
       exact hrun.trans hstart
     · have hcode : after.state.getTransientStorage address key =
           evm.state.getTransientStorage address key := by
         simp [getTransientStorage, transientStorage_setCode hk]
+      exact hcode.trans (hrun.trans hstart)
+    · have hcode : after.state.getTransientStorage address key =
+          evm.state.getTransientStorage address key := by
+        rw [hk]
+        simp [getTransientStorage, TransactionState.clearPendingCode]
       exact hcode.trans (hrun.trans hstart)
 
 /-- Every frame reached by a run away from `address` keeps the transient storage of `address`.

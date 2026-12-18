@@ -285,6 +285,10 @@ structure Message (fork : Fork) where
   disablePrecompiles : Bool
   /-- Whether CALLCODE sends the message, so that its value stays with the current account. -/
   isCallCode : Bool := false
+  /-- Whether the current account is being created: the frame runs its init code.
+
+  So is a frame that DELEGATECALL or CALLCODE enters from such a frame, by EIP-7851. -/
+  creating : Bool := false
 
 /-- What a transaction accrues as its code runs, and acts on once the code ends. -/
 structure Substate where

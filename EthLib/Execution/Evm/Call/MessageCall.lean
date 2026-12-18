@@ -327,20 +327,84 @@ theorem gasHeld_chargeCodeDeposit_le [LawfulGasMeter Meter] {meter after : Meter
       (Nat.le_trans (Nat.le_add_right _ _) (LawfulGasMeter.gasHeld_charge h1))
   · exact Nat.le_trans (Nat.le_add_right _ _) (LawfulGasMeter.gasHeld_charge h)
 
+/-- The code hash that SETSELFDELEGATE left pending for the account of a creation, from Hegotá.
+
+[EIP-7851][eip7851] has the creation deposit it in place of the output of the init code.
+
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
+-/
+def pendingIndicator (fork : Fork) (evm : Evm fork Meter) : Option Base.Hash32 :=
+  -- Before Hegotá, no code hash is pending.
+  if fork ≥ .hegota then evm.state.pendingCode[evm.message.currentTarget]? else none
+
+/-- The frame that ends a creation whose init code succeeded with an indicator pending, by hash.
+
+It deploys the indicator, which SETSELFDELEGATE stored, or fails as a deposit fails.
+
+[EIP-7851][eip7851] defines that deposit.
+
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
+-/
+def depositIndicator (fork : Fork) (snapshot : TransactionState) (evm : Evm fork Meter)
+    (codeHash : Base.Hash32) : Evm fork Meter :=
+  -- A failed deposit puts back the state from before the creation, and leaves no gas.
+  --
+  -- From Byzantium the output becomes empty; Hegotá is later, so it is empty.
+  let fail (error : EvmError) : Evm fork Meter :=
+    { evm with
+      state := evm.state.restoreTxState snapshot
+      gas := GasMeter.exhaust evm.gas
+      output := .empty
+      error := some error }
+  -- Init code that returns data fails, as when its code is invalid.
+  if !evm.output.isEmpty then fail .selfDelegateWithOutput
+  else
+    -- The deposit of the 23 bytes of the indicator, which starts with `0xef`.
+    match chargeCodeDeposit fork evm.gas DELEGATION_SIZE with
+    | .error e => fail e
+    | .ok gas =>
+      -- The account points to the indicator, as the end of a top-level frame would point it.
+      --
+      -- The indicator is then no longer pending.
+      let target := evm.message.currentTarget
+      { evm with gas, state := (evm.state.adoptCode target codeHash).clearPendingCode target }
+
+/-- The deposit of an indicator leaves no more gas than the init code left. -/
+theorem gasHeld_depositIndicator_le [LawfulGasMeter Meter] (snapshot : TransactionState)
+    (evm : Evm fork Meter) (codeHash : Base.Hash32) :
+    GasMeter.gasHeld (depositIndicator fork snapshot evm codeHash).gas ≤
+      GasMeter.gasHeld evm.gas := by
+  have exhausted := LawfulGasMeter.gasHeld_exhaust evm.gas
+  unfold depositIndicator
+  dsimp only
+  split
+  · dsimp only
+    omega
+  · split
+    · dsimp only
+      omega
+    · rename_i hc
+      exact gasHeld_chargeCodeDeposit_le hc
+
 /-- The frame that ends a creation, from the frame `evm` that ends its init code.
 
 A creation that fails puts back the state `snapshot` from before it.
 
 A creation whose init code succeeds pays for the output and deploys it as code.
 
-When it cannot, it fails with no gas left, and from Byzantium with no output.
+From Hegotá, a pending indicator is deployed instead, and the output must be empty.
 
+When it cannot, it fails with no gas left, and from Byzantium with no output.
 -/
 def depositCode (fork : Fork) (snapshot : TransactionState) (evm : Evm fork Meter) :
     Except EvmError (Evm fork Meter) :=
   -- An init code that failed puts back the state from before the creation.
   if evm.error.isSome then .ok { evm with state := evm.state.restoreTxState snapshot }
   else
+    -- From Hegotá, an indicator pending for the account replaces the output, by EIP-7851.
+    match pendingIndicator fork evm with
+    | some codeHash => .ok (depositIndicator fork snapshot evm codeHash)
+    | none =>
     -- The code is the output of the init code.
     let code := evm.output
     -- A failed deposit puts back the state from before the creation, and leaves no gas.
@@ -388,6 +452,9 @@ theorem gasHeld_depositCode_le [LawfulGasMeter Meter] {snapshot : TransactionSta
   split at h
   · cases h
     exact Nat.le_refl _
+  split at h
+  · cases h
+    exact gasHeld_depositIndicator_le snapshot evm _
   split at h
   · cases h
     dsimp only

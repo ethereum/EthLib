@@ -111,11 +111,13 @@ theorem parent_runFrame [LawfulGasMeter Meter] {bound : Nat}
 theorem parent_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
     (h : depositCode fork snapshot evm = .ok after) :
     after.state.parent = evm.state.parent := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs | ⟨codeHash, hpending, hs⟩
   · rw [hs]
     rfl
   · rw [hs]
   · exact TransactionState.parent_setCode hs
+  · rw [hs]
+    exact TransactionState.parent_adoptCode _ _ _
 
 /-- The state that a message starts its frame from has the block of the state it is sent from. -/
 theorem parent_startState (message : Message fork) (state : TransactionState) :

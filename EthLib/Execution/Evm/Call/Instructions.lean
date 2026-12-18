@@ -309,7 +309,9 @@ def callMessage (kind : CallKind) (call : CallOperands) (callee : Callee) (subCa
     -- The message runs no precompile when its code is that of a delegate.
     disablePrecompiles := callee.delegated
     -- CALLCODE moves the value from the current account to itself.
-    isCallCode := kind == .callcode }
+    isCallCode := kind == .callcode
+    -- EIP-7851: DELEGATECALL and CALLCODE keep the current account, and whether it is created.
+    creating := (kind == .delegatecall || kind == .callcode) && evm.message.creating }
 
 /-- Finish a call that has paid and pass the reservoir and outcome to `result`. -/
 @[inline] def finishCallUsing {α : Type}

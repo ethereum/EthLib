@@ -22,7 +22,7 @@ That is an assumption on Keccak-256: it fails only for an explicit collision.
 
 [EIP-7851][eip7851] makes a disabled key final.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#specification
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#specification
 -/
 
 @[expose] public section
@@ -249,7 +249,7 @@ private theorem indicatorsStored_depositCode {message : Message fork}
   have rolled : IndicatorsStored (evm.state.restoreTxState state) :=
     indicatorsStored_of_getCode (TransactionState.getCode_restoreTxState hparent) stored
   by_cases herr : evm.error = none
-  · rcases (depositCode_cases hd).2.2 with hs | hs | hs
+  · rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
     · rw [hs]
       exact rolled
     · rw [hs]
@@ -275,6 +275,11 @@ private theorem indicatorsStored_depositCode {message : Message fork}
           exact isEcdsaDisabledDelegation_ecdsaDisabledIndicator delegate
       · rw [TransactionState.getCode_setCode_of_ne hs hk] at hc
         exact hstored delegate code hc
+    -- The deposit of an indicator stores no code.
+    · rw [hs]
+      intro delegate code hc
+      exact hstored delegate code
+        ((EthLib.Execution.Transactions.getCode_adoptCode _ _ _ _).symm.trans hc)
   · have hs : after.state = evm.state.restoreTxState state := by
       unfold depositCode at hd
       have hsome : evm.error.isSome = true := Option.isSome_iff_ne_none.mpr herr
@@ -344,10 +349,11 @@ private theorem indicatorsStored_induction (n : Nat) :
     obtain ⟨-, hp', ⟨log, run⟩, hstored⟩ := hm
     have hparent : evm.state.parent = state.parent := hp'.trans (parent_prepareCreation hp)
     refine ⟨(parent_depositCode hd).trans hparent, ?_, fun apart hcode stored => ?_⟩
-    · rcases (depositCode_cases hd).2.2 with rolled | kept | coded
+    · rcases (depositCode_cases hd).2.2 with rolled | kept | coded | ⟨codeHash, -, adopted⟩
       · exact ⟨_, .createRollback hp run hd rolled hparent⟩
       · exact ⟨_, .createKeep hp run hd (.inl kept)⟩
-      · exact ⟨_, .createKeep hp run hd (.inr coded)⟩
+      · exact ⟨_, .createKeep hp run hd (.inr (.inl coded))⟩
+      · exact ⟨_, .createKeep hp run hd (.inr (.inr ⟨codeHash, adopted⟩))⟩
     have runApart : OutputsApart (.call message prepared substate meter) :=
       fun r hr => apart r (.create hp hr)
     exact indicatorsStored_depositCode run hparent runApart hcode stored

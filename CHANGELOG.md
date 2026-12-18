@@ -5421,6 +5421,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Hegotá on the PQ branch, SETSELFDELEGATE runs in init code and the creation deposits the indicator, by [EIP-7851 at 870c91f2](https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate) ([#6707](https://github.com/ethereum/EthLib/pull/6707), closes [#6684](https://github.com/ethereum/EthLib/issues/6684)).
+  The instruction halted in an account under construction.
+  It now costs 100 gas there, as in a frame that init code enters with DELEGATECALL or CALLCODE, and records a pending indicator.
+  When the init code succeeds with empty output, the creation charges a 23-byte code deposit and points the account to the indicator, which EIP-3541 does not reject.
+  Init code that returns data while an indicator is pending fails with the new error `selfDelegateWithOutput`.
+  In Lean, `Message` has the new field `creating`, and `depositCode_cases` (`Execution/Proofs/Evm/Call/MessageCall.lean`) has a fourth case for the deposit of an indicator.
+  `setselfdelegateStep_eq_ok` and the `selfDelegate` field of `FrameStepRules` allow a frame that is creating its account, whose code is empty.
+  `depositCode_cases_rules` (`Execution/Proofs/Evm/Call/CodeRules.lean`) has the same fourth case, and the `createKeep` rule of `RunBurns` (`Execution/Proofs/Evm/Call/BurnRun.lean`) accepts it.
+  `depositCode_of_prefix`, `depositCode_of_maxCodeSize_lt` and `depositCode_of_chargeCodeDeposit_ok` (`Execution/Proofs/Evm/Logic/Deposit.lean`) assume that no indicator is pending.
+  `depositCode_of_pendingIndicator` and `depositIndicator_of_output` (new, same file) state the deposit of an indicator and its failure on returned data.
+
 - In Lean and Python on the PQ branch, a proof frame of EIP-8141 starts with a claim that carries its lengths, `k ‖ m ‖ key ‖ msg`, in place of a fixed 64-byte key and message ([#6703](https://github.com/ethereum/EthLib/pull/6703), closes [#6685](https://github.com/ethereum/EthLib/issues/6685), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Both lengths run from 32 to 64 bytes, the data holds every byte of the claim and the key is not zero.
   The new error `proofClaimLengths` reports lengths out of range.

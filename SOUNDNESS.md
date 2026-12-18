@@ -4443,7 +4443,7 @@ The export decodes every frame first, so the table does not check the size of th
 The eth capability lists the checks on a transaction that a peer sends: a known type, a valid signature, a gas limit that covers the intrinsic gas, a sender that holds the cost, and a nonce at least the sender's ([`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transaction-encoding-and-validity)).
 `admitToPool` (`Execution/Network/Pool.lean`) runs these checks and returns the sender that the signature names.
 From Hegotá it also reads the raw code of that sender.
-[EIP-7851, Validation](https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#validation) makes the pool reject an ECDSA-authenticated transaction if that code is exactly 23 bytes and starts with `0xef0101` (`admitToPool_eq_of_getCode`).
+[EIP-7851, Validation](https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#validation) makes the pool reject an ECDSA-authenticated transaction if that code is exactly 23 bytes and starts with `0xef0101` (`admitToPool_eq_of_getCode`).
 If the earlier checks pass and the state lacks the code, the pool reports the missing code hash (`admitToPool_eq_missingCode`).
 Unlike the check of a block, the pool refuses no other code of the sender.
 This check covers admission only.

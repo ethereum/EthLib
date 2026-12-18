@@ -28,7 +28,8 @@ open EthLib.Execution.Transactions (HasCodes HasPreCodes PendingCodesValid hasCo
   hasPreCodes_touchAccount pendingCodesValid_modifyState
   pendingCodesValid_moveEther pendingCodesValid_of_codes pendingCodesValid_restoreTxState
   pendingCodesValid_setCode pendingCodesValid_setStorage
-  pendingCodesValid_touchAccount)
+  pendingCodesValid_touchAccount hasCodes_adoptCode hasPreCodes_adoptCode
+  pendingCodesValid_adoptCode pendingCodesValid_clearPendingCode)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -297,12 +298,19 @@ theorem processMessage_hasCodes [LawfulGasMeter Meter] (n : Nat) :
       obtain ⟨codes, preCodes, valid⟩ := hasCodes_prepareCreation hp
       have ran : CodesKept fork state _ :=
         (codesKept_of (parent_prepareCreation hp) codes preCodes valid).trans hm
-      rcases (depositCode_cases hd).2.2 with hs | hs | hs
+      rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, hpending, hs⟩
       · exact hasCodes_rollback (.inl hs) ran
       · exact hasCodes_rollback (.inr hs) ran
       -- A creation stores its code under the hash that the account receives.
       · exact ran.trans (codesKept_of (TransactionState.parent_setCode hs) (hasCodes_setCode hs)
-          (hasPreCodes_setCode hs) (pendingCodesValid_setCode hs)))
+          (hasPreCodes_setCode hs) (pendingCodesValid_setCode hs))
+      -- An indicator that is pending is stored, and clearing it keeps the others valid.
+      · rw [hs]
+        obtain ⟨hf, hp⟩ := pendingIndicator_eq_some hpending
+        exact ran.trans ⟨TransactionState.parent_adoptCode _ _ _,
+          fun codes valid => hasCodes_adoptCode codes ((valid hf) _ _ hp).2,
+          hasPreCodes_adoptCode,
+          fun valid => pendingCodesValid_clearPendingCode _ (pendingCodesValid_adoptCode valid)⟩)
     (fun h => h) n
 
 /-- A successful call keeps the code of each account available.

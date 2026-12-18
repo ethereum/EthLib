@@ -766,6 +766,10 @@ private theorem depositCode_slots {snapshot : TransactionState}
         (evm.error ≠ none ∧ after.gas = evm.gas ∨ after.gas = evm.gas.halt)) ∨
       (after.state = evm.state ∧ after.gas = evm.gas) ∨
       (evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∧
+        evm.gas.stateGasUsed ≤ after.gas.stateGasUsed) ∨
+      (∃ codeHash, after.state =
+          (evm.state.adoptCode evm.message.currentTarget codeHash).clearPendingCode
+            evm.message.currentTarget ∧
         evm.gas.stateGasUsed ≤ after.gas.stateGasUsed) := by
   unfold depositCode at h
   dsimp only at h
@@ -773,6 +777,14 @@ private theorem depositCode_slots {snapshot : TransactionState}
   · rename_i hs
     cases h
     exact .inl ⟨rfl, .inl ⟨Option.isSome_iff_ne_none.mp hs, rfl⟩⟩
+  split at h
+  · -- A deposit of an indicator fails and halts, or charges state gas and points the account to it.
+    cases h
+    rcases depositIndicator_eq _ evm _ with ⟨_, -, he⟩ | ⟨-, _, hc, he⟩
+    · rw [he]
+      exact .inl ⟨rfl, .inr rfl⟩
+    · rw [he]
+      exact .inr (.inr (.inr ⟨_, rfl, stateGasUsed_le_chargeCodeDeposit hc⟩))
   split at h
   · cases h
     exact .inl ⟨rfl, .inr rfl⟩
@@ -790,7 +802,7 @@ private theorem depositCode_slots {snapshot : TransactionState}
     exact .inl ⟨rfl, .inr rfl⟩
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  exact .inr (.inr ⟨Base.mapError_ok_iff.mp hst, stateGasUsed_le_chargeCodeDeposit hc⟩)
+  exact .inr (.inr (.inl ⟨Base.mapError_ok_iff.mp hst, stateGasUsed_le_chargeCodeDeposit hc⟩))
 
 /-- From Glamsterdam, a creation ends as it should, once its init code ends as a call does. -/
 private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message : Message fork}
@@ -836,7 +848,7 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
     rw [← hother address hne]
     exact hcodeM address hcd
   simp only [Int.mul_sub] at hprep hfloor
-  rcases depositCode_slots hd with ⟨hs, hg⟩ | ⟨hs, hg⟩ | ⟨hs, hg⟩
+  rcases depositCode_slots hd with ⟨hs, hg⟩ | ⟨hs, hg⟩ | ⟨hs, hg⟩ | ⟨codeHash, hs, hg⟩
   · -- A failed creation puts back the state, and its meter is rolled back.
     have hres := keepsStuck_restoreTxState pevm cevm.1 cevm.2
     have hcard := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
@@ -883,6 +895,36 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
       have hacc : after.state.getAccount address = evm.state.getAccount address := by
         unfold TransactionState.getAccount
         rw [(TransactionState.getAccount_setCode hs).2 address (by rw [htarget]; exact hne)]
+      rwa [hacc] at hcd
+    · intro view hv hf hkeys _ hn hcs
+      have hne : view.env.tx.sender ≠ message.currentTarget := fun heq => hnc (heq ▸ .inl hn)
+      exact (hsenderE view hv hf hkeys trivial).trans (hset _ hne) hn hcs
+  · -- An indicator goes to the address the same way, and its deposit charges state gas too.
+    have htarget : evm.message.currentTarget = message.currentTarget := by rw [hmsg]
+    have hset : ∀ address, address ≠ message.currentTarget →
+        KeepsStuck address evm.state after.state := fun address hne => by
+      rw [hs]
+      exact keepsStuck_adoptCode _ (by rw [htarget]; exact hne)
+    have hfresh : nonceOrCodeFreshSlots after.state = nonceOrCodeFreshSlots evm.state := by
+      rw [hs]
+      exact nonceOrCodeSlots_adoptCode_of slotsOf_freshSlots (.inl hnonce_evm) (.inr hnonce_evm)
+    have hcreated : after.state.createdAccounts = evm.state.createdAccounts := by
+      rw [hs]
+      exact TransactionState.createdAccounts_adoptCode _ _ _
+    have hcard := counted_le_of (txEnv := message.txEnv) (here := message.currentTarget)
+      (here' := message.currentTarget) hfresh
+      (stuckFreshSlots_subset_of fun _ _ _ _ hne => ⟨hne, hset _ (Ne.symm hne)⟩)
+    refine ⟨⟨kcreate, cevm.of_created hcreated⟩,
+      ⟨hmeter.1.trans hgrant, hmeter.2.1.trans hcomm, ?_⟩, fun address hne hcd => ?_, ?_⟩
+    · simp only [Int.mul_sub] at hcard ⊢
+      omega
+    · -- The deposit changes only the address of the creation.
+      apply hcodeE address hne
+      have hacc : after.state.getAccount address = evm.state.getAccount address := by
+        rw [hs]
+        unfold TransactionState.getAccount
+        rw [TransactionState.getAccountOptional_clearPendingCode,
+          TransactionState.getAccountOptional_adoptCode_of_ne _ _ (by rw [htarget]; exact hne)]
       rwa [hacc] at hcd
     · intro view hv hf hkeys _ hn hcs
       have hne : view.env.tx.sender ≠ message.currentTarget := fun heq => hnc (heq ▸ .inl hn)

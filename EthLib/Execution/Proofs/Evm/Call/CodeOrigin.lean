@@ -412,6 +412,16 @@ theorem KeepsCodeOrigin.adoptCode_of_pending {tx : TransactionState} {address ot
     · exact .inl rfl
     · exact .inr rfl
 
+/-- Clearing a pending code hash keeps the origin of the code hashes. -/
+theorem KeepsCodeOrigin.clearPendingCode (tx : TransactionState) (address : Address) :
+    KeepsCodeOrigin fork tx (tx.clearPendingCode address) :=
+  ⟨⟨fun _ h => h, fun _ _ h => h⟩, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
+    .of_sub fun other codeHash h => by
+      simp only [TransactionState.clearPendingCode, Std.ExtTreeMap.getElem?_erase] at h
+      split at h
+      · cases h
+      · exact h⟩
+
 /-- The record of an indicator of EIP-7851 as pending keeps the origin of the code hashes.
 
 The indicator is stored under its hash, so that hash is written or empty. -/
@@ -589,13 +599,17 @@ private theorem keepsCodeOrigin_depositCode {state prepared : TransactionState}
     (hk : KeepsCodeOrigin fork prepared evm.state) (hd : depositCode fork state evm = .ok after) :
     KeepsCodeOrigin fork state after.state := by
   have hprep := keepsCodeOrigin_prepareCreation hp
-  rcases (depositCode_cases hd).2.2 with hs | hs | hs
+  rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, hpending, hs⟩
   · rw [hs]
     exact .restoreTxState (hprep.readsLe.trans hk.readsLe) (hk.parent.trans hprep.parent)
   · rw [hs]
     exact hprep.trans hk
   -- A creation gives its address the hash of a code that it writes first.
   · exact (hprep.trans hk).trans (.setCode hs)
+  -- From Hegotá, or the hash of an indicator pending for it, which it then clears.
+  · rw [hs]
+    obtain ⟨hf, hp⟩ := pendingIndicator_eq_some hpending
+    exact ((hprep.trans hk).trans (.adoptCode_of_pending hf hp)).trans (.clearPendingCode _ _)
 
 /-- By induction on gas, calls and creations keep the origin of the code hashes. -/
 private theorem keepsCodeOrigin_induction [LawfulGasMeter Meter] (n : Nat) :

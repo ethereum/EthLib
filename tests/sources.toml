@@ -142,7 +142,7 @@ commit = "17e50434e1fa956e166e6904da52d7d704b8ed87"
 directories = ["bindings/python/tests/eth/frame_hashes"]
 
 # The EIP texts of the Hegotá execution rules that bindings/python/tests/transactions checks.
-# The commit holds EIP-7851 and EIP-8141 as the Lean specification cites them.
+# The commit holds EIP-8141, and the EIP-7851 values that test_eip8141.py reads.
 [repositories."ethereum/EIPs, Hegota rules"]
 commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
 
@@ -155,6 +155,11 @@ commit = "e20631d9bdb1971a07c4670519237f5477c8d6cf"
 # bindings/python/tests/transactions/test_eip8151.py checks it.
 [repositories."ethereum/EIPs, EIP-8151 base 2800"]
 commit = "aa898f9d7fb96663cb153d90f97319749a0bffa0"
+
+# The EIP-7851 text that lets init code run SETSELFDELEGATE and deposit the indicator.
+# bindings/python/tests/transactions/test_eip7851.py checks the instruction against it.
+[repositories."ethereum/EIPs, EIP-7851 initcode"]
+commit = "870c91f28b184b0d2202b796a16a3b32ec56d355"
 
 # The EIP-8141 text that defines two protocol verifiers, without P-256 at 0x81a2.
 # bindings/python/tests/transactions/test_eip8141_verifier_addresses.py checks that removal.

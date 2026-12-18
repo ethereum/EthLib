@@ -22,7 +22,7 @@ From Hegotá, no indicator of EIP-7851 may collide with it either.
 
 The instruction follows [EIP-7851][eip7851].
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 -/
 
 @[expose] public section
@@ -92,12 +92,20 @@ theorem stepRules_noPendingAt (hyp : CodeHyp code)
     s.of_keepsAt (keepsAt_incrementNonce hyp h) (pendingCode_modifyState h)
   selfDelegate hf evm delegate c hc hd _ s := by
     by_cases hat : evm.message.currentTarget = address
-    · -- The account at `address` holds `code`, which is no indicator.
+    · -- The account at `address` holds `code`, which is no indicator and is not empty.
       exfalso
       rw [hat, s.1.1, s.1.2] at hc
       cases hc
       have hnone := hyp.noDelegate fork
-      simp [delegatedAddress, hd] at hnone
+      simp only [delegatedAddress] at hnone
+      rcases hd with ⟨-, hempty⟩ | hd
+      · apply hyp.hash_ne
+        obtain ⟨data⟩ := code
+        have hsize : data.size = 0 := by simpa [ByteArray.isEmpty, ByteArray.size] using hempty
+        rw [Array.size_eq_zero_iff] at hsize
+        subst hsize
+        rfl
+      · simp [hd] at hnone
     · refine ⟨(keepsAt_selfDelegateState hyp _ delegate (indicators hf delegate) s.1).1, ?_⟩
       rw [pendingCode_selfDelegateState]
       exact getElem?_insert_eq_none hat s.2
@@ -242,7 +250,7 @@ private theorem noPendingAt_depositCode (hyp : CodeHyp code) {message : Message 
     (hd : depositCode fork state evm = .ok after) : NoPendingAt address code after.state := by
   -- A deposit after an error rolls the state back.
   by_cases herr : evm.error = none
-  · rcases (depositCode_cases hd).2.2 with e | e | e
+  · rcases (depositCode_cases hd).2.2 with e | e | e | ⟨codeHash, -, e⟩
     · rw [e]
       exact s.restoreTxState hparent
     · rw [e]
@@ -254,6 +262,17 @@ private theorem noPendingAt_depositCode (hyp : CodeHyp code) {message : Message 
       have hout := apart evm (run.reaches_of_call selected plain herr)
       rw [hmessage] at e
       exact hs.of_keepsAt (keepsAt_setCode hyp e (Ne.symm hne) hout) (pendingCode_setCode e)
+    -- An indicator goes to another address, whose pending code hash it clears.
+    · rw [e, hmessage]
+      refine ⟨(keepsAt_adoptCode (Ne.symm hne) hs.1).1, ?_⟩
+      obtain ⟨-, -, -, -, -, -, -, -, hpc⟩ :=
+        adoptCode_fields evm.state message.currentTarget codeHash
+      show ((evm.state.adoptCode message.currentTarget codeHash).pendingCode.erase
+        message.currentTarget)[address]? = none
+      rw [Std.ExtTreeMap.getElem?_erase, hpc]
+      split
+      · rfl
+      · exact hs.2
   · have e : after.state = evm.state.restoreTxState state := by
       unfold depositCode at hd
       have hsome : evm.error.isSome = true := Option.isSome_iff_ne_none.mpr herr
@@ -328,10 +347,11 @@ private theorem noPendingAt_induction (hyp : CodeHyp code)
     obtain ⟨hmessage, hp', ⟨log, run⟩, hs⟩ := hm
     have hparent : evm.state.parent = state.parent := hp'.trans (parent_prepareCreation hp)
     refine ⟨(parent_depositCode hd).trans hparent, ?_, fun apart hcode hne s => ?_⟩
-    · rcases (depositCode_cases hd).2.2 with rolled | kept | coded
+    · rcases (depositCode_cases hd).2.2 with rolled | kept | coded | ⟨codeHash, -, adopted⟩
       · exact ⟨_, .createRollback hp run hd rolled hparent⟩
       · exact ⟨_, .createKeep hp run hd (.inl kept)⟩
-      · exact ⟨_, .createKeep hp run hd (.inr coded)⟩
+      · exact ⟨_, .createKeep hp run hd (.inr (.inl coded))⟩
+      · exact ⟨_, .createKeep hp run hd (.inr (.inr ⟨codeHash, adopted⟩))⟩
     have runApart : NoCollision code (.call message prepared substate meter) :=
       fun r hr => apart r (.create hp hr)
     exact noPendingAt_depositCode hyp run hmessage hparent runApart hcode hne s

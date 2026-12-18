@@ -258,12 +258,14 @@ private theorem noncesFit_prepareCreation_depositCode {state prepared : Transact
     · exact noncesFit_incrementNonce h0 (Nat.ne_of_lt hlt) hinc
     · exact h0
   have hevm := hm.1 hprep
-  rcases (depositCode_cases hd).2.2 with hs | hs | hs
+  rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
   · rw [hs]
     exact NoncesFit.of_nonceLe (nonceLe_restoreTxState_rev hpar) hfit
   · rw [hs]
     exact hevm
   · exact NoncesFit.of_nonceLe (nonceLe_setCode_rev hs) hevm
+  · rw [hs]
+    exact NoncesFit.of_nonceLe (nonceLe_adoptCode_rev _ _ codeHash) hevm
 
 /-- An approval keeps every nonce within the bound.
 

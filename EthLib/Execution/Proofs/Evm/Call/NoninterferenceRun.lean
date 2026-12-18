@@ -459,6 +459,27 @@ private theorem depositCode_agrees {state other : TransactionState}
     rw [ite_eq_left_of_eq_true _ _ (eq_true ‹_›)]
     exact ⟨_, rfl, rfl, hst.restoreTxState hs⟩
   rw [ite_eq_right_of_eq_false _ _ (eq_false ‹_›)]
+  -- The two frames have the same pending code hashes, so the same pending indicator.
+  have hpi : ∀ e : Evm fork Meter, e.state.pendingCode = a.state.pendingCode →
+      e.message = a.message → pendingIndicator fork e = pendingIndicator fork a := by
+    intro e hpc hm
+    simp only [pendingIndicator, hpc, hm]
+  rw [hpi { a with state := s } hst.tracker.pendingCode rfl]
+  cases hpa : pendingIndicator fork a
+  case some codeHash =>
+    -- A deposit of the indicator fails in both, or points the same account to it in both.
+    rw [hpa] at hd
+    cases hd
+    refine ⟨_, rfl, ?_⟩
+    unfold depositIndicator
+    dsimp only
+    split
+    · exact ⟨rfl, hst.restoreTxState hs⟩
+    · split
+      · exact ⟨rfl, hst.restoreTxState hs⟩
+      · exact ⟨rfl, (hst.adoptCode (.inr ha) codeHash).clearPendingCode _⟩
+  rw [hpa] at hd
+  dsimp only at hd ⊢
   split at hd
   · cases hd
     rw [ite_eq_left_of_eq_true _ _ (eq_true ‹_›)]

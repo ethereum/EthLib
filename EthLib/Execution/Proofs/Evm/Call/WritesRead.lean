@@ -341,12 +341,19 @@ private theorem writesRead_message_induction [LawfulGasMeter Meter] (frame : Opt
       refine ⟨⟨(hprep.trans hm.1.1).trans (readsLe_depositCode hd), fun w => ?_⟩,
         (message_depositCode hd).trans hm.2⟩
       have wend := hm.1.2 (writesRead_prepareCreation hp w)
-      rcases (depositCode_cases hd).2.2 with hs | hs | hs
+      rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
       · rw [hs]
         exact w.restoreTxState (hprep.trans hm.1.1)
       · rw [hs]
         exact wend
-      · exact wend.setCode hs)
+      · exact wend.setCode hs
+      -- From Paris, the preparation of the creation read the account that adopts the indicator.
+      · rw [hs]
+        refine ⟨(wend.adoptCode codeHash ?_).account, (wend.adoptCode codeHash ?_).slot⟩
+        all_goals
+          intro hpf
+          rw [hm.2]
+          exact hm.1.1.accountReads _ (mem_accountReads_prepareCreation hpf hp))
     (fun h => ⟨by rw [state_incorporateChild]; exact h.1, message_incorporateChild _ _,
       code_incorporateChild _ _⟩) n
 

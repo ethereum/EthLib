@@ -144,7 +144,7 @@ It can give an account with nonce 0 the hash of its indicator.
 
 An authorization would then store its own indicator under that hash, if the two hashes collide.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 -/
 def IndicatorsApart (auths : List Authorization) (tx : TransactionState) : Prop :=
   ∀ auth ∈ auths, ∀ code, tx.getCode (keccak256 (delegationCode auth)) = .ok code →
@@ -641,7 +641,7 @@ private theorem apartKept_restoreTxState {snapshot tx : TransactionState}
 private theorem apartKept_depositCode {state : TransactionState} {evm after : Evm fork Meter}
     (kept : ApartKept fork state evm.state) (h : depositCode fork state evm = .ok after) :
     ApartKept fork state after.state := by
-  rcases depositCode_cases_rules h with hs | hs | ⟨hrules, hs⟩
+  rcases depositCode_cases_rules h with hs | hs | ⟨hrules, hs⟩ | ⟨codeHash, -, hs⟩
   · rw [hs]
     exact apartKept_restoreTxState kept.1
   · rw [hs]
@@ -660,6 +660,19 @@ private theorem apartKept_depositCode {state : TransactionState} {evm after : Ev
       | true =>
         exact absurd (getElem?_zero_of_isValidDelegation hv)
           (hrules.2 (Nat.le_trans (by decide) hf))
+  -- A deposit of a pending indicator keeps every code, and clears one pending code hash.
+  · rw [hs]
+    refine kept.trans ⟨TransactionState.parent_adoptCode _ _ _, fun _ v => ?_⟩
+    intro address pending hpend code hread
+    obtain ⟨-, -, -, -, -, -, -, -, hpc⟩ :=
+      TransactionState.adoptCode_fields evm.state evm.message.currentTarget codeHash
+    have hpend' : evm.state.pendingCode[address]? = some pending := by
+      simp only [TransactionState.clearPendingCode, Std.ExtTreeMap.getElem?_erase, hpc] at hpend
+      split at hpend
+      · cases hpend
+      · exact hpend
+    exact v address pending hpend' code
+      ((EthLib.Execution.Transactions.getCode_adoptCode _ _ _ _).symm.trans hread)
 
 /-- Every successful call and creation keeps the relation from the state it starts from.
 
