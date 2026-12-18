@@ -769,7 +769,7 @@ theorem processMessage_static [LawfulGasMeter Meter] (hfork : .paris ≤ fork) :
 theorem processMessage_sameOutside_static [LawfulGasMeter Meter]
     -- The fork is Paris or later: before Paris a call touches the account that it calls.
     (hfork : .paris ≤ fork)
-    -- The message, the state and substate it starts from, and a meter.
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
     {meter : Meter}
     -- The meter holds at most the gas of the message.
@@ -787,7 +787,7 @@ theorem processMessage_sameOutside_static [LawfulGasMeter Meter]
 theorem processMessage_touches_static [LawfulGasMeter Meter]
     -- The fork is Byzantium or later.
     (hfork : .byzantium ≤ fork)
-    -- The message, the state and substate it starts from, and a meter.
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {meter : Meter}
     -- The meter holds at most the gas of the message.
@@ -885,9 +885,9 @@ theorem destroyTouchedEmptyAccounts_at
 
 /-- From Byzantium, deleting touched empty accounts after a static message only deletes them. -/
 theorem destroyTouchedEmptyAccounts_processMessage_static [LawfulGasMeter Meter]
-    -- The fork has STATICCALL of [EIP-214](https://eips.ethereum.org/EIPS/eip-214#specification).
+    -- The fork is Byzantium or later, which brings STATICCALL of [EIP-214][e214].
     (hfork : .byzantium ≤ fork)
-    -- The message, the state and substate it starts from, and a meter.
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork} {state : TransactionState}
     {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.
@@ -896,7 +896,7 @@ theorem destroyTouchedEmptyAccounts_processMessage_static [LawfulGasMeter Meter]
     (hmsg : StaticMessage state message) {ended}
     -- The message runs to the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended)
-    -- The deletion list of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification).
+    -- `toDelete` lists the addresses whose empty accounts are deleted, by [EIP-161][e161].
     {toDelete : List Address}
     -- If the message succeeds before Paris, the list must hold the substate's touched accounts.
     (hcover : ended.val.error = none → fork < .paris →

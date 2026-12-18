@@ -636,7 +636,7 @@ theorem goodAt_processMessage
     (hyp : CodeHyp code)
     -- A frame that runs `code` at `address` and ends without error keeps `Inv` and the code.
     (frames : FramesKeepCode address code fork Meter Inv)
-    -- The message, the state and substate it starts from, and a meter.
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.
@@ -660,7 +660,7 @@ theorem goodAt_processCreateMessage
     (hyp : CodeHyp code)
     -- A frame that runs `code` at `address` and ends without error keeps `Inv` and the code.
     (frames : FramesKeepCode address code fork Meter Inv)
-    -- The message, the state and substate it starts from, and a meter.
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.

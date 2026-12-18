@@ -372,7 +372,7 @@ theorem callStep_child_of_routes
       callStep kind evm = .ok (.child caller
         -- The message carries the operands with no value.
         (callMessage kind ⟨g, toAddressMasked a, 0, i, isz, o, osz⟩
-          -- The callee runs the code of the route, says whether it is delegated, and costs `dc`.
+          -- The callee holds the route's account and code, its delegation flag, and its price `dc`.
           ⟨routeAddr (toAddressMasked a) route, routeCode calleeCode route, route.isSome, dc⟩
           -- The message gets the gas it asks for, at most all but one 64th of the gas left.
           callGas.subCall
@@ -478,9 +478,8 @@ theorem callKindRoute
         gas) :
     -- Under every runner whose frames meet the assumption `callee`, the call runs as below.
     HoareOn fork callee
-      -- The runner may fail, with any error, only on the message of a call along the route.
+      -- The call sends one message; the runner may fail on it with any error, ending the run.
       (CallSends kind message memory gas state substate asked to inputStart inputSize outputStart
-        -- The call sends one message, so a failure of the runner ends the run there.
         outputSize calleeCode route)
       -- The frame at `pc` holds the operands, with a value of 0 only for CALL and CALLCODE.
       (At code message pc (asked :: to :: ((if kind.sendsValue then [0] else []) ++

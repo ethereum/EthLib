@@ -59,7 +59,7 @@ theorem newPayloadStep_valid_of_accepts {r : Consensus.NewPayloadRequest preset 
       (executionEngine (node.chainAt r.executionPayload.parentHash post)) r = .ok true) :
     -- The JSON parameters `params` of the request exist.
     ∃ params, newPayloadRequestJson r = some params ∧
-      -- The node answers valid, with the payload's hash as latest valid hash and no reason.
+      -- The node answers valid, with the payload's hash as latest valid hash and no payload error.
       (node.newPayloadStep (newPayloadVersion fork) params).1 =
         .ok (⟨.valid, some r.executionPayload.blockHash⟩, none) := by
   have hTerminal' := terminal_of_chainAt hParent hTerminal
@@ -174,7 +174,7 @@ theorem newPayloadStep_valid_of_processExecutionPayload {config : Consensus.Conf
       state body bellatrix = .ok after) :
     -- The JSON parameters `params` of the payload request of the block exist.
     ∃ params, newPayloadRequestJson (body.newPayloadRequest state bellatrix) = some params ∧
-      -- The node answers valid, with the payload's hash as latest valid hash and no reason.
+      -- The node answers valid, with the payload's hash as latest valid hash and no payload error.
       (node.newPayloadStep (newPayloadVersion fork) params).1 =
         .ok (⟨.valid, some (body.executionPayload bellatrix).blockHash⟩, none) :=
   -- A passing step means that the model on the chain of the head accepts the payload request.

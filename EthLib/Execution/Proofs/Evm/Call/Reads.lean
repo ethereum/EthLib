@@ -35,7 +35,7 @@ theorem state_accessDelegation {evm after : Evm fork Meter} {address : Address} 
     (h : accessDelegation evm address known = .ok (callee, after)) :
     -- The state of `after` is the following one.
     after.state =
-      -- From Prague, the delegate is the address that a delegation indicator at `address` names.
+      -- From Pectra, the delegate is the address that a delegation indicator at `address` names.
       match (generalizing := false) (if fork ≥ .pectra then
         (accountCode evm address).toOption.bind delegatedAddress else none) with
       -- Only the delegate is recorded, once its gas check passes.

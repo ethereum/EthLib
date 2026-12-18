@@ -204,11 +204,11 @@ theorem stack_overflowG {byte : UInt8} {op : Op} {takes leaves : Nat}
     (hwords : op.stackWords (immediateByte code pc) = some (takes, leaves))
     -- Taking `takes` words and leaving `leaves` would make the stack longer than `STACK_LIMIT`.
     (hover : STACK_LIMIT + takes < stack.length + leaves) :
-    -- The step from the frame at `pc` is monotone in gas, since it fails with any gas.
+    -- Over the steps from frames monotone in gas, the frame at `pc` stops: it fails with any gas.
     SpecG fork (At code message pc stack memory gas state substate returnData)
       -- The error `e` does not abort, and stays unnamed since the check that fails first varies.
       (fun evm => ∃ e, e.aborts = false ∧
-        -- The frame halted on `e`, with the state and the substate it started with.
+        -- The frame halted on `e`, with no output, no gas, and its starting state and substate.
         Faulted e state substate evm) :=
   At.faultG_of_fails fun evm hcode hpc hst => by
     subst hcode hpc

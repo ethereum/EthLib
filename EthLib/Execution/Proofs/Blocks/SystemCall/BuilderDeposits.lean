@@ -1487,9 +1487,9 @@ theorem spec_dequeue
         (storageOf state message.currentTarget) ∧
       -- The state holds the storage after the requests are taken and the count reset.
       WritesStorage message.currentTarget
-        -- A non-empty input sets the inhibitor.
+        -- The new storage takes the requests, then a non-empty input sets the inhibitor.
         (afterSystemCall MAX_DEPOSIT_REQUESTS_PER_BLOCK TARGET_DEPOSIT_REQUESTS_PER_BLOCK
-          -- An empty input clears a set inhibitor, or else updates the excess.
+          -- With an empty input, a set inhibitor is cleared, or else the excess is updated.
           message.data (storageOf state message.currentTarget))
         -- The state keeps the storage of every other account, the accounts and the codes.
         state evm.state :=

@@ -433,7 +433,7 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
     {checkSeal : Bool} {post : State.State}
     -- The fork is Fusaka or later.
     (hFork : .fusaka ≤ fork)
-    -- The block passes its transition on the chain, with the post-state `post`.
+    -- The block passes its transition, with the post-state `post`, after a parent of any gas limit.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- Each transaction of the block has a gas limit below `2^64`.
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧

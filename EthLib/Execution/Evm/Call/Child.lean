@@ -111,7 +111,7 @@ theorem incorporateChild_eq (caller child : Evm fork Meter) :
         -- The state is the one that the child leaves.
         state := child.state
         substate :=
-          -- A child that succeeds passes on its substate.
+          -- A child that succeeds merges its substate with the caller's, field by field.
           if child.error.isNone then
             -- The accounts to delete of the child join those of the caller.
             { accountsToDelete :=

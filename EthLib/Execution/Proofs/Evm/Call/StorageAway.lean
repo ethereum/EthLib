@@ -277,7 +277,7 @@ variable [LawfulGasMeter Meter]
 
 /-- A call that reaches no frame at `address` keeps its storage, or wipes an empty account. -/
 theorem keptOrWipedEmpty_processMessage_of_away
-    -- The message, the state and substate it starts from, and a meter.
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.
@@ -298,7 +298,7 @@ theorem keptOrWipedEmpty_processMessage_of_away
 
 /-- A creation that reaches no frame at `address` keeps its storage, or wipes an empty account. -/
 theorem keptOrWipedEmpty_processCreateMessage_of_away
-    -- The message, the state and substate it starts from, and a meter.
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.

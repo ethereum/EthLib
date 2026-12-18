@@ -884,7 +884,7 @@ private theorem runBody_agrees [LawfulGasMeter Meter]
     {block : BlockState}
     -- The sets hold the code hash in the block of each account in the account set.
     (covers : CoversBlock block account code)
-    -- The message, its substate and a meter.
+    -- The message `message` starts from the substate `substate`, with the meter `meter`.
     {message : Message fork}
     {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.
@@ -1081,7 +1081,7 @@ theorem processMessage_agrees [LawfulGasMeter Meter]
     {account : Address → Prop} {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
     -- The sets must cover the block: they hold the code hash in the block of each set account.
     (covers : CoversBlock block account code)
-    -- The message, the two states, the substate and a meter.
+    -- The message `message` runs from `state` or from `other`, with `substate` and `meter`.
     {message : Message fork}
     {state other : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.
@@ -1112,7 +1112,7 @@ theorem processCreateMessage_agrees [LawfulGasMeter Meter]
     {account : Address → Prop} {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
     -- The sets must cover the block: they hold the code hash in the block of each set account.
     (covers : CoversBlock block account code)
-    -- The message, the two states, the substate and a meter.
+    -- The message `message` runs from `state` or from `other`, with `substate` and `meter`.
     {message : Message fork}
     {state other : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.

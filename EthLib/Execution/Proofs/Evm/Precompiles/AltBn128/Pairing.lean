@@ -27,11 +27,11 @@ open EthLib.Execution.Evm (bufferRead)
 theorem decodePair_eq_ok_iff (data : ByteArray) (index : Nat) (p : Point) (q : Point2) :
     -- The pair at `index` decodes to `p` and `q` exactly when the three checks below pass.
     decodePair data index = .ok (p, q) ↔
-      -- The first point decodes, enough for `G_1` by EIP-197 as the curve over `Fp` has `q` points.
+      -- The first point decodes, enough for `G_1` by EIP-197: the curve over `Fp` has prime order.
       bytesToG1 (bufferRead data (192 * index) 64) = .ok p ∧
         -- The second point decodes from the next 128 bytes, where EIP-197 encodes `O` as zeros.
         bytesToG2 (bufferRead data (192 * index + 64) 128) = .ok q ∧
-        -- Only the second point needs `q Q = O`, which puts it in `G_2` of EIP-197, `O` included.
+        -- The group order kills `q`, so `q` is a multiple of `P2` and lies in `G_2`, `O` included.
         Fr.modulus • Point2.toPoint q = 0 := by
   unfold decodePair
   cases hp : bytesToG1 (bufferRead data (192 * index) 64) with

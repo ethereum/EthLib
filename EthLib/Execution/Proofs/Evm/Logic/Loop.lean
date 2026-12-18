@@ -61,7 +61,7 @@ theorem loop_gas {I : Nat → Nat → Evm fork Meter → Prop} {Q : Nat → Evm 
     {cost : Nat → Nat} {exitCost : Nat}
     -- A run of the body with `k + 1` runs left and at least `cost k` gas pays `cost k`.
     (body : ∀ k g, cost k ≤ g →
-      -- The invariant `I k g` holds at the head of the loop with `k` runs left and `g` gas.
+      -- The body takes `I` at the head from `k + 1` runs and `g` gas to `k` runs and `g - cost k`.
       Triple S (I (k + 1) g) (I k (g - cost k)))
     -- The exit, with at least `exitCost` gas, pays `exitCost` and reaches the postcondition.
     (exit : ∀ g, exitCost ≤ g → Triple S (I 0 g) (Q (g - exitCost)))

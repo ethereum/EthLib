@@ -624,7 +624,7 @@ private theorem callValuePrecompile_route
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- Name the growth of memory and the gas of the message.
+    -- `expand` and `call` are the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -755,7 +755,7 @@ theorem callValuePrecompile
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
+    -- `expand`, `call`, `data` and `price` are memory growth, call gas, data and precompile price.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -874,7 +874,7 @@ theorem callValuePrecompile_fails
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message and its data.
+    -- `expand`, `call` and `data` are the growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -991,7 +991,7 @@ private theorem callcodeValuePrecompile_route
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- Name the growth of memory and the gas of the message.
+    -- `expand` and `call` are the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callValueCost fork v)
@@ -1106,7 +1106,7 @@ theorem callcodeValuePrecompile
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
+    -- `expand`, `call`, `data` and `price` are memory growth, call gas, data and precompile price.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callValueCost fork v)
@@ -1218,7 +1218,7 @@ theorem callcodeValuePrecompile_fails
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message and its data.
+    -- `expand`, `call` and `data` are the growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callValueCost fork v)

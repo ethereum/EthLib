@@ -134,13 +134,13 @@ theorem prEvent_indexedWins_le
     (adversary : OracleComp (unifSpec + HashOracle) (List ByteArray × List ByteArray)) {Q : Nat}
     -- `Q` bounds the oracle calls of the whole experiment, repeats included.
     (hQ : IsQueryBoundP (indexedExperiment adversary)
-      -- The bound counts the adversary's calls, the two roots, and the queries at each index.
+      -- Only the calls to the hash oracle count, so the adversary's private sampling does not.
       (fun t => t.isRight = true)
-      -- Each index rebuilds both proofs, so the calls grow as the square of the longer length.
+      -- `Q` covers the adversary's calls, the roots and both proofs per index, quadratic in length.
       Q) :
-    -- The oracle cache starts empty, and the adversary's private sampling is not counted.
+    -- The oracle cache starts empty, and each answer of the oracle is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl (indexedExperiment adversary)).run ∅}[
-      -- Each answer is 32 uniform bytes; the adversary wins with probability at most `Q^2 / 2^256`.
+      -- Two different lists share one root with probability at most `Q^2 / 2^256`.
       IndexedWins z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
   have bound := prEvent_experimentWith_le (fun claim : List ByteArray × List ByteArray =>
     extractIndexed claim.1 claim.2) IndexedWins
