@@ -5421,6 +5421,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Hegotá on the PQ branch, the ECRECOVER precompile costs 2800 gas instead of 3000, by [EIP-8151 at aa898f9d](https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#gas-cost) ([#6696](https://github.com/ethereum/EthLib/pull/6696), closes [#6682](https://github.com/ethereum/EthLib/issues/6682)).
+  With the check of the signer's code, a successful recovery costs 5900 gas for a cold signer and 3000 for a warm one, and a failed recovery costs 2800.
+  The recovery that EIP-8037 prices into each authorization stays at 3000, so an authorization still costs 7816.
+  In Lean, `Ecrecover.ecrecover` takes the fork first, and `ecrecoverGas` (new, `Execution/Evm/Precompiles/Ecrecover.lean`) gives its price; `GAS_ECRECOVER` is the cost of a recovery.
+  `ecrecover_outOfGas`, `ecrecover_ok`, `ecrecover_eq_ok_iff` and `ecrecover_eq_error_iff` take the fork and state the price `ecrecoverGas fork`.
+  `ecrecoverGas_add_warm_check` and `ecrecoverGas_add_cold_check` (new, `Execution/Proofs/Evm/Precompiles/Ecrecover.lean`) give the totals 3000 and 5900 from Hegotá.
+  `txAuthorization_eq` (same file) replaces `executionPerAuthBaseCost_eq`: at every fork from Glamsterdam, the price of an authorization is the sum of EIP-8037 with a recovery of 3000.
+
 - From Hegotá on the PQ branch, `eth_feeHistory` reports the tips that frame transactions pay at settlement ([#6643](https://github.com/ethereum/EthLib/pull/6643)).
   The method counted those tips as zero.
   EthLib divides the tip that settlement credits to the coinbase by the gas used and rounds down to whole wei per gas.

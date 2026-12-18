@@ -88,7 +88,7 @@ The C exports report that code, and the message prints the error of the family.
 
 The price of a precompile is one declaration, which the call compares with the gas:
 
-- A price that is one number at every fork is a constant, such as `GAS_ECRECOVER`.
+- A price that is one number at every fork is a constant, such as `GAS_POINT_EVALUATION`.
 - Any other price is a function: `gasCost` in a family of one precompile, `<call>Gas` otherwise.
 - A price that changes at a fork takes the fork first, as the call does.
 
@@ -162,14 +162,15 @@ A Lean module header says in a few lines what its precompile does, and this page
 ## ECRECOVER
 
 ECRECOVER at `0x01` returns the address that signed a 32-byte hash.
-A contract can check a signature with it for 3000 gas.
+A contract can check a signature with it for 3000 gas, and for 2800 gas from Hegotá.
 
 ### Source
 
 The source is Appendix E of the Yellow Paper, Shanghai version, in
 [`Paper.tex` at `efc5f9a`](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex).
 The recovery follows SEC 1 v2 §4.1.6, and the address follows Appendix F of the Yellow Paper.
-Every fork from Frontier computes the same result at the same price.
+Every fork from Frontier computes the same result.
+The price is 3000 up to Hegotá, where [EIP-8151](https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#gas-cost) lowers it to 2800.
 
 ### Input and output
 
@@ -186,7 +187,8 @@ A high `s` is accepted, because the low-s rule of EIP-2 applies to transactions 
 
 ### Errors and price
 
-The price is 3000.
+The price is 3000, and 2800 from Hegotá.
+From Hegotá, the frame that runs the call then pays for a check of the signer's code.
 The call fails only with `outOfGas`, when the gas is below the price.
 An empty output is a successful call, and its gas is paid.
 
@@ -202,7 +204,9 @@ Each cause of an empty output gives one (`output_of_bad_v`, `output_of_range`,
 `output_of_recover_error`).
 Only the first 128 bytes count (`compute_congr`), and the output is empty or 32 bytes long
 (`compute_size`).
-A call fails exactly when the gas is below 3000 (`ecrecover_outOfGas`, `ecrecover_ok`).
+A call fails exactly when the gas is below its price (`ecrecover_outOfGas`, `ecrecover_ok`).
+From Hegotá, a recovery with the check of a warm signer costs 3000 in all, and 5900 for a cold
+one (`ecrecoverGas_add_warm_check`, `ecrecoverGas_add_cold_check`).
 
 One case is outside the converse statement.
 When `r < p - n`, the point `R` of a signature may have the x-coordinate `r + n`.

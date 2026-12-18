@@ -29,7 +29,7 @@ It keeps it too when the account vouches in its transient storage.
 A run that reaches no frame at the signer keeps its transient storage, so the run adds no vouch.
 
 [eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#validation
-[eip8151]: https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#modified-ecrecover-behavior
+[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#modified-ecrecover-behavior
 -/
 
 @[expose] public section
@@ -276,9 +276,9 @@ theorem output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_o
   unfold runPrecompile at h
   have hpre : Precompiles.isPrecompile fork 0x01 = true := by
     cases fork <;> rfl
-  by_cases hgas : GasMeter.gasLeft evm.gas < Precompiles.Ecrecover.GAS_ECRECOVER
+  by_cases hgas : GasMeter.gasLeft evm.gas < Precompiles.Ecrecover.ecrecoverGas fork
   · have hrun : Precompiles.run fork 0x01 evm.message.data (GasMeter.gasLeft evm.gas) =
-        some (.error (.ecrecover (.outOfGas Precompiles.Ecrecover.GAS_ECRECOVER
+        some (.error (.ecrecover (.outOfGas (Precompiles.Ecrecover.ecrecoverGas fork)
           (GasMeter.gasLeft evm.gas)))) := by
       simp [Precompiles.run, hpre, Precompiles.Ecrecover.ecrecover, hgas, Except.mapError]
     rw [hrun] at h
