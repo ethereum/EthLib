@@ -51,20 +51,27 @@ theorem VotesHaveOrigins.exists_attestation_of_mem_supportersOf
   holds.exists_attestation_of_voteCountsFor found
     (store.voteCountsFor_of_mem_supportersOf supporter)
 
-/-- The vote of each supporter of a known block is from a slot of a range of slots.
-
-Each latest vote of the store must come from an attestation, with the facts behind it. -/
-theorem VotesHaveOrigins.slot_mem_range_of_mem_supportersOf (holds : store.VotesHaveOrigins config)
+/-- The vote of each supporter of a known block is from a slot of a range of slots. -/
+theorem VotesHaveOrigins.slot_mem_range_of_mem_supportersOf
+    -- Each latest vote of the store comes from an attestation, with the facts behind it.
+    (holds : store.VotesHaveOrigins config)
     {state : BeaconState preset fork} {root : Root} {block : BeaconBlock preset fork}
     {currentSlot startSlot lastSlot : Slot} {v : ValidatorIndex}
+    -- The store holds `block` at `root`.
+    (blockOk : store.block root = .ok block)
     -- The range starts at or before the slot of the block.
-    (blockOk : store.block root = .ok block) (startLe : startSlot ≤ block.slot)
+    (startLe : startSlot ≤ block.slot)
+    -- The store's current slot is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
-    -- It ends at the last slot before the current one.
+    -- The range ends at the last slot before the current one.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
+    -- The validator `v` supports the pending node of the block in `state`.
     (supporter : v ∈ store.supportersOf state ⟨root, .pending⟩) :
+    -- The latest message of `v` comes from an attestation.
     ∃ attestation, store.latestMessages[v]? = some (LatestMessage.ofAttestation attestation) ∧
+      -- The facts behind that vote hold in the store.
       store.VoteOrigin config v attestation ∧
+      -- The slot of the vote is in the range.
       startSlot ≤ attestation.data.slot ∧ attestation.data.slot ≤ lastSlot := by
   have found : store.blocks[root]? = some block := block_ok_iff.mp blockOk
   obtain ⟨attestation, latest, origin, slotLe⟩ :=

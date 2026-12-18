@@ -87,39 +87,37 @@ private theorem lastPass_debit_le {m z n : ForkedBeaconState preset}
   rwa [ite_eq_left (by rw [same] at crossed; exact UInt64.lt_iff_toNat_lt.mpr crossed)] at bound
 
 open Classical in
-/-- The final balance plus its charges covers the capped starting balance.
-
-The charges are for the pass, sync, partial withdrawals and a new slashing.
-
-The run stays in its starting epoch or enters the next epoch on its final slot step.
-
-A pass charge requires an epoch change and a successful total-active-balance read at the split. -/
+/-- The final balance plus its charges covers the capped starting balance. -/
 theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config checks g m)
-    -- The preset orders its caps, and the withdrawal delay and the slashing quotient are positive.
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps.
+    (caps : CapOrder preset)
+    -- `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- `MIN_SLASHING_PENALTY_QUOTIENT` at the fork of `m` is positive.
     (positive :
       0 < (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat)
     -- The run starts at `m`, reached from genesis, and ends at `n`.
-    --
-    -- It starts from Electra, or it stays in one fork from Altair.
     (r : Run config checks m n)
+    -- It starts from Electra, or it stays in one fork from Altair.
     (fits : .pectra ≤ m.fork ∨ (.altair ≤ m.fork ∧ n.fork ≤ m.fork))
     -- From Gloas the registry at `n` has at most `2^40` keys.
     (small : .glamsterdam ≤ n.fork → n.state.validators.data.size ≤ 2 ^ 40)
     -- The run stays in the epoch of `m`.
-    --
-    -- Or it ends with the slot step that leaves that epoch, at the first slot of the next epoch.
     (shape : getCurrentEpoch n.state = getCurrentEpoch m.state ∨
+      -- Or it ends with the slot step that leaves that epoch, at the first slot of the next epoch.
       ∃ (z : ForkedBeaconState preset) (pre : Run config checks m z)
         (ok : advanceSlotAcross config checks z = .ok n),
         r = pre.snoc (Step.slot ok) ∧ getCurrentEpoch z.state = getCurrentEpoch m.state ∧
           (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat + 1)
-    -- Before Fulu the key needs an assigned activation; its exit must outlast the next epoch.
+    -- The key `i` holds the validator `val` at `m`.
     (i : ℕ) (val : Validator) (hval : m.state.validators.data[i]? = some val)
+    -- Before Fulu the key needs an assigned activation epoch.
     (hact : val.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ m.fork)
     -- A key that starts unslashed needs a slashing vector of positive length.
     (vector : val.slashed = false → 0 < preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat)
+    -- Its exit epoch at `n` is after the epoch that follows the epoch of `m`.
     (hexit : ∀ w, n.state.validators.data[i]? = some w →
       (getCurrentEpoch m.state).toNat + 1 < w.exitEpoch.toNat)
     -- If slashed at `m`, its start epoch plus half the vector is below its withdrawable epoch.
@@ -128,31 +126,30 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     -- The lesser of the starting balance and `C` is at most the key's largest effective balance.
     (C : ℕ) (hC : min (actualBalanceAt m i) C ≤
        (maxEffectiveBalanceAtFork preset m.fork val).toNat)
-    -- The run replays successfully from its starting epoch.
     {events : List (BalanceEvent preset)}
+    -- The run replays successfully from its starting epoch.
     (replayed : r.balanceEvents (getCurrentEpoch m.state).toNat = .ok events) :
+    -- The run splits at a state `z` into a run `pre` and a run `post`.
     ∃ (z : ForkedBeaconState preset) (pre : Run config checks m z) (post : Run config checks z n),
-      r = pre.append post ∧ getCurrentEpoch z.state = getCurrentEpoch m.state ∧
+      -- The two runs make up `r`.
+      r = pre.append post ∧
+      -- The state `z` is in the epoch of `m`.
+      getCurrentEpoch z.state = getCurrentEpoch m.state ∧
+      -- The lesser of the starting balance and `C` is at most the final balance plus four charges.
       min (actualBalanceAt m i) C ≤ actualBalanceAt n i +
-        -- The first debit is the pass at the last state `z` of the first epoch.
-        --
-        -- It counts only if the run crosses the end of that epoch.
-        --
-        -- The pass is a debit only when it reads a total active balance there.
-        --
-        -- Otherwise it records no penalty.
+        -- The first debit is the pass at `z`, which counts only if the run crosses the epoch's end.
         (if getCurrentEpoch m.state < getCurrentEpoch n.state ∧
+            -- The pass is a debit only when it reads a total active balance at `z`.
             ∃ total, getTotalActiveBalance z.state = .ok total then
+          -- It is then the key's pass penalty at `z`, and otherwise it records no penalty.
           PinDrift.Internal.passPenaltyRate config z i else 0) +
         -- The next debits are the key's sync debits.
-        --
+        (events.map (PinDrift.Internal.syncDebit i)).sum +
         -- Then come its payments from the queue of partial withdrawals.
-        (events.map (PinDrift.Internal.syncDebit i)).sum + (events.map (floorPartialDebit
-          i.toUInt64)).sum +
+        (events.map (floorPartialDebit i.toUInt64)).sum +
         -- The last is its initial slashing penalty, if the run slashes it.
-        --
-        -- That penalty is the effective balance at `m` over the slashing quotient.
         (if val.slashed = false ∧ ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true
+          -- That penalty is the effective balance at `m` over the slashing quotient.
           then effectiveAt m i /
             (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
           else 0) := by

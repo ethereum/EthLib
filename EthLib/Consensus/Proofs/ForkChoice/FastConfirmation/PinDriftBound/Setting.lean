@@ -2745,44 +2745,48 @@ private theorem step_deposit_keys {g : ForkedBeaconState preset}
       have := quiet i fun e mem dep => absurd ⟨e, mem, dep⟩ any
       omega
 
-/-- The keys that a run inside one sync period credits or debits fit three small sets.
-
-The scans and replay include only steps whose input epoch is at most `high + 1`.
-
-Positive block credits from rewards, slashings or sync go to proposers or starting committee keys.
-
-Positive sync debits in a successful replay go to starting committee keys.
-
-Slot deposit credits are bounded in number of keys by the per-epoch cap times the elapsed epochs.
-
-Block deposits, which credit a key before Electra, are not counted here.
-
-The block count and the elapsed epochs in these bounds are those of the whole run.
-
-The run starts at or after Altair at a state reached from genesis. -/
+/-- The keys that a run inside one sync period credits or debits fit three small sets. -/
 theorem credited_piece {g : ForkedBeaconState preset}
+    -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
+    -- `MIN_SEED_LOOKAHEAD` plus two is less than `EPOCHS_PER_HISTORICAL_VECTOR`.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {x y : ForkedBeaconState preset}
+    -- A run `shared` leads from `g` to `x`, and the run `r` from `x` to `y`.
     (shared : Run config checks g x) (r : Run config checks x y)
+    -- The run `r` starts at or after Altair.
     (altair : .altair ≤ x.fork)
     -- The count of deposit keys reads a positive withdrawal delay.
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (high : ℕ)
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The scans and the replay include only steps whose input epoch is at most `high + 1`.
+    (high : ℕ)
+    -- The states `x` and `y` are in the same sync committee period.
     (same : (getCurrentEpoch y.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
       (getCurrentEpoch x.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) :
+    -- Some set `B` has at most as many keys as the whole run `r` has blocks.
     ∃ B D : Finset ℕ, B.card ≤ r.blockCount ∧
+      -- Some set `D` has at most `MAX_PENDING_DEPOSITS_PER_EPOCH` keys per elapsed epoch of `r`.
       D.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) ∧
+      -- Take a key with positive block credits on `r` from rewards, slashings or sync.
       (∀ i, 0 < Internal.grossScan i high r →
+      -- It is in `B`, or its public key at `y` is in the current sync committee of `x`.
       i ∈ B ∨ ∃ w, y.state.validators.data[i]? = some w ∧
         w.pubkey ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList) ∧
+      -- Take a key with positive slot deposit credits on `r`, leaving out block deposits.
       (∀ i, 0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i high r) →
+        -- It is in `D`.
         i ∈ D) ∧
-      (∀ events, r.balanceEvents high = .ok events → ∀ i, 0 < (events.map (Internal.syncDebit
-        i)).sum →
+      -- Take a successful replay `events` of `r`.
+      (∀ events, r.balanceEvents high = .ok events →
+        -- Take a key with positive sync debits in `events`.
+        ∀ i, 0 < (events.map (Internal.syncDebit i)).sum →
+        -- Its public key at `y` is in the current sync committee of `x`.
         ∃ w, y.state.validators.data[i]? = some w ∧
           w.pubkey ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList) ∧
+      -- Each key `i` of `B` has a state `u` that a run reaches from `x`, and an index `p`.
       ∀ i ∈ B, ∃ (u : ForkedBeaconState preset) (_ : Run config checks x u) (p : ValidatorIndex),
+        -- The proposer index at `u` is `p`, which is `i`.
         getBeaconProposerIndex u.state = .ok p ∧ p.toNat = i := by
   classical
   induction r with
@@ -2961,52 +2965,69 @@ private theorem seat_positions {g : ForkedBeaconState preset}
     exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp found).1,
       w, found, mem⟩
 
-/-- The keys that a run credits or debits fit three sets, counted by the sync periods it touches.
-
-The scans and replay include only steps whose input epoch is at most `high + 1`.
-
-Positive block credits from rewards, slashings or sync go to proposers or committee keys.
-
-A first set holds those proposers, and a second set holds those committee keys.
-
-Positive sync debits in a successful replay go to committee keys of the second set.
-
-A third set covers the credits of the pending-deposit passes.
-
-Block deposits, which credit a key before Electra, are not counted here.
-
-The cardinality bounds use the whole run, with a committee witnessed in each of its `n + 1` periods.
-
-The run starts at or after Altair at a state reached from genesis. -/
+/-- The keys that a run credits or debits fit three sets, counted by the sync periods it touches. -/
 theorem credited_pieces_seated {g : ForkedBeaconState preset}
+    -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
+    -- `MIN_SEED_LOOKAHEAD` plus two is less than `EPOCHS_PER_HISTORICAL_VECTOR`.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {y : ForkedBeaconState preset}
     -- The count of deposit keys reads a positive withdrawal delay.
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (high : ℕ) :
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The scans and the replay include only steps whose input epoch is at most `high + 1`.
+    (high : ℕ) :
+    -- Take a count `n` and a state `x` that a run reaches from `g`.
     ∀ (n : ℕ) {x : ForkedBeaconState preset}, Run config checks g x →
+      -- Take a run `r` from `x` to `y` that starts at or after Altair.
       ∀ (r : Run config checks x y), .altair ≤ x.fork →
+    -- The run `r` ends `n` sync committee periods after its start.
     (getCurrentEpoch y.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
       (getCurrentEpoch x.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + n →
+    -- Some lists `Ls` and sets `B`, `S`, `D` exist, and `B` has no more keys than `r` has blocks.
     ∃ (Ls : ℕ → List Cryptography.Bls.BLSPubkey) (B S D : Finset ℕ), B.card ≤ r.blockCount ∧
+      -- The set `S` has at most `SYNC_COMMITTEE_SIZE` keys for each of the `n + 1` periods.
       S.card ≤ preset.SYNC_COMMITTEE_SIZE.toNat * (n + 1) ∧
+      -- The set `D` has at most `MAX_PENDING_DEPOSITS_PER_EPOCH` keys per elapsed epoch of `r`.
       D.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) ∧
-      (∀ i, 0 < Internal.grossScan i high r → i ∈ B ∨ i ∈ S) ∧
+      -- Take a key with positive block credits on `r` from rewards, slashings or sync.
+      (∀ i, 0 < Internal.grossScan i high r →
+        -- It is a proposer in `B` or a committee key in `S`.
+        i ∈ B ∨ i ∈ S) ∧
+      -- Take a key with positive slot deposit credits on `r`, leaving out block deposits.
       (∀ i, 0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i high r) →
+        -- It is in `D`, which covers the pending-deposit passes.
         i ∈ D) ∧
-      (∀ i, 0 < Internal.grossScan i high r → i ∈ B ∨
-        ∃ w j, y.state.validators.data[i]? = some w ∧ j ≤ n ∧ w.pubkey ∈ Ls j) ∧
+      -- Take a key with positive block credits on `r` from rewards, slashings or sync.
+      (∀ i, 0 < Internal.grossScan i high r →
+        -- It is in `B`, or it holds a validator `w` at `y` for some period index `j`.
+        i ∈ B ∨ ∃ w j, y.state.validators.data[i]? = some w ∧
+          -- The index `j` is at most `n`, and the public key of `w` is in the list `Ls j`.
+          j ≤ n ∧ w.pubkey ∈ Ls j) ∧
+      -- Each key `i` of `B` has a state `u` that a run reaches from `x`, and an index `p`.
       (∀ i ∈ B, ∃ (u : ForkedBeaconState preset) (_ : Run config checks x u) (p : ValidatorIndex),
+        -- The proposer index at `u` is `p`, which is `i`.
         getBeaconProposerIndex u.state = .ok p ∧ p.toNat = i) ∧
-      (∀ events, r.balanceEvents high = .ok events → ∀ i, 0 < (events.map (Internal.syncDebit
-        i)).sum →
-        i ∈ S ∧ ∃ w j, y.state.validators.data[i]? = some w ∧ j ≤ n ∧ w.pubkey ∈ Ls j) ∧
+      -- Take a successful replay `events` of `r`.
+      (∀ events, r.balanceEvents high = .ok events →
+        -- Take a key with positive sync debits in `events`.
+        ∀ i, 0 < (events.map (Internal.syncDebit i)).sum →
+        -- It is a committee key in `S`.
+        i ∈ S ∧
+        -- It holds a validator `w` at `y` for some period index `j`.
+        ∃ w j, y.state.validators.data[i]? = some w ∧
+          -- The index `j` is at most `n`, and the public key of `w` is in the list `Ls j`.
+          j ≤ n ∧ w.pubkey ∈ Ls j) ∧
+      -- For each period `j` up to `n`, the run `r` passes through a state `z` from Altair on.
       ∀ j ≤ n, ∃ (z : ForkedBeaconState preset) (r1 : Run config checks x z)
-        (r2 : Run config checks z y) (alt : .altair ≤ z.fork), r1.append r2 = r ∧
+        (r2 : Run config checks z y) (alt : .altair ≤ z.fork),
+        -- The runs `r1` and `r2` make up `r`.
+        r1.append r2 = r ∧
+        -- The state `z` is `j` sync committee periods after `x`.
         (getCurrentEpoch z.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
           (getCurrentEpoch x.state).toNat /
             max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + j ∧
+        -- The list `Ls j` is the public keys of the current sync committee at `z`.
         Ls j = (z.state.currentSyncCommittee alt).value.pubkeys.toList := by
   classical
   intro n
@@ -3187,42 +3208,44 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
         · omega
         · simpa [j0] using hL
 
-/-- The keys that a run credits or debits fit three sets, counted by the sync periods it touches.
-
-The scans and replay include only steps whose input epoch is at most `high + 1`.
-
-Two sets cover positive block credits from rewards, slashings or sync.
-
-The second also covers positive sync debits in a successful replay.
-
-A third covers the credits of the pending-deposit passes.
-
-Block deposits, which credit a key before Electra, are not counted here.
-
-Their cardinality bounds use the block count, seats across all periods and elapsed epochs.
-
-Each of those counts is of the whole run.
-
-The run starts at or after Altair at a state reached from genesis. -/
+/-- The keys that a run credits or debits fit three sets, counted by the sync periods it touches. -/
 theorem credited_pieces {g : ForkedBeaconState preset}
+    -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
+    -- `MIN_SEED_LOOKAHEAD` plus two is less than `EPOCHS_PER_HISTORICAL_VECTOR`.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {y : ForkedBeaconState preset}
     -- The count of deposit keys reads a positive withdrawal delay.
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (high : ℕ) :
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The scans and the replay include only steps whose input epoch is at most `high + 1`.
+    (high : ℕ) :
+    -- Take a count `n` and a state `x` that a run reaches from `g`.
     ∀ (n : ℕ) {x : ForkedBeaconState preset}, Run config checks g x →
+      -- Take a run `r` from `x` to `y` that starts at or after Altair.
       ∀ (r : Run config checks x y), .altair ≤ x.fork →
+    -- The run `r` ends `n` sync committee periods after its start.
     (getCurrentEpoch y.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
       (getCurrentEpoch x.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + n →
+    -- Some sets `B`, `S` and `D` exist, and `B` has at most as many keys as `r` has blocks.
     ∃ B S D : Finset ℕ, B.card ≤ r.blockCount ∧
+      -- The set `S` has at most `SYNC_COMMITTEE_SIZE` keys for each of the `n + 1` periods.
       S.card ≤ preset.SYNC_COMMITTEE_SIZE.toNat * (n + 1) ∧
+      -- The set `D` has at most `MAX_PENDING_DEPOSITS_PER_EPOCH` keys per elapsed epoch of `r`.
       D.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
         ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) ∧
-      (∀ i, 0 < Internal.grossScan i high r → i ∈ B ∨ i ∈ S) ∧
+      -- Take a key with positive block credits on `r` from rewards, slashings or sync.
+      (∀ i, 0 < Internal.grossScan i high r →
+        -- It is in `B` or in `S`.
+        i ∈ B ∨ i ∈ S) ∧
+      -- Take a key with positive slot deposit credits on `r`, leaving out block deposits.
       (∀ i, 0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i high r) →
+        -- It is in `D`, which covers the pending-deposit passes.
         i ∈ D) ∧
-      ∀ events, r.balanceEvents high = .ok events → ∀ i, 0 < (events.map (Internal.syncDebit i)).sum
-        →
+      -- Take a successful replay `events` of `r`.
+      ∀ events, r.balanceEvents high = .ok events →
+        -- Take a key with positive sync debits in `events`.
+        ∀ i, 0 < (events.map (Internal.syncDebit i)).sum →
+        -- It is in `S`.
         i ∈ S := by
   intro n x shared r altair count
   obtain ⟨_, B, S, D, cardB, cardS, cardD, hBS, hDep, -, -, hSD, _⟩ :=
@@ -3496,29 +3519,33 @@ theorem seat_union_card
   · rw [← Nat.mul_add]
     exact Nat.mul_le_mul_left _ arith
 
-/-- The keys that a run from the split credits or debits through a sync seat.
-
-They are at most its proposers, its seat holders and its deposit recipients.
-
-From Electra an epoch pass applies the deposits, and before Electra the blocks do. -/
-private theorem banded_keys_le (h : Setting config checks g split fin pulled anc counted V)
+/-- The keys that a run from the split credits or debits through a sync seat. -/
+private theorem banded_keys_le
+    -- The setting of the pin's drift bound holds.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- A run `tail` leads from the split to `x`, with a horizon `high`.
     {x : BeaconState preset fork} (tail : Run config checks ⟨fork, split⟩ ⟨fork, x⟩) (high : ℕ)
+    -- The replay of `tail`, for the steps that start by epoch `high + 1`, gives `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
-    -- A key counts if a block step of the run nets it a rise.
-    --
-    -- It also counts if a deposit credits it, at an epoch pass or in a block.
-    (keys : Finset ℕ) (banded : ∀ i ∈ keys, 0 < Internal.grossScan i high tail +
+    -- Each key of `keys` has a positive sum of four terms.
+    (keys : Finset ℕ) (banded : ∀ i ∈ keys, 0 <
+      -- One is its gross block credits from rewards, slashings and sync.
+      Internal.grossScan i high tail +
+      -- One is its deposit credits at epoch passes, which apply the deposits from Electra.
       (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i high tail) +
-        Internal.topUpScan tail high i + (events.map (Internal.syncDebit i)).sum) :
+        -- One is its deposit credits in blocks, which apply the deposits before Electra.
+        Internal.topUpScan tail high i +
+        -- One is its sync debits; a key with sync debits holds a seat in its period's committee.
+        (events.map (Internal.syncDebit i)).sum) :
+    -- They are at most the run's proposers, its seat holders and its deposit recipients.
     keys.card ≤
-      -- A block step has one proposer, and an epoch has at most one block for each slot.
-      --
-      -- The deposit recipients of an epoch are those of the pin, at the fork.
+      -- Each epoch that the run touches adds its slots and its deposit recipients.
       ((getCurrentEpoch x).toNat - (getCurrentEpoch split).toNat + 1) *
-          (preset.SLOTS_PER_EPOCH.toNat + (pinTerms config pulled anc fin).depositRecipients) +
+          -- A block step has one proposer, and an epoch has at most one block for each slot.
+          (preset.SLOTS_PER_EPOCH.toNat +
+            -- The deposit recipients of an epoch are those of the pin, at the fork.
+            (pinTerms config pulled anc fin).depositRecipients) +
         -- The seat holders are those of one sync committee for each period that the run touches.
-        --
-        -- A key that a sync aggregate debits holds a seat of the committee of its period.
         preset.SYNC_COMMITTEE_SIZE.toNat *
           ((getCurrentEpoch x).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
             (getCurrentEpoch split).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat +

@@ -374,13 +374,12 @@ private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
     obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
     exact ih
 
-/-- Before Gloas, the weight of a held node can be computed from the tally of the justified state.
-
-The store must hold that state, with active stake at most `2 * 10^17` Gwei.
-
-The proposer boost must fit that cap. -/
-theorem getWeight_exists (before : fork < .glamsterdam)
+/-- Before Gloas, a held node's weight can be computed from the tally of the justified state. -/
+theorem getWeight_exists
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : ForwardReachable config anchorState anchorBlock store)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -396,7 +395,9 @@ theorem getWeight_exists (before : fork < .glamsterdam)
     (bounded : stake (fun v => balanceAt state v.toNat)
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17)
     {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    -- The store holds the block of the node.
     (found : store.blocks[node.root]? = some block) :
+    -- The weight of the node, from the tally of the justified state, can be computed.
     ∃ weight, store.getWeight config store.justifiedTally node = .ok weight := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   -- The votes for a held block can be read.
@@ -432,8 +433,11 @@ theorem getWeight_exists (before : fork < .glamsterdam)
       Except.mapError, addChecked_of_lt sumLt]
 
 /-- Before Gloas, the head of a store that the handlers build can be computed. -/
-theorem getHead_exists (before : fork < .glamsterdam) {anchorState : BeaconState preset fork}
+theorem getHead_exists
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam) {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork}
+    -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : ForwardReachable config anchorState anchorBlock store)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -450,6 +454,7 @@ theorem getHead_exists (before : fork < .glamsterdam) {anchorState : BeaconState
     -- That state must have active stake at most `2 * 10^17` Gwei.
     (bounded : stake (fun v => balanceAt state v.toNat)
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17) :
+    -- The head of the store can be computed.
     ∃ head, store.getHead config = .ok head := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   -- An empty tree of viable nodes gives the empty node of the justified block.
@@ -662,8 +667,11 @@ private theorem equivocatorWeight_eq (equivocators : List ValidatorIndex)
 /-- The weak-head test of a held block can be computed. -/
 private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork}
+    -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : ForwardReachable config anchorState anchorBlock store)
+    -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The parent root of the anchor block must name no held block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     -- The committee windows must fit.
     (fit : config.CommitteeWindowsFit preset)
@@ -671,20 +679,21 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
     (weights : config.HeadWeightsFit preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
     -- The store must hold the state of its justified checkpoint.
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
-    -- That state and each held state must have their registry within the limit.
-    (within : state.RegistryWithinLimit) (held : HeldRegistriesWithinLimit store)
+    -- That state must have its registry within the limit.
+    (within : state.RegistryWithinLimit)
+    -- Each held state must have its registry within the limit too.
+    (held : HeldRegistriesWithinLimit store)
     -- The active stake of that state must be at most `2 * 10^17` Gwei.
     (bounded : stake (fun v => balanceAt state v.toNat)
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17)
-    -- Take each set of validators of that state that are active or known to equivocate.
-    --
-    -- Each such set must weigh at most `2 * 10^17` Gwei too.
+    -- Each set of active or known equivocating validators of that state weighs at most that too.
     (heads : store.HeadWeightAtMost (2 * 10 ^ 17) state)
-    -- Take an equivocator active in a held block's state, at its epoch.
-    --
-    -- It needs a place in the justified state.
+    -- An equivocator active in a held block's state, at its epoch, is in the justified registry.
     (registered : ActiveEquivocatorsRegistered store state) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
+    {block : BeaconBlock preset fork}
+    -- The store holds the block `block` at the root `root`.
+    (found : store.blocks[root]? = some block) :
+    -- The weak-head test of that block can be computed.
     ∃ weak, store.isHeadWeak config root = .ok weak := by
   have justifiedFound := checkpointState_ok_iff.mp stateOk
   obtain ⟨headState, headFound, -, -⟩ := forward.reachable.blockStatesFromParents found
@@ -836,11 +845,12 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
     Option.isSome_iff_exists.mp (forward.reachable.ptcTimeliness_isSome contains gloas)
   exact ⟨timely, timelyFound, fun _ _ => nextFits root other otherFound⟩
 
-/-- From Gloas, the weight of a held node can be computed from the tally of the justified state.
-
-The premises are those of the weak-head test, and the proposer boost must fit the same cap. -/
+/-- From Gloas, under the premises of the weak-head test, a held node's weight can be computed. -/
 theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} (gloas : .glamsterdam ≤ fork)
+    {anchorBlock : BeaconBlock preset fork}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : ForwardReachable config anchorState anchorBlock store)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -854,13 +864,18 @@ theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
     (weights : config.HeadWeightsFit preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
     -- The store must hold the state of the justified checkpoint.
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
-    -- That state and each held state must have their registries within the limit.
-    (within : state.RegistryWithinLimit) (held : HeldRegistriesWithinLimit store)
+    -- That state must have its registry within the limit.
+    (within : state.RegistryWithinLimit)
+    -- Each held state must have its registry within the limit too.
+    (held : HeldRegistriesWithinLimit store)
     -- Each set of active or known equivocating validators of that state weighs at most the cap.
     (heads : store.HeadWeightAtMost (2 * 10 ^ 17) state)
     -- An equivocator active in a held block's state has a place in the justified state.
     (registered : ActiveEquivocatorsRegistered store state) {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block) :
+    {block : BeaconBlock preset fork}
+    -- The store holds the block of the node.
+    (found : store.blocks[node.root]? = some block) :
+    -- The weight of the node, from the tally of the justified state, can be computed.
     ∃ weight, store.getWeight config store.justifiedTally node = .ok weight := by
   -- The active stake is one of the weights that the head bounds.
   have bounded : stake (fun v => balanceAt state v.toNat)
@@ -900,8 +915,11 @@ theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
   · exact ⟨votes + proposer, by simp [dOk, getOk, Except.mapError, addChecked_of_lt sumLt]⟩
 
 /-- From Gloas, the head of a store that the handlers build can be computed. -/
-theorem getHead_exists_of_gloas (gloas : .glamsterdam ≤ fork)
+theorem getHead_exists_of_gloas
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : ForwardReachable config anchorState anchorBlock store)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -918,19 +936,16 @@ theorem getHead_exists_of_gloas (gloas : .glamsterdam ≤ fork)
     -- The store must hold the state of the justified checkpoint.
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
     -- That state must have its registry within the limit.
-    --
+    (within : state.RegistryWithinLimit)
     -- Each held state must have its registry within the limit too.
-    (within : state.RegistryWithinLimit) (held : HeldRegistriesWithinLimit store)
-    -- Take each set of validators of that state that are active or known to equivocate.
-    --
-    -- Each such set must weigh at most the cap.
-    --
-    -- That bounds its active stake too.
-    (heads : store.HeadWeightAtMost (2 * 10 ^ 17) state)
-    -- Take an equivocator active in a held block's state, at its epoch.
-    --
-    -- It needs a place in the justified state.
+    (held : HeldRegistriesWithinLimit store)
+    -- Each set of active or known equivocating validators of that state weighs at most the cap.
+    (heads :
+      -- That bounds its active stake too.
+      store.HeadWeightAtMost (2 * 10 ^ 17) state)
+    -- An equivocator active in a held block's state, at its epoch, is in the justified registry.
     (registered : ActiveEquivocatorsRegistered store state) :
+    -- The head of the store can be computed.
     ∃ head, store.getHead config = .ok head := by
   cases nodes with
   | nil => exact ⟨_, getHead_of_empty gloas tree⟩

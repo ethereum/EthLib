@@ -759,31 +759,26 @@ private theorem Run.blockCount_mul_le {x y : ForkedBeaconState preset}
         Nat.mul_le_mul_right _ (Run.blockCount_le_epochs tail (Nat.pos_of_ne_zero empty))
     _ = _ := by ring
 
-/-- A successful replay bounds sync debits, and sync credits plus debits, for the given keys.
-
-The replay keeps only the steps whose input epoch is at most `high + 1`.
-
-A block is selected when the replay keeps it, and a slot step is never selected.
-
-The budgets count the slots of all epochs touched by the run.
-
-The run starts at or after Altair.
-
-Only selected blocks need the three-halves total bound at their post-state. -/
+/-- A successful replay bounds sync debits, and sync credits plus debits, for the given keys. -/
 theorem Run.syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    -- The run starts at or after Altair.
     (altair : .altair ≤ x.fork) (high : ℕ)
+    -- The replay keeps only the steps whose input epoch is at most `high + 1`, and gives `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     (total : ℕ)
     -- At each selected block's end, every successful total read is at most three halves of `total`.
     (band : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → (match step with
+        -- A slot step is never selected.
         | .slot _ => False
+        -- A block is selected when the replay keeps it.
         | .block .. => (getCurrentEpoch u.state).toNat ≤ high + 1) →
       ∀ t : Gwei, getTotalActiveBalance w.state = .ok t →
         2 * t.toNat ≤ 3 * total)
     (keys : Finset ℕ) :
     -- Each block debits the keys at most one participant reward per seat.
     ∑ i ∈ keys, (events.map (PinDrift.Internal.syncDebit i)).sum ≤
+      -- The budgets count the slots of all epochs touched by the run.
       ((getCurrentEpoch y.state).toNat + 1 - (getCurrentEpoch x.state).toNat) *
         preset.SLOTS_PER_EPOCH.toNat * preset.SYNC_COMMITTEE_SIZE.toNat *
           PinTerms.syncEnvelope preset total ∧
@@ -793,15 +788,15 @@ theorem Run.syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config ch
       ((getCurrentEpoch y.state).toNat + 1 - (getCurrentEpoch x.state).toNat) *
         preset.SLOTS_PER_EPOCH.toNat * preset.SYNC_COMMITTEE_SIZE.toNat *
           PinDrift.Internal.syncSeatEnvelope preset total ∧
-    -- Take disjoint debited and moving keys, with no selected block's post-state proposer moving.
-    --
-    -- Then each block moves them at most one participant reward per seat.
+    -- Take disjoint sets of debited and moving keys.
     (∀ debited moving : Finset ℕ, Disjoint debited moving →
+      -- No selected block's post-state proposer is a moving key.
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
         tail.Contains step → (match step with
           | .slot _ => False
           | .block .. => (getCurrentEpoch u.state).toNat ≤ high + 1) →
         PinDrift.Internal.stepApart moving step) →
+      -- Then each block moves them at most one participant reward per seat.
       PinDrift.Internal.syncSeatMoves debited moving events ≤
         ((getCurrentEpoch y.state).toNat + 1 - (getCurrentEpoch x.state).toNat) *
           preset.SLOTS_PER_EPOCH.toNat * preset.SYNC_COMMITTEE_SIZE.toNat *

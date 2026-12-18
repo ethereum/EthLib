@@ -1392,22 +1392,28 @@ theorem getHead_finalized {head : ForkChoiceNode} (found : store.getHead config 
   isViableLeaf_finalized ((getHead_viable found).resolve_right fun ⟨noLeaf, _⟩ => someViable noLeaf)
 
 variable (lower) in
-/-- Before Gloas and without a boost, the head of the store is the head of LMD-GHOST.
-
-Each known block must sit at a later slot than its known parent. -/
+/-- Before Gloas, with no boost and parents at earlier slots, the head is the LMD-GHOST head. -/
 theorem getHead_eq_ghost {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    (before : fork < .glamsterdam) (noBoost : store.proposerBoostRoot = Vector.replicate 32 0)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The store boosts no block: its boost root is the zero root.
+    (noBoost : store.proposerBoostRoot = Vector.replicate 32 0)
+    -- The state of the justified checkpoint is `state`.
     (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
+    -- The filtered tree of the store is `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The head of the store is `head`.
     (found : store.getHead config = .ok head) :
-    -- The voters of the model are the validators active and not slashed in the justified state.
-    --
-    -- Their stakes are their effective balances, and an equivocator has no vote.
-    --
-    -- The model runs over the view of the viable nodes.
-    --
-    -- A tie goes to the greater root, as bytes.
-    ghost (voters state) (balanceAt state) (view lower nodes) rootValue
+    -- LMD-GHOST, on the model below, returns the root of the head.
+    ghost
+      -- The voters of the model are the validators active and not slashed in the justified state.
+      (voters state)
+      -- Their stakes are their effective balances.
+      (balanceAt state)
+      -- The model runs over the view of the viable nodes, where an equivocator has no vote.
+      (view lower nodes)
+      -- A tie goes to the greater root, as bytes.
+      rootValue
       -- The model starts at the justified block.
       (some store.justifiedCheckpoint.root) = some head.root := by
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
@@ -1416,28 +1422,28 @@ theorem getHead_eq_ghost {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     (.refl _) found
 
 variable (lower) in
-/-- Before Gloas, the head of the store is the head of LMD-GHOST with the boost.
-
-Each known block must sit at a later slot than its known parent. -/
+/-- Before Gloas, with parents at earlier slots, the head is the LMD-GHOST head with the boost. -/
 theorem getHead_eq_ghost_withBoost {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
+    -- The fork is before Gloas.
     (before : fork < .glamsterdam)
+    -- The state of the justified checkpoint is `state`.
     (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
+    -- The filtered tree of the store is `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The head of the store is `head`.
     (found : store.getHead config = .ok head) :
-    -- The voters of the model are the validators active and not slashed in the justified state.
-    --
-    -- Their stakes are their effective balances, and an equivocator has no vote.
-    --
-    -- The boost is one more vote, and its stake is the score of the boost.
-    ghost (voters state).insertNone (boostStake (balanceAt state) (store.boostScore config))
-      -- The model runs over the view of the viable nodes.
-      --
-      -- The vote of the boost is for the boosted block.
-      --
-      -- Without a boosted block, that vote is absent.
-      --
+    -- LMD-GHOST with the boost, on the model below, returns the root of the head.
+    ghost
+      -- The voters are the validators active and not slashed in the justified state, and the boost.
+      (voters state).insertNone
+      -- Their stakes are their effective balances, and the stake of the boost is its score.
+      (boostStake (balanceAt state) (store.boostScore config))
+      -- The model runs over the view of the viable nodes, where an equivocator has no vote.
+      ((view lower nodes).withBoost
+        -- The boost votes for the boosted block, and has no vote without a boosted block.
+        store.boostedRoot)
       -- A tie goes to the greater root, as bytes.
-      ((view lower nodes).withBoost store.boostedRoot) rootValue
+      rootValue
       -- The model starts at the justified block.
       (some store.justifiedCheckpoint.root) = some head.root := by
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
@@ -1491,27 +1497,28 @@ private theorem getAncestor_ok_of_viable_ancestor {nodes : List ForkChoiceNode}
         belowJustified
 
 variable (lower) in
-/-- Take a viable block whose votes exceed half of the sum of the stake and the score of the boost.
-
-Those votes leave out the boost.
-
-The head is then in its subtree.
-
-That holds before Gloas, when each known block sits after its known parent. -/
+/-- Before Gloas, with parents at earlier slots, the head is below a block over half the weight. -/
 theorem ancestor_getHead_of_majority_withBoost {nodes : List ForkChoiceNode}
-    {node head : ForkChoiceNode} {score : Gwei} (before : fork < .glamsterdam)
+    {node head : ForkChoiceNode} {score : Gwei}
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The state of the justified checkpoint is `state`.
     (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
-    (tree : store.getFilteredNodeTree config = .ok nodes) (viable : node ∈ nodes)
-    -- The votes of the block are counted at its node.
+    -- The filtered tree of the store is `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The node is in that tree, so it is viable.
+    (viable : node ∈ nodes)
+    -- The votes of the block, which leave out the boost, are counted at its node as `score`.
     (votes : store.getAttestationScore node state = .ok score)
-    -- A validator counts when it is active and not slashed in the justified state.
-    --
-    -- Its stake is its effective balance.
-    --
-    -- Without a boosted block, the score of the boost is 0.
+    -- The stake and the score of the boost sum to less than twice the score of the block.
     (majority :
-      Models.stake (balanceAt state) (voters state) + store.boostScore config < 2 * score.toNat)
+      -- A validator counts at its effective balance if active and unslashed in the justified state.
+      Models.stake (balanceAt state) (voters state) +
+        -- Without a boosted block, the score of the boost is 0.
+        store.boostScore config < 2 * score.toNat)
+    -- The head of the store is `head`.
     (found : store.getHead config = .ok head) :
+    -- The root of the head is in the subtree of the root of the node.
     (blockTree lower).Ancestor (some node.root) (some head.root) := by
   obtain ⟨-, ⟨block, nodeFound⟩, -⟩ := filterNodeTree_mem tree node viable
   have nodePending : node.payloadStatus = .pending := by
@@ -1533,27 +1540,28 @@ theorem ancestor_getHead_of_majority_withBoost {nodes : List ForkChoiceNode}
     rootValue inView belowJustified majority
   rwa [getHead_eq_ghost_withBoost lower before justifiedState tree found] at model
 
-/-- Take a viable block whose votes exceed half of the sum of the stake and the score of the boost.
-
-Those votes leave out the boost.
-
-The head then descends from its node.
-
-That holds before Gloas, when each known block sits after its known parent. -/
+/-- Before Gloas, the head descends from a viable block that outweighs half of all stake. -/
 theorem isAncestor_getHead_of_majority_withBoost {nodes : List ForkChoiceNode}
-    {node head : ForkChoiceNode} {score : Gwei} (lower : store.ParentsBelow)
+    {node head : ForkChoiceNode} {score : Gwei}
+    -- Each known block whose parent is known sits at a later slot than its parent.
+    (lower : store.ParentsBelow)
+    -- The fork is before Gloas.
     (before : fork < .glamsterdam)
+    -- The state of the justified checkpoint is `state`.
     (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
-    (tree : store.getFilteredNodeTree config = .ok nodes) (viable : node ∈ nodes)
-    -- The votes of the block are counted at its node.
+    -- The filtered tree of the store is `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The node is in that tree, so it is viable.
+    (viable : node ∈ nodes)
+    -- The votes of the block, which leave out the boost, are counted at its node as `score`.
     (votes : store.getAttestationScore node state = .ok score)
-    -- A validator counts when it is active and not slashed in the justified state.
-    --
-    -- Its stake is its effective balance.
-    --
-    -- Without a boosted block, the score of the boost is 0.
+    -- The stake and the score of the boost sum to less than twice the score of the block.
     (majority :
-      Models.stake (balanceAt state) (voters state) + store.boostScore config < 2 * score.toNat)
+      -- A validator counts at its effective balance if active and unslashed in the justified state.
+      Models.stake (balanceAt state) (voters state) +
+        -- Without a boosted block, the score of the boost is 0.
+        store.boostScore config < 2 * score.toNat)
+    -- The head of the store is `head`.
     (found : store.getHead config = .ok head) :
     -- The ancestor check of the store returns true from the head back to that node.
     store.isAncestor head node = .ok true := by
@@ -1620,20 +1628,26 @@ theorem ancestor_getHead_of_majority {nodes : List ForkChoiceNode} {node head : 
   ancestor_getHead_of_majority_withBoost lower before justifiedState tree viable votes
     (by rw [boostScore_of_zero noBoost, Nat.add_zero]; exact majority) found
 
-/-- When a viable block has more than half of the stake in votes, the head descends from its node.
-
-That holds before Gloas and without a boost, when each known block sits after its known parent. -/
+/-- When a viable block has more than half of the stake in votes, the head descends from it. -/
 theorem isAncestor_getHead_of_majority {nodes : List ForkChoiceNode} {node head : ForkChoiceNode}
-    {score : Gwei} (lower : store.ParentsBelow) (before : fork < .glamsterdam)
+    {score : Gwei}
+    -- Each known block whose parent is known sits at a later slot than its parent.
+    (lower : store.ParentsBelow)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The store boosts no block: its boost root is the zero root.
     (noBoost : store.proposerBoostRoot = Vector.replicate 32 0)
+    -- The state of the justified checkpoint is `state`.
     (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
-    (tree : store.getFilteredNodeTree config = .ok nodes) (viable : node ∈ nodes)
-    -- The votes of the block are counted at its node.
+    -- The filtered tree of the store is `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The node is in that tree, so it is viable.
+    (viable : node ∈ nodes)
+    -- The votes of the block are counted at its node, as the score `score`.
     (votes : store.getAttestationScore node state = .ok score)
-    -- A validator counts when it is active and not slashed in the justified state.
-    --
-    -- Its stake is its effective balance.
+    -- The effective balances of the active, unslashed validators sum to less than twice the score.
     (majority : Models.stake (balanceAt state) (voters state) < 2 * score.toNat)
+    -- The head of the store is `head`.
     (found : store.getHead config = .ok head) :
     -- The ancestor check of the store returns true from the head back to that node.
     store.isAncestor head node = .ok true :=

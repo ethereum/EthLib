@@ -498,15 +498,15 @@ theorem worldAt_tickSend {ν μ σ : Type*} [DecidableEq ν] {time tickTime : �
     simp [tickSendEvents, World.apply]
     omega
 
-/-- Honest validators that vote have an execution, with one honest validator that votes.
-
-The witness covers one validator, one slot and one fork range, with no state built here. -/
+/-- An execution where one honest validator votes exists, with no state built here. -/
 theorem exists_votes_execution {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     -- The store starts from an anchor.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
-    -- The block and the state of the anchor sit at slot zero.
-    (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
+    -- The state of the anchor sits at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The block of the anchor sits at slot zero.
+    (blockZero : anchorBlock.slot = 0)
     -- The fork is before Electra.
     (before : fork < .pectra)
     -- The anchor block does not name its own root as its parent.
@@ -515,26 +515,33 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
     -- The committee is the first committee of slot zero, in the anchor state.
     (committeeOk : getBeaconCommittee anchorState 0 0 = .ok committee) {v : ValidatorIndex}
     -- The validator `v` holds the first seat of that committee.
-    --
+    (first : committee[0]? = some v)
     -- That committee fits in the bits of an attestation.
-    (first : committee[0]? = some v) (small : committee.size ≤ maxAttesters preset fork)
+    (small : committee.size ≤ maxAttesters preset fork)
+    -- The slot duration is positive.
     (slots : 0 < config.SLOT_DURATION_MS) {due : UInt64}
-    -- The attestation deadline of slot zero falls inside the slot.
-    (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
-    -- That deadline fits in 64 bits.
-    (fits : store.genesisTimeMs.toNat + due.toNat < 2 ^ 64) {Δ : ℕ} (positive : 0 < Δ) :
+    -- The attestation deadline is `due` milliseconds into a slot.
+    (dueOk : getAttestationDueMs config fork = .ok due)
+    -- That deadline falls inside the slot.
+    (inSlot : due < config.SLOT_DURATION_MS)
+    -- The deadline of slot zero fits in 64 bits.
+    (fits : store.genesisTimeMs.toNat + due.toNat < 2 ^ 64) {Δ : ℕ}
+    -- The delay `Δ` is positive.
+    (positive : 0 < Δ) :
     -- Signature checks accept every signature, as the consensus test vectors with placeholders do.
     ∃ e : Execution (honestForkChoice config .acceptAll sources anchorState anchorBlock
-        -- The assignment puts the validator in that committee, and in no other slot.
+        -- The assignment puts the only honest validator `v` in that committee, at slot zero only.
         (Assignment.single v 0 0) store.genesisTimeMs) {v},
       -- The execution starts at the time of the anchor.
-      e.startTime = store.timeMs.toNat ∧ e.start = (fun _ => store) ∧
+      e.startTime = store.timeMs.toNat ∧
+      -- Every store starts as the anchor store.
+      e.start = (fun _ => store) ∧
       -- The validator votes at the deadline.
       (∃ attestation, e.events 2 = .send v (.attestation attestation)) ∧
       -- The validator does its duty to vote.
-      --
+      Votes 0 e ∧
       -- The execution is synchronous for every positive delay.
-      Votes 0 e ∧ e.Synchronous Δ ∧
+      e.Synchronous Δ ∧
       -- The store of the validator stays reachable from the anchor.
       ∀ n, Store.Reachable config anchorState anchorBlock ((e.world n).state v) := by
   obtain ⟨anchorRoot, blockRooted, checkpoints⟩ := getForkchoiceStore_checkpointStates anchored
