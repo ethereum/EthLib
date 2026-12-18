@@ -218,7 +218,7 @@ theorem composeStep_fst
     {β : Type} (hash : ByteArray → Hash32) (empty : β)
     (extension : (segment : List Nibble) → (hashedEncoding : Option ByteArray) →
       (childValue : β) → β)
-    (branch : Vector (Option ByteArray × β) 16 → β)
+    (branch : (children : Vector (Option ByteArray × β) 16) → β)
     (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT RlpError Id (Option InternalNode × β))
     (obj : List (List Nibble × ByteArray)) (level : Nat) :

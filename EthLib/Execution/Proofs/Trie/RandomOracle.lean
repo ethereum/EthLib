@@ -221,7 +221,7 @@ theorem evalWithAnswerFn_composeStepM {β : Type} (f : QueryImpl HashOracle Id) 
     (extension : (segment : List Nibble) → (hashedEncoding : Option ByteArray) →
       (childValue : β) → β)
     -- The builder of the value beside a branch.
-    (branch : Vector (Option ByteArray × β) 16 → β)
+    (branch : (children : Vector (Option ByteArray × β) 16) → β)
     -- The nested calls, which query the oracle.
     {recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT Serialization.Rlp.RlpError (OracleComp HashOracle) (Option InternalNode × β)}

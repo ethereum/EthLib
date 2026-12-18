@@ -5198,7 +5198,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, two execution helpers return structures with named fields in place of tuples, and the callbacks of four others name their parameters ([#6717](https://github.com/ethereum/EthLib/pull/6717)).
+- In Lean, two execution helpers return structures with named fields in place of tuples, and the callbacks of the call gas, the block tracer, the snap storage and the trie node composition name their parameters ([#6717](https://github.com/ethereum/EthLib/pull/6717)).
   `HeaderFacts` (new, `Execution/History/HeaderProof.lean`) holds the hash, the number and the proof type of a header, which `headerFacts` returns.
   `CellBatchEntry` (new, `Execution/Network/CellProofs.lean`) holds the commitment, the cell index and the proof of one cell, and `cellOpenings` returns a list of them.
   A caller reads their fields by name instead of `.1`, `.2.1` and `.2.2`.

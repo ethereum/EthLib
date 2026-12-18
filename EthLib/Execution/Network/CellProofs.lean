@@ -50,7 +50,7 @@ def CellProofError.code : CellProofError → UInt32
 structure CellBatchEntry where
   /-- The commitment of the blob of the cell. -/
   commitment : Bytes48
-  /-- The index of the cell in the extended blob, below 128. -/
+  /-- The index of the cell in the extended blob. -/
   cellIndex : CellIndex
   /-- The cell proof of the cell. -/
   proof : Bytes48
