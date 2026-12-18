@@ -82,6 +82,7 @@ theorem balanceSum_le_stakeSum {state : BeaconState preset fork} (matched : Bala
 theorem processDeposit_exists_ok
     -- The fork is before Heze.
     (before : fork < .hegota) {state : BeaconState preset fork}
+    -- The deposit `deposit`.
     {deposit : Deposit}
     -- The proof of the deposit leads to the deposit root at the next deposit index.
     (proven : ∃ leaf, hashTreeRoot deposit.data = .ok leaf ∧
@@ -98,8 +99,10 @@ theorem processDeposit_exists_ok
     (funded : fork < .pectra → balanceSum state + deposit.data.amount.toNat < 2 ^ 64)
     -- The balances have one entry per validator.
     (matched : BalancesMatch state)
-    -- From Altair, the participation flags and the inactivity scores have one entry per validator.
-    (sized : ParticipationMatches state) (scored : InactivityScoresMatch state) :
+    -- From Altair, the two lists of participation flags have one entry per validator.
+    (sized : ParticipationMatches state)
+    -- From Altair, the inactivity scores have one entry per validator.
+    (scored : InactivityScoresMatch state) :
     -- The deposit passes, with a state `after`.
     ∃ after, processDeposit config checks before state deposit = .ok after ∧
       -- The registry grows by at most one.
@@ -205,6 +208,7 @@ theorem processDeposit_exists_ok
 theorem foldlM_processDeposit_exists_ok
     -- The fork is before Heze.
     (before : fork < .hegota) :
+    -- The claim holds for any list `deposits` of deposits and any state `state`.
     ∀ {deposits : List Deposit} {state : BeaconState preset fork},
       -- The proof of each deposit leads to the deposit root at the next index plus its position.
       (∀ (position : Nat) (inside : position < deposits.length), ∃ leaf,
@@ -225,8 +229,10 @@ theorem foldlM_processDeposit_exists_ok
         balanceSum state + (deposits.map (·.data.amount.toNat)).sum < 2 ^ 64) →
       -- The balances have one entry per validator.
       BalancesMatch state →
-      -- From Altair, the participation flags and inactivity scores have one entry per validator.
-      ParticipationMatches state → InactivityScoresMatch state →
+      -- From Altair, the two lists of participation flags have one entry per validator.
+      ParticipationMatches state →
+      -- From Altair, the inactivity scores have one entry per validator.
+      InactivityScoresMatch state →
       -- The deposits pass, with a state `after`.
       ∃ after, deposits.foldlM (processDeposit config checks before) state = .ok after ∧
         -- The registry grows by at most one entry for each deposit.

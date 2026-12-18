@@ -322,26 +322,35 @@ def capellaClaim (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
       (Nat.le_trans (by decide) deneb),
     (headers.2.executionBranch (Nat.le_trans (by decide) deneb)).toList⟩
 
-/-- Two valid headers at slots before Deneb, of one body root and different execution headers, win.
-
-The fork is from Deneb to Fulu, and each slot is from Capella and before Deneb.
-
-The headers keep their fork, and the claim at Capella holds their Capella forms.
-
-The experiment runs with SHA-256 as the node hash. -/
+/-- Two valid headers before Deneb, of one body root and different execution headers, win. -/
 theorem executionWins_of_isValidLightClientHeader_capella
-    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] {config : Config} (deneb : .dencun ≤ fork)
-    (beforeGloas : fork < .glamsterdam) {first second : LightClientHeader preset fork}
+    -- The preset gives the logs bloom a nonzero size.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    {config : Config}
+    -- The fork of the headers is Deneb or later.
+    (deneb : .dencun ≤ fork)
+    -- The fork of the headers is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
+    -- The two headers have that fork.
+    {first second : LightClientHeader preset fork}
+    -- The first header is valid.
     (firstValid : isValidLightClientHeader config first = .ok true)
+    -- The second header is valid.
     (secondValid : isValidLightClientHeader config second = .ok true)
-    -- Each slot is from Capella and before Deneb.
+    -- The slot of the first header is from the Capella fork epoch on.
     (firstStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset first.beacon.slot)
+    -- The slot of the second header is from the Capella fork epoch on.
     (secondStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset second.beacon.slot)
+    -- The slot of the first header is before the Deneb fork epoch.
     (firstEarly : computeEpochAtSlot preset first.beacon.slot < config.DENEB_FORK_EPOCH)
+    -- The slot of the second header is before the Deneb fork epoch.
     (secondEarly : computeEpochAtSlot preset second.beacon.slot < config.DENEB_FORK_EPOCH)
+    -- The two headers have one body root.
     (sameRoot : first.beacon.bodyRoot = second.beacon.bodyRoot)
+    -- Their execution headers differ.
     (differ : first.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩ ≠
       second.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩) :
+    -- The claim at Capella, of their Capella forms, wins with SHA-256 as the node hash.
     ExecutionWins (evalWithAnswerFn sha256Answers
       (extractExecution (capellaClaim deneb beforeGloas (first, second)))) := by
   have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) deneb
@@ -397,30 +406,33 @@ theorem prEvent_executionWins_capellaClaim_le [NeZero preset.BYTES_PER_LOGS_BLOO
     rw [map_eq_bind_pure_comp]
     exact (isQueryBoundP_bind hq fun _ _ => isQueryBoundP_pure _ _ 0).mono (by omega))
 
-/-- Two valid headers of a fork from Gloas, with one body root and different block hashes, win.
-
-The branch experiment runs with SHA-256 as the node hash.
-
-Each slot is from Capella, and both slots give one block hash index.
-
-The claim is the two block hashes and their normalized branches, at the depth of that index. -/
-theorem branchWins_of_isValidLightClientHeader {config : Config} (gloas : .glamsterdam ≤ fork)
+/-- Two valid headers of a fork from Gloas, with one body root and different block hashes, win. -/
+theorem branchWins_of_isValidLightClientHeader {config : Config}
+    -- The fork of the headers is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {first second : LightClientHeader preset fork}
+    -- The first header is valid.
     (firstValid : isValidLightClientHeader config first = .ok true)
+    -- The second header is valid.
     (secondValid : isValidLightClientHeader config second = .ok true)
-    -- Assume each slot is from Capella.
+    -- The slot of the first header is from the Capella fork epoch on.
     (firstStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset first.beacon.slot)
+    -- The slot of the second header is from the Capella fork epoch on.
     (secondStarted : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset second.beacon.slot)
-    -- Assume both slots give one block hash index.
+    -- Both slots give one block hash index.
     (sameIndex : executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot =
       executionBlockHashGindexAtSlot (preset := preset) config second.beacon.slot)
-    -- Assume the two headers have one body root and different block hashes.
+    -- The two headers have one body root.
     (sameRoot : first.beacon.bodyRoot = second.beacon.bodyRoot)
+    -- Their block hashes differ.
     (differ : first.executionBlockHash gloas ≠ second.executionBlockHash gloas) :
+    -- The branch experiment is won at the depth of that index.
     BranchWins
       (Nat.log2 (executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot))
+      -- It runs with SHA-256 as the node hash, at that depth.
       (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
         (Nat.log2 (executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot))
+        -- The claim is the two block hashes and their normalized branches at that index.
         (normalizedClaim
           (executionBlockHashGindexAtSlot (preset := preset) config first.beacon.slot)
           (first.executionBlockHash gloas)

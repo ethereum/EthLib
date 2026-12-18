@@ -46,8 +46,13 @@ theorem getExecutionPayloadBid_eq_ok_iff {slot : Slot} {builderIndex : BuilderIn
       -- Its parent hash, block hash, RANDAO mix and gas limit are those of the payload.
       bid.parentBlockHash = payload.parentHash ∧ bid.blockHash = payload.blockHash ∧
       bid.prevRandao = payload.prevRandao ∧ bid.gasLimit = payload.gasLimit ∧
-      -- Its fee recipient, builder index, slot and value are the inputs.
-      bid.feeRecipient = feeRecipient ∧ bid.builderIndex = builderIndex ∧ bid.slot = slot ∧
+      -- Its fee recipient is the input fee recipient.
+      bid.feeRecipient = feeRecipient ∧
+      -- Its builder index is the input builder index.
+      bid.builderIndex = builderIndex ∧
+      -- Its slot is the input slot.
+      bid.slot = slot ∧
+      -- Its value is the input value.
       bid.value = value ∧
       -- It asks for no payment on the execution layer.
       bid.executionPayment = 0 ∧
@@ -111,35 +116,40 @@ theorem getExecutionPayloadEnvelope_eq_ok_iff {block : BeaconBlock preset fork}
     rintro ⟨rooted, rfl, rfl, rfl, rfl⟩
     exact ⟨_, rooted, rfl⟩
 
-/-- The envelope of a payload passes most checks against the state after the block of its bid.
-
-The block carries a bid that a builder built from the payload and its requests.
-
-The block passes its steps, and commits to the root of the state after it. -/
+/-- The envelope of a payload passes most checks against the state after the block of its bid. -/
 theorem getExecutionPayloadEnvelope_checks {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {pre post : BeaconState preset fork}
-    (gloas : .glamsterdam ≤ fork) {block : BeaconBlock preset fork} {slot : Slot}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The block `block`, and the slot, builder index and value given to the builder.
+    {block : BeaconBlock preset fork} {slot : Slot}
     {builderIndex : BuilderIndex} {value : Gwei}
+    -- The envelope `envelope`.
     {envelope : ExecutionPayloadEnvelope preset fork}
+    -- The block carries a bid that a builder built from the payload and its requests.
     (built : getExecutionPayloadBid state payload requests blobKzgCommitments slot feeRecipient
       builderIndex value = .ok (block.body.signedExecutionPayloadBid gloas).message)
+    -- The block passes its steps from `pre` to `post`.
     (processed : processBlock config checks engine pre block = .ok post)
+    -- The block commits to the root of the state after it.
     (committed : SszType.hashTreeRoot post = .ok block.stateRoot)
+    -- The envelope is built from the block, the payload and its requests.
     (enveloped : getExecutionPayloadEnvelope block gloas payload requests = .ok envelope) :
+    -- The bid `bid` is the latest bid that the state after the block holds.
     let bid := post.latestExecutionPayloadBid gloas
-    -- The envelope then names that block, by the root that the check computes, and its parent.
+    -- The state after the block has a root `stateRoot`.
     (∃ stateRoot, SszType.hashTreeRoot post = .ok stateRoot ∧
+      -- The latest header with that state root has the root of the block that the envelope names.
       SszType.hashTreeRoot { post.latestBlockHeader with stateRoot } =
         .ok envelope.beaconBlockRoot) ∧
+    -- The envelope names the parent root of the latest header.
     envelope.parentBeaconBlockRoot = post.latestBlockHeader.parentRoot ∧
     -- It agrees with the state's bid on the builder, the mix, the gas limit and the block hash.
     envelope.builderIndex = bid.builderIndex ∧ envelope.payload.prevRandao = bid.prevRandao ∧
     envelope.payload.gasLimit = bid.gasLimit ∧ envelope.payload.blockHash = bid.blockHash ∧
     -- It also agrees with that bid on the root of the requests.
     SszType.hashTreeRoot envelope.executionRequests = .ok bid.executionRequestsRoot ∧
-    -- The slot of the bid is the slot of the state.
-    --
-    -- So a payload for that slot passes the slot check.
+    -- The bid is for the slot of the state, so a payload for that slot passes the slot check.
     slot = post.slot ∧
     -- The payload also builds on the latest block hash of the state.
     envelope.payload.parentHash = post.latestBlockHash gloas := by
@@ -291,12 +301,12 @@ structure EnvelopePayloadForSlot (config : Config) (state : BeaconState preset f
   /-- The count of the expected withdrawals fits the 256-bit word mixed into their root. -/
   withdrawalsSized : SszType.Sized (state.payloadExpectedWithdrawals gloas)
 
-/-- From Gloas: the signed envelope of an honest builder passes the whole check of an envelope.
-
-This assumes the time, slot number and withdrawals of its payload, and the answer of the engine. -/
+/-- From Gloas: the signed envelope of an honest builder passes the whole check of an envelope. -/
 theorem verifyExecutionPayloadEnvelope_of_payloadForSlot {config : Config}
     {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
-    {pre post : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
+    {pre post : BeaconState preset fork}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {block : BeaconBlock preset fork} {payload : ExecutionPayload preset fork}
     {requests : ExecutionRequests preset fork}
     {blobKzgCommitments : BlobKZGCommitments preset fork} {slot : Slot}
@@ -307,9 +317,11 @@ theorem verifyExecutionPayloadEnvelope_of_payloadForSlot {config : Config}
     (built : getExecutionPayloadBid state payload requests blobKzgCommitments slot feeRecipient
       builderIndex value =
         .ok (block.body.signedExecutionPayloadBid gloas).message)
-    -- The block of the bid passes block processing and commits to the root of the state after it.
+    -- The block of the bid passes block processing from `pre` to `post`.
     (processed : processBlock config checks engine pre block = .ok post)
+    -- The block commits to the root of the state after it.
     (committed : SszType.hashTreeRoot post = .ok block.stateRoot)
+    -- The envelope is built from the block, the payload and its requests.
     (enveloped : getExecutionPayloadEnvelope block gloas payload requests = .ok envelope)
     -- Assumed: the payload has the time, slot number and withdrawals of the state after the block.
     (forSlot : EnvelopePayloadForSlot config post gloas envelope)
@@ -318,7 +330,9 @@ theorem verifyExecutionPayloadEnvelope_of_payloadForSlot {config : Config}
       (post.latestExecutionPayloadBid gloas).blobKzgCommitments.data bound) = .ok true)
     -- The builder signs with the key of the signer of the envelope.
     (owned : envelopeSignerKey post gloas envelope.builderIndex = .ok (Signatures.skToPk key))
+    -- The signature `signature` is the envelope signed with `key` on the state after the block.
     (signedBy : getExecutionPayloadEnvelopeSignature config post envelope key = .ok signature) :
+    -- The whole check of the signed envelope passes on the state after the block.
     verifyExecutionPayloadEnvelope config .bls engine post gloas ⟨envelope, signature⟩ =
       .ok () := by
   obtain ⟨stateRoot, parentRoot, builder, randao, gasLimit, blockHash, requestsRoot, -,

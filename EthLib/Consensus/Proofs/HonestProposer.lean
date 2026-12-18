@@ -97,8 +97,10 @@ theorem mostVoted_spec {votes : List Eth1Data} (nonempty : votes ≠ []) (defaul
 
 /-- A vote to consider is the Eth1 data of a candidate block of the chain with enough deposits. -/
 theorem mem_votesToConsider_iff {Block : Type} {config : Config} {state : BeaconState preset fork}
+    -- The fork is before Heze.
     {before : fork < .hegota} {timestamp : Block → UInt64} {getEth1Data : Block → Eth1Data}
     {periodStart : UInt64} :
+    -- This holds for every chain of blocks and every list of votes.
     ∀ {eth1Chain : List Block} {votes : List Eth1Data},
       -- The votes to consider of the chain, from the start of the voting period, are `votes`.
       votesToConsider config state before timestamp getEth1Data periodStart eth1Chain =
@@ -155,6 +157,7 @@ theorem getEth1Vote_of_done {Block : Type} {config : Config} {state : BeaconStat
 
 /-- Otherwise the vote is the most voted of the votes of the state that are votes to consider. -/
 theorem getEth1Vote_of_not_done {Block : Type} {config : Config}
+    -- The fork is before Heze.
     {state : BeaconState preset fork} {before : fork < .hegota} {timestamp : Block → UInt64}
     {getEth1Data : Block → Eth1Data} {eth1Chain : List Block}
     -- From Electra, the deposits of the contract are not all processed.
@@ -175,6 +178,7 @@ theorem getEth1Vote_of_not_done {Block : Type} {config : Config}
 
 /-- The Eth1 vote is the data of the state, or the Eth1 data of a candidate block of the chain. -/
 theorem getEth1Vote_eq_or_candidate {Block : Type} {config : Config}
+    -- The fork is before Heze.
     {state : BeaconState preset fork} {before : fork < .hegota} {timestamp : Block → UInt64}
     {getEth1Data : Block → Eth1Data} {eth1Chain : List Block} {vote : Eth1Data}
     -- The Eth1 vote is `vote`.
@@ -226,6 +230,7 @@ theorem depositCount_le_of_getEth1Vote {Block : Type} {config : Config}
 
 /-- When a vote of the state is a vote to consider, the Eth1 vote is one with the most copies. -/
 theorem getEth1Vote_most_voted {Block : Type} {config : Config}
+    -- The fork is before Heze.
     {state : BeaconState preset fork} {before : fork < .hegota} {timestamp : Block → UInt64}
     {getEth1Data : Block → Eth1Data} {eth1Chain : List Block} {vote : Eth1Data}
     {periodStart : UInt64} {votes : List Eth1Data}
@@ -239,8 +244,9 @@ theorem getEth1Vote_most_voted {Block : Type} {config : Config}
       votesToConsider config state before timestamp getEth1Data periodStart eth1Chain = .ok votes)
     -- The Eth1 vote is `vote`.
     (voted : getEth1Vote config state before timestamp getEth1Data eth1Chain = .ok vote)
-    -- Some vote to consider, `other`, is a vote of the state.
+    -- Some vote `other` is a vote to consider.
     {other : Eth1Data} (otherMem : other ∈ votes)
+    -- That vote `other` is also a vote of the state.
     (otherVoted : other ∈ (state.eth1DataVotes before).data.toList) :
     -- The Eth1 vote is a vote to consider.
     vote ∈ votes ∧
@@ -588,10 +594,12 @@ theorem processSyncCommitteeContributions_spec
     -- Either a bit of the sync aggregate is set exactly when a contribution sets it.
     ((∀ participant : Fin preset.SYNC_COMMITTEE_SIZE.toNat,
         aggregate.syncCommitteeBits.bits[participant.val] = true ↔
-          -- That contribution is of its subcommittee, and sets the bit of its seat there.
+          -- Some contribution has some seat in its subcommittee.
           ∃ contribution ∈ contributions, ∃ seat : Fin (syncSubcommitteeSize preset),
+            -- The participant is that seat, counted from the first bit of its subcommittee.
             participant.val =
               contribution.subcommitteeIndex.toNat * syncSubcommitteeSize preset + seat.val ∧
+            -- The contribution sets the bit of that seat.
             contribution.aggregationBits.bits[seat.val] = true) ∧
       -- The signatures of the contributions, in their order, aggregate to its signature.
       Signatures.aggregate (contributions.map (·.signature)).toArray =
@@ -847,6 +855,7 @@ theorem getExecutionRequestsFrom_cons_eq_ok_iff {previous : Option UInt8}
 
 /-- What reading the requests gives, when it succeeds. -/
 theorem getExecutionRequestsFrom_spec :
+    -- This holds for every list of entries, previous type, start `requests` and result.
     ∀ {list : List ByteArray} {previous : Option UInt8}
       {requests result : ExecutionRequests preset fork},
       -- Reading the entries from `requests` gives `result`.
@@ -1002,6 +1011,7 @@ theorem requestSlot_count_eq_zero_iff {requests : ExecutionRequests preset fork}
 
 /-- The bytes of the slots of some request types, in increasing order, read back. -/
 theorem getExecutionRequestsFrom_exists {requests : ExecutionRequests preset fork} :
+    -- This holds for every list of types, list of entries, previous type and start.
     ∀ {types : List UInt8} {list : List ByteArray} {previous : Option UInt8}
       {start : ExecutionRequests preset fork},
       -- Each entry is its type byte, then the nonempty bytes of the slot of that type.
@@ -1117,6 +1127,7 @@ theorem getExecutionRequests_eq_ok_iff {list : List ByteArray}
 
 /-- Adding effective balances to a start succeeds exactly when the start plus them is below 2^64. -/
 private theorem foldlM_addEffectiveBalance {state : BeaconState preset fork} :
+    -- This holds for every list of validator indices, start and total.
     ∀ (validatorIndices : List ValidatorIndex) (start total : Gwei),
       -- Adding the effective balance of the validator at each index to `start` gives `total`.
       validatorIndices.foldlM (fun sum index =>

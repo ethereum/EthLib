@@ -290,7 +290,11 @@ theorem honestAttestation_exists_ok {honest : Finset ValidatorIndex}
       bind_ok_iff.mpr ⟨attestations, List.mapM_eq_ok_iff_forall₂.mpr made, aggregated⟩⟩⟩
 
 /-- From Electra, the honest attestation of a committee, from what it is built of. -/
-theorem honestAttestation_spec (electra : .pectra ≤ fork) {honest : Finset ValidatorIndex}
+theorem honestAttestation_spec
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The honest set `honest`.
+    {honest : Finset ValidatorIndex}
     -- The secret key `key` of each validator index, and data `data`.
     {key : ValidatorIndex → Signatures.SecretKey} {data : AttestationData}
     -- The committee index `committeeIndex` and attestation `attestation`.
@@ -347,7 +351,9 @@ theorem honestAttestation_spec (electra : .pectra ≤ fork) {honest : Finset Val
     exact made.imp fun _ _ singleMade => (constructSingleAttestation_spec singleMade).2.2.2
 
 /-- Before Electra, the honest attestation of a committee holds its data and honest signers. -/
-theorem honestAttestation_signers (before : ¬.pectra ≤ fork)
+theorem honestAttestation_signers
+    -- The fork is before Electra.
+    (before : ¬.pectra ≤ fork)
     -- The honest set `honest`.
     {honest : Finset ValidatorIndex}
     -- The secret key `key` of each validator index, and data `data`.

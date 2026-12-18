@@ -172,8 +172,8 @@ theorem isValidLightClientHeader_executionRoot_value {config : Config}
     {α : Type} [SszType α] [LawfulSszType α] (value : α)
     -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot value = .ok header.beacon.bodyRoot)
-    -- Node 25 of that value is `node`.
     {node : Bytes32}
+    -- Node 25 of that value is `node`.
     (read : nodeRoot (SszType.desc α) (SszType.toValue value) EXECUTION_PAYLOAD_GINDEX =
       .ok ⟨node.toArray⟩) :
     -- The header has the execution root `leaf`.
@@ -211,10 +211,12 @@ theorem isValidLightClientHeader_executionPayload {config : Config}
     (valid : isValidLightClientHeader config header = .ok true)
     -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- A body of a fork from Capella and before Gloas.
     {bodyFork : Fork}
+    -- The fork of the body is Capella or later.
     (bodyCapella : .shapella ≤ bodyFork)
+    -- The fork of the body is before Gloas.
     (bodyBefore : bodyFork < .glamsterdam)
+    -- A body of that fork.
     (body : BeaconBlockBody preset bodyFork)
     -- The body has the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot) :
@@ -314,50 +316,74 @@ theorem getLcExecutionRoot_execution {config : Config} (capella : .shapella ≤ 
     simp [deneb, started, LightClientError.liftRoot, Except.mapError,
       ExecutionPayloadHeader.toCapella_self, rooted]
 
-/-- From Capella to Fulu, a valid header binds a header with its execution root to its block.
-
-Otherwise one of two searches names a SHA-256 collision. -/
+/-- Capella to Fulu: a valid header binds its execution root to its block, or SHA-256 collides. -/
 theorem isValidLightClientHeader_execution_binding {config : Config}
-    (capella : .shapella ≤ fork) (beforeGloas : fork < .glamsterdam)
+    -- The fork of the header is Capella or later.
+    (capella : .shapella ≤ fork)
+    -- The fork of the header is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- Take a body of a fork from Capella to Fulu whose root is the body root of the beacon header.
-    {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
+    {bodyFork : Fork}
+    -- The fork of the body is Capella or later.
+    (bodyCapella : .shapella ≤ bodyFork)
+    -- The fork of the body is before Gloas.
+    (bodyBefore : bodyFork < .glamsterdam)
+    -- The body `body` is of that fork.
     (body : BeaconBlockBody preset bodyFork)
+    -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
     {payloadHeader : ExecutionPayloadHeader preset bodyFork}
+    -- The payload of the body gives the payload header `payloadHeader`.
     (made : (body.executionPayload
       ⟨Nat.le_trans (by decide) bodyCapella, bodyBefore⟩).header = .ok payloadHeader)
     -- Take two payload headers of one fork.
     {viewFork : Fork} {left right : ExecutionPayloadHeader preset viewFork}
-    -- The first has the execution root of the header, and the second the root of the body's one.
+    -- The first has a root, and it is the execution root of the header.
     (leftRooted : ∃ root, SszType.hashTreeRoot left = .ok root ∧
       getLcExecutionRoot config header = .ok root)
+    -- The second has the root of the payload header of the body.
     (rightRooted : SszType.hashTreeRoot right = SszType.hashTreeRoot payloadHeader) :
     -- The two are then equal.
     left = right ∨
-      -- The first search is over the climbs of the two branches to the body root.
+      -- Or a first search, over the climbs of the two branches to the body root, names a collision.
       (∃ (leaf payloadRoot : Bytes32) (honest : List Bytes32) (a b : ByteArray),
+        -- The header has the execution root `leaf`.
         getLcExecutionRoot config header = .ok leaf ∧
+        -- The payload header of the body has the root `payloadRoot`.
         SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
+        -- The full node builds a branch `honest` for the body at node 25.
         computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search over the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((header.executionBranch capella).toList.drop
               ((header.executionBranch capella).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) ∨
-      -- The second search is over the hash inputs of the roots of the two payload headers.
+      -- Or a second search, over the hash inputs of the roots of the two headers, names one.
       ∃ leftTree rightTree,
+        -- The first header has the commitment tree `leftTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset viewFork))
           (SszType.toValue left) = .ok leftTree ∧
+        -- The second header has the commitment tree `rightTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset viewFork))
           (SszType.toValue right) = .ok rightTree ∧
+        -- The search over the hash inputs of the two trees names `x` and `y`.
         ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
-          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y := by
+          -- `x` is a hash input of the first tree, and `y` of the second.
+          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧
+          -- They are two different messages of 64 bytes with one SHA-256 digest.
+          MessageCollision x y := by
   obtain ⟨leaf, payloadRoot, executionRoot, payloadRooted, bound⟩ :=
     isValidLightClientHeader_executionPayload capella beforeGloas valid started bodyCapella
       bodyBefore body rooted
@@ -377,46 +403,65 @@ theorem isValidLightClientHeader_execution_binding {config : Config}
   · exact .inr (.inl ⟨leaf, payloadRoot, honest, a, b, sameRoot, payloadHeaderRooted, built,
       found, rest⟩)
 
-/-- From Capella to Fulu, a valid header carries the execution header of its block, field by field.
-
-Otherwise one of two searches names a SHA-256 collision. -/
+/-- From Capella to Fulu, a valid header has its block's execution header, or SHA-256 collides. -/
 theorem isValidLightClientHeader_execution_eq {config : Config}
-    (capella : .shapella ≤ fork) (beforeGloas : fork < .glamsterdam)
+    -- The fork of the header is Capella or later.
+    (capella : .shapella ≤ fork)
+    -- The fork of the header is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
-    -- The slot is from Capella, and from Deneb for a header from Deneb.
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
+    -- For a header from Deneb, the slot is also from the Deneb fork epoch on.
     (full : .dencun ≤ fork →
       config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- Take a body of the fork of the header whose root is the body root of the beacon header.
+    -- The body `body` is of the fork of the header.
     (body : BeaconBlockBody preset fork)
+    -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
     {payloadHeader : ExecutionPayloadHeader preset fork}
+    -- The payload of the body gives the payload header `payloadHeader`.
     (made : (body.executionPayload
       ⟨Nat.le_trans (by decide) capella, beforeGloas⟩).header = .ok payloadHeader) :
     -- The header then has the payload header of the body.
     header.execution ⟨capella, beforeGloas⟩ = payloadHeader ∨
-      -- The first search is over the climbs of the two branches to the body root.
+      -- Or a first search, over the climbs of the two branches to the body root, names a collision.
       (∃ (leaf payloadRoot : Bytes32) (honest : List Bytes32) (a b : ByteArray),
+        -- The header has the execution root `leaf`.
         getLcExecutionRoot config header = .ok leaf ∧
+        -- The payload header of the body has the root `payloadRoot`.
         SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
+        -- The full node builds a branch `honest` for the body at node 25.
         computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search over the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((header.executionBranch capella).toList.drop
               ((header.executionBranch capella).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) ∨
-      -- The second search is over the hash inputs of the two roots of the execution headers.
+      -- Or a second search, over the hash inputs of the roots of the two headers, names one.
       ∃ leftTree rightTree,
+        -- The execution header of the header has the commitment tree `leftTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
           (SszType.toValue (header.execution ⟨capella, beforeGloas⟩)) = .ok leftTree ∧
+        -- The payload header of the body has the commitment tree `rightTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
           (SszType.toValue payloadHeader) = .ok rightTree ∧
+        -- The search over the hash inputs of the two trees names `x` and `y`.
         ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
-          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y :=
+          -- `x` is a hash input of the first tree, and `y` of the second.
+          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧
+          -- They are two different messages of 64 bytes with one SHA-256 digest.
+          MessageCollision x y :=
   isValidLightClientHeader_execution_binding capella beforeGloas valid started capella
     beforeGloas body rooted made (getLcExecutionRoot_execution capella beforeGloas started full)
     rfl
@@ -467,49 +512,70 @@ theorem isValidLightClientHeader_blobGas_zero {config : Config}
   simp only [nonzero, ↓reduceIte, pure, Except.pure] at valid
   cases valid
 
-/-- From Deneb to Fulu, a valid header carries the blob gas of the payload of its block.
-
-Otherwise a search over the branches or the header roots names a SHA-256 collision. -/
+/-- From Deneb to Fulu, a valid header has the blob gas of its payload, or SHA-256 collides. -/
 theorem isValidLightClientHeader_blobGas {config : Config}
-    (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
+    -- The fork of the header is Deneb or later.
+    (deneb : .dencun ≤ fork)
+    -- The fork of the header is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
-    -- The slot is from Deneb.
+    -- The slot of the header is from the Deneb fork epoch on.
     (started : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
     -- The fork schedule must start Capella no later than Deneb.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH)
-    -- Take a body of the fork of the header whose root is the body root.
+    -- The body `body` is of the fork of the header.
     (body : BeaconBlockBody preset fork)
+    -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
     {payloadHeader : ExecutionPayloadHeader preset fork}
+    -- The payload of the body gives the payload header `payloadHeader`.
     (made : (body.executionPayload
       ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).header = .ok payloadHeader) :
-    -- The blob gas used and the excess blob gas of the header are those of the payload of the body.
+    -- The blob gas used of the header is that of the payload of the body.
     ((header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).blobGasUsed deneb =
         (body.executionPayload ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).blobGasUsed deneb ∧
+      -- The excess blob gas of the header is that of the payload of the body.
       (header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).excessBlobGas deneb =
         (body.executionPayload
           ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).excessBlobGas deneb) ∨
+      -- Or a first search, over the climbs of the two branches to the body root, names a collision.
       (∃ (leaf payloadRoot : Bytes32) (honest : List Bytes32) (a b : ByteArray),
+        -- The header has the execution root `leaf`.
         getLcExecutionRoot config header = .ok leaf ∧
+        -- The payload header of the body has the root `payloadRoot`.
         SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
+        -- The full node builds a branch `honest` for the body at node 25.
         computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search over the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((header.executionBranch (Nat.le_trans (by decide) deneb)).toList.drop
               ((header.executionBranch (Nat.le_trans (by decide) deneb)).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) ∨
+      -- Or a second search, over the hash inputs of the roots of the two headers, names one.
       ∃ leftTree rightTree,
+        -- The execution header of the header has the commitment tree `leftTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
           (SszType.toValue (header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩)) =
             .ok leftTree ∧
+        -- The payload header of the body has the commitment tree `rightTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
           (SszType.toValue payloadHeader) = .ok rightTree ∧
+        -- The search over the hash inputs of the two trees names `x` and `y`.
         ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
-          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y := by
+          -- `x` is a hash input of the first tree, and `y` of the second.
+          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧
+          -- They are two different messages of 64 bytes with one SHA-256 digest.
+          MessageCollision x y := by
   have capellaSlot : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot :=
     UInt64.le_trans ordered started
   rcases isValidLightClientHeader_execution_eq (Nat.le_trans (by decide) deneb) beforeGloas valid
@@ -586,48 +652,65 @@ theorem getLcExecutionRoot_toCapella {config : Config} (capella : .shapella ≤ 
   simp [LightClientError.requireFork, altair, gloas, capella, notDeneb, started, bind,
     Except.bind, LightClientError.liftRoot, Except.mapError, rooted]
 
-/-- From Deneb to Fulu, a valid header of a Capella block carries its upgraded payload header.
-
-Otherwise one of two searches names a SHA-256 collision. -/
+/-- Deneb to Fulu: a header of a Capella block has its upgraded payload header, or a collision. -/
 theorem isValidLightClientHeader_execution_eq_upgrade_capella {config : Config}
-    (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
+    -- The fork of the header is Deneb or later.
+    (deneb : .dencun ≤ fork)
+    -- The fork of the header is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
-    -- The slot is from Capella and before Deneb.
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
+    -- The slot of the header is before the Deneb fork epoch.
     (early : computeEpochAtSlot preset header.beacon.slot < config.DENEB_FORK_EPOCH)
-    -- Take a Capella body whose root is the body root of the beacon header.
+    -- The body `body` is a Capella body.
     (body : BeaconBlockBody preset .shapella)
+    -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
     {payloadHeader : ExecutionPayloadHeader preset .shapella}
+    -- The payload of the body gives the payload header `payloadHeader`.
     (made : (body.executionPayload ⟨by decide, by decide⟩).header = .ok payloadHeader) :
-    -- The header then has the upgrade of the payload header of the body.
-    --
-    -- So it has the fields of that payload header, and zero for both blob gas fields.
+    -- The header has that payload header upgraded: its fields, and zero for both blob gas fields.
     header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩ =
         payloadHeader.upgrade fork ∨
-      -- The first search is over the climbs of the two branches to the body root.
+      -- Or a first search, over the climbs of the two branches to the body root, names a collision.
       (∃ (leaf payloadRoot : Bytes32) (honest : List Bytes32) (a b : ByteArray),
+        -- The header has the execution root `leaf`.
         getLcExecutionRoot config header = .ok leaf ∧
+        -- The payload header of the body has the root `payloadRoot`.
         SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
+        -- The full node builds a branch `honest` for the body at node 25.
         computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search over the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((header.executionBranch (Nat.le_trans (by decide) deneb)).toList.drop
               ((header.executionBranch (Nat.le_trans (by decide) deneb)).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) ∨
-      -- The second search is over the hash inputs of the roots of the two Capella headers.
+      -- Or a second search, over the hash inputs of the roots of two Capella headers, names one.
       ∃ leftTree rightTree,
+        -- The Capella form of the execution header has the commitment tree `leftTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset .shapella))
           (SszType.toValue ((header.execution ⟨Nat.le_trans (by decide) deneb,
             beforeGloas⟩).toCapella (Nat.le_trans (by decide) deneb))) = .ok leftTree ∧
+        -- The payload header of the body has the commitment tree `rightTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset .shapella))
           (SszType.toValue payloadHeader) = .ok rightTree ∧
+        -- The search over the hash inputs of the two trees names `x` and `y`.
         ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
-          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y := by
+          -- `x` is a hash input of the first tree, and `y` of the second.
+          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧
+          -- They are two different messages of 64 bytes with one SHA-256 digest.
+          MessageCollision x y := by
   have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) deneb
   rcases isValidLightClientHeader_execution_binding capella beforeGloas valid started
       (bodyFork := .shapella) (by decide) (by decide) body rooted made
@@ -639,54 +722,72 @@ theorem isValidLightClientHeader_execution_eq_upgrade_capella {config : Config}
     exact isValidLightClientHeader_eq_upgrade_toCapella deneb beforeGloas valid early
   · exact .inr collision
 
-/-- From Deneb to Fulu, a valid header of a block from Deneb carries its upgraded payload header.
-
-Otherwise one of two searches names a SHA-256 collision. -/
+/-- Deneb to Fulu: a valid header of a Deneb block has its upgraded payload, or SHA-256 collides. -/
 theorem isValidLightClientHeader_execution_eq_upgrade {config : Config}
-    (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
+    -- The fork of the header is Deneb or later.
+    (deneb : .dencun ≤ fork)
+    -- The fork of the header is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
-    -- The slot is from Capella and from Deneb.
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
+    -- The slot of the header is from the Deneb fork epoch on.
     (full : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- Take a body of a fork from Deneb to Fulu whose root is the body root of the beacon header.
-    --
-    -- Its fork can be earlier or later than the fork of the header.
-    {bodyFork : Fork} (bodyDeneb : .dencun ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
+    -- The fork of the body can be earlier or later than the fork of the header.
+    {bodyFork : Fork}
+    -- The fork of the body is Deneb or later.
+    (bodyDeneb : .dencun ≤ bodyFork)
+    -- The fork of the body is before Gloas.
+    (bodyBefore : bodyFork < .glamsterdam)
+    -- The body `body` is of that fork.
     (body : BeaconBlockBody preset bodyFork)
+    -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
     {payloadHeader : ExecutionPayloadHeader preset bodyFork}
+    -- The payload of the body gives the payload header `payloadHeader`.
     (made : (body.executionPayload
       ⟨Nat.le_trans (by decide) bodyDeneb, bodyBefore⟩).header = .ok payloadHeader) :
-    -- The header then has the upgrade of the payload header of the body.
-    --
-    -- The two forks give a payload header the same fields, so the upgrade keeps every field.
+    -- The header has that payload header upgraded; both forks have the same fields, so all stay.
     header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩ =
         payloadHeader.upgrade fork ∨
-      -- The first search is over the climbs of the two branches to the body root.
+      -- Or a first search, over the climbs of the two branches to the body root, names a collision.
       (∃ (leaf payloadRoot : Bytes32) (honest : List Bytes32) (a b : ByteArray),
+        -- The header has the execution root `leaf`.
         getLcExecutionRoot config header = .ok leaf ∧
+        -- The payload header of the body has the root `payloadRoot`.
         SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
+        -- The full node builds a branch `honest` for the body at node 25.
         computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search over the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((header.executionBranch (Nat.le_trans (by decide) deneb)).toList.drop
               ((header.executionBranch (Nat.le_trans (by decide) deneb)).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) ∨
-      -- The second search is over the hash inputs of two roots.
-      --
-      -- They are the roots of the execution header and of that upgrade.
+      -- Or a second search, over the hash inputs of the header and upgrade roots, names one.
       ∃ leftTree rightTree,
+        -- The execution header of the header has the commitment tree `leftTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
           (SszType.toValue (header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩)) =
             .ok leftTree ∧
+        -- The upgrade of the payload header of the body has the commitment tree `rightTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
           (SszType.toValue (payloadHeader.upgrade fork)) = .ok rightTree ∧
+        -- The search over the hash inputs of the two trees names `x` and `y`.
         ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
-          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y := by
+          -- `x` is a hash input of the first tree, and `y` of the second.
+          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧
+          -- They are two different messages of 64 bytes with one SHA-256 digest.
+          MessageCollision x y := by
   have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) deneb
   -- The upgrade of the payload header keeps its root.
   exact isValidLightClientHeader_execution_binding capella beforeGloas valid started
@@ -694,51 +795,77 @@ theorem isValidLightClientHeader_execution_eq_upgrade {config : Config}
     (getLcExecutionRoot_execution capella beforeGloas started (fun _ => full))
     (ExecutionPayloadHeader.hashTreeRoot_upgrade bodyDeneb deneb payloadHeader)
 
-/-- From Deneb to Fulu, a valid header carries the blob gas of a block from Deneb to Fulu.
-
-Otherwise a search over the branches or the header roots names a SHA-256 collision. -/
+/-- Deneb to Fulu: a valid header has the blob gas of a Deneb to Fulu block, or SHA-256 collides. -/
 theorem isValidLightClientHeader_blobGas_upgrade {config : Config}
-    (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
+    -- The fork of the header is Deneb or later.
+    (deneb : .dencun ≤ fork)
+    -- The fork of the header is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
-    -- The slot is from Deneb.
+    -- The slot of the header is from the Deneb fork epoch on.
     (started : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
     -- The fork schedule must start Capella no later than Deneb.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH)
-    -- Take a body of a fork from Deneb to Fulu whose root is the body root.
-    {bodyFork : Fork} (bodyDeneb : .dencun ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
+    -- The fork of the body can be earlier or later than the fork of the header.
+    {bodyFork : Fork}
+    -- The fork of the body is Deneb or later.
+    (bodyDeneb : .dencun ≤ bodyFork)
+    -- The fork of the body is before Gloas.
+    (bodyBefore : bodyFork < .glamsterdam)
+    -- The body `body` is of that fork.
     (body : BeaconBlockBody preset bodyFork)
+    -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
     {payloadHeader : ExecutionPayloadHeader preset bodyFork}
+    -- The payload of the body gives the payload header `payloadHeader`.
     (made : (body.executionPayload
       ⟨Nat.le_trans (by decide) bodyDeneb, bodyBefore⟩).header = .ok payloadHeader) :
-    -- The blob gas used and the excess blob gas of the header are those of the payload of the body.
+    -- The blob gas used of the header is that of the payload of the body.
     ((header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).blobGasUsed deneb =
         (body.executionPayload
           ⟨Nat.le_trans (by decide) bodyDeneb, bodyBefore⟩).blobGasUsed bodyDeneb ∧
+      -- The excess blob gas of the header is that of the payload of the body.
       (header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).excessBlobGas deneb =
         (body.executionPayload
           ⟨Nat.le_trans (by decide) bodyDeneb, bodyBefore⟩).excessBlobGas bodyDeneb) ∨
+      -- Or a first search, over the climbs of the two branches to the body root, names a collision.
       (∃ (leaf payloadRoot : Bytes32) (honest : List Bytes32) (a b : ByteArray),
+        -- The header has the execution root `leaf`.
         getLcExecutionRoot config header = .ok leaf ∧
+        -- The payload header of the body has the root `payloadRoot`.
         SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
+        -- The full node builds a branch `honest` for the body at node 25.
         computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search over the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((header.executionBranch (Nat.le_trans (by decide) deneb)).toList.drop
               ((header.executionBranch (Nat.le_trans (by decide) deneb)).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) ∨
+      -- Or a second search, over the hash inputs of the header and upgrade roots, names one.
       ∃ leftTree rightTree,
+        -- The execution header of the header has the commitment tree `leftTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
           (SszType.toValue (header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩)) =
             .ok leftTree ∧
+        -- The upgrade of the payload header of the body has the commitment tree `rightTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset fork))
           (SszType.toValue (payloadHeader.upgrade fork)) = .ok rightTree ∧
+        -- The search over the hash inputs of the two trees names `x` and `y`.
         ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
-          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y := by
+          -- `x` is a hash input of the first tree, and `y` of the second.
+          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧
+          -- They are two different messages of 64 bytes with one SHA-256 digest.
+          MessageCollision x y := by
   rcases isValidLightClientHeader_execution_eq_upgrade deneb beforeGloas valid
       (UInt64.le_trans ordered started) started bodyDeneb bodyBefore body rooted made with
     same | collision
@@ -748,52 +875,72 @@ theorem isValidLightClientHeader_blobGas_upgrade {config : Config}
     simp [ExecutionPayloadHeader.upgrade, bodyDeneb]
   · exact .inr collision
 
-/-- Before Gloas, the upgrade of a valid header carries the upgraded payload header of its block.
-
-Otherwise a search over the header before the upgrade names a SHA-256 collision. -/
+/-- Before Gloas, an upgraded valid header has its upgraded payload header, or SHA-256 collides. -/
 theorem LightClientHeader.isValidLightClientHeader_upgrade_execution {config : Config}
-    {pre post : Fork} {later : pre ≤ post} (capella : .shapella ≤ pre)
+    -- The header is at a fork `pre`, upgraded to a fork `post`.
+    {pre post : Fork}
+    -- The fork `post` is the fork `pre` or later.
+    {later : pre ≤ post}
+    -- The fork of the header is Capella or later.
+    (capella : .shapella ≤ pre)
+    -- The fork of the upgrade is before Gloas.
     (postBefore : post < .glamsterdam)
     {header : LightClientHeader preset pre} {upgraded : LightClientHeader preset post}
-    -- Take a valid header from Capella.
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
-    -- The slot is from Capella, and from Deneb for a header from Deneb.
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
+    -- For a header from Deneb, the slot is also from the Deneb fork epoch on.
     (full : .dencun ≤ pre →
       config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- Take a body of the fork of the header whose root is its body root.
+    -- The body `body` is of the fork of the header.
     (body : BeaconBlockBody preset pre)
+    -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
     {payloadHeader : ExecutionPayloadHeader preset pre}
+    -- The payload of the body gives the payload header `payloadHeader`.
     (made : (body.executionPayload ⟨Nat.le_trans (by decide) capella,
       Nat.lt_of_le_of_lt later postBefore⟩).header = .ok payloadHeader)
+    -- The upgrade of the header to the fork `post` is `upgraded`.
     (computed : header.upgrade config post later = .ok upgraded) :
-    -- The upgrade of the header to a later fork then has the upgrade of the body's payload header.
-    --
-    -- So it has the fields of that payload header, and zero for each field that the block lacks.
+    -- The upgrade has that payload header upgraded, with zero for each field the block lacks.
     upgraded.execution ⟨Nat.le_trans capella later, postBefore⟩ = payloadHeader.upgrade post ∨
-      -- The search is over the climbs of the two branches.
+      -- Or a first search, over the climbs of the two branches to the body root, names a collision.
       (∃ (leaf payloadRoot : Bytes32) (honest : List Bytes32) (a b : ByteArray),
+        -- The header has the execution root `leaf`.
         getLcExecutionRoot config header = .ok leaf ∧
+        -- The payload header of the body has the root `payloadRoot`.
         SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
+        -- The full node builds a branch `honest` for the body at node 25.
         computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search over the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((header.executionBranch capella).toList.drop
               ((header.executionBranch capella).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) ∨
-      -- Or it is over the hash inputs of the header roots.
+      -- Or a second search, over the hash inputs of the roots of the two headers, names one.
       ∃ leftTree rightTree,
+        -- The execution header of the header before the upgrade has the commitment tree `leftTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset pre))
           (SszType.toValue (header.execution
             ⟨capella, Nat.lt_of_le_of_lt later postBefore⟩)) = .ok leftTree ∧
+        -- The payload header of the body has the commitment tree `rightTree`.
         valueTree (SszType.desc (ExecutionPayloadHeader preset pre))
           (SszType.toValue payloadHeader) = .ok rightTree ∧
+        -- The search over the hash inputs of the two trees names `x` and `y`.
         ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
-          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y := by
+          -- `x` is a hash input of the first tree, and `y` of the second.
+          x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧
+          -- They are two different messages of 64 bytes with one SHA-256 digest.
+          MessageCollision x y := by
   rcases isValidLightClientHeader_execution_eq capella (Nat.lt_of_le_of_lt later postBefore) valid
       started full body rooted made with same | collision
   · left
@@ -925,9 +1072,10 @@ theorem isValidLightClientHeader_parentBlockHash {config : Config}
     (valid : isValidLightClientHeader config header = .ok true)
     -- The slot of the header is from the Gloas fork epoch on.
     (gloasSlot : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- A body of a fork from Gloas.
     {bodyFork : Fork}
+    -- The fork of the body is Gloas or later.
     (bodyGloas : .glamsterdam ≤ bodyFork)
+    -- A body of that fork.
     (body : BeaconBlockBody preset bodyFork)
     -- The body has the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot) :
@@ -966,9 +1114,10 @@ theorem isValidLightClientHeader_executionBlockHash {config : Config}
     (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
     -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- A body of a fork from Capella and before Gloas.
     {bodyFork : Fork}
+    -- The fork of the body is Capella or later.
     (bodyCapella : .shapella ≤ bodyFork)
+    -- The fork of the body is before Gloas.
     (bodyBefore : bodyFork < .glamsterdam)
     -- The body is from Deneb exactly when the slot is from the Deneb fork epoch on.
     (layout : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot ↔
@@ -1019,26 +1168,21 @@ theorem isValidLightClientHeader_executionBlockHash {config : Config}
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
-/-- The root that a Gloas header rebuilds for an execution header, for every flag, branch and fork.
-
-A branch shorter than the slice of the climb from the block hash gives an error. -/
+/-- The root a Gloas header rebuilds for an execution header, for every flag, branch and fork. -/
 theorem rebuildLcExecutionRoot_eq {empty : Bool} {blockHash : Hash32} {branch : List Bytes32}
     {payloadFork : Fork} :
+    -- The rebuilt root is the value below.
     rebuildLcExecutionRoot (preset := preset) empty blockHash branch payloadFork =
       -- For the empty header it is the root of the empty execution header of the given fork.
       if empty then
         LightClientError.liftRoot
           (SszType.hashTreeRoot (ExecutionPayloadHeader.empty preset payloadFork))
       else
-        -- Otherwise the block hash climbs to the root as field 12 of the execution header.
-        --
-        -- It climbs by a slice of the branch, which ends before the last 4 nodes.
-        --
-        -- Those 4 nodes climb from the payload at node 25 to the body root.
-        --
-        -- The slice has the 5 nodes before those when the fork is from Deneb, and 4 otherwise.
+        -- Otherwise a slice of the branch has 5 nodes when the fork is from Deneb, and 4 otherwise.
         let depth := if .dencun ≤ payloadFork then 5 else 4
+        -- The block hash climbs as field 12, and a slice below `depth` nodes gives an error.
         LightClientError.liftRoot (computeMerkleBranchRoot blockHash
+          -- The slice ends before the last 4 nodes, which climb from node 25 to the body root.
           (branch.extract (branch.length - (4 + depth)) (branch.length - 4)) depth 12) := by
   have payload : Nat.log2 EXECUTION_PAYLOAD_GINDEX = 4 := by decide +kernel
   have deneb : Nat.log2 44 = 5 := by decide +kernel
@@ -1209,39 +1353,51 @@ private theorem getLcExecutionRoot_climbs {config : Config}
     rw [four, Nat.sub_self, List.drop_zero]
     exact middle
 
-/-- From Gloas, a valid header of a block from Capella to Fulu rebuilds the root of its payload.
-
-The header is not the empty one.
-
-Take a body from Capella to Fulu whose root is the body root, with the header of its payload.
-
-The rebuilt execution root is the root of that payload header, or a search names a collision. -/
-theorem getLcExecutionRoot_payloadHeaderRoot {config : Config} (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, a header of a Capella to Fulu block rebuilds its payload root, or a collision. -/
+theorem getLcExecutionRoot_payloadHeaderRoot {config : Config}
+    -- The fork of the header is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot of the header is before the Gloas fork epoch.
     (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- The rebuilt root of the empty header ignores the body.
-    --
-    -- A slot from Capella rules it out when Capella starts after genesis.
-    (full : sameSszValue header (LightClientHeader.empty preset fork) = false)
-    {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
+    -- The header is not the empty one, whose rebuilt root ignores the body.
+    (full :
+      -- A slot from Capella rules the empty header out when Capella starts after genesis.
+      sameSszValue header (LightClientHeader.empty preset fork) = false)
+    {bodyFork : Fork}
+    -- The fork of the body is Capella or later.
+    (bodyCapella : .shapella ≤ bodyFork)
+    -- The fork of the body is before Gloas.
+    (bodyBefore : bodyFork < .glamsterdam)
+    -- The body `body` is of that fork.
     (body : BeaconBlockBody preset bodyFork)
+    -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
     {payloadHeader : ExecutionPayloadHeader preset bodyFork}
+    -- The payload of the body gives the payload header `payloadHeader`.
     (made : (body.executionPayload
       ⟨Nat.le_trans (by decide) bodyCapella, bodyBefore⟩).header = .ok payloadHeader) :
+    -- The header has the execution root `leaf`.
     ∃ leaf payloadRoot, getLcExecutionRoot config header = .ok leaf ∧
+      -- The payload header of the body has the root `payloadRoot`.
       SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
-      (leaf = payloadRoot ∨ ∃ honest a b,
+      -- The rebuilt execution root is the root of that payload header.
+      (leaf = payloadRoot ∨
+        -- Or the full node builds a branch `honest` for the body at node 25.
+        ∃ honest a b,
         computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
-        -- The search is over the climbs of the last four nodes of the two branches.
+        -- The search over the climbs of the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.drop
               ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
+        -- They are two different messages of 64 bytes with one SHA-256 digest.
         MessageCollision a b) := by
   -- The rebuilt root climbs from node 25 to the body root.
   obtain ⟨leaf, rebuilt, climbs⟩ := getLcExecutionRoot_climbs gloas valid earlier started full
@@ -1268,37 +1424,49 @@ theorem getLcExecutionRoot_payloadHeaderRoot {config : Config} (gloas : .glamste
   rw [four _ long] at bound
   exact ⟨leaf, payloadRoot, rebuilt, headerRooted, bound⟩
 
-/-- The execution root that a header from Gloas rebuilds, when Capella starts after genesis.
-
-The header is valid, at a slot from Capella and before Gloas.
-
-Take a body from Capella to Fulu whose root is the body root, with the header of its payload.
-
-The rebuilt root is the root of that payload header, or a search names a SHA-256 collision. -/
+/-- With Capella after genesis, a Gloas header rebuilds its payload root, or SHA-256 collides. -/
 theorem getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero {config : Config}
-    (gloas : .glamsterdam ≤ fork) {header : LightClientHeader preset fork}
+    -- The fork of the header is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot of the header is before the Gloas fork epoch.
     (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
     -- Capella starts after genesis, as on mainnet.
     (later : config.CAPELLA_FORK_EPOCH ≠ 0)
-    {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
+    {bodyFork : Fork}
+    -- The fork of the body is Capella or later.
+    (bodyCapella : .shapella ≤ bodyFork)
+    -- The fork of the body is before Gloas.
+    (bodyBefore : bodyFork < .glamsterdam)
+    -- The body `body` is of that fork.
     (body : BeaconBlockBody preset bodyFork)
+    -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
     {payloadHeader : ExecutionPayloadHeader preset bodyFork}
+    -- The payload of the body gives the payload header `payloadHeader`.
     (made : (body.executionPayload
       ⟨Nat.le_trans (by decide) bodyCapella, bodyBefore⟩).header = .ok payloadHeader) :
+    -- The header has the execution root `leaf`.
     ∃ leaf payloadRoot, getLcExecutionRoot config header = .ok leaf ∧
+      -- The payload header of the body has the root `payloadRoot`.
       SszType.hashTreeRoot payloadHeader = .ok payloadRoot ∧
-      (leaf = payloadRoot ∨ ∃ honest a b,
+      -- The rebuilt execution root is the root of that payload header.
+      (leaf = payloadRoot ∨
+        -- Or the full node builds a branch `honest` for the body at node 25.
+        ∃ honest a b,
         computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
-        -- The search is over the climbs of the last four nodes of the two branches.
+        -- The search over the climbs of the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.drop
               ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
+        -- They are two different messages of 64 bytes with one SHA-256 digest.
         MessageCollision a b) :=
   getLcExecutionRoot_payloadHeaderRoot gloas valid earlier started
     (LightClientHeader.sameSszValue_empty_eq_false_of_capella_ne_zero later started) bodyCapella

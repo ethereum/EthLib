@@ -67,9 +67,7 @@ theorem signAtEpoch_verifies {α : Type} [SszType α] {config : Config}
   subst signs
   exact ⟨domain, root, domained, rooted, verifies⟩
 
-/-- A signature at an epoch is the same in two states that read one domain at that epoch.
-
-The domain reads the fork version of the epoch and the genesis validators root. -/
+/-- A signature at an epoch is the same in two states that read one domain at that epoch. -/
 theorem signAtEpoch_eq_of_versionAt {α : Type} [SszType α] {post : Base.Fork} {config : Config}
     {state : BeaconState preset fork} {other : BeaconState preset post}
     {domainType : DomainType} {epoch : Epoch} {object : α} {key : Signatures.SecretKey}
@@ -77,8 +75,10 @@ theorem signAtEpoch_eq_of_versionAt {α : Type} [SszType α] {post : Base.Fork} 
     (version : other.forkVersions.versionAt epoch = state.forkVersions.versionAt epoch)
     -- Assume they have one genesis validators root.
     (root : other.genesisValidatorsRoot = state.genesisValidatorsRoot) :
+    -- The signature at the epoch in `other` is the one in `state`.
     signAtEpoch config other domainType epoch object key =
       signAtEpoch config state domainType epoch object key := by
+  -- The domain reads the fork version of the epoch and the genesis validators root.
   have domain : getDomain config other domainType (some epoch) =
       getDomain config state domainType (some epoch) := by
     simp only [getDomain, Option.getD_some, version, root]
@@ -100,8 +100,9 @@ theorem isValidSignatureAtEpoch_of_signAtEpoch {α : Type} [SszType α]
 theorem verifyBlockSignature_of_getBlockSignature {config : Config}
     {state : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
     {key : Signatures.SecretKey} {proposer : Validator}
-    -- The proposer is a validator of the registry, with the public key of the secret key.
+    -- The proposer of the block is a validator of the registry.
     (registered : getValidator state signed.message.proposerIndex = .ok proposer)
+    -- The proposer has the public key of the secret key.
     (owned : proposer.pubkey = Signatures.skToPk key)
     -- The block is for a slot of the current epoch.
     (current : computeEpochAtSlot preset signed.message.slot = getCurrentEpoch state)
@@ -122,8 +123,9 @@ theorem verifyBlockSignature_of_getBlockSignature {config : Config}
 theorem processRandao_ne_invalidRandaoReveal {config : Config}
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
     {key : Signatures.SecretKey} {proposerIndex : ValidatorIndex} {proposer : Validator}
-    -- The proposer of the state is a validator of the registry.
+    -- The proposer of the state is at index `proposerIndex`.
     (proposes : getBeaconProposerIndex state = .ok proposerIndex)
+    -- The registry holds a validator at that index.
     (registered : getValidator state proposerIndex = .ok proposer)
     -- The proposer has the public key of the secret key.
     (owned : proposer.pubkey = Signatures.skToPk key)
@@ -313,15 +315,18 @@ theorem findCommitteeOf_eq {state : BeaconState preset fork} {epoch : Epoch}
     {active : Array ValidatorIndex} {shuffled : Array UInt64}
     -- The shuffle of the epoch has a value.
     (shuffleOk : attesterShuffle state epoch = .ok (active, shuffled))
-    -- A validator, and positions whose slots are all in the epoch.
+    -- A validator index and a list of positions, each a slot and a committee index.
     (validatorIndex : ValidatorIndex) {positions : List (Slot × CommitteeIndex)}
+    -- The slot of each position is in the epoch.
     (inEpoch : ∀ position ∈ positions, computeEpochAtSlot preset position.1 = epoch) :
     -- The search that cuts each committee with the count of committees per slot of the epoch.
     findCommitteeOf preset validatorIndex (getCommitteeCountPerSlot state epoch) active shuffled
         positions =
       -- It is the search that computes each committee alone, then checks the validator in it.
       positions.findSomeM? fun position => do
+        -- At each position, the committee of its slot and its index is computed alone.
         let committee ← (getBeaconCommittee state position.1 position.2).mapError .accessor
+        -- A committee that holds the validator is returned with its index and slot, else none.
         return if validatorIndex ∈ committee then some (committee, position.2, position.1)
           else none := by
   induction positions with
@@ -350,7 +355,9 @@ theorem getCommitteeAssignment_eq (state : BeaconState preset fork) (epoch : Epo
       -- For an epoch at most the next one, the search computes each committee alone.
       if epoch ≤ nextEpoch then
         (← committeePositions state epoch).findSomeM? fun position => do
+          -- At each position of the epoch, the committee is computed alone.
           let committee ← (getBeaconCommittee state position.1 position.2).mapError .accessor
+          -- A committee that holds the validator is returned with its index and slot, else none.
           return if validatorIndex ∈ committee then some (committee, position.2, position.1)
             else none
       -- A later epoch is too far.
@@ -432,8 +439,8 @@ theorem getCommitteeAssignment_unique {state : BeaconState preset fork} {epoch :
     -- The assignment of the validator is `committee`, at `index` and `slot`.
     (assigned :
       getCommitteeAssignment state epoch validatorIndex = .ok (some (committee, index, slot)))
-    -- Any slot of the epoch.
     {otherSlot : Slot} {otherIndex : CommitteeIndex} {otherCommittee : Array ValidatorIndex}
+    -- The slot `otherSlot` is in the epoch.
     (otherEpoch : computeEpochAtSlot preset otherSlot = epoch)
     -- Any index below the count of committees per slot.
     (otherLt : otherIndex < getCommitteeCountPerSlot state epoch)
@@ -505,8 +512,8 @@ theorem getCommitteeAssignment_ne_none {state : BeaconState preset fork} {epoch 
     -- Their number times the number of committees of the epoch fits in 64 bits.
     (fits : (getActiveValidatorIndices state epoch).length *
       ((getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
-    -- The validator is active in the epoch.
     {validatorIndex : ValidatorIndex}
+    -- The validator is active in the epoch.
     (active : validatorIndex ∈ getActiveValidatorIndices state epoch) :
     -- The search may fail, as when the next epoch starts at `2^64`, but never answers none.
     getCommitteeAssignment state epoch validatorIndex ≠ .ok none := by
@@ -781,6 +788,7 @@ theorem isProposer_eq_error_iff {state : BeaconState preset fork}
 
 /-- The seat check succeeds exactly when the period is the current one or the next. -/
 theorem isAssignedToSyncCommittee_ok_iff {state : BeaconState preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex} {b : Bool} :
     -- The seat check answers `b` exactly when these hold.
     isAssignedToSyncCommittee state altair epoch validatorIndex = .ok b ↔
@@ -844,6 +852,7 @@ theorem isAssignedToSyncCommittee_ok_iff {state : BeaconState preset fork}
 
 /-- A period other than the current one and the next is out of range. -/
 theorem isAssignedToSyncCommittee_eq_error_of_ne {state : BeaconState preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex}
     -- The next period does not overflow.
     (fits : (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1 < 2 ^ 64)
@@ -877,6 +886,7 @@ theorem syncSubnetsOfPubkey_nodup (committee : SyncCommittee preset) (pubkey : B
 
 /-- The subnets of a validator for a slot come from the committee that signs in that slot. -/
 theorem computeSubnetsForSyncCommittee_ok {state : BeaconState preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} {slot : Slot} {validatorIndex : ValidatorIndex}
     {subnets : List UInt64}
     -- The subnets of the validator for the slot are `subnets`.
@@ -1003,6 +1013,7 @@ theorem not_mem_of_findPtcSlot_lt {config : Config} {state : BeaconState preset 
 
 /-- From Gloas: a payload timeliness assignment is the first slot of the epoch that seats it. -/
 theorem getPtcAssignment_sound {config : Config} {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex} {slot : Slot}
     -- The assignment of the validator in the epoch is `slot`.
     (h : getPtcAssignment config state gloas epoch validatorIndex = .ok (some slot)) :
@@ -1045,6 +1056,7 @@ theorem getPtcAssignment_fits {config : Config} {state : BeaconState preset fork
 
 /-- From Gloas: a validator with no payload timeliness assignment is in no committee that epoch. -/
 theorem not_mem_of_getPtcAssignment_none {config : Config} {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex}
     -- An epoch has at least one slot.
     (positive : preset.SLOTS_PER_EPOCH ≠ 0)
@@ -1193,6 +1205,7 @@ theorem getPtcAssignment_exists {config : Config} {state : BeaconState preset fo
 
 /-- From Gloas: the upcoming proposal slots are the later slots that the validator proposes. -/
 theorem getUpcomingProposalSlots_spec {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {validatorIndex : ValidatorIndex} {slots : List Slot}
     -- The upcoming proposal slots of the validator are `slots`.
     (h : getUpcomingProposalSlots state gloas validatorIndex = .ok slots) {start : Slot}
@@ -1277,8 +1290,9 @@ theorem isValidIndexedPayloadAttestation_getPayloadAttestationMessageSignature
     {message : PayloadAttestationMessage} {key : Signatures.SecretKey} {signature : BLSSignature}
     -- The signature is the one the validator makes for the message with the secret key.
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
-    -- The validator of the message has the public key of the secret key.
+    -- The registry holds the validator of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
+    -- That validator has the public key of the secret key.
     (keyed : validator.pubkey = Signatures.skToPk key)
     -- The committee has at least one seat.
     (bound : 0 < preset.PTC_SIZE.toNat) :
@@ -1306,8 +1320,9 @@ theorem validatePtcMessage_getPayloadAttestationMessageSignature
     {message : PayloadAttestationMessage} {key : Signatures.SecretKey} {signature : BLSSignature}
     -- The signature is the one the validator makes for the message with the secret key.
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
-    -- The validator of the message has the public key of the secret key.
+    -- The registry holds the validator of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
+    -- That validator has the public key of the secret key.
     (keyed : validator.pubkey = Signatures.skToPk key)
     -- The committee has at least one seat.
     (bound : 0 < preset.PTC_SIZE.toNat)
@@ -1325,6 +1340,7 @@ theorem validatePtcMessage_getPayloadAttestationMessageSignature
 
 /-- From Gloas: the handler takes a signed payload attestation message of a committee member. -/
 theorem onPayloadAttestationMessage_getPayloadAttestationMessageSignature
+    -- The fork is Gloas or later.
     {config : Config} {store : Store preset fork} {gloas : .glamsterdam ≤ fork}
     {state : BeaconState preset fork} {message : PayloadAttestationMessage}
     {key : Signatures.SecretKey} {signature : BLSSignature}
@@ -1338,8 +1354,9 @@ theorem onPayloadAttestationMessage_getPayloadAttestationMessageSignature
     (member : message.validatorIndex ∈ ptc.toList)
     -- The validator signs the message under the state of the block.
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
-    -- In that state, the validator has the public key of the secret key.
+    -- In that state, the registry holds the validator of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
+    -- That validator has the public key of the secret key.
     (keyed : validator.pubkey = Signatures.skToPk key)
     -- The message is for the current slot.
     (current : store.getCurrentSlot config = .ok message.data.slot) :
@@ -1376,8 +1393,9 @@ theorem proposerPreferencesSigningRoot_of_genesisValidatorsRoot {config : Config
 theorem isValidProposerPreferencesSignature_of_sign {config : Config}
     {state signer : BeaconState preset fork} {signed : SignedProposerPreferences}
     {key : Signatures.SecretKey} {validator : Validator}
-    -- In the state of the check, the validator has the public key of the secret key.
+    -- In the state of the check, the registry holds the validator of the preferences.
     (registered : getValidator state signed.message.validatorIndex = .ok validator)
+    -- That validator has the public key of the secret key.
     (owned : validator.pubkey = Signatures.skToPk key)
     -- The signer holds a state of the same chain, with the same genesis validators root.
     (sameChain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot)
@@ -1407,8 +1425,9 @@ theorem getSignedProposerPreferences_ok {config : Config}
     -- The validator makes and signs the preferences from the state of the signer.
     (made : getSignedProposerPreferences config store signer headRoot proposalSlot validatorIndex
       feeRecipient targetGasLimit key = .ok signed)
-    -- In the state of the check, the validator has the public key of the secret key.
+    -- In the state of the check, the registry holds the validator.
     {validator : Validator} (registered : getValidator state validatorIndex = .ok validator)
+    -- That validator has the public key of the secret key.
     (owned : validator.pubkey = Signatures.skToPk key)
     -- The two states are of the same chain, with the same genesis validators root.
     (sameChain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot) :

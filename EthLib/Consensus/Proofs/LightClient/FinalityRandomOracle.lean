@@ -107,13 +107,10 @@ def FinalityWins (gindex : Nat) (outcome : FinalityOutcome) : Prop :=
         outcome.claim.firstEmpty = false ∧ outcome.claim.secondEmpty = false) ∧
       climbs.firstRoot = .ok outcome.claim.root ∧ climbs.secondRoot = .ok outcome.claim.root
 
-/-- The root of a beacon block header is seven hashes.
-
-Three of them join the digests of the other four.
-
-It holds for a hash in any lawful monad. -/
+/-- The root of a beacon block header is seven hashes, for a hash in any lawful monad. -/
 theorem hashTreeRootM_beaconBlockHeader {m : Type → Type} [Monad m] [LawfulMonad m]
     (hash : ByteArray → m ByteArray) (header : BeaconBlockHeader) :
+    -- Run with that hash, the root of the header is the computation below.
     (hashTreeRootM (Hasher.ofHash hash) (SszType.desc BeaconBlockHeader)
       (SszType.toValue header)).run = (do
       -- The slot and the proposer index are their 8 bytes and 24 zero bytes, and share one hash.
@@ -121,13 +118,17 @@ theorem hashTreeRootM_beaconBlockHeader {m : Type → Type} [Monad m] [LawfulMon
         (uintBytes 8 header.proposerIndex.toNat ++ ⟨Array.replicate 24 0⟩))
       -- The parent and state roots share one hash.
       let roots ← hash ⟨header.parentRoot.toArray ++ header.stateRoot.toArray⟩
+      -- A first join hashes those two digests into the left half.
       let left ← hash (indices ++ roots)
       -- The body root takes one hash with a zero node.
       let body ← hash (⟨header.bodyRoot.toArray⟩ ++ zeroChunk)
       -- One hash joins two zero nodes.
       let zero ← hash (zeroChunk ++ zeroChunk)
+      -- A second join hashes those two digests into the right half.
       let right ← hash (body ++ zero)
+      -- A third join hashes the two halves into the root, so three hashes join the other four.
       let root ← hash (left ++ right)
+      -- The run gives that root.
       return .ok root) := by
   -- The roots of the five fields, each stated for its SSZ shape.
   have slot : (hashTreeRootAtM (Hasher.ofHash hash) 1 (.uint 8)
@@ -310,23 +311,20 @@ theorem experimentWith_extractFinality_queryBound (gindex : Nat)
       (fun t => t.isRight = true) (q + 14 + 2 * Nat.log2 gindex) :=
   (experimentWith_queryBound hq (extractFinality_queryBound gindex)).mono (by omega)
 
-/-- An adversary that outputs two finalized headers wins with probability at most `Q^2 / N`.
-
-A win is two different headers whose branches, past zero front nodes, climb to the root.
-
-The leaves must also differ, when a header is the empty one.
-
-`Q` bounds the oracle calls of the whole experiment, repeats included.
-
-`N` counts the digests. -/
+/-- An adversary that outputs two finalized headers wins with probability at most `Q^2 / N`. -/
 theorem prEvent_finalityWins_le [SampleableType Hash32] (gindex : Nat)
+    -- An adversary that outputs a finality claim.
     (adversary : OracleComp (unifSpec + HashOracle) FinalityClaim) {Q : Nat}
+    -- `Q` bounds the oracle calls of the whole experiment, repeats included.
     (hQ : IsQueryBoundP (experimentWith (extractFinality queryHash gindex) adversary)
       (fun t => t.isRight = true) Q) :
     -- The oracle cache starts empty, and the adversary's private sampling is not counted.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractFinality queryHash gindex) adversary)).run ∅}[
-        FinalityWins gindex z.1] ≤ Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+        -- The event is that the adversary wins, in the sense of the finality game.
+        FinalityWins gindex z.1] ≤
+      -- Its probability is at most `Q^2 / N`, where `N` counts the digests.
+      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractFinality queryHash gindex) (FinalityWins gindex)
     collision_of_extractFinality adversary hQ

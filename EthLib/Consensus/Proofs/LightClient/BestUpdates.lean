@@ -458,31 +458,44 @@ theorem bestUpdatesByPeriod_not_better (ok : bestUpdatesByPeriod config candidat
 
 /-- A counted candidate ranking at least as high as the best update of its period has its rank. -/
 theorem bestUpdatesByPeriod_rank_eq_of_not_lt
+    -- The best updates of the candidates, by period, are `best`.
     (ok : bestUpdatesByPeriod config candidates = .ok best)
+    -- The best update of the period `period` is `update`.
     (found : best[period]? = some update) {other : AnyLightClientUpdate preset}
-    (mem : other ∈ candidates) (considered : other.2.isConsidered = true)
+    -- The update `other` is a candidate.
+    (mem : other ∈ candidates)
+    -- It counts: its attested and signature slots share a period.
+    (considered : other.2.isConsidered = true)
+    -- Its attested slot is in the period `period`.
     (otherPeriod : computeSyncCommitteePeriodAtSlot preset other.2.attestedHeader.beacon.slot =
       period)
     -- The candidate does not rank below the best update.
     (notLower : ¬ updateRank other.2 < updateRank update.2) :
+    -- The candidate has the rank of the best update.
     updateRank other.2 = updateRank update.2 :=
   -- Neither ranks above the other, so the two ranks are equal.
   List.le_antisymm
     (List.not_lt.mp (bestUpdatesByPeriod_not_better ok found mem considered otherPeriod))
     (List.not_lt.mp notLower)
 
-/-- A counted candidate ranking at least as high as the best update of its period shares its slots.
-
-The candidate and that update have the same attested slot and the same signature slot. -/
+/-- A counted candidate ranking no lower than the best update of its period shares its slots. -/
 theorem bestUpdatesByPeriod_slots_eq_of_not_lt
+    -- The best updates of the candidates, by period, are `best`.
     (ok : bestUpdatesByPeriod config candidates = .ok best)
+    -- The best update of the period `period` is `update`.
     (found : best[period]? = some update) {other : AnyLightClientUpdate preset}
-    (mem : other ∈ candidates) (considered : other.2.isConsidered = true)
+    -- The update `other` is a candidate.
+    (mem : other ∈ candidates)
+    -- It counts: its attested and signature slots share a period.
+    (considered : other.2.isConsidered = true)
+    -- Its attested slot is in the period `period`.
     (otherPeriod : computeSyncCommitteePeriodAtSlot preset other.2.attestedHeader.beacon.slot =
       period)
     -- The candidate does not rank below the best update.
     (notLower : ¬ updateRank other.2 < updateRank update.2) :
+    -- The candidate and the best update have the same attested slot.
     other.2.attestedHeader.beacon.slot = update.2.attestedHeader.beacon.slot ∧
+      -- They have the same signature slot.
       other.2.signatureSlot = update.2.signatureSlot :=
   LightClientUpdate.slots_eq_of_updateRank_eq
     (bestUpdatesByPeriod_rank_eq_of_not_lt ok found mem considered otherPeriod notLower)

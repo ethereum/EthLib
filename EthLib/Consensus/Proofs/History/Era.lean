@@ -611,9 +611,10 @@ private theorem decodeEra_blocksRead {preset : Preset} {config : Config} {bytes 
 private theorem decodeEra_block_facts {preset : Preset} {config : Config} {bytes : ByteArray}
     -- The file decodes to the groups `groups`.
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
-    -- The group `group` is one of them, and `block` is one of its blocks.
-    {group : EraGroup preset} (hg : group ∈ groups) {block : EraBlock preset}
-    (hb : block ∈ group.blocks) :
+    -- The group `group` is one of them.
+    {group : EraGroup preset} (hg : group ∈ groups)
+    -- The block `block` is one of the blocks of that group.
+    {block : EraBlock preset} (hb : block ∈ group.blocks) :
     -- Some records, a position `indexAt`, an index, a slot, a position `start` and a record.
     ∃ (records : List E2store.Record) (indexAt : Nat) (index : E2store.Index) (slot : Nat)
       (start : Nat) (record : E2store.Record),
@@ -691,9 +692,10 @@ theorem decodeEra_state {preset : Preset} {config : Config} {bytes : ByteArray}
 theorem decodeEra_block {preset : Preset} {config : Config} {bytes : ByteArray}
     -- The file decodes to the groups `groups`.
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
-    -- The group `group` is one of them, and `block` is one of its blocks.
-    {group : EraGroup preset} (hg : group ∈ groups) {block : EraBlock preset}
-    (hb : block ∈ group.blocks) :
+    -- The group `group` is one of them.
+    {group : EraGroup preset} (hg : group ∈ groups)
+    -- The block `block` is one of the blocks of that group.
+    {block : EraBlock preset} (hb : block ∈ group.blocks) :
     -- The group has an index of blocks `index`, at the position `indexAt`.
     ∃ (indexAt : Nat) (index : E2store.Index), group.blockIndex = some (indexAt, index) ∧
       -- A SlotIndex header sits at `indexAt` in the file.
@@ -727,9 +729,10 @@ theorem decodeEra_block {preset : Preset} {config : Config} {bytes : ByteArray}
 theorem decodeEra_blockRoot {preset : Preset} {config : Config} {bytes : ByteArray}
     -- The file decodes to the groups `groups`.
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
-    -- The group `group` is one of them, and `block` is one of its blocks.
-    {group : EraGroup preset} (hg : group ∈ groups) {block : EraBlock preset}
-    (hb : block ∈ group.blocks) :
+    -- The group `group` is one of them.
+    {group : EraGroup preset} (hg : group ∈ groups)
+    -- The block `block` is one of the blocks of that group.
+    {block : EraBlock preset} (hb : block ∈ group.blocks) :
     -- The block has the slot of its message.
     block.slot = block.block.message.slot ∧
       -- The block has the fork of that slot.
@@ -1183,25 +1186,24 @@ private theorem foldl_highest {preset : Preset} (highest : EraGroup preset) :
         · split <;> assumption
         · exact hbefore x (by simp [hx])
 
-/-- The name of a file of groups.
-
-It is the name of the configuration, the digits of the lowest era, and a short root.
-
-The name fails exactly when that root fails, with the same error. -/
+/-- The name of a file of groups is the configuration name, the lowest era and a short root. -/
 theorem eraFileName_eq {preset : Preset} {config : Config} {first : EraGroup preset}
     {rest before after : List (EraGroup preset)} {highest : EraGroup preset} {lowest : Nat}
-    -- The root comes from the last group of the highest era.
-    --
-    -- The statement splits the groups at that group.
+    -- The groups split at the group `highest`, whose root goes into the name.
     (hsplit : first :: rest = before ++ highest :: after)
-    -- No group before it has a higher era, and every group after it has a lower era.
-    (hbefore : ∀ g ∈ before, g.era ≤ highest.era) (hafter : ∀ g ∈ after, g.era < highest.era)
+    -- No group before `highest` has a higher era.
+    (hbefore : ∀ g ∈ before, g.era ≤ highest.era)
+    -- Every group after it has a lower era, so `highest` is the last group of the highest era.
+    (hafter : ∀ g ∈ after, g.era < highest.era)
+    -- Some group has the era `lowest`.
     (hlowest : ∃ g ∈ first :: rest, g.era = lowest)
+    -- No group has an era below `lowest`.
     (hle : ∀ g ∈ first :: rest, lowest ≤ g.era) :
+    -- The name is built from the era root of `highest`, and fails exactly as that root fails.
     eraFileName config first rest = (eraRoot highest.state highest.era).map fun root =>
-      -- Dashes separate the three parts, and `.era` ends the name.
+      -- The name starts with the configuration name, a dash, the digits of `lowest` and a dash.
       config.CONFIG_NAME ++ "-" ++ E2store.eraDigits lowest ++ "-" ++
-        -- The short root is the first 4 bytes of the root of the highest era, as lowercase hex.
+        -- The first 4 bytes of the root follow as lowercase hex, and `.era` ends the name.
         String.ofList ((root.toList.take 4).flatMap byteHexDigits) ++ ".era" := by
   have hlow : rest.foldl (fun era group => min era group.era) first.era = lowest := by
     have h : ((first :: rest).map (·.era)).min? = some lowest :=

@@ -307,8 +307,10 @@ private theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : 
     -- It is within the budget plus `spent` reward shares.
     (holds : WithinBudget (budget + spent * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448)) scoreBound first)
-    -- Its lists of flags match the registry, and from Gloas each of its payments has room.
-    (participation : ParticipationMatches first) (paid : PaymentRoom first)
+    -- From Altair, its two lists of flags have one entry for each validator.
+    (participation : ParticipationMatches first)
+    -- From Gloas, each of its payments has room.
+    (paid : PaymentRoom first)
     -- The budget, `spent` plus one share per step and 64 reward bounds per validator fit 64 bits.
     (room : budget + (spent + items.length) * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448) +
