@@ -174,10 +174,17 @@ theorem blockToLightClientHeader_valid
 Its body root is the root of the body of the block. -/
 theorem blockToLightClientHeader_beacon {config : Config} {block : SignedBeaconBlock preset fork}
     {header : LightClientHeader preset fork}
+    -- The light client header of the block is `header`.
     (made : blockToLightClientHeader config block = .ok header) :
+    -- The body of the block has a root `bodyRoot`.
     ∃ bodyRoot, SszType.hashTreeRoot block.message.body = .ok bodyRoot ∧
-      header.beacon = ⟨block.message.slot, block.message.proposerIndex, block.message.parentRoot,
-        block.message.stateRoot, bodyRoot⟩ := by
+      -- The header has the slot, proposer, parent and state roots of the block, and `bodyRoot`.
+      header.beacon =
+        { slot := block.message.slot
+          proposerIndex := block.message.proposerIndex
+          parentRoot := block.message.parentRoot
+          stateRoot := block.message.stateRoot
+          bodyRoot } := by
   unfold blockToLightClientHeader at made
   obtain ⟨bodyRoot, bodyRooted, rest⟩ := bind_ok_iff.mp made
   refine ⟨bodyRoot, LightClientError.liftRoot_ok.mp bodyRooted, ?_⟩

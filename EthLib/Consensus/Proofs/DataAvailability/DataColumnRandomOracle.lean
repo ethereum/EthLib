@@ -67,11 +67,14 @@ def extractColumnHeaders {m : Type → Type} [Monad m] (hash : ByteArray → m B
       --
       -- The climbs follow the inclusion check.
       let climbs ← extractBranches hash preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat
-        ⟨index, firstLeaf, claim.1.kzgCommitmentsInclusionProof.toList, secondLeaf,
-          claim.2.kzgCommitmentsInclusionProof.toList⟩
+        { index
+          firstLeaf
+          firstBranch := claim.1.kzgCommitmentsInclusionProof.toList
+          secondLeaf
+          secondBranch := claim.2.kzgCommitmentsInclusionProof.toList }
       pure (some climbs)
     | _, _, _ => pure none)
-  return ⟨claim.1, claim.2, climbs⟩
+  return { first := claim.1, second := claim.2, climbs }
 
 /-- The adversary wins: two headers with one body root carry different lists of commitments.
 
@@ -361,20 +364,25 @@ theorem extractColumnHeaders_sha256 (preset : Preset) (fork : Fork)
     -- The extraction runs with SHA-256 as the node hash, and calls no oracle.
     (extractColumnHeaders (m := Id) Cryptography.Hash.Sha256.hash preset fork claim).run =
       -- Its outcome keeps the two headers.
-      ⟨claim.1, claim.2,
+      { first := claim.1
+        second := claim.2
         -- It reads the subtree index of the list in the body, and the roots of both lists.
-        match blobKzgCommitmentsGindex preset fork >>= getSubtreeIndex,
-            SszType.hashTreeRoot claim.1.kzgCommitments,
-            SszType.hashTreeRoot claim.2.kzgCommitments with
-        -- When all three are read, both proofs climb with SHA-256 from those roots at that index.
-        | .ok index, .ok firstLeaf, .ok secondLeaf =>
-          some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
-            -- The climbs take the depth of the inclusion proof, which the preset fixes.
-            preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat
-            ⟨index, firstLeaf, claim.1.kzgCommitmentsInclusionProof.toList, secondLeaf,
-              claim.2.kzgCommitmentsInclusionProof.toList⟩).run
-        -- Otherwise the outcome holds no climbs.
-        | _, _, _ => none⟩ := by
+        climbs :=
+          match blobKzgCommitmentsGindex preset fork >>= getSubtreeIndex,
+              SszType.hashTreeRoot claim.1.kzgCommitments,
+              SszType.hashTreeRoot claim.2.kzgCommitments with
+          -- When all three are read, both proofs climb with SHA-256 from those roots at that index.
+          | .ok index, .ok firstLeaf, .ok secondLeaf =>
+            some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+              -- The climbs take the depth of the inclusion proof, which the preset fixes.
+              preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat
+              { index
+                firstLeaf
+                firstBranch := claim.1.kzgCommitmentsInclusionProof.toList
+                secondLeaf
+                secondBranch := claim.2.kzgCommitmentsInclusionProof.toList }).run
+          -- Otherwise the outcome holds no climbs.
+          | _, _, _ => none } := by
   simp only [extractColumnHeaders, ofHash_sha256]
   rfl
 
@@ -424,8 +432,9 @@ It needs a fork before Gloas, where a sidecar carries all three. -/
 def DataColumnSidecar.partialHeader {preset : Preset} {fork : Fork}
     (beforeGloas : fork < .glamsterdam) (sidecar : DataColumnSidecar preset fork) :
     PartialDataColumnHeader preset fork :=
-  ⟨sidecar.kzgCommitments beforeGloas, sidecar.signedBlockHeader beforeGloas,
-    sidecar.kzgCommitmentsInclusionProof beforeGloas⟩
+  { kzgCommitments := sidecar.kzgCommitments beforeGloas
+    signedBlockHeader := sidecar.signedBlockHeader beforeGloas
+    kzgCommitmentsInclusionProof := sidecar.kzgCommitmentsInclusionProof beforeGloas }
 
 /-- An adversary that outputs two sidecars wins at most as often as the bound for two headers. -/
 theorem prEvent_columnWins_le_of_sidecars (preset : Preset) {fork : Fork}

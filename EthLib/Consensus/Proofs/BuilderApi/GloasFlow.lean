@@ -47,11 +47,14 @@ theorem pendingPayment_of_validateBid
       -- The block records a payment at that position.
       (post.builderPendingPayments gloas)[position] =
         -- No attester weight supports it yet.
-        ⟨0,
+        { weight := 0
           -- It pays the bid's value from the bid's builder to the fee recipient of the preferences.
-          ⟨known.feeRecipient, signed.message.value, signed.message.builderIndex⟩,
+          withdrawal :=
+            { feeRecipient := known.feeRecipient
+              amount := signed.message.value
+              builderIndex := signed.message.builderIndex }
           -- It names that proposer.
-          proposer⟩ := by
+          proposerIndex := proposer } := by
   obtain ⟨-, recorded, record, rfl⟩ := processExecutionPayloadBid_ok processed
   -- The proposer's check gives only that the bid names the fee recipient of the preferences.
   --

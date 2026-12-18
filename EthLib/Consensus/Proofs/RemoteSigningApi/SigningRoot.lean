@@ -125,7 +125,11 @@ theorem getBlockSignature_eq_of_requestSigningRoot_header {block : BeaconBlock p
     (forked : signing.forkInfo = .ofState state)
     -- The request for the header of the block, with that body root, has the signing root `root`.
     (rooted : requestSigningRoot (preset := preset) config (.blockV2 signing (.header version
-      ⟨block.slot, block.proposerIndex, block.parentRoot, block.stateRoot, bodyRoot⟩)) = .ok root) :
+      { slot := block.slot
+        proposerIndex := block.proposerIndex
+        parentRoot := block.parentRoot
+        stateRoot := block.stateRoot
+        bodyRoot })) = .ok root) :
     -- The block signature of the block is the signature of `root`.
     getBlockSignature config state block key =
       (Signatures.sign key (bytesOfVector root)).mapError .bls := by

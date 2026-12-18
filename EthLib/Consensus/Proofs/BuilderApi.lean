@@ -333,8 +333,8 @@ theorem verifyBlindedBlockSignature_blind {config : Config} {checks : SignatureC
     -- The signature is arbitrary.
     (signature : Cryptography.Bls.BLSSignature) :
     -- Both checks read the same key, the same domain and the same signing root, so they agree.
-    verifyBlindedBlockSignature config checks state ⟨blinded, signature⟩ =
-      verifyBlockSignature config checks state ⟨block, signature⟩ := by
+    verifyBlindedBlockSignature config checks state { message := blinded, signature } =
+      verifyBlockSignature config checks state { message := block, signature } := by
   simp [verifyBlindedBlockSignature, verifyBlockSignature, proposer, liftAccessor,
     BeaconBlock.computeSigningRoot_blind made, bind, Except.bind, Except.mapError]
 

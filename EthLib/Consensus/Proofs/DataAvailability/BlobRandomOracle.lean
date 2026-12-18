@@ -65,11 +65,14 @@ def extractBlobSidecars {m : Type → Type} [Monad m] (hash : ByteArray → m By
       --
       -- The climbs follow the inclusion check.
       let climbs ← extractBranches hash preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat
-        ⟨index, firstLeaf, claim.1.kzgCommitmentInclusionProof.toList, secondLeaf,
-          claim.2.kzgCommitmentInclusionProof.toList⟩
+        { index
+          firstLeaf
+          firstBranch := claim.1.kzgCommitmentInclusionProof.toList
+          secondLeaf
+          secondBranch := claim.2.kzgCommitmentInclusionProof.toList }
       pure (some climbs)
     | _, _, _ => pure none)
-  return ⟨claim.1, claim.2, climbs⟩
+  return { first := claim.1, second := claim.2, climbs }
 
 /-- The adversary wins: two sidecars with one index and one body root carry different commitments.
 
@@ -297,19 +300,24 @@ theorem extractBlobSidecars_sha256 (preset : Preset) (fork : Fork)
     (claim : BlobSidecar preset × BlobSidecar preset) :
     -- The extraction with SHA-256 as the node hash keeps the two sidecars.
     (extractBlobSidecars (m := Id) Cryptography.Hash.Sha256.hash preset fork claim).run =
-      ⟨claim.1, claim.2,
+      { first := claim.1
+        second := claim.2
         -- It reads the subtree index of the first blob index, and roots both commitments.
-        match blobKzgCommitmentGindex preset fork claim.1.index.toNat >>= getSubtreeIndex,
-            SszType.hashTreeRoot claim.1.kzgCommitment,
-            SszType.hashTreeRoot claim.2.kzgCommitment with
-        -- When all three are read, it climbs both proofs from their roots at that index.
-        | .ok index, .ok firstLeaf, .ok secondLeaf =>
-          some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
-            preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat
-            ⟨index, firstLeaf, claim.1.kzgCommitmentInclusionProof.toList, secondLeaf,
-              claim.2.kzgCommitmentInclusionProof.toList⟩).run
-        -- Otherwise it climbs neither proof.
-        | _, _, _ => none⟩ := by
+        climbs :=
+          match blobKzgCommitmentGindex preset fork claim.1.index.toNat >>= getSubtreeIndex,
+              SszType.hashTreeRoot claim.1.kzgCommitment,
+              SszType.hashTreeRoot claim.2.kzgCommitment with
+          -- When all three are read, it climbs both proofs from their roots at that index.
+          | .ok index, .ok firstLeaf, .ok secondLeaf =>
+            some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+              preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat
+              { index
+                firstLeaf
+                firstBranch := claim.1.kzgCommitmentInclusionProof.toList
+                secondLeaf
+                secondBranch := claim.2.kzgCommitmentInclusionProof.toList }).run
+          -- Otherwise it climbs neither proof.
+          | _, _, _ => none } := by
   simp only [extractBlobSidecars, ofHash_sha256]
   rfl
 

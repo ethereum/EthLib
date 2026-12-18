@@ -2485,7 +2485,13 @@ private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}
         Uint64.addChecked first proposerPart = .ok second ∧
         Uint64.addChecked second attesterPart = .ok total) ∧
       -- The rewards name the proposer of the block, the total and the four parts.
-      rewards = ⟨block.proposerIndex, total, rise, sync, proposerPart, attesterPart⟩ := by
+      rewards =
+        { proposerIndex := block.proposerIndex
+          total
+          attestations := rise
+          syncAggregate := sync
+          proposerSlashings := proposerPart
+          attesterSlashings := attesterPart } := by
   simp only [blockRewards, bind_ok_iff] at answered
   obtain ⟨start, startOk, ⟨slashed, proposerPart⟩, slashedOk, answered⟩ := answered
   simp only at answered

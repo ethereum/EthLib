@@ -58,7 +58,7 @@ theorem find?_name (protocol : ReqRespProtocol) (digits : List Char) :
 /-- A protocol ID with a positive version below `2^64` parses back to its protocol and version. -/
 theorem parse?_toString (protocol : ReqRespProtocol) {version : Nat} (positive : 0 < version)
     (small : version < 2 ^ 64) :
-    ProtocolId.parse? (ProtocolId.toString ⟨protocol, version⟩) = some ⟨protocol, version⟩ := by
+    ProtocolId.parse? (ProtocolId.toString { protocol, version }) = some { protocol, version } := by
   have back : version.toUInt64.toNat = version := by
     rw [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt small]
   have nonzero : version.toUInt64 ≠ 0 := by

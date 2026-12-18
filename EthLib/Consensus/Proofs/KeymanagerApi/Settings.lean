@@ -168,7 +168,7 @@ theorem SettingCalls.handle_get_of_isManaged (managed : state.isManaged pubkey =
 
 /-- A delete on a managed key answers HTTP 204, even if the key has no mapping. -/
 theorem handle_delete_of_isManaged (managed : state.isManaged pubkey = true) :
-    (calls.handle config state "DELETE" pubkey body).1 = ⟨204, .null⟩ := by
+    (calls.handle config state "DELETE" pubkey body).1 = { status := 204, body := .null } := by
   simp [SettingCalls.handle, managed, Setting.delete_of_isManaged managed]
 
 /-- For a lawful setting, a delete on a managed key, then a get of the key, answers the default. -/

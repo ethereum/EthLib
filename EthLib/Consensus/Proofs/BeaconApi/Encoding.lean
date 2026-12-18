@@ -156,7 +156,8 @@ theorem readVersioned_envelope {α : Type} [SszType α] [LawfulSszType α] [ApiS
     {x : α} {data : Json} (wrote : toApiJson x = .ok data) (version : ConsensusVersion)
     (executionOptimistic finalized : Option Bool) (dependentRoot : Option Root) :
     readVersioned α version
-      (ApiEnvelope.toJson ⟨some version, executionOptimistic, finalized, dependentRoot, data⟩) =
+      (ApiEnvelope.toJson
+          { version := some version, executionOptimistic, finalized, dependentRoot, data }) =
       .ok x := by
   simp [readVersioned, ApiEnvelope.ofJson_toJson, bind, Except.bind,
     ofApiJson_toApiJson wrote]

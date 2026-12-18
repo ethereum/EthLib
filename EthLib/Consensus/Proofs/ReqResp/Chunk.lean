@@ -240,8 +240,9 @@ theorem decodeChunkAtFork_response {α : Type} [SszType α] [LawfulSszType α] {
       some limit → data.size ≤ limit.toNat) :
     -- The successful chunk of the digest and the bytes decodes to itself at the fork of the epoch.
     decodeChunkAtFork preset config genesisValidatorsRoot fork id
-        (encodeResponseChunk ⟨.success, ⟨digest.toArray⟩, data⟩) =
-      .ok (config.consensusForkAtEpoch epoch, ⟨.success, ⟨digest.toArray⟩, data⟩) ∧
+        (encodeResponseChunk { code := .success, context := ⟨digest.toArray⟩, payload := data }) =
+      .ok (config.consensusForkAtEpoch epoch,
+          { code := .success, context := ⟨digest.toArray⟩, payload := data }) ∧
       -- The bytes read back as the value `a`.
       SszType.deserialize α data = .ok a := by
   obtain ⟨start, low, high, found, same, bounds, decoded, read⟩ :=

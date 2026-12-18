@@ -123,9 +123,11 @@ theorem eventsOfBlockImport_ok {signed : SignedBeaconBlock preset fork}
       -- A store that held the root before gives no event.
       events = if store.blocks.contains root then [] else
         -- Else the event has the slot, the root, the optimistic flag and the bid of the block.
-        [.block ⟨signed.message.slot, root,
-          optimistic.isPendingOptimistic config root signed.message,
-          blockBid config signed.message⟩] := by
+        [.block
+          { slot := signed.message.slot
+            block := root
+            executionOptimistic := optimistic.isPendingOptimistic config root signed.message
+            bid := blockBid config signed.message }] := by
   unfold eventsOfBlockImport blockEvent? at imported
   rcases rooted : SszType.hashTreeRoot signed.message with error | root
   · simp [rooted, bind, Except.bind, Except.mapError] at imported
@@ -166,9 +168,11 @@ theorem eventsOfBlockImport_new {signed : SignedBeaconBlock preset fork} {root :
     eventsOfBlockImport config checks sources store optimistic signed =
       .ok (after,
         -- The event has the slot, the root, the optimistic flag and the bid of the block.
-        [.block ⟨signed.message.slot, root,
-          optimistic.isPendingOptimistic config root signed.message,
-          blockBid config signed.message⟩]) := by
+        [.block
+          { slot := signed.message.slot
+            block := root
+            executionOptimistic := optimistic.isPendingOptimistic config root signed.message
+            bid := blockBid config signed.message }]) := by
   simp [eventsOfBlockImport, blockEvent?, rooted, handled, new, bind, Except.bind, Except.mapError,
     pure, Except.pure]
 

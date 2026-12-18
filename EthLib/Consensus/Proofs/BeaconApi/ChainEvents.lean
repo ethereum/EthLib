@@ -420,7 +420,7 @@ theorem fastConfirmationEvent_block {store : Store preset fork} {fcr : FastConfi
     {currentSlot : Slot} {event : FastConfirmationEvent}
     (made : fastConfirmationEvent store fcr currentSlot = .ok event) :
     ∃ block, store.block fcr.confirmedRoot = .ok block ∧
-      event = ⟨fcr.confirmedRoot, block.slot, currentSlot⟩ := by
+      event = { block := fcr.confirmedRoot, slot := block.slot, currentSlot } := by
   unfold fastConfirmationEvent at made
   cases h : store.block fcr.confirmedRoot <;>
     simp [h, bind, Except.bind, pure, Except.pure] at made
