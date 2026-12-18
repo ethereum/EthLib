@@ -5204,6 +5204,7 @@ Not yet released.
   `FrameReadAt` and `FrameRead` (new, `Networking/Rlpx/Frame.lean`) hold the data of a frame, the state after it and the offset or the bytes after it, which `readFrameAt` and `readFrame` return.
   A caller reads their fields by name instead of matching a tuple.
   The theorems of `Networking/Proofs/Rlpx/Handshake.lean`, `Networking/Proofs/Rlpx/Frame.lean`, `Networking/Proofs/Exports/Rlpx.lean` and `Networking/Proofs/Devp2p/Session.lean` that state these results state them as the structures; their meaning does not change.
+
 - In Lean, a constructor of the intrinsic gas rules and a field of the run of a creation step get names that say what they hold ([#6729](https://github.com/ethereum/EthLib/pull/6729)).
   The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `BaseCostCase.self` → `BaseCostCase.selfCall` (`Execution/Transactions/Validity.lean`): a call to the sender.
