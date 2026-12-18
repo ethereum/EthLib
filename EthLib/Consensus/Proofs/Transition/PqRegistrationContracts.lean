@@ -69,7 +69,8 @@ theorem processValidatorPqRegistrationRequest_eq_ok_iff {heze : .hegota ≤ fork
         let validator := state.validators.data[position]
         let index := position.val.toUInt64
         let registrations := (state.validatorPqRegistrations heze).data
-        let entry : ValidatorPQRegistration := ⟨index, request.pqData⟩
+        let entry : ValidatorPQRegistration :=
+          ⟨index, request.pqData, index, request.sweepThreshold, state.slot⟩
         let counts := validator.exitEpoch = FAR_FUTURE_EPOCH ∧
           hasExecutionWithdrawalCredential validator = true ∧
           credentialAddress validator.withdrawalCredentials = request.sourceAddress ∧
@@ -144,7 +145,7 @@ theorem processBuilderPqRegistrationRequest_eq_ok_iff {heze : .hegota ≤ fork �
         Fin.val position < 2 ^ 64 ∧
         let builder := (state.builders (Nat.le_trans (by decide) heze.1)).data[position]
         let registrations := (state.builderPqRegistrations heze).data
-        let entry : BuilderPQRegistration := ⟨request.builderPubkey, request.pqData⟩
+        let entry : BuilderPQRegistration := ⟨request.builderPubkey, request.pqData, state.slot⟩
         let counts := builder.withdrawableEpoch = FAR_FUTURE_EPOCH ∧
           builder.executionAddress = request.sourceAddress ∧
           ∀ other ∈ registrations, other.pqData ≠ request.pqData

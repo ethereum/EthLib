@@ -570,8 +570,9 @@ def test_execution_requests_of_builders():
 
 
 # From Heze a validator and a builder PQ registration follow, with their types 5 and 6.
-VALIDATOR_PQ_REGISTRATION = bytes([6]) * 20 + bytes([7]) * 48 + bytes([8]) * 72
-BUILDER_PQ_REGISTRATION = bytes([9]) * 20 + bytes([10]) * 48 + bytes([11]) * 36
+# A validator request ends with 80 bytes of PQ data and a 2-byte sweep threshold.
+VALIDATOR_PQ_REGISTRATION = bytes([6]) * 20 + bytes([7]) * 48 + bytes([8]) * 80 + bytes([12]) * 2
+BUILDER_PQ_REGISTRATION = bytes([9]) * 20 + bytes([10]) * 48 + bytes([11]) * 40
 
 
 def test_execution_requests_of_pq_registrations():

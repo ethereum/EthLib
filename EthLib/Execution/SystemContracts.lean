@@ -91,9 +91,7 @@ def MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
 /-- The most records that a block takes from the queue of builders, 1024, by EIP-8483. -/
 def MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
 
-/-- The bytes of the PQ data of a validator, 72: a leanXMSS key, then 36 bytes without meaning.
-
-The consensus layer reads the same 72 bytes in a request. -/
+/-- The bytes of the PQ data of a validator in the predeploy, 72: a leanXMSS key, then 36 bytes. -/
 def VALIDATOR_PQ_DATA_SIZE : Nat := Cryptography.Xmss.XMSS_PUBKEY_SIZE + 36
 
 /-- The bytes of the input of a validator registration: a BLS key, then the PQ data. -/

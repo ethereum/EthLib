@@ -15,7 +15,7 @@ from ethlib import JsonValue, consensus
 from ethlib.consensus import _aggregate
 from ethlib.errors import SszError
 from ethlib.networking import snappy
-from json_values import as_int, as_list, as_object, as_str
+from json_values import as_int, as_object, as_str
 from raising import raises, raises_shape
 
 from . import (
@@ -52,7 +52,7 @@ COUNTS = {
     ("minimal", "epoch_processing", "slashings"): 5,
     ("minimal", "epoch_processing", "slashings_reset"): 1,
     ("minimal", "finality", "finality"): 5,
-    ("minimal", "fork", "fork"): 16,
+    ("minimal", "fork", "fork"): 2,
     ("minimal", "fast_confirmation", "basic"): 3,
     ("minimal", "fast_confirmation", "current_epoch"): 22,
     ("minimal", "fast_confirmation", "empty_slots"): 5,
@@ -110,7 +110,6 @@ COUNTS = {
     ("minimal", "rewards", "random"): 10,
     ("minimal", "sanity", "blocks"): 65,
     ("minimal", "sanity", "slots"): 17,
-    ("minimal", "transition", "core"): 3,
     ("mainnet", "epoch_processing", "aggregation_committee_window"): 1,
     ("mainnet", "epoch_processing", "builder_pending_payments"): 1,
     ("mainnet", "epoch_processing", "effective_balance_updates"): 1,
@@ -130,7 +129,6 @@ COUNTS = {
     ("mainnet", "epoch_processing", "slashings"): 1,
     ("mainnet", "epoch_processing", "slashings_reset"): 1,
     ("mainnet", "finality", "finality"): 1,
-    ("mainnet", "fork", "fork"): 1,
     ("mainnet", "networking", "gossip_attester_slashing"): 1,
     ("mainnet", "operations", "attestation"): 1,
     ("mainnet", "operations", "attester_slashing"): 1,
@@ -155,10 +153,9 @@ COUNTS = {
     ("mainnet", "rewards", "random"): 1,
     ("mainnet", "sanity", "blocks"): 1,
     ("mainnet", "sanity", "slots"): 1,
-    ("mainnet", "transition", "core"): 1,
 }
 
-# The static SSZ suites of each preset: each holds one case of each of the 62 containers of PQ.
+# The static SSZ suites of each preset: each holds one case of each of 53 containers of PQ.
 # The mainnet preset keeps the random suite only.
 SSZ_STATIC_SUITES = {
     "minimal": (
@@ -172,10 +169,10 @@ SSZ_STATIC_SUITES = {
     ),
     "mainnet": ("ssz_random",),
 }
-SSZ_STATIC_CONTAINERS = 62
+SSZ_STATIC_CONTAINERS = 53
 
 # The number of container fields whose cases of the suite `ssz_limit` the vectors keep, by preset.
-SSZ_LIMIT_LISTS = {"minimal": 25, "mainnet": 0}
+SSZ_LIMIT_LISTS = {"minimal": 23, "mainnet": 0}
 
 # The file of the operation of a handler, when it is not named after the handler.
 OPERATION_FILES = {"parent_execution_payload": "block", "randao": "body", "block_header": "block"}
@@ -208,11 +205,6 @@ class Rejection(NamedTuple):
 # The rejection of some cases without a post state, checked to the message.
 # Every other case without a post state is checked against the exception of the source.
 REJECTIONS = {
-    # The first PQ block adds a voluntary exit to the requests of its parent, a Heze payload.
-    # Heze requests hold no voluntary exits, and the error counts the requests that only PQ holds.
-    "minimal/transition/core/transition_full_last_pre_fork_payload_with_voluntary_exit": Rejection(
-        "EthLib.Consensus.TransitionError.preForkParentPqRequests 1", 92
-    ),
     # The reveal is the VRF reveal of another validator than the proposer.
     "minimal/operations/randao/invalid_randao_reveal_of_other_validator": Rejection(
         "EthLib.Consensus.TransitionError.invalidRandaoReveal 14 0", 8
@@ -321,31 +313,6 @@ def _verify(case: Path) -> bool:
     return "bls_setting" not in meta or as_int(meta, "bls_setting") != 2
 
 
-class Transition(NamedTuple):
-    """A transition case: its pre state, the fork epoch of PQ, and its blocks on each side of it."""
-
-    pre: bytes
-    fork_epoch: int
-    heze_blocks: list[bytes]
-    pq_blocks: list[bytes]
-
-
-def _transition(case: Path) -> Transition:
-    """The pre state, the fork epoch and the blocks of a transition case."""
-    meta = _meta(case)
-    assert as_str(meta, "post_fork") == "pq"
-    count, fork_block = as_int(meta, "blocks_count"), as_int(meta, "fork_block")
-    blocks = _blocks(case)
-    assert len(blocks) == count
-    # The blocks up to the index `fork_block` are Heze blocks.
-    return Transition(
-        _read(case / "pre.ssz_snappy"),
-        as_int(meta, "fork_epoch"),
-        blocks[: fork_block + 1],
-        blocks[fork_block + 1 :],
-    )
-
-
 def _blocks(case: Path) -> list[bytes]:
     """The blocks of a case, in order."""
     count = as_int(_meta(case), "blocks_count")
@@ -353,12 +320,6 @@ def _blocks(case: Path) -> list[bytes]:
     names = {f"blocks_{index}.ssz_snappy" for index in range(count)}
     assert {path.name for path in case.glob("blocks_*.ssz_snappy")} == names
     return [_read(case / f"blocks_{index}.ssz_snappy") for index in range(count)]
-
-
-def _fork_epochs(preset: str, fork_epoch: int) -> dict[str, int]:
-    """The fork epochs of a transition case: every fork before PQ at 0, and PQ at its epoch."""
-    keys = [key for key in consensus.config(preset) if key.endswith("_FORK_EPOCH")]
-    return dict.fromkeys(keys, 0) | {"PQ_FORK_EPOCH": fork_epoch}
 
 
 def _case_dirs(runner: str, handler: str = "*") -> list[Path]:
@@ -962,144 +923,3 @@ def test_envelope_signatures_are_checked(envelope: Callable[[], EnvelopeRun], at
     )
     # With the checks off the store keeps the same envelope: only its signature changed.
     assert last_outcome(changed, verify=False) == [None]
-
-
-@pytest.mark.parametrize("case", _params("transition", "core"))
-def test_transition(case: Path) -> None:
-    # Each block names the root of the state after it, and the transition checks it.
-    # The blocks run with the checks on, as the meta file of each case asks.
-    assert _verify(case)
-    transition = _transition(case)
-    preset = _preset(case)
-    epochs = _fork_epochs(preset, transition.fork_epoch)
-    heze_blocks, pq_blocks = transition.heze_blocks, transition.pq_blocks
-    # The Heze blocks run with the BLS checks on.
-    last_heze = consensus.state_transitions_across(
-        preset,
-        "hegota",
-        transition.pre,
-        ["hegota"] * len(heze_blocks),
-        heze_blocks,
-        verify=True,
-        config=epochs,
-    )
-
-    def across_the_fork() -> bytes:
-        # The PQ blocks run with the checks on: leanXMSS signatures are verified.
-        return consensus.state_transitions_across(
-            preset,
-            "hegota",
-            last_heze,
-            ["pq"] * len(pq_blocks),
-            pq_blocks,
-            verify=True,
-            config=epochs,
-        )
-
-    _check(across_the_fork, case)
-
-
-@pytest.mark.parametrize("kind", ["attester", "proposer_v2", "ptc"])
-def test_duty_keys_follow_the_fork_of_the_state(kind: str) -> None:
-    # EthLib's choice (SOUNDNESS.md): the key follows the fork of the state, not of the epoch.
-    # So the last Heze state gives BLS keys for the first PQ epoch, and the PQ state leanXMSS keys.
-    case = _case("minimal/transition/core/transition_full_last_pre_fork_payload")
-    transition = _transition(case)
-    epoch = transition.fork_epoch
-    assert epoch == 2
-    epochs = _fork_epochs("minimal", epoch)
-    # Replay the signed blocks to the last Heze slot, and use the pinned post state at PQ.
-    last_heze = consensus.state_transitions_across(
-        "minimal",
-        "hegota",
-        transition.pre,
-        ["hegota"] * len(transition.heze_blocks),
-        transition.heze_blocks,
-        verify=True,
-        config=epochs,
-    )
-    post_pq = _read(case / "post.ssz_snappy")
-    # Each of the first three validators attests, and some sit in a PTC, in both states.
-    #
-    # Proposer duties take no indices.
-    indices = [] if kind == "proposer_v2" else [0, 1, 2]
-    for fork, state, slot, width in (("hegota", last_heze, 15, 48), ("pq", post_pq, 16, 36)):
-        fields = consensus.api_json("minimal", fork, "BeaconState", state)
-        assert as_str(fields, "slot") == str(slot)
-        validators = as_list(fields, "validators")
-        answer = consensus.api_duties(
-            "minimal", fork, state, kind, epoch, bytes(32), indices=indices, config=epochs
-        )
-        duties = as_list(answer, "data")
-        assert duties
-        if kind == "attester":
-            assert [as_str(duty, "validator_index") for duty in duties] == ["0", "1", "2"]
-        for duty in duties:
-            # In the minimal preset, slots 16 to 23 belong to the first PQ epoch.
-            assert 16 <= int(as_str(duty, "slot")) < 24
-            key, index = as_str(duty, "pubkey"), as_str(duty, "validator_index")
-            assert not indices or int(index) in indices
-            assert len(bytes.fromhex(key.removeprefix("0x"))) == width, (fork, kind)
-            # The key is that of the validator in the decoded state, and the registry maps it back.
-            assert key == as_str(validators[int(index)], "pubkey")
-            record = consensus.api_registry_query("minimal", fork, state, "validator", ids=[key])
-            assert as_str(record, "data", "index") == index
-
-
-def test_heze_signatures_are_checked() -> None:
-    # A byte of the signature of block 3, at slot 4, flipped: the checks reject the block.
-    case = _case("minimal/transition/core/transition_full_last_pre_fork_payload")
-    transition = _transition(case)
-    blocks = list(transition.heze_blocks)
-    blocks[3] = _flip_signature(blocks[3])
-    forks = ["hegota"] * len(blocks)
-    epochs = _fork_epochs("minimal", transition.fork_epoch)
-    with raises(
-        consensus.TransitionError, "EthLib.Consensus.TransitionError.invalidBlockSignature 12 4"
-    ) as error:
-        consensus.state_transitions_across(
-            "minimal", "hegota", transition.pre, forks, blocks, verify=True, config=epochs
-        )
-    assert error.value.code == 54
-    # With the checks off, the same blocks give the state of the intact ones with the checks on.
-    #
-    # A signature is not part of the state, so it alone made the difference.
-    intact = consensus.state_transitions_across(
-        "minimal",
-        "hegota",
-        transition.pre,
-        forks,
-        transition.heze_blocks,
-        verify=True,
-        config=epochs,
-    )
-    corrupted = consensus.state_transitions_across(
-        "minimal", "hegota", transition.pre, forks, blocks, verify=False, config=epochs
-    )
-    assert corrupted == intact
-
-
-def test_pq_block_signature_is_checked() -> None:
-    # A byte of the leanXMSS signature of the first PQ block flipped: the checks reject the block.
-    #
-    # The intact block runs to the post state in the transition test above.
-    #
-    # The error names the proposer and the slot of the block.
-    case = _case("minimal/transition/core/transition_full_last_pre_fork_payload")
-    transition = _transition(case)
-    pq_blocks = [_flip_signature(transition.pq_blocks[0]), *transition.pq_blocks[1:]]
-    blocks = transition.heze_blocks + pq_blocks
-    forks = ["hegota"] * len(transition.heze_blocks) + ["pq"] * len(pq_blocks)
-    epochs = _fork_epochs("minimal", transition.fork_epoch)
-    with raises(
-        consensus.TransitionError, "EthLib.Consensus.TransitionError.invalidBlockSignature 61 16"
-    ) as error:
-        consensus.state_transitions_across(
-            "minimal", "hegota", transition.pre, forks, blocks, verify=True, config=epochs
-        )
-    assert error.value.code == 54
-    # With the checks off, the same blocks give the post state: only the signature changed.
-    corrupted = consensus.state_transitions_across(
-        "minimal", "hegota", transition.pre, forks, blocks, verify=False, config=epochs
-    )
-    assert corrupted == _read(case / "post.ssz_snappy")

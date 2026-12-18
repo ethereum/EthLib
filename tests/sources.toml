@@ -47,7 +47,13 @@ directories = [
 # The README of each directory records the command.
 [repositories."ethereum/consensus-specs, branch pq"]
 commit = "ba67f6b06e2bfd082f0b70688c47b55c01b75a63"
-directories = ["tests/consensus/heze_pq_registration", "tests/consensus/pq", "tests/cryptography/leanvm_aggregate"]
+directories = ["tests/consensus/pq", "tests/cryptography/leanvm_aggregate"]
+
+# The master branch of consensus-specs, which no release holds yet, for the Heze PQ registrations.
+# Its vectors are generated at its pinned commit, as the README of the directory records.
+[repositories."ethereum/consensus-specs, branch master"]
+commit = "ce7e716e50f4337cd40038257d9517ed2bd9b950"
+directories = ["tests/consensus/heze_pq_registration"]
 
 [repositories."ethereum/beacon-APIs"]
 commit = "64763d44e4ed09eef432c5b94d9688a444064b13"

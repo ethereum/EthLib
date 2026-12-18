@@ -9,20 +9,10 @@ Each directory `<preset>/pq/` holds one subdirectory per runner and handler, as 
 
 ## The minimal preset
 
-The directory `minimal/pq/` holds 1,761 cases.
+The directory `minimal/pq/` holds 1,677 cases.
 
-- `fork/fork/` holds 16 upgrade cases.
+- `fork/fork/` holds 2 upgrade cases, `fork_no_registrations` and `fork_pending_top_up_deposit_not_registered`.
   Each one gives a Heze state and the PQ state that the upgrade makes from it.
-  The cases cover validators and builders with and without registered leanXMSS keys, slashed and exiting validators, pending deposits, and keys derived from a BLS key.
-- `transition/core/` holds 3 transition cases with the PQ fork at epoch 2.
-  Each one starts from a Heze state at genesis and runs 16 blocks.
-  Blocks 0 to 14 are Heze blocks, and block 14, at slot 15, is the last one before the fork.
-  The payload of block 14 is delivered, so block 15, the first PQ block, has a full parent.
-  Block 15 carries the execution requests that the bid of block 14 commits to.
-  Two cases give the state after block 15.
-  In the third, block 15 adds a voluntary exit to the requests of that parent.
-  The parent comes before the fork, and its requests have the Heze form, which has no voluntary exits.
-  So block 15 is invalid, and the case has no post state.
 - `operations/` holds 433 cases of 16 block operations.
   Each case gives a PQ state, one operation, and the state after it, or no post state when the operation is invalid.
 - `epoch_processing/` holds 174 cases of 18 steps of the epoch transition.
@@ -39,16 +29,21 @@ The directory `minimal/pq/` holds 1,761 cases.
   Each one gives a store, some messages, and the outcome and reason that gossip validation gives each.
 - `fork_choice/` holds 82 cases of 13 handlers, and `fast_confirmation/` 157 cases of 10 suites.
   Each one gives an anchor state and block, then steps on one store, and checks of the store after some of them.
-- `ssz_static/` holds the first case of each of the 7 suites of each of the 62 containers of PQ, 434 cases.
+- `ssz_static/` holds the first case of each of the 7 suites of 53 containers of PQ, 371 cases.
   Each one keeps the files `manifest.yaml`, `serialized.ssz_snappy`, `roots.yaml` and `value.yaml`.
-- `ssz_static/` also holds every case of the suite `ssz_limit` for the 10 containers that have one, 50 cases.
-  The suite fills each of 25 lists to its limit, and one element past it, with default elements.
+- `ssz_static/` also holds every case of the suite `ssz_limit` for the 10 containers that have one, 46 cases.
+  The suite fills each of 23 lists to its limit, and one element past it, with default elements.
   Each case keeps `manifest.yaml`, `serialized.ssz_snappy` and `meta.yaml`, which says whether it is valid.
   A case at the limit also keeps `roots.yaml`.
   The generator writes no `value.yaml` for this suite, because the elements are defaults.
 
 The generators also write cases that these vectors leave out:
 
+- the cases whose Heze state or PQ execution requests hold PQ registrations.
+  The source gives that PQ data 72 bytes for a validator and 36 for a builder.
+  EthLib gives it the 80 and 40 bytes of EIP-8483, so it no longer decodes these cases.
+  They are the other upgrade cases, the transition cases and the static SSZ cases of 9 containers.
+  They also include the `ssz_limit` cases of the two lists of registration requests;
 - the custody cases, which are those of Fulu byte for byte and live in `tests/consensus/networking/`;
 - every static SSZ case after the first of each of the 7 other suites;
 - the cases of `ssz_limit` for bare list types, such as `Attestations`, since the bindings decode only containers.
@@ -57,13 +52,13 @@ The generators also write cases that these vectors leave out:
 
 ## The mainnet preset
 
-The directory `mainnet/pq/` holds a slice of the mainnet cases, 107 in all.
+The directory `mainnet/pq/` holds a slice of the mainnet cases, 96 in all.
 The tests of the source mark no case of these runners as mainnet only.
 So the slice keeps, for each runner and handler above, the first case in name order that has a post state.
 The rewards and gossip cases have no post state, so the slice keeps the first case of each of their handlers.
-That gives 45 cases, one for each handler.
+That gives 43 cases, one for each handler.
 The generators write the static SSZ cases of the mainnet preset in the random suite and in `ssz_limit`.
-The slice keeps the first random case of each of the 62 containers.
+The slice keeps the first random case of each of the 53 containers.
 As for the other forks in `tests/consensus/ssz_static/`, it keeps no case of `ssz_limit`.
 
 The full mainnet set of these runners takes more than 300 MB, most of it in the states of the static SSZ, epoch and operation cases.
@@ -82,7 +77,7 @@ The same commands below write it, and the selection rule picks a larger slice wh
   A case past a limit must fail to decode with the limit and the count one above it.
 
 The checks of the bindings verify BLS signatures, and from PQ leanXMSS signatures with leanVM's verification.
-So the test runs each case with the checks that its meta file asks for, the PQ blocks of the transition cases included.
+So the test runs each case with the checks that its meta file asks for.
 Each block case that runs with the checks on is run again with a byte of the signature of its first block flipped.
 The bindings must then reject that block.
 

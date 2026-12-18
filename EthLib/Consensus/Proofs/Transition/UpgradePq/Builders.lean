@@ -37,14 +37,14 @@ private theorem findRev?_getBuilderPqRegistrations (pre : BeaconState preset .he
     (getBuilderPqRegistrations pre).findRev? (·.builderPubkey == key) =
       (pre.builderPqRegistrations (by decide)).data.findRev? fun r =>
         r.builderPubkey == key && !((pre.builders (by decide)).data.any fun b =>
-          (computeLegacyXmssPubkey b.pubkey.bytes).bytes == r.pqData) := by
+          (computeLegacyXmssPubkey b.pubkey.bytes).bytes == pqKey r.pqData) := by
   simp only [getBuilderPqRegistrations, Array.findRev?_eq_find?_reverse]
   rw [← Array.find?_toList, ← Array.find?_toList, Array.toList_reverse, Array.toList_reverse,
     Array.toList_filter, ← List.filter_reverse, List.find?_filter]
   congr 1
   funext r
   -- A key is the registered data exactly when its bytes are.
-  have same (x : XMSSPubkey) : x = ⟨r.pqData⟩ ↔ x.bytes = r.pqData := by
+  have same (x : XMSSPubkey) : x = ⟨pqKey r.pqData⟩ ↔ x.bytes = pqKey r.pqData := by
     cases x
     simp
   rw [Bool.eq_iff_iff]
@@ -65,7 +65,7 @@ private theorem computeBuilders_getElem? (pre : BeaconState preset .hegota) :
       (computeBuilders pre).data[i.val]? = some
         (match (getBuilderPqRegistrations pre).findRev? (·.builderPubkey == old.pubkey) with
         | some r => { old with
-            pubkey := requestPubkey ⟨r.pqData⟩, xmssPubkey := ⟨r.pqData⟩ }
+            pubkey := requestPubkey ⟨pqKey r.pqData⟩, xmssPubkey := ⟨pqKey r.pqData⟩ }
         | none => { old with
             pubkey := requestPubkey (computeLegacyXmssPubkey old.pubkey.bytes),
             withdrawableEpoch := min old.withdrawableEpoch (getCurrentEpoch pre),
@@ -129,11 +129,11 @@ theorem upgradeToPq_builders {config : Config} {pre : BeaconState preset .hegota
       let old := (pre.builders (by decide)).data[i]
       let selected := (pre.builderPqRegistrations (by decide)).data.findRev? fun r =>
         r.builderPubkey == old.pubkey && !((pre.builders (by decide)).data.any fun b =>
-          (computeLegacyXmssPubkey b.pubkey.bytes).bytes == r.pqData)
+          (computeLegacyXmssPubkey b.pubkey.bytes).bytes == pqKey r.pqData)
       match selected with
       | some r =>
         (post.builders (by decide)).data[i.val]? = some { old with
-          pubkey := requestPubkey ⟨r.pqData⟩, xmssPubkey := ⟨r.pqData⟩ }
+          pubkey := requestPubkey ⟨pqKey r.pqData⟩, xmssPubkey := ⟨pqKey r.pqData⟩ }
       | none =>
         (post.builders (by decide)).data[i.val]? = some { old with
           pubkey := requestPubkey (computeLegacyXmssPubkey old.pubkey.bytes),
@@ -157,10 +157,10 @@ theorem findRev?_builderPqRegistrations_of_mem {pre : BeaconState preset .hegota
     {registration : BuilderPQRegistration}
     (member : registration ∈ (pre.builderPqRegistrations (by decide)).data)
     (fresh : ∀ builder ∈ (pre.builders (by decide)).data,
-      (computeLegacyXmssPubkey builder.pubkey.bytes).bytes ≠ registration.pqData) :
+      (computeLegacyXmssPubkey builder.pubkey.bytes).bytes ≠ pqKey registration.pqData) :
     ((pre.builderPqRegistrations (by decide)).data.findRev? fun r =>
       r.builderPubkey == registration.builderPubkey && !((pre.builders (by decide)).data.any
-        fun b => (computeLegacyXmssPubkey b.pubkey.bytes).bytes == r.pqData)) =
+        fun b => (computeLegacyXmssPubkey b.pubkey.bytes).bytes == pqKey r.pqData)) =
       some registration := by
   rw [Array.findRev?_eq_find?_reverse]
   cases found : (pre.builderPqRegistrations (by decide)).data.reverse.find? _ with

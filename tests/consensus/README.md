@@ -41,8 +41,10 @@ The suite also gives cases of bare list types, such as `Attestations`, which Eth
 Each of those lists is a field of a container whose cases the directory keeps, so the directory leaves them out.
 The exception is the list of deposits at Heze, whose block body holds no deposits.
 At Heze the release gives the PQ data of EIP-8483 72 bytes for a validator and 36 bytes for a builder.
-EthLib still gives that data 64 and 32 bytes, until it takes the 144-bit keys of leanXMSS.
-So the Heze cases that hold PQ data fail to decode, and the test expects that failure until then.
+EthLib gives that data the 80 and 40 bytes of a later version of EIP-8483.
+So the directory leaves out the Heze cases of the 12 containers that hold PQ registrations.
+The directory `heze_pq_registration/` holds cases of those containers from a later commit of consensus-specs.
+The weekly run of the archives skips them too.
 It keeps the files `serialized.ssz_snappy` and `roots.yaml` of each case, and leaves out `value.yaml`.
 `bindings/python/tests/consensus/test_ssz_static.py` decodes each case in Lean, then checks the root and the bytes encoded again.
 Every week, the same test also runs every case of both archives for the containers that EthLib defines.

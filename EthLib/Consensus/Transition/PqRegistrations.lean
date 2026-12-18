@@ -11,7 +11,7 @@ A request that fails one of its conditions changes nothing, and a 64-bit index o
 
 [EIP-8483] defines the two requests.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
@@ -22,15 +22,17 @@ open Base Uint64
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- The first 36 bytes of the PQ data of a validator, meant for a PQ public key. -/
-def pqKey (pqData : Vector UInt8 72) : Bytes36 :=
-  -- Byte `i` of the key is byte `i` of the data.
-  Vector.ofFn fun i => pqData[i.val]
+/-- The first 36 bytes of some PQ data, for the leanXMSS key of a validator or of a builder.
 
-/-- The last 36 bytes of the PQ data of a validator, meant for a VRF root. -/
-def pqVrfRoot (pqData : Vector UInt8 72) : Cryptography.Vrf.VRFRoot :=
-  -- Byte `i` of the root is byte `36 + i` of the data.
-  Vector.ofFn fun i => pqData[36 + i.val]
+The data starts with a 40-byte key slot, and a leanXMSS key here has 36 bytes. -/
+def pqKey {n : Nat} (pqData : Vector UInt8 n) (long : 36 ≤ n := by decide) : Bytes36 :=
+  -- Byte `i` of the key is byte `i` of the data.
+  Vector.ofFn fun i => pqData[i.val]'(by omega)
+
+/-- The 36 bytes of the PQ data of a validator after its 40-byte key slot, for a VRF root. -/
+def pqVrfRoot (pqData : Vector UInt8 80) : Cryptography.Vrf.VRFRoot :=
+  -- Byte `i` of the root is byte `40 + i` of the data.
+  Vector.ofFn fun i => pqData[40 + i.val]
 
 /-- At Heze: the state after a validator PQ registration request.
 
@@ -45,6 +47,8 @@ The request comes from the address of those credentials.
 No other validator has registered the key of the request.
 
 So a validator can keep its key and change the rest of its data.
+
+EthLib does not apply consolidations yet: it registers their data like any other data.
 
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#validators-without-compounding-withdrawal-credentials
 -/
@@ -64,11 +68,15 @@ def processValidatorPqRegistrationRequest (state : BeaconState preset fork)
     return state
   let registrations := (state.validatorPqRegistrations heze).data
   -- No registration of another validator has the same first 36 bytes of PQ data.
+  --
+  -- EIP-8483 compares the 40-byte key slot; the leanXMSS key here has its first 36 bytes.
   if registrations.any fun registration =>
       registration.validatorIndex != validatorIndex &&
         pqKey registration.pqData == pqKey request.pqData then
     return state
-  let registration : ValidatorPQRegistration := ⟨validatorIndex, request.pqData⟩
+  -- The validator is its own target, and the registration records the current slot.
+  let registration : ValidatorPQRegistration :=
+    ⟨validatorIndex, request.pqData, validatorIndex, request.sweepThreshold, state.slot⟩
   -- A registration of the validator takes the new data, and otherwise a new one joins the end.
   let registrations :=
     match registrations.findFinIdx? (·.validatorIndex == validatorIndex) with
@@ -98,7 +106,8 @@ def processBuilderPqRegistrationRequest (state : BeaconState preset fork)
   let registrations := (state.builderPqRegistrations heze).data
   -- No registration has the same PQ data.
   if registrations.any (·.pqData == request.pqData) then return state
-  let registration : BuilderPQRegistration := ⟨request.builderPubkey, request.pqData⟩
+  -- The registration records the current slot.
+  let registration : BuilderPQRegistration := ⟨request.builderPubkey, request.pqData, state.slot⟩
   -- A registration of the key takes the new data, and otherwise a new one joins the end.
   let registrations :=
     match registrations.findFinIdx? (·.builderPubkey == request.builderPubkey) with

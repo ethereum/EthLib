@@ -47,7 +47,7 @@ def LegacyKeyCollision (keys : List BLSPubkey) : Prop :=
 
 Its key is the legacy key of no validator of the state. -/
 theorem validatorPqData_getElem?_eq_some {pre : BeaconState preset .hegota}
-    {index : ValidatorIndex} {data : Vector UInt8 72}
+    {index : ValidatorIndex} {data : Vector UInt8 80}
     (found : (validatorPqData pre)[index]? = some data) :
     ∃ registration ∈ (pre.validatorPqRegistrations ⟨Nat.le_refl _, by decide⟩).data,
       registration.validatorIndex = index ∧ registration.pqData = data ∧
