@@ -1,9 +1,9 @@
 """Check that the definitions and statements of Lean files build structures with named fields."""
 
-# CONTRIBUTING.md asks for `{ level := height, index := 0 }`, not the anonymous constructor
-# `⟨height, 0⟩`, in a definition or a theorem statement.
-# Run it after `lake build` and `lake build named-fields`: the tool elaborates each file again,
-# so it knows which structure each `⟨…⟩` builds, and whether it stands in a proof or a pattern.
+# CONTRIBUTING.md asks for `{ level := height, index := 0 }` over `⟨height, 0⟩` outside proofs.
+# Run it after `lake build` and `lake build named-fields`.
+# The tool elaborates each file again, so it knows which structure each `⟨…⟩` builds.
+# It also knows whether that constructor stands in a proof or a pattern.
 # With `--base`, only the constructors that start on an added line of EthLib count.
 
 import argparse
