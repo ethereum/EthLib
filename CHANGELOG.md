@@ -5221,6 +5221,7 @@ Not yet released.
   `Execution/Proofs/Transactions/Types.lean` adds `ofByte?_eq_some_iff`, `ofByte?_toByte`, `toByte_injective`, `toByte_lt_0x80` and `ofByte?_eq_none_of_le`.
   The doc comment of each codec of a transaction and a receipt, of the transactions root and the receipts root, and of the functions of `TxType`, is one line, with its sources in comments in the body.
   The Python bindings still exchange bytes; `make_receipts` rejects a type byte that names no type with the code 0, as it does a type of 256 or more.
+
 - In Lean, from Gloas, the move of the window of payload timeliness committees fails with an overflow when the slot after its new epoch is `2^64`, as the consensus specification does ([#6662](https://github.com/ethereum/EthLib/pull/6662)).
   The source draws the slots of that epoch from a range whose exclusive end is its first slot plus `SLOTS_PER_EPOCH`, a 64-bit sum.
   Before, Lean checked only each slot of the epoch, so it drew every committee when the last slot was `2^64 - 1`.
