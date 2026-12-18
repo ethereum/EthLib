@@ -523,7 +523,7 @@ jobs:
       - name: build checkers and fixtures
         if: ${{ !cancelled() }}
         run: |
-          lake build --wfail KernelVectors Exports:shared known-answers check-decls \
+          lake build --wfail KernelVectors Exports:shared known-answers libp2p-topic-tests check-decls \
             check-accessors rule-history doc-names named-fields check-theorems proof-coverage \
             CheckAccessorsTest RuleHistoryTest DocNamesTest CheckTheoremsTest \
             CheckTheoremsAttributesTest ProofCoverageTest

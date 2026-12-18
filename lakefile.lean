@@ -151,6 +151,11 @@ lean_exe «known-answers» where
   srcDir := "scripts"
   root := `KnownAnswers
 
+/-- Concrete tests of the Electra attestation profile for the libp2p-fv topic obligations. -/
+lean_exe «libp2p-topic-tests» where
+  srcDir := "scripts"
+  root := `Libp2pTopicTests
+
 /-- The gas rules that the fixture observer can distinguish. -/
 lean_lib «EvmGasCoverage» where
   srcDir := "scripts"

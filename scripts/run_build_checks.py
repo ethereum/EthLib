@@ -49,6 +49,7 @@ def build_checks(*, with_bindings: bool = False) -> list[Check]:
         Check("declaration check fixtures", ("bash", "scripts/test_check_decls.sh")),
         # Compiled checks of shuffling, SHA-256 and the KZG trusted setup (subgroup, IDFT).
         Check("known answers", ("lake", "env", ".lake/build/bin/known-answers")),
+        Check("libp2p topic binding", ("lake", "env", ".lake/build/bin/libp2p-topic-tests")),
         # Each pair of a consensus rule and a beacon fork keeps its tier in the baseline.
         # The baseline is scripts/proof_coverage_baseline.txt, so a change of coverage is reviewed.
         Check("proof coverage", ("lake", "env", ".lake/build/bin/proof-coverage", "--check")),

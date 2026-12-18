@@ -37,6 +37,7 @@ class RunBuildChecksTests(unittest.TestCase):
             "accessor check fixtures",
             "declaration check fixtures",
             "known answers",
+            "libp2p topic binding",
             "proof coverage",
             "defaulting accessors",
             "specification theorems",
