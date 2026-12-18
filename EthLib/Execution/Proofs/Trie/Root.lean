@@ -168,9 +168,11 @@ theorem patricializeStep_cons_cons
         obj.foldl
           (fun length (key, _) => min length (commonPrefixLength substring (key.drop level)))
           substring.length
-      -- A shared run gives an extension over the run, which holds the node of the keys below it.
+      -- A shared run of at least one nibble gives an extension over the run.
       if 0 < prefixLength then
+        -- The node of the keys after the run is encoded as `subnode`.
         let subnode ← encodeInternalNode hash (← recurse obj (level + prefixLength))
+        -- The extension holds the run and that encoded node.
         return some (.extension (substring.take prefixLength) subnode)
       else
         -- Otherwise the value is that of the last key that ends at `level`, or empty.

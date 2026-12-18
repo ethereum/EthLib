@@ -30,7 +30,9 @@ theorem gindex_prefix_depth (index turns spine : Nat) (positive : 0 < spine)
     Nat.pow_add]
   constructor <;> omega
 
-private theorem progressive_selection : ∀ chunk depth spine start count,
+private theorem progressive_selection :
+    -- The chunk, the depth of its level, the spine index, the first leaf and the leaf count.
+    ∀ chunk depth spine start count,
     -- The spine index is at least 1.
     0 < spine →
     -- Leaf `start + chunk` is less than the leaf count.

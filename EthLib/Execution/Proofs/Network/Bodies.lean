@@ -78,9 +78,11 @@ theorem checkOmmersM_eq (hash : ByteArray → Hash32) (header : Header fork) (om
       -- The hash of the bytes the list was read from is the ommers hash of the header.
       ensure (hash ommers.bytes == header.ommersHash)
         (.wrongOmmersHash header.ommersHash (hash ommers.bytes))
-      -- Each ommer has a number, and that number is at most the number of the block.
+      -- Each ommer is checked in order, with its index `i` in the list.
       (List.range items.length).zip items |>.forM fun (i, ommer) => do
+        -- The ommer has a number `n`, the ninth field of its header.
         let n ← (headerNumber ommer).mapError .decoding
+        -- That number is at most the number of the block.
         ensure (n ≤ header.number) (.ommerAfterBlock i n) : Except BodyError Unit) := by
   simp only [checkOmmersM, ExceptT.run, exceptT_id_bind, exceptT_id_monadLift, exceptT_id_lift,
     except_bind_eq]
@@ -139,9 +141,11 @@ theorem checkOmmers_eq (header : Header fork) (ommers : Encoded) :
       -- The Keccak-256 hash of the bytes the list was read from is the ommers hash of the header.
       ensure (Cryptography.Hash.Keccak.keccak256 ommers.bytes == header.ommersHash)
         (.wrongOmmersHash header.ommersHash (Cryptography.Hash.Keccak.keccak256 ommers.bytes))
-      -- Each ommer has a number, and that number is at most the number of the block.
+      -- Each ommer is checked in order, with its index `i` in the list.
       (List.range items.length).zip items |>.forM fun (i, ommer) => do
+        -- The ommer has a number `n`, the ninth field of its header.
         let n ← (headerNumber ommer).mapError .decoding
+        -- That number is at most the number of the block.
         ensure (n ≤ header.number) (.ommerAfterBlock i n) : Except BodyError Unit) :=
   checkOmmersM_eq _ header ommers
 
@@ -571,8 +575,10 @@ theorem checkOmmers_binding (hash : ByteArray → Hash32) {header : Header fork}
 
 /-- Two bodies that pass for one header have the same parts, up to a collision of the hash. -/
 theorem checkBody_binding (hash : ByteArray → Hash32) {header : Header fork} {x₁ x₂ : Encoded}
-    -- Both bodies keep their own encodings.
-    (he₁ : encode x₁.item = .ok x₁.bytes) (he₂ : encode x₂.item = .ok x₂.bytes)
+    -- The bytes of the first body are the encoding of its item.
+    (he₁ : encode x₁.item = .ok x₁.bytes)
+    -- The bytes of the second body are the encoding of its item.
+    (he₂ : encode x₂.item = .ok x₂.bytes)
     -- The first body passes the check, with the hash that is Keccak-256 in Ethereum.
     (h₁ : (checkBodyM (m := Id) hash header x₁).run = .ok ())
     -- The second body passes the check for the same header.

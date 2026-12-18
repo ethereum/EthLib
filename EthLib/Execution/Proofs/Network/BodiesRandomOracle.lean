@@ -233,19 +233,16 @@ theorem collision_of_extractBody {cache : HashOracle.QueryCache} {header : Heade
     rw [Encoded.item_of_parts hp₁, Encoded.item_of_parts hp₂]
     simp [htransactions, hommers]
 
-/-- Two different bodies that keep their encodings and pass for one header.
-
-The probability is at most `Q^2 / 2^256`, with each answer of the oracle 32 uniform bytes. -/
+/-- Different bodies that keep their encodings pass one header with chance at most `Q^2 / 2^256`. -/
 theorem prEvent_bodyWins_le
-    (adversary : OracleComp (unifSpec + HashOracle) (Header fork × Encoded × Encoded)) {Q : Nat}
-    -- `Q` bounds the oracle calls of the whole experiment, repeats included.
-    --
-    -- It counts the adversary's calls, both checks, and the queries of the two lists and ommers.
-    --
+    (adversary : OracleComp (unifSpec + HashOracle) (Header fork × Encoded × Encoded))
     -- Each index of a list rebuilds both proofs, so the calls grow as the square of its length.
+    {Q : Nat}
+    -- `Q` bounds all oracle calls with repeats: adversary's, both checks, list and ommer queries.
     (hQ : IsQueryBoundP (bodyExperiment adversary) (fun t => t.isRight = true) Q) :
     -- The oracle cache starts empty, and the adversary's private sampling is not counted.
     Pr{let z ← (simulateQ HashOracle.romImpl (bodyExperiment adversary)).run ∅}[
+      -- Each oracle answer is 32 uniform bytes; a win has probability at most `Q * (Q / 2^256)`.
       BodyWins z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
   have bound := prEvent_experimentWith_le (fun claim : Header fork × Encoded × Encoded =>
     extractBody claim.1 claim.2.1 claim.2.2) BodyWins

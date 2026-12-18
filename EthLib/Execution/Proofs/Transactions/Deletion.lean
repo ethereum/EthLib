@@ -593,8 +593,9 @@ theorem getAccountOptional_deleteAccounts {state state' : State.TransactionState
         if fork ≥ .glamsterdam ∧ (state.getAccount address).balance ≠ 0 then
           some { state.getAccount address with nonce := 0, codeHash := State.EMPTY_CODE_HASH }
         else none
-      -- From Spurious Dragon, an unmarked touched account that was empty is absent, by EIP-161.
+      -- From Spurious Dragon, EIP-161 covers an unmarked address that the message touched.
       else if fork ≥ .spuriousDragon ∧ address ∈ output.touchedAccounts ∧
+          -- Such an address is absent when its account exists and is empty in `state`.
           state.accountExistsAndIsEmpty address = true then none
       -- Every other address keeps its account.
       else state.getAccountOptional address := by

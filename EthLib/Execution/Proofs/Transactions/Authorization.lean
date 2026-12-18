@@ -134,7 +134,9 @@ theorem payAuthorization_of_lt_glamsterdam (hfork : fork < .glamsterdam) :
   simp only [payAuthorization, hpre, ↓reduceIte]
 
 /-- From Glamsterdam, an authorization pays exactly when its charge succeeds. -/
-theorem payAuthorization_eq_ok_iff (hfork : .glamsterdam ≤ fork) :
+theorem payAuthorization_eq_ok_iff
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork) :
     -- The authorization pays and leaves `done'`.
     payAuthorization fork done authority auth = .ok done' ↔
       -- That holds exactly when its charge succeeds with a meter `meter`.
@@ -256,7 +258,9 @@ theorem applyAuthorization_of_authorityAccepts_error {e : State.StateError}
   rfl
 
 /-- Up to BPO5, an accepted authorization accesses and delegates the authority, and refunds. -/
-theorem applyAuthorization_of_accepts (hfork : fork < .glamsterdam)
+theorem applyAuthorization_of_accepts
+    -- The fork is before Glamsterdam.
+    (hfork : fork < .glamsterdam)
     -- The authorization names this chain or every chain, with a nonce below 2^64 - 1.
     (hscope : authorizationInScope chainId auth = true)
     -- Its signature recovers to `authority`.
@@ -493,7 +497,9 @@ theorem applyAuthorization_of_accepts_eq_ok
     exact ⟨paid, state, _, rfl, hdelegate, (Except.ok.inj h).symm⟩
 
 /-- An authorization that succeeds is skipped, refused or accepted. -/
-theorem applyAuthorization_cases (h : applyAuthorization fork chainId done auth = .ok done') :
+theorem applyAuthorization_cases
+    -- The authorization applies and leaves `done'`.
+    (h : applyAuthorization fork chainId done auth = .ok done') :
     -- A skipped authorization keeps the delegations.
     done' = done ∨
       -- Otherwise, for some `authority`, the authorization names this chain or every chain.
@@ -508,12 +514,13 @@ theorem applyAuthorization_cases (h : applyAuthorization fork chainId done auth 
             accessed := done.accessed.insert authority }) ∨
         -- Or the authority accepts it.
         (authorityAccepts done.state authority auth = .ok true ∧
-          -- Then the payment, from the delegations with that read and access, leaves `paid`.
+          -- Then some `paid`, `state` and `refund` satisfy the three parts below.
           ∃ paid state refund,
+            -- The payment, from the delegations with that read and access, leaves `paid`.
             payAuthorization fork { done with
               state := done.state.recordAccountRead authority
               accessed := done.accessed.insert authority } authority auth = .ok paid ∧
-            -- It then takes the authorization from the state of `paid`.
+            -- The delegation then applies the authorization to the state of `paid`, with `refund`.
             delegate fork paid.state authority auth = .ok (state, refund) ∧
             -- The result is `paid` with the new state and with the refund added.
             done' = { paid with state := state, refund := paid.refund + refund })) := by

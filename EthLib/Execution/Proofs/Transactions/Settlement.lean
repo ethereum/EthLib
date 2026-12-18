@@ -227,6 +227,7 @@ theorem creditEther_eq_ok {fork : Fork} {state state' : TransactionState} {addre
 /-- The payment of the beneficiary succeeds in one of two ways. -/
 theorem payBeneficiary_eq_ok_iff {fork : Fork} {state state' : TransactionState}
     {coinbase : Address} {fee : Nat} :
+    -- The payment of the fee to the beneficiary gives `state'` exactly in one of two cases.
     payBeneficiary fork state coinbase fee = .ok state' ↔
       -- Either the fork is Spurious Dragon or later, and before Paris.
       (fork ≥ .spuriousDragon ∧ fork < .paris ∧
@@ -260,8 +261,9 @@ theorem payBeneficiary_of_paris {fork : Fork} (hfork : .paris ≤ fork) (state :
 theorem settleGas_eq_ok_iff {fork : Fork} {env : BlockEnvironment fork}
     {state state' : TransactionState} {sender : Address} {tx : Transaction}
     {gasLeft refundCounter used : Nat} {lifted : LiftedRules} :
+    -- The settlement gives `state'` and the gas used `used` exactly when the facts below hold.
     settleGas env state sender tx gasLeft refundCounter lifted = .ok (state', used) ↔
-      -- Take the settlement of the gas, with the base fee that the transaction pays.
+      -- The amounts `s` are those of the settlement, with the base fee that the transaction pays.
       let s := settlement fork (paidBaseFee env tx lifted) sender tx gasLeft refundCounter
       -- The credit of the refund to the sender succeeds with a state `refunded`.
       ∃ refunded, creditEther fork state sender s.senderRefund = .ok refunded ∧

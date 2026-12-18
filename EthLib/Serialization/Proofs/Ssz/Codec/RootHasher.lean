@@ -30,9 +30,11 @@ theorem hashTreeRootAtM_succ {m : Type → Type} [Monad m] (hasher : Hasher m) (
       let root ← match layout.limit with
         | none => ExceptT.lift (merkleizeProgressiveUncheckedM hasher chunks.toList)
         | some capacity => merkleizeBoundedUncheckedM hasher chunks (some capacity)
-      -- The root of that tree is hashed with the word of the layout, if it has one.
+      -- The result depends on whether the layout has a word to mix in.
       match layout.mixin with
+      -- With no word, the result is the root of the tree.
       | none => return root
+      -- With a word, the result is the hash of the root and that word.
       | some word => ExceptT.lift (mixInM hasher root word)) :=
   rfl
 
@@ -54,9 +56,11 @@ theorem hashTreeRootAt_succ (budget : Nat) (shape : Desc) (value : Value) :
       let root ← match layout.limit with
         | none => .ok (merkleizeProgressiveUnchecked chunks.toList)
         | some capacity => merkleizeBoundedUnchecked chunks (some capacity)
-      -- The root of that tree is hashed with the word of the layout, if it has one.
+      -- The result depends on whether the layout has a word to mix in.
       return match layout.mixin with
+        -- With no word, the result is the root of the tree.
         | none => root
+        -- With a word, the result is the hash of the root and that word.
         | some word => mixIn root word : Except Err Bytes) := by
   simp only [hashTreeRootAt, hashTreeRootAtM, ExceptT.run, exceptT_id_bind, exceptT_id_monadLift,
     exceptT_id_lift, exceptT_id_pure, except_bind_eq]
@@ -112,9 +116,11 @@ theorem hashTreeRootAtM_id_succ (hasher : Hasher Id) (budget : Nat) (shape : Des
       let root ← match layout.limit with
         | none => .ok (merkleizeProgressiveUncheckedM hasher chunks.toList).run
         | some capacity => (merkleizeBoundedUncheckedM hasher chunks (some capacity)).run
-      -- The root of that tree is hashed with the word of the layout, if it has one.
+      -- The result depends on whether the layout has a word to mix in.
       return match layout.mixin with
+        -- With no word, the result is the root of the tree.
         | none => root
+        -- With a word, the result is the hash of the root and that word.
         | some word => (mixInM hasher root word).run : Except Err Bytes) := by
   simp only [hashTreeRootAtM, ExceptT.run, exceptT_id_bind, exceptT_id_monadLift,
     exceptT_id_lift, exceptT_id_pure, except_bind_eq]

@@ -128,21 +128,21 @@ theorem copyBytes_size {out out' : ByteArray} {offset n : Nat}
         omega
       · cases h
 
-/-- A copy that reaches back no further than the output succeeds, and writes what §2.2 describes.
-
-The result `r`:
-
-- starts with the output `o` it was given,
-- is `n` bytes longer,
-- has each new byte equal to the byte `offset` places before it.
--/
+/-- A copy that reaches back no further than the output succeeds, and writes what §2.2 describes. -/
 theorem copyBytes_spec {o : List UInt8} {offset : Nat} (n : Nat)
-    (hpos : 0 < offset) (hle : offset ≤ o.length) :
-    ∃ r, copyBytes o.toByteArray offset n = .ok r.toByteArray ∧ r.length = o.length + n ∧ o <+: r ∧
+    -- The offset is positive.
+    (hpos : 0 < offset)
+    -- The offset reaches back no further than the start of the output `o`.
+    (hle : offset ≤ o.length) :
+    -- The copy of `n` bytes succeeds with a result `r`.
+    ∃ r, copyBytes o.toByteArray offset n = .ok r.toByteArray ∧
+      -- The result `r` is `n` bytes longer than the output `o`.
+      r.length = o.length + n ∧
+      -- The result `r` starts with the output `o` it was given.
+      o <+: r ∧
+      -- Each new byte is read from `r` itself, so a copy longer than its offset repeats itself.
       ∀ (j : Nat) (hj : o.length ≤ j) (hjr : j < r.length),
-        -- Each new byte is read from `r` itself, so it may be one that this copy wrote.
-        --
-        -- So a copy longer than its offset repeats itself.
+        -- The byte at `j` equals the byte `offset` places back, which this copy may have written.
         r[j] = r[j - offset]'(by omega) := by
   induction n generalizing o with
   | zero => exact ⟨o, rfl, rfl, List.prefix_refl o, fun j hj hjr => by omega⟩

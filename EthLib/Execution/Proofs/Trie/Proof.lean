@@ -66,6 +66,7 @@ theorem proofBelow_zero (hash : ByteArray → Hash32) (obj : List (List Nibble �
 theorem proofBelow_succ (hash : ByteArray → Hash32) (fuel : Nat)
     -- The keys, the level of the node and the rest of the key's path.
     (obj : List (List Nibble × ByteArray)) (level : Nat) (path : List Nibble) :
+    -- The proof with one more unit of budget is the computation below.
     proofBelow hash (fuel + 1) obj level path = (do
       -- The proof of the child that the path enters, the keys `sub` at `deeper`.
       let child (sub : List (List Nibble × ByteArray)) (deeper : Nat) (restOfPath : List Nibble) :=
@@ -509,6 +510,7 @@ private theorem walks_proofTreeAux (hash : ByteArray → Hash32) (fuel : Nat)
 
 /-- The proof of a key, with a plain hash. -/
 theorem getProof_eq (hash : ByteArray → Hash32) (trie : Trie) (key : ByteArray) :
+    -- The proof of the key is the computation below.
     getProof hash trie key = do
       -- Each key of the trie becomes its path, with its value; an empty value is an error.
       let obj ← prepareData hash trie.data trie.secured

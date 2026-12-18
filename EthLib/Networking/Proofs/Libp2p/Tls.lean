@@ -398,8 +398,16 @@ private theorem timeFields_iff
     bytes = decimalBytes width raw ++ timeBytes month day hour minute second ∧
       -- The year fits in its `width` digits.
       raw < 10 ^ width ∧
-      -- Each other field fits in its two digits.
-      month < 100 ∧ day < 100 ∧ hour < 100 ∧ minute < 100 ∧ second < 100 := by
+      -- The month fits in its two digits.
+      month < 100 ∧
+      -- The day fits in its two digits.
+      day < 100 ∧
+      -- The hour fits in its two digits.
+      hour < 100 ∧
+      -- The minute fits in its two digits.
+      minute < 100 ∧
+      -- The second fits in its two digits.
+      second < 100 := by
   obtain ⟨A, R, rfl, hA, hR⟩ : ∃ A R, bytes = A ++ R ∧ A.length = width ∧ R.length = 11 :=
     ⟨bytes.take width, bytes.drop width, (List.take_append_drop _ _).symm,
       by simp [length], by simp [length]⟩

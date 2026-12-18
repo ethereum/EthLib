@@ -388,14 +388,14 @@ theorem steps_idontwant_skip
     (s : RouterState)
     -- The router reads the RPC: the sender is explicit or not graylisted.
     (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
-    -- The IDONTWANT `d` is among the first ones of the RPC that the cap per heartbeat allows.
     {d : IDontWant}
+    -- The IDONTWANT `d` is among the first ones of the RPC that the cap per heartbeat allows.
     (hd : d ∈ rpc.control.idontwant.take
       (c.maxIDontWantMessages - countOf s.counts.idontwants src))
     -- The IDONTWANT lists the bytes `b`.
     {b : ByteArray} (hb : b ∈ d.messageIds)
-    -- They are the 20 bytes of the ID `id`.
     {id : MessageId}
+    -- They are the 20 bytes of the ID `id`.
     (hid : MessageId.ofBytes? b = some id)
     -- Any steps may follow, with heartbeats less than their seen lifetime after the first RPC.
     (steps : List (RouterState → RouterState)) (hsteps : ∀ f ∈ steps, StepWithin now f)

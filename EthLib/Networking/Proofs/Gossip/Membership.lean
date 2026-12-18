@@ -380,10 +380,13 @@ theorem publish_fanout_fill
 
 /-- The peers that a publish to the fanout sends the message to. -/
 theorem publish_forward_fanout {m : Message}
-    -- The message is not in the seen cache.
+    -- The message ID is not in the seen cache.
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
-    -- Flood publishing is off, and this node has not joined the topic.
-    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics) (q : PeerId) :
+    -- Flood publishing is off.
+    (hf : c.floodPublish = false)
+    -- The node has not joined the topic of the message.
+    (ht : m.topic ∉ s.topics) (q : PeerId) :
+    -- The publish forwards the message to the peer `q` exactly when the facts below hold.
     (q, m) ∈ (publish p c sel standing msgId now m s).2.forward ↔
       -- The peer is explicit, or in the resulting fanout and not below the publish threshold.
       (q ∈ s.explicit ∨ q ∈ peersOf (publish p c sel standing msgId now m s).1.fanout m.topic ∧
@@ -407,10 +410,13 @@ theorem publish_forward_fanout {m : Message}
 
 /-- The peers that a publish to the fanout lists for partial messages, with the topic. -/
 theorem publish_partialForward_fanout {m : Message}
-    -- The message is not in the seen cache.
+    -- The message ID is not in the seen cache.
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
-    -- Flood publishing is off, and this node has not joined the topic.
-    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics) (q : PeerId) :
+    -- Flood publishing is off.
+    (hf : c.floodPublish = false)
+    -- The node has not joined the topic of the message.
+    (ht : m.topic ∉ s.topics) (q : PeerId) :
+    -- The publish lists the peer `q` for partial messages exactly when the facts below hold.
     (q, m.topic) ∈ (publish p c sel standing msgId now m s).2.partialForward ↔
       -- The peer is explicit, or in the resulting fanout and not below the publish threshold.
       (q ∈ s.explicit ∨ q ∈ peersOf (publish p c sel standing msgId now m s).1.fanout m.topic ∧
@@ -459,13 +465,18 @@ theorem publish_forward_peer {m m' : Message} {q : PeerId}
       exact hx
 
 /-- With flood publishing, a new message goes to each mesh peer and announcing peer of its topic. -/
-theorem publish_flood {m : Message} (hf : c.floodPublish = true)
-    -- The message is not in the seen cache.
+theorem publish_flood {m : Message}
+    -- Flood publishing is on.
+    (hf : c.floodPublish = true)
+    -- The message ID is not in the seen cache.
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false) {q : PeerId}
     -- The peer is in the mesh of the topic, or announced the topic.
     (hq : q ∈ peersOf s.mesh m.topic ∨ q ∈ topicPeers s m.topic)
-    -- It is not below the publish threshold, and gets full messages on the topic.
-    (hb : (standing q).belowPublish = false) (hg : getsPartial c s q m.topic = false) :
+    -- The peer is not below the publish threshold.
+    (hb : (standing q).belowPublish = false)
+    -- The peer gets full messages on the topic, not partial ones.
+    (hg : getsPartial c s q m.topic = false) :
+    -- The publish forwards the message to the peer.
     (q, m) ∈ (publish p c sel standing msgId now m s).2.forward := by
   simp only [publish, hn, Bool.false_eq_true, ↓reduceIte, publishPeers, hf]
   simp only [List.mem_map, List.mem_append, List.mem_filter]
@@ -513,8 +524,8 @@ theorem publish_receiveRpc {m : Message}
       (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc),
       f = fun r => (receiveRpc p' c' backoffMs' pruneBackoffMs' standing' msgId' validate' now'
         src' rpc' r).1)
-    -- The state `s'` is the one after the publish and then those steps.
     {s' : RouterState}
+    -- The state `s'` is the one after the publish and then those steps.
     (hs' : s' = steps.foldl (fun r f => f r) (publish p c sel standing msgId now m s).1)
     -- The last RPC has the parameters and message ID function of the publish, and any others.
     (c' : ClientChoices) (backoffMs pruneBackoffMs : Nat) (standing' : PeerId → Standing)

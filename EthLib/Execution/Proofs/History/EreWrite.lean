@@ -333,6 +333,7 @@ private theorem readEreBlocks_cons_of {start i : Nat} {before : Option (Base.Has
 /-- Records that read to the same blocks, at their places, give the same blocks in a chain. -/
 private theorem readEreBlocks_congr {start : Nat} {ts : List BlockRecords}
     {blocks : List EreBlock} :
+    -- The statement holds for every first place `i`, link `before` and records `ts'`.
     ∀ {i : Nat} {before : Option (Base.Hash32 × Option Nat)} {ts' : List BlockRecords},
       -- The first records read as the blocks.
       readEreBlocks start i before ts = .ok blocks →
@@ -416,6 +417,7 @@ private theorem ereProofRecords_none : ∀ (blocks : List EreBlock) (i : Nat),
 
 /-- Blocks that all hold a proof write one Proof record each, as the writer makes it of a block. -/
 private theorem ereProofRecords_some :
+    -- The statement holds for every list of blocks, first place `i` and records `recs`.
     ∀ (blocks : List EreBlock) (i : Nat) (recs : List E2store.Record),
     -- Each block holds a proof.
     (∀ b ∈ blocks, b.proof.isSome) →
@@ -659,6 +661,7 @@ private theorem checkPart_of {type : UInt16} {run : List E2store.Record} {count 
 
 /-- Rows built part by part have one entry per part, each from the run of its part. -/
 private theorem foldr_rows (run : UInt16 → List Nat) (f : Nat → Int) (n : Nat) :
+    -- The statement holds for every list `cs` of part types.
     ∀ (cs : List UInt16),
     -- The run of each part has `n` entries.
     (∀ c ∈ cs, (run c).length = n) → ∀ rows : List (List Int),
@@ -702,6 +705,7 @@ private theorem length_componentTypes (r t p : Bool) :
 
 /-- A place in rows of one length, joined, is a place in one row. -/
 private theorem getElem?_flatten_mul_add {α : Type} {c : Nat} :
+    -- The statement holds for every list `rows` of rows.
     ∀ (rows : List (List α)),
     -- Every row has `c` entries.
     (∀ r ∈ rows, r.length = c) →

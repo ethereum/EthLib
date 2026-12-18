@@ -180,13 +180,20 @@ theorem assemble_fixed_slices (data : Bytes) (width count : Nat)
 
 /-- An ordered offset table and its bodies reassemble to their exact original bytes. -/
 theorem assemble_offset_slices (data : Bytes) (count : Nat) (spans : List Nat)
-    (positive : 0 < count) (room : count * bytesPerOffset ≤ data.size)
+    -- The table holds at least one offset.
+    (positive : 0 < count)
+    -- The data holds the table of `count` offsets, four bytes each.
+    (room : count * bytesPerOffset ≤ data.size)
+    -- The first offset read from the table is the size of the table.
     (first : (readOffsets data count).headD 0 = count * bytesPerOffset)
+    -- The offsets never decrease, the last is at most the data size, and `spans` are the widths.
     (read : offsetSpans (readOffsets data count) data.size = .ok spans)
+    -- The data is shorter than 2^32 bytes, so each offset fits in four bytes.
     (bounded : data.size < 2 ^ (8 * bytesPerOffset)) :
-  -- Pair every start offset with the span ending at the next offset or end of input.
+    -- Pair every start offset with the span ending at the next offset or end of input.
     let parts := ((readOffsets data count).zip spans).map fun (start, width) =>
       data.extract start (start + width)
+    -- Assembling the parts, each as a variable-size part with an offset, gives back `data`.
     assemble (parts.map fun _ => false) parts = .ok data := by
   let parts := ((readOffsets data count).zip spans).map fun (start, width) =>
     data.extract start (start + width)

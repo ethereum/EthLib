@@ -555,6 +555,7 @@ theorem prepareFirstFrame_reads {chainId : Nat} {message : Message fork}
     -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
+    -- The result depends on whether the message creates a contract or calls an address.
     match message.target with
     -- For a creation, every address reads as in the state before the frame.
     | none => SameOutside [] state first.state ∧

@@ -84,8 +84,9 @@ theorem merkleizeBoundedUncheckedM_id_eq
 theorem merkleizeProgressiveUncheckedM_unfold
     -- `m` is a lawful monad.
     {m : Type → Type} [Monad m] [LawfulMonad m]
-    -- Fix a hasher in that monad, the chunks and the level of the first subtree.
+    -- The hasher runs in that monad, and `level` is the level of the first subtree of `chunks`.
     (hasher : Hasher m) (chunks : List Bytes) (level : Nat) :
+    -- The progressive root of `chunks` from `level` is the computation below.
     merkleizeProgressiveUncheckedM hasher chunks level =
       -- An empty suffix gives the zero chunk.
       if chunks.isEmpty then pure zeroChunk

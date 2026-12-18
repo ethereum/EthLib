@@ -30,19 +30,29 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {c
 
 /-- A call whose recipient delegates to a precompile address ends with no error and no output. -/
 theorem processMessageCall_of_delegatedPrecompile {target delegate precompile : Address}
-    {code : ByteArray} {output : CallOutput} (hfork : .pectra ≤ fork)
+    {code : ByteArray} {output : CallOutput}
+    -- The fork is Pectra or later.
+    (hfork : .pectra ≤ fork)
+    -- The message is a call to the recipient `target`, not a creation.
     (htarget : message.target = some target)
+    -- The first frame of the message is prepared without error as `first`.
     (hfirst : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first)
-    -- The recipient holds code that delegates to `delegate` when its frame starts.
+    -- The recipient holds the code `code` when its frame starts.
     (hcode : first.state.getCode (first.state.getAccount target).codeHash = .ok code)
+    -- That code is a delegation indicator that delegates to `delegate`.
     (hdel : delegatedAddress code = some delegate)
-    -- The transaction maps `delegate` to a precompile of the fork.
+    -- The transaction maps `delegate` to the address `precompile`.
     (hmap : message.txEnv.precompiles delegate = some precompile)
+    -- The address `precompile` is a precompile of the fork.
     (hpre : Precompiles.isPrecompile fork precompile.toU256.toNat = true)
+    -- The message call returns the output `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
-    output.error = none ∧ output.output = .empty := by
+    -- The output holds no error.
+    output.error = none ∧
+      -- The output holds no data.
+      output.output = .empty := by
   have hpectra : fork ≥ .pectra := hfork
   obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget hfirst
   -- Name the read of the code of the recipient, as the rest of the proof rewrites it.

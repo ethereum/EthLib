@@ -327,24 +327,27 @@ private theorem mapM_hashTreeRootAtM_bytes48 {m : Type → Type} [Monad m] [Lawf
     simp only [List.mapM_cons, ExceptT.run_bind, root, ih, bind_assoc, pure_bind, map_bind,
       bind_map_left, map_pure, ExceptT.run_pure]
 
-/-- The root of a list of 48-byte vectors is the tree over their roots, with the count mixed in.
-
-Each vector is rooted with one hash, and a list over its limit fails.
-
-A count with no length word fails before any hash.
-
-It holds for a hasher in any lawful monad. -/
+/-- The root of a list of 48-byte vectors is the tree over their roots, with the count mixed in. -/
 theorem hashTreeRootM_bytes48List {m : Type → Type} [Monad m] [LawfulMonad m]
+    -- The hasher runs in any lawful monad, `limit` limits the list, and `vectors` are its elements.
     (hasher : Hasher m) (limit : Nat) (vectors : List (Vector UInt8 48)) :
+    -- The root of the list of vectors is the program below.
     (hashTreeRootM hasher (.list (SszType.desc (Vector UInt8 48)) limit)
         (.seq (vectors.map SszType.toValue))).run =
+      -- A list with more vectors than its limit fails.
       if limit < vectors.length then pure (.error (.overLimit limit vectors.length)) else
+        -- Otherwise the count of vectors is turned into a 32-byte length word.
         match lengthWord vectors.length with
+        -- A count with no length word fails before any hash.
         | .error fault => pure (.error fault)
+        -- A count with the length word `word` goes on with the three steps below.
         | .ok word => do
+          -- Each vector is rooted with one hash, of its 48 bytes and 16 zero bytes.
           let roots ← vectors.mapM fun bytes =>
             hasher.hash ⟨bytes.toArray ++ Array.replicate 16 0⟩
+          -- The roots are the leaves of a tree with room for `limit` leaves.
           let root ← subtreeAtM hasher roots.toArray (depthFor limit) 0
+          -- The result is the hash of that tree's root and the length word.
           return .ok (← mixInM hasher root word) := by
   show (hashTreeRootAtM hasher 2 (.list (.byteVector 48) limit)
     (.seq (vectors.map SszType.toValue))).run = _

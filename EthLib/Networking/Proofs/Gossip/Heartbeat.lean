@@ -797,7 +797,10 @@ theorem heartbeat_gossip_standing (hsel : sel.Lawful) {q : PeerId} {ctl : Contro
     exact h3
 
 /-- The gossip of a topic with IDs in its windows reaches the gossip share of its candidates. -/
-theorem gossipOf_length (hsel : sel.Lawful) (s' : RouterState) {t : String}
+theorem gossipOf_length
+    -- The choice of peers is lawful: an ordered sublist of the asked length, or all candidates.
+    (hsel : sel.Lawful) (s' : RouterState) {t : String}
+    -- The cache holds some ID of the topic `t` in the windows that gossip tells of.
     (h : s'.mcache.gossipIds p.mcache_gossip t ≠ []) :
     -- Each chosen peer gets an IHAVE, or is listed for partial gossip in its place.
     (gossipOf p c s' t (gossipPeers p c sel standing s' t)).length +
