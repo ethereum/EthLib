@@ -1,4 +1,4 @@
-# Source: ethereum/consensus-specs at dbc6c68e3607c217009fcec8ef56db3461978ff7
+# Source: ethereum/consensus-specs at 2c9db45badf116acf6b96fb256cdeb47c04a9b1a
 5db71ddafbd63736ca9a8d662d82600bad56decae1d14bbf0c549d49edc13d11  minimal/altair/operations/attestation/pyspec_tests/at_max_inclusion_slot/attestation.ssz_snappy
 ab8e872ac466a433de54d63054d3912ec76cd83fdae11a7cd909005e0125c65d  minimal/altair/operations/attestation/pyspec_tests/at_max_inclusion_slot/config.yaml
 8d92156a3493c264cbf376120e46cb0fc8250bff850edcf2aa4ac5b5875919e0  minimal/altair/operations/attestation/pyspec_tests/at_max_inclusion_slot/manifest.yaml

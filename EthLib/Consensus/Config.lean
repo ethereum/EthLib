@@ -251,7 +251,7 @@ def mainnet : Config where
   FULU_FORK_VERSION := #v[0x06, 0x00, 0x00, 0x00]
   FULU_FORK_EPOCH := 411392
   GLOAS_FORK_VERSION := #v[0x07, 0x00, 0x00, 0x00]
-  GLOAS_FORK_EPOCH := FAR_FUTURE_EPOCH
+  GLOAS_FORK_EPOCH := 505600
   HEZE_FORK_VERSION := #v[0x08, 0x00, 0x00, 0x00]
   HEZE_FORK_EPOCH := FAR_FUTURE_EPOCH
   SLOT_DURATION_MS := 12000
@@ -316,7 +316,7 @@ def mainnet : Config where
   MIN_TRANSACTION_GAS := 2 ^ 12
   BLOB_SCHEDULE :=
     [{ EPOCH := 412672, MAX_BLOBS_PER_BLOCK := 15 }, { EPOCH := 419072, MAX_BLOBS_PER_BLOCK := 21 }]
-  GAS_LIMIT_SCHEDULE := []
+  GAS_LIMIT_SCHEDULE := [{ EPOCH := 505600, GAS_LIMIT := 200000000 }]
   CONFIRMATION_BYZANTINE_THRESHOLD := 25
 
 /-- The minimal configuration, which the minimal preset uses for tests. -/
@@ -343,6 +343,7 @@ def minimal : Config :=
     FULU_FORK_VERSION := #v[0x06, 0x00, 0x00, 0x01]
     FULU_FORK_EPOCH := FAR_FUTURE_EPOCH
     GLOAS_FORK_VERSION := #v[0x07, 0x00, 0x00, 0x01]
+    GLOAS_FORK_EPOCH := FAR_FUTURE_EPOCH
     HEZE_FORK_VERSION := #v[0x08, 0x00, 0x00, 0x01]
     SLOT_DURATION_MS := 6000
     MIN_BUILDER_WITHDRAWABILITY_DELAY := 2
@@ -360,7 +361,8 @@ def minimal : Config :=
     DEPOSIT_NETWORK_ID := 5
     DEPOSIT_CONTRACT_ADDRESS := #v[0x12, 0x34, 0x56, 0x78, 0x90, 0x12, 0x34, 0x56, 0x78, 0x90,
       0x12, 0x34, 0x56, 0x78, 0x90, 0x12, 0x34, 0x56, 0x78, 0x90]
-    BLOB_SCHEDULE := [] }
+    BLOB_SCHEDULE := []
+    GAS_LIMIT_SCHEDULE := [] }
 
 /-- The configuration of the Sepolia test network, from its [configuration file][sepolia].
 

@@ -86,8 +86,8 @@ def test_case(preset, fork, container, case):
 
 # The release archives that hold every case, one for each preset.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
+    "minimal": "consensus-specs/v1.7.0/minimal",
+    "mainnet": "consensus-specs/v1.7.0/mainnet",
 }
 
 

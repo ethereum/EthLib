@@ -48,3 +48,4 @@ messages:
 - {current_time_ms: 100500, message: 
     execution_payload_bid_0xb9bc0a7d50cec74fb43584f7a02ee47f0d32345aa016de41ea06717b77236d68,
   expected: reject, reason: invalid bid signature}
+bls_setting: 1

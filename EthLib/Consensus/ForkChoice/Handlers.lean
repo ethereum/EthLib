@@ -572,12 +572,10 @@ def onPayloadAttestationMessage (checks : SignatureChecks) (gloas : .glamsterdam
 
 Each signer of each aggregate votes in turn, as a vote from a block.
 
-The state is the one after the block, and nothing changes at slot 0. -/
+The state is the one after the block. -/
 def notifyPtcMessages (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
     (state : BeaconState preset fork) (attestations : List (PayloadAttestation preset)) :
     Except ForkChoiceError (Store preset fork) := do
-  -- Nothing changes at slot 0.
-  if state.slot = 0 then return store
   -- Each signer of each aggregate votes in turn, as a vote from a block, with no signature.
   attestations.foldlM (init := store) fun store attestation => do
     let indexed ← (getIndexedPayloadAttestation config state gloas attestation).mapError .accessor

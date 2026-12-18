@@ -5,16 +5,17 @@ EthLib writes each list in Lean, and a typo in one value would change every rule
 So the Python suite compares the Lean values with the files that consensus-specs publishes.
 
 The directory `parameters/` holds those files: the mainnet and minimal presets from Phase 0 to Heze, and the mainnet and minimal configurations.
-They come from `ethereum/consensus-specs` at commit `dbc6c68e3607c217009fcec8ef56db3461978ff7`, the release `v1.7.0-beta.6`.
+They come from `ethereum/consensus-specs` at commit `2c9db45badf116acf6b96fb256cdeb47c04a9b1a`, the release `v1.7.0`.
 Each file keeps its upstream bytes and its upstream path below `parameters/`, and `parameters/SHA256SUMS` records its digest.
 
 `bindings/python/tests/consensus/test_parameters.py` reads them and runs three comparisons:
 
 - Each preset in Lean holds every value of the preset files, under the same name.
   The Heze preset files are not read: at this release they hold only values of EIP-7805, which Heze dropped.
-- Each configuration in Lean holds every value of its file, except two kinds.
+- Each configuration in Lean holds every value of its file, except three kinds.
   The gossip message ID defines the two message domains of the file as constants, so the configuration leaves them out.
-  It also leaves out the values of the feature forks of EIP-8198 and EIP-8321, which no fork schedules.
+  It leaves out Izar, the fork after Heze in the release, which EthLib does not define: its fork version and epoch, and its withdrawal delay of unregistered validators.
+  It also leaves out the values of the feature forks of EIP-8198 and EIP-7805, which no fork schedules.
 - At each fork from Phase 0 on, the parameters in Lean hold each value that a fork replaces.
   Each one is the value of the latest fork that names it.
 
@@ -22,7 +23,7 @@ A replacement carries the name of its fork as a suffix, such as `INACTIVITY_PENA
 One suffixed value is new rather than a replacement: `MAX_EFFECTIVE_BALANCE_ELECTRA`, the largest effective balance of a compounding validator.
 The suite fails on any other suffixed value, so a replacement that Lean does not hold cannot pass unnoticed.
 
-The directory `networking/` holds the custody vectors of Fulu from the test release `v1.7.0-beta.6` of `ethereum/consensus-specs`, built at the same commit.
+The directory `networking/` holds the custody vectors of Fulu from the test release `v1.7.0` of `ethereum/consensus-specs`, built at the same commit.
 They are the cases of the handlers `get_custody_groups` and `compute_columns_for_custody_group`, copied byte for byte under their path in `mainnet.tar.gz` and `minimal.tar.gz`.
 The minimal cases hold the same values as the mainnet ones, because the two presets share every custody parameter.
 They still run the Lean definitions on the minimal preset.
@@ -242,8 +243,8 @@ The test release publishes its cases in three archives.
 Their SHA-256 digests are:
 
 - `general.tar.gz`: `3bb36a4b261a117ef69367dce45b5f143125e5491b98317d8ce45ca364026f02`, 3,350 bytes.
-- `mainnet.tar.gz`: `196223aae66b96c35869c71e9f2d50c6c51e78777ad1bfc420ac0d54f3444ba3`, 984,479,898 bytes.
-- `minimal.tar.gz`: `bce53ba3eba3d15594b15bcb35b1cf7ae2b0650c8f9611e7aca2efd0ce5080f9`, 478,301,031 bytes.
+- `mainnet.tar.gz`: `cfeef216c5e7a6cf65ceb4bfb8149f8344e02e70bbcd5031a21b74a4c922e3e7`, 990,743,398 bytes.
+- `minimal.tar.gz`: `54a3df7b4cb2849a2d978d1ce2dda02ba9677d6ea6b1ec0ec0df45b0f3394d21`, 478,091,798 bytes.
 
 The directory `builder_api/` holds the examples of the Builder API, from `ethereum/builder-specs` at commit `4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e`.
 They are SSZ examples and their JSON forms in `examples/<fork>/`, copied byte for byte under their fork.

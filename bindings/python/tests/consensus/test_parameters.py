@@ -71,10 +71,14 @@ NEW_WITH_SUFFIX = {"MAX_EFFECTIVE_BALANCE_ELECTRA"}
 
 # Configuration values that EthLib does not hold in the configuration.
 # The gossip message ID defines the two message domains as constants.
+# Izar, the fork after Heze in the release, is not a fork of EthLib, so its values are left out.
 # The rest belong to the feature forks of EIP-8198 and EIP-7805, which no fork includes.
 NOT_IN_CONFIG = {
     "MESSAGE_DOMAIN_INVALID_SNAPPY",
     "MESSAGE_DOMAIN_VALID_SNAPPY",
+    "IZAR_FORK_VERSION",
+    "IZAR_FORK_EPOCH",
+    "UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY",
     "EIP8198_FORK_VERSION",
     "EIP8198_FORK_EPOCH",
     "SLOT_DURATION_MS_EIP8198",

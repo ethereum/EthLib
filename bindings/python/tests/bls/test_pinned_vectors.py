@@ -19,7 +19,7 @@ from raising import raises
 # They also cover `batch_verify`, which gives no scalars, so the test draws them.
 # They also cover `deserialization_G1`, `deserialization_G2` and `hash_to_G2`.
 # The `eth_aggregate_pubkeys` and `eth_fast_aggregate_verify` cases have another source.
-# They come from the general tests of `ethereum/consensus-specs` v1.7.0-beta.6.
+# They come from the general tests of `ethereum/consensus-specs` v1.7.0.
 # The `hash_to_curve` cases come from RFC 9380, Appendices J.10.1, K.1 and K.2.
 #
 # These tests write nothing, so the digests keep their upstream provenance.

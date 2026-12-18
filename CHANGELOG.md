@@ -5209,6 +5209,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python, the consensus vectors follow the release `v1.7.0` of consensus-specs, at `2c9db45`, in place of `v1.7.0-beta.6` ([#6764](https://github.com/ethereum/EthLib/pull/6764), part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).
+  `Config.mainnet` schedules Gloas at epoch 505600, with one entry in its gas limit schedule: 200,000,000 gas from that epoch; `Config.minimal` keeps Gloas unscheduled.
+  `ChainConfig.mainnet` stays at BPO2, since the mainnet row of EIP-7773 gives Glamsterdam no time yet: `ForkTimesAgree` (`Consensus/Proofs/Networks.lean`) now asks a time only of a fork that the execution configuration reaches.
+  Two fork choice compliance cases, 12 data column configurations and four gossip cases change with the release; the Heze cases stay as they were.
+  From Fulu, `getEth1Vote` returns the Eth1 data of the state and polls no chain, as the honest validator guide of the release says.
+  `getEth1Vote_of_fulu` (new, `Consensus/Proofs/HonestProposer.lean`) states it; `getEth1Vote_of_not_done` and `getEth1Vote_most_voted` now take `fork < .fusaka`.
+  `notifyPtcMessages` no longer returns early at slot 0, as in the release, where that check could not be reached, so `notifyPtcMessages_of_zero` is removed.
+
 - In Lean, `placeInChurnQueue` returns the new structure `ChurnQueue`, with the fields `epoch` and `churnLeft`, instead of the pair `Epoch × Gwei` (`Consensus/Churn.lean`, [#6763](https://github.com/ethereum/EthLib/pull/6763)).
   The lemmas on the function and its folds state the same facts with the structure, and no Python name changes.
 - In Lean, the filters, subscriptions, pool, calls, call tracer and block simulation of JSON-RPC get names that say what they hold ([#6753](https://github.com/ethereum/EthLib/pull/6753)).
