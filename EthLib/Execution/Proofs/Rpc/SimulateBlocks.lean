@@ -699,13 +699,15 @@ theorem applyTransaction_ne_senderNotEoa {fork : Fork} {env : Evm.BlockEnvironme
     | error e' => simp [hp] at h
     | ok out =>
       simp only [hp] at h
-      cases hj : (before.body.beginIndex (index + 1)).join out.state with
-      | error e' => simp [hj] at h
+      cases hj :
+          (before.body.beginBlockAccessIndex (UInt32.ofNat (index + 1))).joinCall out.state with
+      | error e' => simp only [hj] at h; simp at h
       | ok body =>
         simp only [hj] at h
         split at h
         · simp [pure, Except.pure] at h
-        · cases hr : State.stateRoot Cryptography.Hash.Keccak.keccak256 body.block.applyChanges <;>
+        · cases hr : State.stateRoot Cryptography.Hash.Keccak.keccak256
+              body.blockState.applyChanges <;>
             simp [hr, Functor.map, Except.map, pure, Except.pure] at h
 
 /-- The calls from index `n` on never fail for the code of a sender, when each has its sender. -/

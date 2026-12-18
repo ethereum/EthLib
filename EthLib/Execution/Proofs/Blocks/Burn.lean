@@ -90,9 +90,10 @@ theorem supply_runAsTransaction {block block' : BlockState}
   exact ⟨tx, htx, TransactionState.supply_incorporateTxIntoBlock tx⟩
 
 /-- A call that joins the body leaves the supply of its end state. -/
-theorem BodyState.supply_join {body body' : BodyState} {tx : TransactionState}
-    (h : body.join tx = .ok body') : (TransactionState.ofBlock body'.block).supply = tx.supply := by
-  obtain ⟨builder, -, rfl⟩ := BodyState.join_eq_ok h
+theorem BodyState.supply_joinCall {body body' : BodyState} {tx : TransactionState}
+    (h : body.joinCall tx = .ok body') :
+      (TransactionState.ofBlock body'.blockState).supply = tx.supply := by
+  obtain ⟨builder, -, rfl⟩ := BodyState.joinCall_eq_ok h
   exact TransactionState.supply_incorporateTxIntoBlock tx
 
 /-- The DAO transfer moves ether, and so keeps the supply. -/
@@ -130,19 +131,21 @@ theorem supply_withdrawals
     -- From Shapella, the withdrawals run as one state `tx`, as follows.
     (hShapella : ∀ hShapella : .shapella ≤ fork, ∃ tx,
       -- The withdrawals of the block run on the block state after the transactions.
-      withdrawalState fork txs.body.block (block.withdrawals hShapella) = .ok tx ∧
+      withdrawalState fork txs.body.blockState (block.withdrawals hShapella) = .ok tx ∧
       -- They join at the position after the transactions, which gives `withdrawn`.
-      (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn)
+      (txs.body.beginBlockAccessIndex
+        (UInt32.ofNat (block.transactions.length + 1))).joinCall tx = .ok withdrawn)
     -- Before Shapella, `withdrawn` is the body after the transactions, at the next position.
-    (hNot : ¬.shapella ≤ fork → withdrawn = txs.body.beginIndex (block.transactions.length + 1)) :
+    (hNot : ¬.shapella ≤ fork → withdrawn = txs.body.beginBlockAccessIndex
+      (UInt32.ofNat (block.transactions.length + 1))) :
     -- The supply after the withdrawals is the supply after the transactions, plus the term below.
-    (TransactionState.ofBlock withdrawn.block).supply =
+    (TransactionState.ofBlock withdrawn.blockState).supply =
       (TransactionState.ofBlock txs.block).supply +
         -- Add the wei of the withdrawals from Shapella, and 0 before it.
         (if h : .shapella ≤ fork then withdrawnWei (block.withdrawals h) else 0) := by
   by_cases hS : .shapella ≤ fork
   · obtain ⟨wtx, hwtx, hjoin⟩ := hShapella hS
-    rw [BodyState.supply_join hjoin, supply_withdrawalState hwtx]
+    rw [BodyState.supply_joinCall hjoin, supply_withdrawalState hwtx]
     simp only [hS, ↓reduceDIte]
     rfl
   · rw [hNot hS]
@@ -226,16 +229,16 @@ def StartSystemCallsBurns (env : BlockEnvironment fork) (parentHash : Hash32)
     (body after : BodyState) (log : BurnLog) : Prop :=
   ∃ mid first second,
     (if h : .dencun ≤ fork then ∃ out,
-      systemCall env body.block BEACON_ROOTS_ADDRESS
+      systemCall env body.blockState BEACON_ROOTS_ADDRESS
         ⟨(env.parentBeaconBlockRoot h).toArray⟩ = .ok out ∧
-      body.join out.state = .ok mid ∧
-      SystemCallBurns env body.block BEACON_ROOTS_ADDRESS
+      body.joinCall out.state = .ok mid ∧
+      SystemCallBurns env body.blockState BEACON_ROOTS_ADDRESS
         ⟨(env.parentBeaconBlockRoot h).toArray⟩ out first
     else mid = body ∧ first = .empty) ∧
     (if .pectra ≤ fork then ∃ out,
-      systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
-      mid.join out.state = .ok after ∧
-      SystemCallBurns env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ out second
+      systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
+      mid.joinCall out.state = .ok after ∧
+      SystemCallBurns env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ out second
     else after = mid ∧ second = .empty) ∧
     log = .append first second
 
@@ -246,10 +249,10 @@ theorem startSystemCalls_startSystemCallsBurns {env : BlockEnvironment fork} {pa
   obtain ⟨mid, first, noFirst, second, noSecond⟩ := startSystemCalls_eq_ok h
   have firstRun : ∃ log,
       (if h : .dencun ≤ fork then ∃ out,
-        systemCall env body.block BEACON_ROOTS_ADDRESS
+        systemCall env body.blockState BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot h).toArray⟩ = .ok out ∧
-        body.join out.state = .ok mid ∧
-        SystemCallBurns env body.block BEACON_ROOTS_ADDRESS
+        body.joinCall out.state = .ok mid ∧
+        SystemCallBurns env body.blockState BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot h).toArray⟩ out log
       else mid = body ∧ log = .empty) := by
     by_cases hd : .dencun ≤ fork
@@ -273,21 +276,21 @@ theorem startSystemCalls_startSystemCallsBurns {env : BlockEnvironment fork} {pa
 theorem StartSystemCallsBurns.supply_eq {env : BlockEnvironment fork} {parentHash : Hash32}
     {body after : BodyState} {log : BurnLog}
     (h : StartSystemCallsBurns env parentHash body after log) :
-    (TransactionState.ofBlock after.block).supply + log.total =
-      (TransactionState.ofBlock body.block).supply := by
+    (TransactionState.ofBlock after.blockState).supply + log.total =
+      (TransactionState.ofBlock body.blockState).supply := by
   obtain ⟨mid, first, second, hfirst, hsecond, rfl⟩ := h
-  have firstSupply : (TransactionState.ofBlock mid.block).supply + first.total =
-      (TransactionState.ofBlock body.block).supply := by
+  have firstSupply : (TransactionState.ofBlock mid.blockState).supply + first.total =
+      (TransactionState.ofBlock body.blockState).supply := by
     split at hfirst
     · obtain ⟨out, -, join, burns⟩ := hfirst
-      rw [BodyState.supply_join join]
+      rw [BodyState.supply_joinCall join]
       exact burns.supply_eq
     · obtain ⟨rfl, rfl⟩ := hfirst
       rfl
   split at hsecond
   · obtain ⟨out, -, join, burns⟩ := hsecond
     have secondSupply := burns.supply_eq
-    rw [← BodyState.supply_join join] at secondSupply
+    rw [← BodyState.supply_joinCall join] at secondSupply
     simp only [BurnLog.total]
     omega
   · obtain ⟨rfl, rfl⟩ := hsecond
@@ -370,7 +373,7 @@ theorem TransactionsBurns.supply_eq {env : BlockEnvironment fork}
       burns.supply_eq (validateTransaction_ok (checkInclusion_validateTransaction inclusion)).2.1
         (le_effectiveGasPrice checks.baseFeeOk)
     have blob := processTransaction_blockGas_blob run
-    have joined := BodyState.supply_join txRun.bodyOk
+    have joined := BodyState.supply_joinCall txRun.bodyOk
     have fees : burnedWei env txRun.result =
         burnedWei env before + burnedFees env tx txRun.out.gasUsed := by
       simp only [burnedWei, burnedFees, BlockGas.add, blob, Nat.add_mul]
@@ -400,8 +403,8 @@ inductive RequestsBurns (env : BlockEnvironment fork) :
   | nil (body) : RequestsBurns env body [] body .empty
   | cons {before after last contract rest first later out}
       (step : readRequest env before contract = .ok after)
-      (call : checkedSystemCall env before.1.block contract.2 .empty = .ok out)
-      (burns : SystemCallBurns env before.1.block contract.2 .empty out first)
+      (call : checkedSystemCall env before.1.blockState contract.2 .empty = .ok out)
+      (burns : SystemCallBurns env before.1.blockState contract.2 .empty out first)
       (tail : RequestsBurns env after rest last later) :
       RequestsBurns env before (contract :: rest) last (.append first later)
 
@@ -423,15 +426,15 @@ private theorem fold_requestsBurns {env : BlockEnvironment fork}
 theorem RequestsBurns.supply_eq {env : BlockEnvironment fork}
     {contracts : List (UInt8 × Address)} {before after : BodyState × List ByteArray}
     {log : BurnLog} (h : RequestsBurns env before contracts after log) :
-    (TransactionState.ofBlock after.1.block).supply + log.total =
-      (TransactionState.ofBlock before.1.block).supply := by
+    (TransactionState.ofBlock after.1.blockState).supply + log.total =
+      (TransactionState.ofBlock before.1.blockState).supply := by
   induction h with
   | nil => rfl
   | cons step call burns tail ih =>
     obtain ⟨out, call', join, -⟩ := readRequest_eq_ok step
     cases Except.ok.inj (call'.symm.trans call)
     have supply := burns.supply_eq
-    rw [← BodyState.supply_join join] at supply
+    rw [← BodyState.supply_joinCall join] at supply
     simp only [BurnLog.total]
     omega
 
@@ -469,8 +472,8 @@ theorem blockRequests_blockRequestsBurns {depositContract : Address}
 /-- The certified requests of a block lose exactly their surviving burns. -/
 theorem BlockRequestsBurns.supply_eq {env : BlockEnvironment fork} {body after : BodyState}
     {log : BurnLog} (h : BlockRequestsBurns env body after log) :
-    (TransactionState.ofBlock after.block).supply + log.total =
-      (TransactionState.ofBlock body.block).supply := by
+    (TransactionState.ofBlock after.blockState).supply + log.total =
+      (TransactionState.ofBlock body.blockState).supply := by
   unfold BlockRequestsBurns at h
   split at h
   · obtain ⟨requests, certificate⟩ := h
@@ -519,10 +522,12 @@ def BodyBurns (config : ChainConfig) (env : BlockEnvironment fork)
       losses.transactions ∧
     (if h : .shapella ≤ fork then ∃ tx,
       withdrawalState fork txs.block (block.withdrawals h) = .ok tx ∧
-      (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn
-    else withdrawn = txs.body.beginIndex (block.transactions.length + 1)) ∧
+      (txs.body.beginBlockAccessIndex
+        (UInt32.ofNat (block.transactions.length + 1))).joinCall tx = .ok withdrawn
+    else withdrawn = txs.body.beginBlockAccessIndex
+      (UInt32.ofNat (block.transactions.length + 1))) ∧
     BlockRequestsBurns env withdrawn requested losses.requests ∧
-    runAsTransaction requested.block (fun tx => payRewards fork tx block.header.coinbase
+    runAsTransaction requested.blockState (fun tx => payRewards fork tx block.header.coinbase
       block.header.number (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number))) =
       .ok output.block ∧
     output.gas = txs.gas ∧ output.cumulativeGasUsed = txs.cumulativeGasUsed
@@ -570,11 +575,11 @@ theorem BodyBurns.supply_eq {config : ChainConfig} {env : BlockEnvironment fork}
   simp only [burnedWei, BlockGas.zero, Nat.zero_mul, Nat.add_zero] at txSupply
   change (TransactionState.ofBlock txs.block).supply +
       (txs.cumulativeGasUsed * baseFeeOf env + txs.gas.blob * blobGasPriceOf env) +
-        losses.transactions.total = (TransactionState.ofBlock system.block).supply at txSupply
+        losses.transactions.total = (TransactionState.ofBlock system.blockState).supply at txSupply
   rw [fees]
   change (TransactionState.ofBlock dao).supply =
     (TransactionState.ofBlock start).supply at daoSupply
-  change (TransactionState.ofBlock system.block).supply + losses.start.total =
+  change (TransactionState.ofBlock system.blockState).supply + losses.start.total =
     (TransactionState.ofBlock dao).supply at startSupply
   simp only [BlockLosses.total, createdWei, burnedWei]
   omega

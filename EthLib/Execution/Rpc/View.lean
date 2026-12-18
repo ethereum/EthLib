@@ -57,7 +57,8 @@ def BlockRecord.ofRun (chain : BlockChain) {fork : Fork} (block : Block fork Tra
     (hash : Hash32) (state : State) : Except BlockError BlockRecord := do
   let result ← runBody chain block
   -- The block access list of EIP-7928, for a block whose header commits to one.
-  let accessList := result.output.accessListHash.map fun _ => result.output.body.builder.build
+  let accessList := result.output.accessListHash.map
+    fun _ => result.output.body.accessListBuilder.build
   return ⟨fork, block, hash, state, result.output.receipts, result.output.logs, accessList⟩
 
 /-- The fork-ID context that a block gives: its hash and its timestamp if it is block zero.
@@ -161,7 +162,7 @@ def Follows (chain : BlockChain) (checkSeal : Bool) (r : BlockRecord) : Prop :=
   stateTransition chain r.block checkSeal = .ok r.state ∧
     ∃ result, runBody chain r.block = .ok result ∧
       result.output.receipts = r.receipts ∧ result.output.logs = r.logs ∧
-      ∀ bal, r.accessList = some bal → bal = result.output.body.builder.build
+      ∀ bal, r.accessList = some bal → bal = result.output.body.accessListBuilder.build
 
 /-- A view that the state transition gives, from its lowest block on.
 

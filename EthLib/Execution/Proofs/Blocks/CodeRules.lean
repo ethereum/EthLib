@@ -309,10 +309,10 @@ private theorem Carried.incorporate {pre : State} {block : BlockState} {tx : Tra
       · exact .inr (.inr hpre)
 
 /-- A call that keeps the origin and the rules carries the codes once it joins the body. -/
-private theorem Carried.join {pre : State} {body body' : BodyState} {tx : TransactionState}
-    (carried : Carried pre fork body.block) (keeps : Keeps fork (.ofBlock body.block) tx)
-    (h : body.join tx = .ok body') : Carried pre fork body'.block := by
-  obtain ⟨_, -, rfl⟩ := BodyState.join_eq_ok h
+private theorem Carried.joinCall {pre : State} {body body' : BodyState} {tx : TransactionState}
+    (carried : Carried pre fork body.blockState) (keeps : Keeps fork (.ofBlock body.blockState) tx)
+    (h : body.joinCall tx = .ok body') : Carried pre fork body'.blockState := by
+  obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok h
   exact carried.incorporate keeps
 
 /-- A step that keeps the origin and the rules on a block state carries the codes. -/
@@ -327,10 +327,10 @@ private theorem Carried.runAsTransaction {pre : State} {block block' : BlockStat
 /-- A system call that joins the body carries the codes. -/
 private theorem Carried.systemCall {pre : State} {env : BlockEnvironment fork}
     {body body' : BodyState} {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (carried : Carried pre fork body.block)
-    (hcall : systemCall env body.block target data = .ok out)
-    (hjoin : body.join out.state = .ok body') : Carried pre fork body'.block :=
-  carried.join (keeps_systemCall hcall) hjoin
+    (carried : Carried pre fork body.blockState)
+    (hcall : systemCall env body.blockState target data = .ok out)
+    (hjoin : body.joinCall out.state = .ok body') : Carried pre fork body'.blockState :=
+  carried.joinCall (keeps_systemCall hcall) hjoin
 
 /-- A fold of creations of ether keeps the origin and the rules. -/
 private theorem keeps_foldlM_createEther {α : Type} {f : α → Address} {g : α → U256}
@@ -354,10 +354,10 @@ private theorem Carried.daoTransfer {pre : State} {config : ChainConfig} {number
 
 /-- The system calls at the start of a block carry the codes. -/
 private theorem Carried.startSystemCalls {pre : State} {env : BlockEnvironment fork}
-    {parentHash : Hash32} {body body' : BodyState} (carried : Carried pre fork body.block)
-    (h : startSystemCalls env parentHash body = .ok body') : Carried pre fork body'.block := by
+    {parentHash : Hash32} {body body' : BodyState} (carried : Carried pre fork body.blockState)
+    (h : startSystemCalls env parentHash body = .ok body') : Carried pre fork body'.blockState := by
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
-  have first : Carried pre fork mid.block := by
+  have first : Carried pre fork mid.blockState := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
       exact carried.systemCall hout hjoin
@@ -375,7 +375,8 @@ private theorem Carried.applyTransaction {pre : State} {env : BlockEnvironment f
     (carried : Carried pre fork before.block)
     (h : applyTransaction env index before tx = .ok after) : Carried pre fork after.block := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
-  exact Carried.join (body := before.body.beginIndex (index + 1)) carried
+  exact Carried.joinCall (body := before.body.beginBlockAccessIndex
+    (UInt32.ofNat (index + 1))) carried
     (keeps_processTransaction (Transactions.checkInclusion_type_since_le txRun.includedOk)
       txRun.outOk)
     txRun.bodyOk
@@ -383,7 +384,7 @@ private theorem Carried.applyTransaction {pre : State} {env : BlockEnvironment f
 /-- The transactions of a block carry the codes. -/
 private theorem Carried.applyTransactions {pre : State} {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
-    (carried : Carried pre fork body.block)
+    (carried : Carried pre fork body.blockState)
     (h : applyTransactions env body transactions = .ok output) :
     Carried pre fork output.block :=
   (applyTransactions_steps
@@ -394,14 +395,14 @@ private theorem Carried.applyTransactions {pre : State} {env : BlockEnvironment 
 /-- The requests of a block carry the codes. -/
 private theorem Carried.blockRequests {pre : State} {depositContract : Address}
     {env : BlockEnvironment fork} {body : BodyState} {logs : List Log}
-    {result : BodyState × List ByteArray} (carried : Carried pre fork body.block)
+    {result : BodyState × List ByteArray} (carried : Carried pre fork body.blockState)
     (h : blockRequests depositContract env body logs = .ok result) :
-    Carried pre fork result.1.block := by
+    Carried pre fork result.1.blockState := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨_, read, -, hread, rfl⟩ := hPectra hp
     exact Base.foldlM_ok_invariant
-      (fun st : BodyState × List ByteArray => Carried pre fork st.1.block)
+      (fun st : BodyState × List ByteArray => Carried pre fork st.1.blockState)
       (fun _ _ _ fit hstep => by
         obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
         exact fit.systemCall (checkedSystemCall_ok hout).2.1 hjoin)
@@ -431,10 +432,10 @@ private theorem Carried.applyBody {pre : State} {config : ChainConfig}
   have afterTxs : Carried pre fork run.txs.block :=
     ((carried.daoTransfer run.transferredOk).startSystemCalls (body := .init _)
       run.startedOk).applyTransactions run.txsOk
-  have afterWithdrawn : Carried pre fork run.withdrawn.block := by
+  have afterWithdrawn : Carried pre fork run.withdrawn.blockState := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
-      exact Carried.join (body := run.txs.body.beginIndex _) afterTxs
+      exact Carried.joinCall (body := run.txs.body.beginBlockAccessIndex _) afterTxs
         (keeps_foldlM_createEther htx) hj
     · rw [run.withdrawnBefore hShapella]
       exact afterTxs

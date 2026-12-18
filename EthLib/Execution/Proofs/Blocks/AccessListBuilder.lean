@@ -46,8 +46,9 @@ theorem pairwise_lt_mergeSort {α : Type} (key : α → Nat) {l : List α}
     omega
 
 /-- The positions of a map of changes ascend strictly. -/
-theorem pairwise_lt_positions {β γ : Type} (m : Std.ExtTreeMap UInt32 β) (f : UInt32 → β → γ)
-    (position : γ → UInt32) (hposition : ∀ i v, position (f i v) = i) :
+theorem pairwise_lt_positions {β γ : Type} (m : Std.ExtTreeMap BlockAccessIndex β)
+    (f : BlockAccessIndex → β → γ)
+    (position : γ → BlockAccessIndex) (hposition : ∀ i v, position (f i v) = i) :
     ((m.toList.map fun p => f p.1 p.2).map fun c => (position c).toNat).Pairwise (· < ·) := by
   rw [List.map_map, List.pairwise_map]
   refine Std.ExtTreeMap.ordered_keys_toList.imp fun {a b} h => ?_
@@ -91,8 +92,8 @@ theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
   · intro s hs
     obtain ⟨⟨key, values⟩, hmem, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp hs)
     refine ⟨by simpa using (List.mem_filter.mp hmem).2, ascending_of_pairwise ?_⟩
-    simpa using pairwise_lt_positions values (fun i v => (⟨i, v⟩ : StorageChange)) (·.index)
-      fun _ _ => rfl
+    simpa using pairwise_lt_positions values (fun i v => (⟨i, v⟩ : StorageChange))
+      (·.blockAccessIndex) fun _ _ => rfl
   · refine ascending_of_pairwise (pairwise_lt_mergeSort (fun k : U256 => k.toNat) ?_)
     simpa [List.map_map, Function.comp_def] using nodup_toList_filter r.storageReads _
   · intro read hread
@@ -109,11 +110,13 @@ theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
     simp [Std.ExtTreeMap.getD_eq_getD_getElem?, hmem] at hempty
     simp [hempty] at hne
   · exact ascending_of_pairwise
-      (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : BalanceChange)) (·.index) fun _ _ => rfl)
+      (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : BalanceChange)) (·.blockAccessIndex)
+        fun _ _ => rfl)
   · exact ascending_of_pairwise (pairwise_lt_positions _
-      (fun i v => (⟨i, UInt64.ofNat v⟩ : NonceChange)) (·.index) fun _ _ => rfl)
+      (fun i v => (⟨i, UInt64.ofNat v⟩ : NonceChange)) (·.blockAccessIndex) fun _ _ => rfl)
   · exact ascending_of_pairwise
-      (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : CodeChange)) (·.index) fun _ _ => rfl)
+      (pairwise_lt_positions _ (fun i v => (⟨i, v⟩ : CodeChange)) (·.blockAccessIndex)
+        fun _ _ => rfl)
 
 /-! ## The order of the accounts -/
 
@@ -148,36 +151,45 @@ namespace AccessListBuilder
 /-- A field change at the current position sets or drops its value there, and keeps the others. -/
 theorem setField_at {α : Type} (b : AccessListBuilder) (address : Address) (changed : Bool)
     -- The value, the field of a record that holds the changes, and the way to replace that field.
-    (value : α) (field : AccountRecord → Std.ExtTreeMap UInt32 α)
-    (update : AccountRecord → Std.ExtTreeMap UInt32 α → AccountRecord)
+    (value : α) (field : AccountRecord → Std.ExtTreeMap BlockAccessIndex α)
+    (update : AccountRecord → Std.ExtTreeMap BlockAccessIndex α → AccountRecord)
     -- The field of a record after a replacement holds the new changes.
     (hfield : ∀ r m, field (update r m) = m)
     -- The empty record has no change in the field.
     (hempty : field {} = ∅)
     -- A position of the block.
-    (index : UInt32) :
-    -- The change of the field at `index` for the account, after the field change, is as below.
+    (blockAccessIndex : BlockAccessIndex) :
+    -- The change of the field at `blockAccessIndex` for the account, after the change, is as below.
     ((b.setField address changed value field update).accounts[address]?.bind
-        fun r => (field r)[index]?) =
+        fun r => (field r)[blockAccessIndex]?) =
       -- At the current position, it is the value when the field changed, and none when it did not.
-      if index = b.index then (if changed then some value else none)
+      if blockAccessIndex = b.blockAccessIndex then (if changed then some value else none)
       -- At another position, it is the change that was there before.
-      else b.accounts[address]?.bind fun r => (field r)[index]? := by
-  unfold setField record amend
+      else b.accounts[address]?.bind fun r => (field r)[blockAccessIndex]? := by
+  unfold setField modifyRecord modifyExistingRecord
   cases changed <;> cases h : b.accounts[address]? <;>
     simp [Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getElem?_erase,
       Std.ExtTreeMap.getD_eq_getD_getElem?, h, hfield, hempty,
-      eq_comm (a := index)] <;> split <;> simp_all
+      eq_comm (a := blockAccessIndex)] <;> split <;> simp_all
 
 /-- A field change keeps every value of another field. -/
 theorem setField_other {α β : Type} (b : AccessListBuilder) (address other : Address)
-    (changed : Bool) (value : α) (field : AccountRecord → Std.ExtTreeMap UInt32 α)
-    (update : AccountRecord → Std.ExtTreeMap UInt32 α → AccountRecord)
-    (get : AccountRecord → Std.ExtTreeMap UInt32 β) (hget : ∀ r m, get (update r m) = get r)
-    (hempty : get {} = ∅) (index : UInt32) :
+    -- The field change: whether it changed, its new value, the field and its update.
+    (changed : Bool) (value : α) (field : AccountRecord → Std.ExtTreeMap BlockAccessIndex α)
+    (update : AccountRecord → Std.ExtTreeMap BlockAccessIndex α → AccountRecord)
+    -- Another field `get`.
+    (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β)
+    -- The update keeps that field.
+    (hget : ∀ r m, get (update r m) = get r)
+    -- The empty record has no value of that field.
+    (hempty : get {} = ∅)
+    -- A position of the block.
+    (blockAccessIndex : BlockAccessIndex) :
+    -- The other field of each account at that position stays as it was.
     ((b.setField address changed value field update).accounts[other]?.bind
-        fun r => (get r)[index]?) = b.accounts[other]?.bind fun r => (get r)[index]? := by
-  unfold setField record amend
+        fun r => (get r)[blockAccessIndex]?) =
+      b.accounts[other]?.bind fun r => (get r)[blockAccessIndex]? := by
+  unfold setField modifyRecord modifyExistingRecord
   cases changed <;> cases h : b.accounts[address]? <;> cases h' : b.accounts[other]? <;>
     simp [Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getElem?_modify,
       Std.ExtTreeMap.getD_eq_getD_getElem?, h, h', hget, hempty] <;>
@@ -186,46 +198,49 @@ theorem setField_other {α β : Type} (b : AccessListBuilder) (address other : A
 /-- A change of a record that keeps a field keeps each value of that field.
 
 The empty record must have no value of that field, for an account that is new. -/
-theorem record_at_of_get {β : Type} (b : AccessListBuilder) (address other : Address)
-    (f : AccountRecord → AccountRecord) (get : AccountRecord → Std.ExtTreeMap UInt32 β)
-    (hget : ∀ r, get (f r) = get r) (hempty : get {} = ∅) (index : UInt32) :
-    ((b.record address f).accounts[other]?.bind fun r => (get r)[index]?) =
-      b.accounts[other]?.bind fun r => (get r)[index]? := by
-  unfold record
+theorem modifyRecord_at_of_get {β : Type} (b : AccessListBuilder) (address other : Address)
+    (f : AccountRecord → AccountRecord) (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β)
+    (hget : ∀ r, get (f r) = get r) (hempty : get {} = ∅) (blockAccessIndex : BlockAccessIndex) :
+    ((b.modifyRecord address f).accounts[other]?.bind fun r => (get r)[blockAccessIndex]?) =
+      b.accounts[other]?.bind fun r => (get r)[blockAccessIndex]? := by
+  unfold modifyRecord
   cases h : b.accounts[address]? <;> cases h' : b.accounts[other]? <;>
     simp [Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getD_eq_getD_getElem?, h, h', hempty,
       hget] <;>
     first | (rintro rfl; simp_all) | (split <;> simp_all)
 
 /-- Bringing an account into the list keeps every value of its fields. -/
-theorem record_id_at {β : Type} (b : AccessListBuilder) (address other : Address)
-    (get : AccountRecord → Std.ExtTreeMap UInt32 β) (hempty : get {} = ∅) (index : UInt32) :
-    ((b.record address id).accounts[other]?.bind fun r => (get r)[index]?) =
-      b.accounts[other]?.bind fun r => (get r)[index]? :=
-  record_at_of_get b address other id get (fun _ => rfl) hempty index
+theorem modifyRecord_id_at {β : Type} (b : AccessListBuilder) (address other : Address)
+    (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β) (hempty : get {} = ∅)
+      (blockAccessIndex : BlockAccessIndex) :
+    ((b.modifyRecord address id).accounts[other]?.bind fun r => (get r)[blockAccessIndex]?) =
+      b.accounts[other]?.bind fun r => (get r)[blockAccessIndex]? :=
+  modifyRecord_at_of_get b address other id get (fun _ => rfl) hempty blockAccessIndex
 
 /-- A change of the record of an account keeps the record of every other account. -/
-theorem record_ne (b : AccessListBuilder) {address other : Address}
+theorem modifyRecord_ne (b : AccessListBuilder) {address other : Address}
     (f : AccountRecord → AccountRecord) (hne : address ≠ other) :
-    (b.record address f).accounts[other]? = b.accounts[other]? := by
-  simp [record, Std.ExtTreeMap.getElem?_insert, hne]
+    (b.modifyRecord address f).accounts[other]? = b.accounts[other]? := by
+  simp [modifyRecord, Std.ExtTreeMap.getElem?_insert, hne]
 
 /-- A field change keeps the record of every other account. -/
 theorem setField_ne {α : Type} (b : AccessListBuilder) {address other : Address}
-    (changed : Bool) (value : α) (field : AccountRecord → Std.ExtTreeMap UInt32 α)
-    (update : AccountRecord → Std.ExtTreeMap UInt32 α → AccountRecord) (hne : address ≠ other) :
+    (changed : Bool) (value : α) (field : AccountRecord → Std.ExtTreeMap BlockAccessIndex α)
+    (update : AccountRecord → Std.ExtTreeMap BlockAccessIndex α → AccountRecord)
+      (hne : address ≠ other) :
     (b.setField address changed value field update).accounts[other]? = b.accounts[other]? := by
   unfold setField
   split
-  · exact record_ne _ _ hne
-  · simp [amend, Std.ExtTreeMap.getElem?_modify, hne]
+  · exact modifyRecord_ne _ _ hne
+  · simp [modifyExistingRecord, Std.ExtTreeMap.getElem?_modify, hne]
 
-/-- A field change keeps the position and its start. -/
-theorem setField_index {α : Type} (b : AccessListBuilder) (address : Address)
-    (changed : Bool) (value : α) (field : AccountRecord → Std.ExtTreeMap UInt32 α)
-    (update : AccountRecord → Std.ExtTreeMap UInt32 α → AccountRecord) :
-    (b.setField address changed value field update).index = b.index ∧
-      (b.setField address changed value field update).start = b.start := by
+/-- A field change keeps the position and its start state. -/
+theorem setField_position {α : Type} (b : AccessListBuilder) (address : Address)
+    (changed : Bool) (value : α) (field : AccountRecord → Std.ExtTreeMap BlockAccessIndex α)
+    (update : AccountRecord → Std.ExtTreeMap BlockAccessIndex α → AccountRecord) :
+    (b.setField address changed value field update).blockAccessIndex = b.blockAccessIndex ∧
+      (b.setField address changed value field update).positionStartState =
+        b.positionStartState := by
   unfold setField
   split <;> exact ⟨rfl, rfl⟩
 
@@ -237,7 +252,7 @@ theorem mem_recordAccountWrite {b b' : AccessListBuilder} {tx : State.Transactio
       address ∈ c.accounts →
         address ∈ (c.setField address changed value field update).accounts := by
     intro c changed α value field update hc
-    unfold setField record amend
+    unfold setField modifyRecord modifyExistingRecord
     split <;> simp_all [Std.ExtTreeMap.mem_modify]
   unfold recordAccountWrite at h
   dsimp only at h
@@ -246,7 +261,7 @@ theorem mem_recordAccountWrite {b b' : AccessListBuilder} {tx : State.Transactio
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
     exact keep _ _ _ _ _ (keep _ _ _ _ _ (keep _ _ _ _ _ (by
-      simp [record])))
+      simp [modifyRecord])))
 
 /-- An account write records its balance at the current position when the balance changed. -/
 theorem recordAccountWrite_balance_at {b b' : AccessListBuilder} {tx : State.TransactionState}
@@ -255,17 +270,17 @@ theorem recordAccountWrite_balance_at {b b' : AccessListBuilder} {tx : State.Tra
     -- The builder records the write and gives the builder `b'`.
     (h : b.recordAccountWrite tx address written = .ok b')
     -- A position of the block.
-    (index : UInt32) :
-    -- The balance change of the account at `index`, in `b'`, is as below.
-    (b'.accounts[address]?.bind fun r => r.balanceChanges[index]?) =
+    (blockAccessIndex : BlockAccessIndex) :
+    -- The balance change of the account at `blockAccessIndex`, in `b'`, is as below.
+    (b'.accounts[address]?.bind fun r => r.balanceChanges[blockAccessIndex]?) =
       -- The balance `before` is that of the account when the current position began.
-      let before := (b.startAccount address).balance
+      let before := (b.positionStartAccount address).balance
       -- The balance `after` is the written one, that of the empty account for a deleted account.
       let after := (written.getD State.EMPTY_ACCOUNT).balance
       -- At the current position, EIP-7928 records `after` if it differs from `before`, else none.
-      if index = b.index then (if before ≠ after then some after else none)
+      if blockAccessIndex = b.blockAccessIndex then (if before ≠ after then some after else none)
       -- At another position, it is the change that was there before.
-      else b.accounts[address]?.bind fun r => r.balanceChanges[index]? := by
+      else b.accounts[address]?.bind fun r => r.balanceChanges[blockAccessIndex]? := by
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
@@ -275,24 +290,24 @@ theorem recordAccountWrite_balance_at {b b' : AccessListBuilder} {tx : State.Tra
     rw [setField_other (get := fun r => r.balanceChanges) (hget := by intros; rfl) (hempty := rfl),
       setField_other (get := fun r => r.balanceChanges) (hget := by intros; rfl) (hempty := rfl),
       setField_at (hfield := by intros; rfl) (hempty := rfl),
-      record_id_at (get := fun r => r.balanceChanges) (hempty := rfl)]
+      modifyRecord_id_at (get := fun r => r.balanceChanges) (hempty := rfl)]
     simp only [decide_eq_true_eq]
     rfl
 
-/-- An account write keeps the position and its start. -/
-theorem recordAccountWrite_index {b b' : AccessListBuilder} {tx : State.TransactionState}
+/-- An account write keeps the position and its start state. -/
+theorem recordAccountWrite_position {b b' : AccessListBuilder} {tx : State.TransactionState}
     {address : Address} {written : Option State.Account}
     (h : b.recordAccountWrite tx address written = .ok b') :
-    b'.index = b.index ∧ b'.start = b.start := by
+    b'.blockAccessIndex = b.blockAccessIndex ∧ b'.positionStartState = b.positionStartState := by
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
   all_goals
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
-    refine ⟨(setField_index _ _ _ _ _ _).1.trans ?_, (setField_index _ _ _ _ _ _).2.trans ?_⟩
-    · exact ((setField_index _ _ _ _ _ _).1.trans (setField_index _ _ _ _ _ _).1)
-    · exact ((setField_index _ _ _ _ _ _).2.trans (setField_index _ _ _ _ _ _).2)
+    refine ⟨(setField_position _ _ _ _ _ _).1.trans ?_, (setField_position _ _ _ _ _ _).2.trans ?_⟩
+    · exact ((setField_position _ _ _ _ _ _).1.trans (setField_position _ _ _ _ _ _).1)
+    · exact ((setField_position _ _ _ _ _ _).2.trans (setField_position _ _ _ _ _ _).2)
 
 /-- An account write keeps the record of every other account. -/
 theorem recordAccountWrite_ne {b b' : AccessListBuilder} {tx : State.TransactionState}
@@ -306,15 +321,15 @@ theorem recordAccountWrite_ne {b b' : AccessListBuilder} {tx : State.Transaction
     obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
     rw [setField_ne _ _ _ _ _ hne, setField_ne _ _ _ _ _ hne, setField_ne _ _ _ _ _ hne,
-      record_ne _ _ hne]
+      modifyRecord_ne _ _ hne]
 
 /-- An account write keeps the changes of every storage key. -/
 theorem recordAccountWrite_slot {b b' : AccessListBuilder} {tx : State.TransactionState}
     {address : Address} {written : Option State.Account}
     (h : b.recordAccountWrite tx address written = .ok b') (other : Address) (key : Bytes32)
-    (index : UInt32) :
-    (b'.accounts[other]?.bind fun r => (r.storageChanges.getD key ∅)[index]?) =
-      b.accounts[other]?.bind fun r => (r.storageChanges.getD key ∅)[index]? := by
+    (blockAccessIndex : BlockAccessIndex) :
+    (b'.accounts[other]?.bind fun r => (r.storageChanges.getD key ∅)[blockAccessIndex]?) =
+      b.accounts[other]?.bind fun r => (r.storageChanges.getD key ∅)[blockAccessIndex]? := by
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
@@ -327,7 +342,7 @@ theorem recordAccountWrite_slot {b b' : AccessListBuilder} {tx : State.Transacti
         (hempty := rfl),
       setField_other (get := fun r => r.storageChanges.getD key ∅) (hget := by intros; rfl)
         (hempty := rfl),
-      record_id_at (get := fun r => r.storageChanges.getD key ∅) (hempty := rfl)]
+      modifyRecord_id_at (get := fun r => r.storageChanges.getD key ∅) (hempty := rfl)]
 
 /-- An account write records its nonce at the current position when the nonce changed. -/
 theorem recordAccountWrite_nonce_at {b b' : AccessListBuilder} {tx : State.TransactionState}
@@ -336,17 +351,17 @@ theorem recordAccountWrite_nonce_at {b b' : AccessListBuilder} {tx : State.Trans
     -- The builder records the write and gives the builder `b'`.
     (h : b.recordAccountWrite tx address written = .ok b')
     -- A position of the block.
-    (index : UInt32) :
-    -- The nonce change of the account at `index`, in `b'`, is as below.
-    (b'.accounts[address]?.bind fun r => r.nonceChanges[index]?) =
+    (blockAccessIndex : BlockAccessIndex) :
+    -- The nonce change of the account at `blockAccessIndex`, in `b'`, is as below.
+    (b'.accounts[address]?.bind fun r => r.nonceChanges[blockAccessIndex]?) =
       -- The nonce `before` is that of the account when the current position began.
-      let before := (b.startAccount address).nonce
+      let before := (b.positionStartAccount address).nonce
       -- The nonce `after` is the written one, that of the empty account for a deleted account.
       let after := (written.getD State.EMPTY_ACCOUNT).nonce
       -- At the current position, it is `after` if that differs from `before`, and none otherwise.
-      if index = b.index then (if before ≠ after then some after else none)
+      if blockAccessIndex = b.blockAccessIndex then (if before ≠ after then some after else none)
       -- At another position, it is the change that was there before.
-      else b.accounts[address]?.bind fun r => r.nonceChanges[index]? := by
+      else b.accounts[address]?.bind fun r => r.nonceChanges[blockAccessIndex]? := by
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
@@ -356,8 +371,8 @@ theorem recordAccountWrite_nonce_at {b b' : AccessListBuilder} {tx : State.Trans
     rw [setField_other (get := fun r => r.nonceChanges) (hget := by intros; rfl) (hempty := rfl),
       setField_at (hfield := by intros; rfl) (hempty := rfl),
       setField_other (get := fun r => r.nonceChanges) (hget := by intros; rfl) (hempty := rfl),
-      record_id_at (get := fun r => r.nonceChanges) (hempty := rfl),
-      (setField_index _ _ _ _ _ _).1]
+      modifyRecord_id_at (get := fun r => r.nonceChanges) (hempty := rfl),
+      (setField_position _ _ _ _ _ _).1]
     simp only [decide_eq_true_eq]
     rfl
 
@@ -368,17 +383,18 @@ theorem recordAccountWrite_code_at {b b' : AccessListBuilder} {tx : State.Transa
     -- The builder records the write and gives the builder `b'`.
     (h : b.recordAccountWrite tx address written = .ok b')
     -- A position of the block.
-    (index : UInt32) :
-    -- The code change of the account at `index`, in `b'`, is as below.
-    (b'.accounts[address]?.bind fun r => r.codeChanges[index]?) =
+    (blockAccessIndex : BlockAccessIndex) :
+    -- The code change of the account at `blockAccessIndex`, in `b'`, is as below.
+    (b'.accounts[address]?.bind fun r => r.codeChanges[blockAccessIndex]?) =
       -- At the current position, the change depends on the written code hash.
-      if index = b.index then
+      if blockAccessIndex = b.blockAccessIndex then
         -- A change appears only if that hash differs from the one the position found.
-        (if (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash then
+        (if (b.positionStartAccount address).codeHash ≠
+          (written.getD State.EMPTY_ACCOUNT).codeHash then
           -- It is the code under the written hash in `tx`, if found, and none when the hash stays.
           (tx.getCode (written.getD State.EMPTY_ACCOUNT).codeHash).toOption else none)
       -- At another position, it is the change that was there before.
-      else b.accounts[address]?.bind fun r => r.codeChanges[index]? := by
+      else b.accounts[address]?.bind fun r => r.codeChanges[blockAccessIndex]? := by
   unfold recordAccountWrite at h
   dsimp only at h
   split at h
@@ -388,18 +404,20 @@ theorem recordAccountWrite_code_at {b b' : AccessListBuilder} {tx : State.Transa
     rw [setField_at (hfield := by intros; rfl) (hempty := rfl),
       setField_other (get := fun r => r.codeChanges) (hget := by intros; rfl) (hempty := rfl),
       setField_other (get := fun r => r.codeChanges) (hget := by intros; rfl) (hempty := rfl),
-      record_id_at (get := fun r => r.codeChanges) (hempty := rfl),
-      (setField_index _ _ _ _ _ _).1, (setField_index _ _ _ _ _ _).1]
+      modifyRecord_id_at (get := fun r => r.codeChanges) (hempty := rfl),
+      (setField_position _ _ _ _ _ _).1, (setField_position _ _ _ _ _ _).1]
     rename_i hc
-    simp only [show (b.record address id).index = b.index from rfl,
-      show (b.record address id).startAccount address = b.startAccount address from rfl] at hc ⊢
+    simp only [show (b.modifyRecord address id).blockAccessIndex = b.blockAccessIndex from rfl,
+      show (b.modifyRecord address id).positionStartAccount address = b.positionStartAccount
+        address from rfl] at hc ⊢
     first | simp [hc, hcode, Except.toOption] | simp [hc]
 
 /-- An account write whose code hash changed found the new code. -/
 theorem recordAccountWrite_getCode {b b' : AccessListBuilder} {tx : State.TransactionState}
     {address : Address} {written : Option State.Account}
     (h : b.recordAccountWrite tx address written = .ok b')
-    (hne : (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash) :
+    (hne : (b.positionStartAccount address).codeHash ≠
+      (written.getD State.EMPTY_ACCOUNT).codeHash) :
     ∃ code, tx.getCode (written.getD State.EMPTY_ACCOUNT).codeHash = .ok code := by
   unfold recordAccountWrite at h
   dsimp only at h
@@ -409,10 +427,10 @@ theorem recordAccountWrite_getCode {b b' : AccessListBuilder} {tx : State.Transa
   · exact absurd hne ‹_›
 
 /-- Dropping the value of a slot at a position drops only that value. -/
-theorem dropSlotChange_at (changes : Std.ExtTreeMap Bytes32 (Std.ExtTreeMap UInt32 U256))
-    (key : Bytes32) (index other : UInt32) :
-    ((dropSlotChange changes key index)[key]?.bind (·[other]?)) =
-      if other = index then none else (changes[key]?.bind (·[other]?)) := by
+theorem dropSlotChange_at (changes : Std.ExtTreeMap Bytes32 (Std.ExtTreeMap BlockAccessIndex U256))
+    (key : Bytes32) (blockAccessIndex other : BlockAccessIndex) :
+    ((dropSlotChange changes key blockAccessIndex)[key]?.bind (·[other]?)) =
+      if other = blockAccessIndex then none else (changes[key]?.bind (·[other]?)) := by
   unfold dropSlotChange
   cases h : changes[key]? with
   | none => simp [h]
@@ -427,9 +445,10 @@ theorem dropSlotChange_at (changes : Std.ExtTreeMap Bytes32 (Std.ExtTreeMap UInt
     · simp [Std.ExtTreeMap.getElem?_erase, eq_comm (a := other)]
 
 /-- Dropping the value of a slot at a position keeps the values of every other slot. -/
-theorem dropSlotChange_getD_of_ne (changes : Std.ExtTreeMap Bytes32 (Std.ExtTreeMap UInt32 U256))
-    {key other : Bytes32} (index : UInt32) (hne : key ≠ other) :
-    (dropSlotChange changes key index).getD other ∅ = changes.getD other ∅ := by
+theorem dropSlotChange_getD_of_ne (changes : Std.ExtTreeMap Bytes32
+    (Std.ExtTreeMap BlockAccessIndex U256))
+    {key other : Bytes32} (blockAccessIndex : BlockAccessIndex) (hne : key ≠ other) :
+    (dropSlotChange changes key blockAccessIndex).getD other ∅ = changes.getD other ∅ := by
   unfold dropSlotChange
   split
   · rfl
@@ -442,22 +461,28 @@ A write that leaves the slot as the position found it records nothing there.
 
 Either way, the values of the other positions stay. -/
 theorem recordStorageWrite_at (b : AccessListBuilder) (address : Address) (key : Bytes32)
-    (value : U256) (index : UInt32) :
+    -- The written value, and a position of the block.
+    (value : U256) (blockAccessIndex : BlockAccessIndex) :
+    -- The change of the slot at that position, after the write, is as below.
     (((b.recordStorageWrite address key value).accounts[address]?.bind
-        fun r => r.storageChanges[key]?).bind (·[index]?)) =
-      if index = b.index then (if b.startStorage address key ≠ value then some value else none)
-      else ((b.accounts[address]?.bind fun r => r.storageChanges[key]?).bind (·[index]?)) := by
-  unfold recordStorageWrite record
+        fun r => r.storageChanges[key]?).bind (·[blockAccessIndex]?)) =
+      -- At the current position, the value if it differs from the one the position found.
+      if blockAccessIndex = b.blockAccessIndex then
+        (if b.positionStartStorage address key ≠ value then some value else none)
+      -- At another position, the change that was there before.
+      else ((b.accounts[address]?.bind
+        fun r => r.storageChanges[key]?).bind (·[blockAccessIndex]?)) := by
+  unfold recordStorageWrite modifyRecord
   split
   · rename_i hne
     cases h : b.accounts[address]? with
     | none =>
       simp [Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getD_eq_getD_getElem?, h,
-        eq_comm (a := index)]
+        eq_comm (a := blockAccessIndex)]
     | some r =>
       simp only [Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getD_eq_getD_getElem?, h,
         Std.compare_eq_iff_eq, ↓reduceIte, Option.getD_some, Option.bind_some,
-        eq_comm (a := index)]
+        eq_comm (a := blockAccessIndex)]
       split
       · rfl
       · cases r.storageChanges[key]? <;> simp
@@ -467,34 +492,42 @@ theorem recordStorageWrite_at (b : AccessListBuilder) (address : Address) (key :
       simp [Std.ExtTreeMap.getD_eq_getD_getElem?, h,
         dropSlotChange]
     | some r =>
-      have := dropSlotChange_at r.storageChanges key b.index index
+      have := dropSlotChange_at r.storageChanges key b.blockAccessIndex blockAccessIndex
       simp only [Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getD_eq_getD_getElem?, h,
         Std.compare_eq_iff_eq, ↓reduceIte, Option.getD_some, Option.bind_some] at this ⊢
       exact this
 
-/-- A storage write keeps the position and its start. -/
-theorem recordStorageWrite_index (b : AccessListBuilder) (address : Address)
+/-- A storage write keeps the position and its start state. -/
+theorem recordStorageWrite_position (b : AccessListBuilder) (address : Address)
     (key : Bytes32) (value : U256) :
-    (b.recordStorageWrite address key value).index = b.index ∧
-      (b.recordStorageWrite address key value).start = b.start := by
+    (b.recordStorageWrite address key value).blockAccessIndex = b.blockAccessIndex ∧
+      (b.recordStorageWrite address key value).positionStartState = b.positionStartState := by
   unfold recordStorageWrite
   split <;> exact ⟨rfl, rfl⟩
 
 /-- A storage write keeps each field outside the storage. -/
 theorem recordStorageWrite_keep {β : Type} (b : AccessListBuilder)
+    -- The written address, another address, the key and the value.
     (address other : Address) (key : Bytes32) (value : U256)
-    (get : AccountRecord → Std.ExtTreeMap UInt32 β)
+    -- A field `get`.
+    (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex β)
+    -- The field lies outside the storage.
     (hget : ∀ r s c, get { r with storageChanges := s, storageReads := c } = get r)
-    (hempty : get {} = ∅) (index : UInt32) :
-    ((b.recordStorageWrite address key value).accounts[other]?.bind fun r => (get r)[index]?) =
-      b.accounts[other]?.bind fun r => (get r)[index]? := by
+    -- The empty record has no value of that field.
+    (hempty : get {} = ∅)
+    -- A position of the block.
+    (blockAccessIndex : BlockAccessIndex) :
+    -- The field of each account at that position stays as it was.
+    ((b.recordStorageWrite address key value).accounts[other]?.bind
+      fun r => (get r)[blockAccessIndex]?) =
+      b.accounts[other]?.bind fun r => (get r)[blockAccessIndex]? := by
   unfold recordStorageWrite
   split
-  · exact record_at_of_get _ _ _ _ _ (fun r => hget r _ r.storageReads) hempty _
-  · exact record_at_of_get _ _ _ _ _ (fun r => hget r _ _) hempty _
+  · exact modifyRecord_at_of_get _ _ _ _ _ (fun r => hget r _ r.storageReads) hempty _
+  · exact modifyRecord_at_of_get _ _ _ _ _ (fun r => hget r _ _) hempty _
 
 /-- The changes of a key, read through the map of keys or through its default, agree. -/
-theorem bind_storageChanges_getD (x : Option AccountRecord) (key : Bytes32) (j : UInt32) :
+theorem bind_storageChanges_getD (x : Option AccountRecord) (key : Bytes32) (j : BlockAccessIndex) :
     ((x.bind fun r => r.storageChanges[key]?).bind (·[j]?)) =
       x.bind fun r => (r.storageChanges.getD key ∅)[j]? := by
   cases x with
@@ -505,11 +538,11 @@ theorem bind_storageChanges_getD (x : Option AccountRecord) (key : Bytes32) (j :
 
 It keeps every other change. -/
 theorem recordStorageWrite_slot (b : AccessListBuilder) (address : Address)
-    (key : Bytes32) (value : U256) (other : Address) (k : Bytes32) (j : UInt32) :
+    (key : Bytes32) (value : U256) (other : Address) (k : Bytes32) (j : BlockAccessIndex) :
     ((b.recordStorageWrite address key value).accounts[other]?.bind
         fun r => (r.storageChanges.getD k ∅)[j]?) =
-      if other = address ∧ k = key ∧ j = b.index then
-        (if b.startStorage address key ≠ value then some value else none)
+      if other = address ∧ k = key ∧ j = b.blockAccessIndex then
+        (if b.positionStartStorage address key ≠ value then some value else none)
       else b.accounts[other]?.bind fun r => (r.storageChanges.getD k ∅)[j]? := by
   by_cases ha : other = address
   · subst ha
@@ -520,22 +553,22 @@ theorem recordStorageWrite_slot (b : AccessListBuilder) (address : Address)
     · rw [ite_eq_right_of_eq_false _ _ (eq_false fun h => hk h.2.1)]
       unfold recordStorageWrite
       split
-      · exact record_at_of_get _ _ _ _ (fun r => r.storageChanges.getD k ∅)
+      · exact modifyRecord_at_of_get _ _ _ _ (fun r => r.storageChanges.getD k ∅)
           (fun r => by simp [Std.ExtTreeMap.getD_insert, Ne.symm hk]) (by simp) _
-      · exact record_at_of_get _ _ _ _ (fun r => r.storageChanges.getD k ∅)
+      · exact modifyRecord_at_of_get _ _ _ _ (fun r => r.storageChanges.getD k ∅)
           (fun r => dropSlotChange_getD_of_ne _ _ (Ne.symm hk)) (by simp) _
   · rw [ite_eq_right_of_eq_false _ _ (eq_false fun h => ha h.1)]
     unfold recordStorageWrite
-    split <;> rw [record_ne _ _ (Ne.symm ha)]
+    split <;> rw [modifyRecord_ne _ _ (Ne.symm ha)]
 
 /-- A storage write that leaves the slot as the position found it records the key as read.
 
 The account then joins the list, as EIP-7928 counts such a write as a read. -/
 theorem mem_storageReads_recordStorageWrite {b : AccessListBuilder} {address : Address}
-    {key : Bytes32} {value : U256} (h : b.startStorage address key = value) :
+    {key : Bytes32} {value : U256} (h : b.positionStartStorage address key = value) :
     ∃ r, (b.recordStorageWrite address key value).accounts[address]? = some r ∧
       key ∈ r.storageReads := by
-  unfold recordStorageWrite record
+  unfold recordStorageWrite modifyRecord
   simp only [h, ne_eq, not_true_eq_false, ↓reduceIte, Std.ExtTreeMap.getElem?_insert_self,
     Option.some.injEq, exists_eq_left']
   exact Std.ExtTreeSet.mem_insert_self

@@ -48,10 +48,10 @@ theorem goodAt_incorporate {tx : TransactionState} (h : GoodAt address code Inv 
   exact hinv
 
 /-- A state that joins a body keeps the account and the invariant at `address`. -/
-theorem goodAt_join {body body' : BodyState} {tx : TransactionState}
-    (h : GoodAt address code Inv tx) (hj : body.join tx = .ok body') :
-    GoodAt address code Inv (.ofBlock body'.block) := by
-  unfold BodyState.join at hj
+theorem goodAt_joinCall {body body' : BodyState} {tx : TransactionState}
+    (h : GoodAt address code Inv tx) (hj : body.joinCall tx = .ok body') :
+    GoodAt address code Inv (.ofBlock body'.blockState) := by
+  unfold BodyState.joinCall at hj
   obtain ⟨builder, -, hj⟩ := bind_ok_iff.mp hj
   cases hj
   exact goodAt_incorporate h
@@ -157,9 +157,9 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
     -- From Pectra, the call to the history storage contract, from the body after the first call.
     (∀ mid : BodyState, (∀ hDencun : .dencun ≤ fork, ∃ out,
         systemCall env state BEACON_ROOTS_ADDRESS ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ =
-          .ok out ∧ (BodyState.init state).join out.state = .ok mid) →
+          .ok out ∧ (BodyState.init state).joinCall out.state = .ok mid) →
       (¬.dencun ≤ fork → mid = .init state) → .pectra ≤ fork →
-      SystemCallApart code env mid.block HISTORY_STORAGE_ADDRESS
+      SystemCallApart code env mid.blockState HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩) ∧
     ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
       -- Each transaction, from the body before it.
@@ -173,12 +173,14 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
       -- From Pectra, each call to a request contract, from the body before it.
       ∀ txs withdrawn, applyTransactions env body block.transactions = .ok txs →
         (∀ hShapella : .shapella ≤ fork, ∃ tx,
-          withdrawalState fork txs.body.block (block.withdrawals hShapella) = .ok tx ∧
-          (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn) →
-        (¬.shapella ≤ fork → withdrawn = txs.body.beginIndex (block.transactions.length + 1)) →
+          withdrawalState fork txs.body.blockState (block.withdrawals hShapella) = .ok tx ∧
+          (txs.body.beginBlockAccessIndex
+            (UInt32.ofNat (block.transactions.length + 1))).joinCall tx = .ok withdrawn) →
+        (¬.shapella ≤ fork → withdrawn = txs.body.beginBlockAccessIndex
+          (UInt32.ofNat (block.transactions.length + 1))) →
         .pectra ≤ fork → ∀ before contract,
           FoldVisits (readRequest env) (withdrawn, []) (requestContracts fork) before contract →
-          SystemCallApart code env before.1.block contract.2 .empty
+          SystemCallApart code env before.1.blockState contract.2 .empty
 
 variable (code) in
 /-- Every system call and transaction of a block outputs or sets no code that collides with `code`.
@@ -227,47 +229,47 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       rw [← (Except.ok.inj hState : start = run.transferred)]
       exact good
   -- The system calls at the start.
-  have h₁ : P run.started.block := by
+  have h₁ : P run.started.blockState := by
     obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok run.startedOk
-    have hmid : P mid.block := by
+    have hmid : P mid.blockState := by
       by_cases hDencun : .dencun ≤ fork
       · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
-        exact goodAt_join (call h₀ hOut (hBeacon hDencun)) hJoin
+        exact goodAt_joinCall (call h₀ hOut (hBeacon hDencun)) hJoin
       · rw [hNoFirst hDencun]
         exact h₀
     by_cases hPectra : .pectra ≤ fork
     · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
-      exact goodAt_join (call hmid hOut (hHistory mid hFirst hNoFirst hPectra)) hJoin
+      exact goodAt_joinCall (call hmid hOut (hHistory mid hFirst hNoFirst hPectra)) hJoin
     · rw [hNoSecond hPectra]
       exact hmid
   -- The transactions.
-  have h₂ : P run.txs.body.block := by
+  have h₂ : P run.txs.body.blockState := by
     have hTxs' := run.txsOk
     rw [applyTransactions_unfold] at hTxs'
-    refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.block)
+    refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.blockState)
       (fun before item after visits hb hstep => ?_) h₁ hTxs'
     obtain ⟨tx, index⟩ := item
     obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
-    exact goodAt_join (goodAt_processTransaction hyp hfork frames framesState txRun.outOk
+    exact goodAt_joinCall (goodAt_processTransaction hyp hfork frames framesState txRun.outOk
       (hTxApart before (tx, index) visits txRun.included txRun.out txRun.includedOk txRun.outOk)
       hb) txRun.bodyOk
   -- The withdrawals.
-  have h₃ : P run.withdrawn.block := by
+  have h₃ : P run.withdrawn.blockState := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨tx, hTx, hJoin⟩ := run.withdrawnOk hShapella
-      exact goodAt_join (h₂.of_keepsAt (keepsAt_foldlM_createEther hyp _ _ hTx)) hJoin
+      exact goodAt_joinCall (h₂.of_keepsAt (keepsAt_foldlM_createEther hyp _ _ hTx)) hJoin
     · rw [run.withdrawnBefore hShapella]
       exact h₂
   -- The requests.
-  have h₄ : P run.requested.block := by
+  have h₄ : P run.requested.blockState := by
     obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
     by_cases hp : .pectra ≤ fork
     · obtain ⟨_, read, -, hRead, hResult⟩ := hPectra hp
       rw [(Prod.mk.inj hResult).1]
-      refine foldlM_ok_invariant_of_visits (fun s : BodyState × List ByteArray => P s.1.block)
+      refine foldlM_ok_invariant_of_visits (fun s : BodyState × List ByteArray => P s.1.blockState)
         (fun s contract s' visits hs hstep => ?_) h₃ hRead
       obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok hstep
-      exact goodAt_join (call hs (checkedSystemCall_ok hOut).2.1
+      exact goodAt_joinCall (call hs (checkedSystemCall_ok hOut).2.1
         (hRequestApart run.txs run.withdrawn run.txsOk run.withdrawnOk run.withdrawnBefore hp s
           contract visits)) hJoin
     · rw [(Prod.mk.inj (hNoPectra hp)).1]

@@ -186,21 +186,21 @@ theorem checkedSystemCall_eq_systemCallFailed_iff {address : Address} {error : E
 /-- A call that joins the body is recorded by its builder.
 
 Its writes join the block state, and the builder after the record is the new builder. -/
-theorem BodyState.join_eq_ok {body body' : BodyState} {tx : State.TransactionState}
-    (h : body.join tx = .ok body') :
-    ∃ builder, body.builder.recordTransaction tx = .ok builder ∧
+theorem BodyState.joinCall_eq_ok {body body' : BodyState} {tx : State.TransactionState}
+    (h : body.joinCall tx = .ok body') :
+    ∃ builder, body.accessListBuilder.recordCall tx = .ok builder ∧
       body' = ⟨tx.incorporateTxIntoBlock.parent, builder⟩ := by
-  unfold BodyState.join at h
+  unfold BodyState.joinCall at h
   obtain ⟨b, hb, h⟩ := bind_ok_iff.mp h
   cases h
   exact ⟨b, hb, rfl⟩
 
 /-- Joining a call that only read its target keeps the block and records that address. -/
-theorem BodyState.join_recordAccountRead (body : BodyState) (target : Address) :
-    body.join ((State.TransactionState.ofBlock body.block).recordAccountRead target) =
-      .ok { body with builder := body.builder.record target id } := by
+theorem BodyState.joinCall_recordAccountRead (body : BodyState) (target : Address) :
+    body.joinCall ((State.TransactionState.ofBlock body.blockState).recordAccountRead target) =
+      .ok { body with accessListBuilder := body.accessListBuilder.modifyRecord target id } := by
   have hlist : ((∅ : Std.ExtTreeSet Address).insert target).toList = [target] := rfl
-  simp [BodyState.join, AccessListBuilder.recordTransaction, State.TransactionState.ofBlock,
+  simp [BodyState.joinCall, AccessListBuilder.recordCall, State.TransactionState.ofBlock,
     State.TransactionState.recordAccountRead, State.TransactionState.incorporateTxIntoBlock,
     Std.ExtTreeMap.foldl_eq_foldl_toList, Std.ExtTreeMap.foldlM_eq_foldlM_toList,
     Std.ExtTreeSet.foldl_eq_foldl_toList, Std.ExtTreeMap.toList_eq_nil_iff.mpr,
@@ -217,28 +217,28 @@ theorem startSystemCalls_eq_ok {parentHash : Hash32} {body body' : BodyState}
     ∃ mid : BodyState,
       -- From Dencun, the call to the beacon roots contract on the body gives an output `out`.
       (∀ hDencun : .dencun ≤ fork, ∃ out,
-        systemCall env body.block BEACON_ROOTS_ADDRESS
+        systemCall env body.blockState BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
         -- That call joins the body to give the body between.
-        body.join out.state = .ok mid) ∧
+        body.joinCall out.state = .ok mid) ∧
       -- Before Dencun, the body between is the body at the start.
       (¬.dencun ≤ fork → mid = body) ∧
       -- From Pectra, the call to the history storage contract on the body between gives `out`.
       (.pectra ≤ fork → ∃ out,
-        systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
+        systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
         -- That call joins the body between to give the body at the end.
-        mid.join out.state = .ok body') ∧
+        mid.joinCall out.state = .ok body') ∧
       -- Before Pectra, the body at the end is the body between.
       (¬.pectra ≤ fork → body' = mid) := by
   -- The second call, from the body after the first.
   have second : ∀ mid : BodyState,
       (if Fork.pectra ≤ fork then do
-          let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
-          (mid.join out.state).mapError EvmError.state
+          let out ← systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
+          (mid.joinCall out.state).mapError EvmError.state
         else pure mid) = .ok body' →
       (.pectra ≤ fork → ∃ out,
-        systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
-        mid.join out.state = .ok body') ∧
+        systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
+        mid.joinCall out.state = .ok body') ∧
       (¬.pectra ≤ fork → body' = mid) := by
     intro mid h
     split at h
@@ -264,7 +264,7 @@ theorem startSystemCalls_eq_ok {parentHash : Hash32} {body body' : BodyState}
 
 /-- Reading a request contract with empty code rejects the block before joining any state. -/
 theorem readRequest_of_empty {state : BodyState × List ByteArray} {contract : UInt8 × Address}
-    (hcode : codeAt state.1.block contract.2 = .ok .empty) :
+    (hcode : codeAt state.1.blockState contract.2 = .ok .empty) :
     readRequest env state contract = .error (.systemContractEmpty contract.2) := by
   simp [readRequest_unfold, checkedSystemCall_of_size_eq_zero hcode rfl, bind, Except.bind]
 
@@ -273,8 +273,8 @@ theorem readRequest_of_empty {state : BodyState × List ByteArray} {contract : U
 Its requests follow those read so far. -/
 theorem readRequest_eq_ok {state state' : BodyState × List ByteArray}
     {contract : UInt8 × Address} (h : readRequest env state contract = .ok state') :
-    ∃ out, checkedSystemCall env state.1.block contract.2 .empty = .ok out ∧
-      state.1.join out.state = .ok state'.1 ∧
+    ∃ out, checkedSystemCall env state.1.blockState contract.2 .empty = .ok out ∧
+      state.1.joinCall out.state = .ok state'.1 ∧
       state'.2 = state.2 ++ requestList contract.1 out.output := by
   rw [readRequest_unfold] at h
   obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
@@ -376,7 +376,7 @@ theorem readRequests_of_empty_after {body : BodyState} {pre post : List (UInt8 �
     -- The calls to `pre` from the body with no request give `mid`, as an earlier failure would win.
     (hpre : pre.foldlM (readRequest env) (body, []) = .ok mid)
     -- The contract has no code in the block after those calls.
-    (hcode : codeAt mid.1.block contract.2 = .ok .empty) :
+    (hcode : codeAt mid.1.blockState contract.2 = .ok .empty) :
     -- Reading the requests of the block fails with the error of empty code at that contract.
     readRequests env body = .error (.systemContractEmpty contract.2) := by
   rw [readRequests_unfold, hsplit, List.foldlM_append, hpre]

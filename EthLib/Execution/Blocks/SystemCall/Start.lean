@@ -38,9 +38,9 @@ def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExc
   --
   -- Without code at `BEACON_ROOTS_ADDRESS`, the call fails silently: no check here.
   let body ← if h : BEACON_ROOTS_CONTRACT.since ≤ fork then do
-      let out ← obs.systemCall env body.block BEACON_ROOTS_CONTRACT.address
+      let out ← obs.systemCall env body.blockState BEACON_ROOTS_CONTRACT.address
         ⟨(env.parentBeaconBlockRoot h).toArray⟩
-      liftExcept ((body.join out.state).mapError EvmError.state)
+      liftExcept ((body.joinCall out.state).mapError EvmError.state)
     else pure body
   -- EIP-2935, from Pectra: a call to `HISTORY_STORAGE_ADDRESS` as `SYSTEM_ADDRESS`.
   --
@@ -48,9 +48,9 @@ def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExc
   --
   -- As for the beacon roots, a missing contract makes the call fail silently: no check here.
   if HISTORY_STORAGE_CONTRACT.since ≤ fork then do
-    let out ← obs.systemCall env body.block HISTORY_STORAGE_CONTRACT.address
+    let out ← obs.systemCall env body.blockState HISTORY_STORAGE_CONTRACT.address
       ⟨parentHash.toArray⟩
-    liftExcept ((body.join out.state).mapError EvmError.state)
+    liftExcept ((body.joinCall out.state).mapError EvmError.state)
   else pure body
 
 /-- The system calls at the start of a block at `fork`, before its transactions.

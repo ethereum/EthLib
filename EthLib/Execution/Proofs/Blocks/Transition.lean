@@ -379,8 +379,9 @@ That list passes every check of a list alone: its order, its uniqueness and its 
 theorem accessListHashOf_eq_ok {body : BodyState} {gasLimit : Nat} {hash : Option Hash32}
     (h : accessListHashOf fork body gasLimit = .ok hash) (hFork : .glamsterdam ≤ fork) :
     -- The list is well formed and fits the gas limit.
-    BlockAccessList.check body.builder.build gasLimit = .ok () ∧
-      ∃ value, hash = some value ∧ BlockAccessList.hash body.builder.build = .ok value := by
+    BlockAccessList.check body.accessListBuilder.build gasLimit = .ok () ∧
+      ∃ value, hash = some value ∧
+        BlockAccessList.hash body.accessListBuilder.build = .ok value := by
   unfold accessListHashOf at h
   simp only [hFork, ↓reduceIte] at h
   obtain ⟨_, hCheck, h⟩ := bind_ok_iff.mp h
@@ -437,7 +438,7 @@ structure ApplyTransactionRun (env : BlockEnvironment fork) (index : Nat)
     -- Position 0 of the block access list of EIP-7928 comes before the transactions.
     --
     -- So this transaction is at position `index + 1`.
-    (before.body.beginIndex (index + 1)).join out.state = .ok body
+    (before.body.beginBlockAccessIndex (UInt32.ofNat (index + 1))).joinCall out.state = .ok body
   /-- The outcome of the receipt of the transaction. -/
   outcome : Outcome fork
   /-- From Byzantium, the outcome is a status, true when the run has no error. -/
@@ -446,7 +447,7 @@ structure ApplyTransactionRun (env : BlockEnvironment fork) (index : Nat)
     ∀ byzantium : .byzantium ≤ fork, outcome = .status byzantium out.error.isNone
   /-- Before Byzantium, the state root of the body succeeds, and the outcome holds that root. -/
   outcomeBefore : ∀ pre : ¬.byzantium ≤ fork, ∃ root,
-    stateRoot keccak256 body.block.applyChanges = .ok root ∧
+    stateRoot keccak256 body.blockState.applyChanges = .ok root ∧
       outcome = .postState (Nat.lt_of_not_le pre) root
 
 /-- The output after a run: its body, with the counts, receipt, logs and result of the run added. -/
@@ -598,10 +599,11 @@ theorem applyTransaction_of_checkInclusion {env : BlockEnvironment fork} {index 
   simp [applyTransaction_unfold, h, Except.mapError, bind, Except.bind]
 
 /-- A call that joins the body leaves each account as the call left it. -/
-theorem BodyState.getAccount_join {body body' : BodyState} {tx : State.TransactionState}
-    (h : body.join tx = .ok body') (address : Address) :
-    (State.TransactionState.ofBlock body'.block).getAccount address = tx.getAccount address := by
-  unfold BodyState.join at h
+theorem BodyState.getAccount_joinCall {body body' : BodyState} {tx : State.TransactionState}
+    (h : body.joinCall tx = .ok body') (address : Address) :
+    (State.TransactionState.ofBlock body'.blockState).getAccount address =
+      tx.getAccount address := by
+  unfold BodyState.joinCall at h
   obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
   cases h
   exact State.TransactionState.getAccount_ofBlock_incorporateTxIntoBlock tx address
@@ -731,12 +733,13 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
   /-- From Shapella, the withdrawals of EIP-4895 succeed from the state after the transactions. -/
   withdrawnOk : ∀ shapella : .shapella ≤ fork, ∃ tx,
     -- Their writes join the body after the transactions, at position `N + 1` for `N` transactions.
-    withdrawalState fork txs.body.block (block.withdrawals shapella) = .ok tx ∧
-    (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn
+    withdrawalState fork txs.body.blockState (block.withdrawals shapella) = .ok tx ∧
+    (txs.body.beginBlockAccessIndex
+      (UInt32.ofNat (block.transactions.length + 1))).joinCall tx = .ok withdrawn
   /-- Before Shapella, no withdrawal runs, and the body after the transactions moves on. -/
   withdrawnBefore : ¬.shapella ≤ fork →
     -- The body after the withdrawals is that body, at position `N + 1` for `N` transactions.
-    withdrawn = txs.body.beginIndex (block.transactions.length + 1)
+    withdrawn = txs.body.beginBlockAccessIndex (UInt32.ofNat (block.transactions.length + 1))
   /-- The body after the requests. -/
   requested : BodyState
   /-- The requests of the block, each list with its type byte first. -/
@@ -751,7 +754,8 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
   /-- The block state after the rewards of the beneficiary and the ommers, paid before Paris. -/
   rewarded : BlockState
   /-- The rewards succeed from the block state after the requests. -/
-  rewardedOk : runAsTransaction requested.block (fun tx => payRewards fork tx block.header.coinbase
+  rewardedOk : runAsTransaction requested.blockState
+    (fun tx => payRewards fork tx block.header.coinbase
     block.header.number (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number))) =
     .ok rewarded
   /-- The hash of the block access list, from Glamsterdam, and none before. -/
@@ -770,7 +774,7 @@ abbrev ApplyBodyRun.result {config : ChainConfig} {env : BlockEnvironment fork}
     (run : ApplyBodyRun config env block start overrides) : BlockOutput fork :=
   { run.txs with
     -- The body after the requests, with the block state after the rewards.
-    body := { run.requested with block := run.rewarded }
+    body := { run.requested with blockState := run.rewarded }
     requests := run.requests
     accessListHash := run.accessListHash }
 
@@ -829,8 +833,9 @@ theorem applyBody_eq_result {config : ChainConfig} {env : BlockEnvironment fork}
   · rename_i shapella
     obtain ⟨tx, txOk, joinOk⟩ := run.withdrawnOk shapella
     -- The position after the transactions keeps the block state of the body.
-    have txOk' : withdrawalState fork (run.txs.body.beginIndex
-        (block.transactions.length + 1)).block (block.withdrawals shapella) = .ok tx := txOk
+    have txOk' : withdrawalState fork (run.txs.body.beginBlockAccessIndex
+        (UInt32.ofNat (block.transactions.length + 1))).blockState
+          (block.withdrawals shapella) = .ok tx := txOk
     simp only [txOk', joinOk, run.requestedOk, run.rewardedOk, run.accessListHashOk, pure,
       Except.pure]
   · rename_i before
@@ -854,20 +859,22 @@ theorem applyBody_eq_ok {config : ChainConfig} {env : BlockEnvironment fork}
       -- From Shapella, some state of the withdrawals exists.
       (∀ hShapella : .shapella ≤ fork, ∃ tx,
         -- The withdrawals apply to the block state after the transactions and give that state.
-        withdrawalState fork txs.body.block (block.withdrawals hShapella) = .ok tx ∧
+        withdrawalState fork txs.body.blockState (block.withdrawals hShapella) = .ok tx ∧
         -- It joins the body, at the position after the transactions.
-        (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn) ∧
+        (txs.body.beginBlockAccessIndex
+          (UInt32.ofNat (block.transactions.length + 1))).joinCall tx = .ok withdrawn) ∧
       -- Before Shapella the body only moves to the position after the transactions.
-      (¬.shapella ≤ fork → withdrawn = txs.body.beginIndex (block.transactions.length + 1)) ∧
+      (¬.shapella ≤ fork → withdrawn = txs.body.beginBlockAccessIndex
+        (UInt32.ofNat (block.transactions.length + 1))) ∧
       -- The requests then run.
       blockRequests config.depositContractAddress env withdrawn txs.logs =
         .ok (requested, output.requests) ∧
       -- The rewards run last, and give the block state of the output.
-      runAsTransaction requested.block (fun tx => payRewards fork tx block.header.coinbase
+      runAsTransaction requested.blockState (fun tx => payRewards fork tx block.header.coinbase
         block.header.number (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number))) =
         .ok output.block ∧
       -- The builder after the requests is the builder of the output.
-      output.body.builder = requested.builder ∧
+      output.body.accessListBuilder = requested.accessListBuilder ∧
       -- It gives the block access list hash of the output.
       accessListHashOf fork requested block.header.gasLimit = .ok output.accessListHash ∧
       -- The gas counts are those of the transactions.
@@ -910,7 +917,7 @@ theorem applyBody_accessListHash {config : ChainConfig} {env : BlockEnvironment 
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (h : applyBody config env block start = .ok output) (hFork : .glamsterdam ≤ fork) :
     ∃ value, output.accessListHash = some value ∧
-      BlockAccessList.hash output.body.builder.build = .ok value := by
+      BlockAccessList.hash output.body.accessListBuilder.build = .ok value := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
   exact (accessListHashOf_eq_ok run.accessListHashOk hFork).2
 

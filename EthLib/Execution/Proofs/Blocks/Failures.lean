@@ -172,11 +172,11 @@ structure BodyLeaves (config : ChainConfig) (env : BlockEnvironment fork)
   dao_inv : ∀ s s', Inv s → daoTransfer config fork block.header.number s = .ok s' → Inv s' := by
     intros; trivial
   /-- The system calls at the start fail in the property. -/
-  start : ∀ b : BodyState, Inv b.block →
+  start : ∀ b : BodyState, Inv b.blockState →
     ∀ e, startSystemCalls env block.header.parentHash b = .error e → P (.aborted e)
   /-- The system calls at the start keep the first invariant. -/
-  start_inv : ∀ b b' : BodyState, Inv b.block →
-    startSystemCalls env block.header.parentHash b = .ok b' → Inv b'.block := by
+  start_inv : ∀ b b' : BodyState, Inv b.blockState →
+    startSystemCalls env block.header.parentHash b = .ok b' → Inv b'.blockState := by
     intros; trivial
   /-- The inclusion check of a transaction fails in the property. -/
   inclusion : ∀ (before : BodyOutput fork) index tx, Inv before.block → ∀ e,
@@ -196,7 +196,7 @@ structure BodyLeaves (config : ChainConfig) (env : BlockEnvironment fork)
     applyTransaction env index before tx = .ok after → Inv after.block := by
     intros; trivial
   /-- The join of a state of the third invariant to the body fails in the property. -/
-  join : ∀ (b : BodyState) tx, Out tx → ∀ e, b.join tx = .error e → P (.state e)
+  joinCall : ∀ (b : BodyState) tx, Out tx → ∀ e, b.joinCall tx = .error e → P (.state e)
   /-- The withdrawals fail in the property. -/
   withdraw : ∀ (h : .shapella ≤ fork) s, Inv s →
     ∀ e, withdrawalState fork s (block.withdrawals h) = .error e → P (.state e)
@@ -205,9 +205,9 @@ structure BodyLeaves (config : ChainConfig) (env : BlockEnvironment fork)
     withdrawalState fork s (block.withdrawals h) = .ok tx → Out tx := by
     intros; trivial
   /-- The withdrawals, once they join the body, pass from the first invariant to the second. -/
-  withdraw_inv : ∀ (h : .shapella ≤ fork) (b b' : BodyState) tx, Inv b.block →
-    withdrawalState fork b.block (block.withdrawals h) = .ok tx → b.join tx = .ok b' →
-      Inv' b'.block := by
+  withdraw_inv : ∀ (h : .shapella ≤ fork) (b b' : BodyState) tx, Inv b.blockState →
+    withdrawalState fork b.blockState (block.withdrawals h) = .ok tx → b.joinCall tx = .ok b' →
+      Inv' b'.blockState := by
     intros; trivial
   /-- With no withdrawals, the first invariant gives the second. -/
   skip_inv : ¬.shapella ≤ fork → ∀ s, Inv s → Inv' s := by
@@ -225,8 +225,9 @@ structure BodyLeaves (config : ChainConfig) (env : BlockEnvironment fork)
     Out out.state := by
     intros; trivial
   /-- A call to a request contract, once it joins the body, keeps the second invariant. -/
-  call_inv : ∀ (b b' : BodyState) target data out, Inv' b.block →
-    systemCall env b.block target data = .ok out → b.join out.state = .ok b' → Inv' b'.block := by
+  call_inv : ∀ (b b' : BodyState) target data out, Inv' b.blockState →
+    systemCall env b.blockState target data = .ok out → b.joinCall out.state = .ok b' → Inv'
+      b'.blockState := by
     intros; trivial
   /-- The rewards fail in the property. -/
   rewards : ∀ s, Inv' s → ∀ e,
@@ -248,10 +249,10 @@ private theorem plain_mapError {ε α : Type} (leaves : BodyLeaves config env bl
   ErrorsMeet.mapError fun e _ => leaves.plain _ (hf e).1 (hf e).2.1 (hf e).2.2.1 (hf e).2.2.2
 
 /-- A join of a state of the third invariant meets the property. -/
-private theorem errorsMeet_join (leaves : BodyLeaves config env block P Inv Inv' Out)
+private theorem errorsMeet_joinCall (leaves : BodyLeaves config env block P Inv Inv' Out)
     (b : BodyState) {tx : TransactionState} (out : Out tx) :
-    ErrorsMeet P ((b.join tx).mapError .state) :=
-  ErrorsMeet.mapError (leaves.join b tx out)
+    ErrorsMeet P ((b.joinCall tx).mapError .state) :=
+  ErrorsMeet.mapError (leaves.joinCall b tx out)
 
 /-- A transaction of the body meets the property. -/
 private theorem errorsMeet_applyTransaction (leaves : BodyLeaves config env block P Inv Inv' Out)
@@ -262,7 +263,7 @@ private theorem errorsMeet_applyTransaction (leaves : BodyLeaves config env bloc
     fun included hincl => ?_
   refine ErrorsMeet.bind (ErrorsMeet.aborted
     (leaves.process before tx included inv (mapError_ok_iff.mp hincl))) fun out hout => ?_
-  refine ErrorsMeet.bind (leaves.errorsMeet_join _
+  refine ErrorsMeet.bind (leaves.errorsMeet_joinCall _
     (leaves.process_out before tx included out inv (mapError_ok_iff.mp hincl)
       (mapError_ok_iff.mp hout))) fun _ _ => ?_
   dsimp only
@@ -274,7 +275,7 @@ private theorem errorsMeet_applyTransaction (leaves : BodyLeaves config env bloc
 /-- The transactions of the body meet the property. -/
 private theorem errorsMeet_applyTransactions
     (leaves : BodyLeaves config env block P Inv Inv' Out) {body : BodyState}
-    (transactions : List Transaction) (inv : Inv body.block) :
+    (transactions : List Transaction) (inv : Inv body.blockState) :
     ErrorsMeet P (applyTransactions env body transactions) := fun _ h =>
   foldlM_error_of_step (fun before : BodyOutput fork => Inv before.block) P
     (fun _ _ _ hb hstep => leaves.transaction_inv _ _ _ _ hb hstep)
@@ -308,37 +309,39 @@ private theorem errorsMeet_checkedSystemCall
 /-- A read of a request contract keeps the second invariant. -/
 private theorem readRequest_inv (leaves : BodyLeaves config env block P Inv Inv' Out)
     {state state' : BodyState × List ByteArray} {contract : UInt8 × Address}
-    (inv : Inv' state.1.block) (h : readRequest env state contract = .ok state') :
-    Inv' state'.1.block := by
+    (inv : Inv' state.1.blockState) (h : readRequest env state contract = .ok state') :
+    Inv' state'.1.blockState := by
   obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok h
   exact leaves.call_inv _ _ _ _ out inv (checkedSystemCall_ok hout).2.1 hjoin
 
 /-- A read of a request contract meets the property. -/
 private theorem errorsMeet_readRequest (leaves : BodyLeaves config env block P Inv Inv' Out)
-    {state : BodyState × List ByteArray} (contract : UInt8 × Address) (inv : Inv' state.1.block) :
+    {state : BodyState × List ByteArray} (contract : UInt8 × Address)
+      (inv : Inv' state.1.blockState) :
     ErrorsMeet P (readRequest env state contract) := by
   rw [readRequest_unfold]
   refine ErrorsMeet.bind (leaves.errorsMeet_checkedSystemCall _ _ inv) fun out hout => ?_
-  exact ErrorsMeet.bind (leaves.errorsMeet_join _
+  exact ErrorsMeet.bind (leaves.errorsMeet_joinCall _
     (leaves.call_out _ _ _ out inv (checkedSystemCall_ok hout).2.1)) fun _ _ => ErrorsMeet.pure _
 
 /-- The reads of the request contracts meet the property, and keep the second invariant. -/
 private theorem errorsMeet_readRequests (leaves : BodyLeaves config env block P Inv Inv' Out)
-    {body : BodyState} (inv : Inv' body.block) :
+    {body : BodyState} (inv : Inv' body.blockState) :
     ErrorsMeet P (readRequests env body) ∧
-      ∀ result, readRequests env body = .ok result → Inv' result.1.block := by
-  exact ⟨fun _ h => foldlM_error_of_step (fun st : BodyState × List ByteArray => Inv' st.1.block)
+      ∀ result, readRequests env body = .ok result → Inv' result.1.blockState := by
+  exact ⟨fun _ h => foldlM_error_of_step
+    (fun st : BodyState × List ByteArray => Inv' st.1.blockState)
     P (fun _ _ _ hb hstep => leaves.readRequest_inv hb hstep)
     (fun _ c e hb h => leaves.errorsMeet_readRequest c hb e h) inv h,
-    fun _ h => foldlM_ok_invariant (fun st : BodyState × List ByteArray => Inv' st.1.block)
+    fun _ h => foldlM_ok_invariant (fun st : BodyState × List ByteArray => Inv' st.1.blockState)
       (fun _ _ _ hb hstep => leaves.readRequest_inv hb hstep) inv h⟩
 
 /-- The requests of the body meet the property, and keep the second invariant. -/
 private theorem errorsMeet_blockRequests (leaves : BodyLeaves config env block P Inv Inv' Out)
-    {depositContract : Address} {body : BodyState} (logs : List Log) (inv : Inv' body.block) :
+    {depositContract : Address} {body : BodyState} (logs : List Log) (inv : Inv' body.blockState) :
     ErrorsMeet P (blockRequests depositContract env body logs) ∧
       ∀ result, blockRequests depositContract env body logs = .ok result →
-        Inv' result.1.block := by
+        Inv' result.1.blockState := by
   have reads := leaves.errorsMeet_readRequests (env := env) inv
   rw [blockRequests_unfold]
   split
@@ -377,13 +380,13 @@ theorem errorsMeet_applyBody (leaves : BodyLeaves config env block P Inv Inv' Ou
     Inv before.block) (fun _ _ _ hb hstep => leaves.transaction_inv _ _ _ _ hb hstep)
     (b := ⟨body, .zero, 0, [], [], []⟩) i2 houtput
   dsimp only
-  have rest : ∀ b : BodyState, Inv' b.block → ErrorsMeet P (do
+  have rest : ∀ b : BodyState, Inv' b.blockState → ErrorsMeet P (do
       let (body, requests) ← blockRequests config.depositContractAddress env b output.logs
       let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
-      let state ← runAsTransaction body.block fun tx =>
+      let state ← runAsTransaction body.blockState fun tx =>
         payRewards fork tx block.header.coinbase block.header.number ommers
       let accessListHash ← accessListHashOf fork body block.header.gasLimit
-      return ({ output with body := { body with block := state }, requests, accessListHash } :
+      return ({ output with body := { body with blockState := state }, requests, accessListHash } :
         BlockOutput fork)) := by
     intro b hb
     have requests := leaves.errorsMeet_blockRequests (depositContract :=
@@ -396,9 +399,10 @@ theorem errorsMeet_applyBody (leaves : BodyLeaves config env block P Inv Inv' Ou
   split
   · rename_i hS
     refine ErrorsMeet.bind (ErrorsMeet.mapError (leaves.withdraw hS _ i3)) fun tx htx => ?_
-    refine ErrorsMeet.bind (leaves.errorsMeet_join _
+    refine ErrorsMeet.bind (leaves.errorsMeet_joinCall _
       (leaves.withdraw_out hS _ _ i3 (mapError_ok_iff.mp htx))) fun b hb => rest b ?_
-    exact leaves.withdraw_inv hS (output.body.beginIndex _) _ _ i3 (mapError_ok_iff.mp htx)
+    exact leaves.withdraw_inv hS (output.body.beginBlockAccessIndex _) _ _ i3
+      (mapError_ok_iff.mp htx)
       (mapError_ok_iff.mp hb)
   · rename_i hS
     exact ErrorsMeet.bind (ErrorsMeet.pure _) fun b hb => by
@@ -533,8 +537,9 @@ theorem not_plain {e : BlockError} (ha : ∀ x, e ≠ .aborted x) (hs : ∀ x, e
 end StateErrorOf
 
 /-- The join of a state to the body fails with an error only when a read of a code fails with it. -/
-theorem BodyState.join_ne_error (body : BodyState) {tx : TransactionState} {e : State.StateError}
-    (code : ∀ hash, tx.getCode hash ≠ .error e) : body.join tx ≠ .error e := by
+theorem BodyState.joinCall_ne_error
+    (body : BodyState) {tx : TransactionState} {e : State.StateError}
+    (code : ∀ hash, tx.getCode hash ≠ .error e) : body.joinCall tx ≠ .error e := by
   have write : ∀ (b : AccessListBuilder) address written,
       b.recordAccountWrite tx address written ≠ .error e := by
     intro b address written h
@@ -545,9 +550,9 @@ theorem BodyState.join_ne_error (body : BodyState) {tx : TransactionState} {e : 
       · exact code _ h
       · cases h
     · cases h
-  have record : ∀ b : AccessListBuilder, b.recordTransaction tx ≠ .error e := by
+  have record : ∀ b : AccessListBuilder, b.recordCall tx ≠ .error e := by
     intro b h
-    unfold AccessListBuilder.recordTransaction at h
+    unfold AccessListBuilder.recordCall at h
     simp only [bind, Except.bind] at h
     split at h
     · rename_i he
@@ -558,7 +563,7 @@ theorem BodyState.join_ne_error (body : BodyState) {tx : TransactionState} {e : 
         (fun a x => write a x.1 x.2) _ _ he
     · cases h
   intro h
-  unfold BodyState.join at h
+  unfold BodyState.joinCall at h
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
   · exact record _ h
   · cases h
@@ -590,20 +595,21 @@ theorem startSystemCalls_ne_error {env : BlockEnvironment fork} {parentHash : Ha
     -- No system call from a block state that holds the invariant fails with the error.
     (call : ∀ block target data, Inv block → systemCall env block target data ≠ .error (.state e))
     -- No join of the state after such a call fails with the error.
-    (join : ∀ (b : BodyState) target data out, Inv b.block →
-      systemCall env b.block target data = .ok out → b.join out.state ≠ .error e)
+    (join : ∀ (b : BodyState) target data out, Inv b.blockState →
+      systemCall env b.blockState target data = .ok out → b.joinCall out.state ≠ .error e)
     -- Each such call, followed by its join, keeps the invariant.
-    (keep : ∀ (b b' : BodyState) target data out, Inv b.block →
-      systemCall env b.block target data = .ok out → b.join out.state = .ok b' → Inv b'.block)
+    (keep : ∀ (b b' : BodyState) target data out, Inv b.blockState →
+      systemCall env b.blockState target data = .ok out → b.joinCall out.state = .ok b' → Inv
+        b'.blockState)
     -- The block state of the body before the calls holds the invariant.
-    (start : Inv body.block) :
+    (start : Inv body.blockState) :
     -- The system calls at the start of the block do not fail with the error.
     startSystemCalls env parentHash body ≠ .error (.state e) := by
   -- The second call, from the body that the first one leaves.
-  have second : ∀ mid : BodyState, Inv mid.block →
+  have second : ∀ mid : BodyState, Inv mid.blockState →
       (if Fork.pectra ≤ fork then do
-        let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
-        Except.mapError EvmError.state (mid.join out.state)
+        let out ← systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
+        Except.mapError EvmError.state (mid.joinCall out.state)
       else pure mid) ≠ .error (.state e) := by
     intro mid hm h
     split at h

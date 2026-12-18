@@ -48,62 +48,62 @@ def storageWordOfJson (j : Json) : Read U256 :=
 
 /-- The JSON object of a `StorageChange`, with the fields of the access-list schema. -/
 def storageChangeJson (c : StorageChange) : Json :=
-  -- The index as a quantity, and the value as 32 bytes of data.
+  -- The block access index as a quantity, and the value as 32 bytes of data.
   Json.mkObj [
-    ("index", quantityJson c.index.toNat),
+    ("index", quantityJson c.blockAccessIndex.toNat),
     ("value", wordJson c.value)]
 
 /-- Read a `StorageChange` from the fields of its JSON schema. -/
 def storageChangeOfJson (j : Json) : Read StorageChange := do
   let fs ← blockAccessFields ["index", "value"] j
-  -- The index fits 32 bits, and the value is 32 bytes.
+  -- The block access index fits 32 bits, and the value is 32 bytes.
   return {
-    index := ← uint32 "index" (← field "block access list" fs "index")
+    blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
     value := ← storageWordOfJson (← field "block access list" fs "value") }
 
 /-- The JSON object of a `BalanceChange`, with the fields of the access-list schema. -/
 def balanceChangeJson (c : BalanceChange) : Json :=
-  -- The index and the balance, both quantities.
+  -- The block access index and the balance, both quantities.
   Json.mkObj [
-    ("index", quantityJson c.index.toNat),
+    ("index", quantityJson c.blockAccessIndex.toNat),
     ("value", quantityJson c.balance.toNat)]
 
 /-- Read a `BalanceChange` from the fields of its JSON schema. -/
 def balanceChangeOfJson (j : Json) : Read BalanceChange := do
   let fs ← blockAccessFields ["index", "value"] j
-  -- The index fits 32 bits, and the balance 256 bits.
+  -- The block access index fits 32 bits, and the balance 256 bits.
   return {
-    index := ← uint32 "index" (← field "block access list" fs "index")
+    blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
     balance := ← uint256 "value" (← field "block access list" fs "value") }
 
 /-- The JSON object of a `NonceChange`, with the fields of the access-list schema. -/
 def nonceChangeJson (c : NonceChange) : Json :=
-  -- The index and the nonce, both quantities.
+  -- The block access index and the nonce, both quantities.
   Json.mkObj [
-    ("index", quantityJson c.index.toNat),
+    ("index", quantityJson c.blockAccessIndex.toNat),
     ("value", quantityJson c.nonce.toNat)]
 
 /-- Read a `NonceChange` from the fields of its JSON schema. -/
 def nonceChangeOfJson (j : Json) : Read NonceChange := do
   let fs ← blockAccessFields ["index", "value"] j
-  -- The index fits 32 bits, and the nonce 64 bits.
+  -- The block access index fits 32 bits, and the nonce 64 bits.
   return {
-    index := ← uint32 "index" (← field "block access list" fs "index")
+    blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
     nonce := ← uint64 "value" (← field "block access list" fs "value") }
 
 /-- The JSON object of a `CodeChange`, with the fields of the access-list schema. -/
 def codeChangeJson (c : CodeChange) : Json :=
-  -- The index as a quantity, and the code as data.
+  -- The block access index as a quantity, and the code as data.
   Json.mkObj [
-    ("index", quantityJson c.index.toNat),
+    ("index", quantityJson c.blockAccessIndex.toNat),
     ("code", dataJson c.code.data.toList)]
 
 /-- Read a `CodeChange` from the fields of its JSON schema. -/
 def codeChangeOfJson (j : Json) : Read CodeChange := do
   let fs ← blockAccessFields ["index", "code"] j
-  -- The index fits 32 bits, and the code is any bytes.
+  -- The block access index fits 32 bits, and the code is any bytes.
   return {
-    index := ← uint32 "index" (← field "block access list" fs "index")
+    blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
     code := ← bytes "code" (← field "block access list" fs "code") }
 
 /-- The JSON object of a `SlotChanges`, with the fields of the access-list schema. -/

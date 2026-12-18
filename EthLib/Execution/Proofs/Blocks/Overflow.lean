@@ -135,7 +135,7 @@ private theorem supply_applyTransaction_le {env : BlockEnvironment fork} {index 
     (Transactions.validateTransaction_ok
       (Transactions.checkInclusion_validateTransaction txRun.includedOk)).2.1
     (Transactions.le_effectiveGasPrice checks.baseFeeOk) txRun.outOk
-  have joined := BodyState.supply_join txRun.bodyOk
+  have joined := BodyState.supply_joinCall txRun.bodyOk
   change (TransactionState.ofBlock txRun.result.block).supply = txRun.out.state.supply at joined
   omega
 
@@ -168,9 +168,10 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   start _ low := StateErrorOf.not_aborted fun a =>
     startSystemCalls_ne_error (fun s => SupplyRoom fork (TransactionState.ofBlock s).supply)
       (fun _ _ _ hroom => systemCall_ne_balanceOverflow hroom a)
-      (fun b _ _ out _ _ => b.join_ne_error (Transactions.getCode_ne_balanceOverflow out.state · a))
+      (fun b _ _ out _ _ => b.joinCall_ne_error
+        (Transactions.getCode_ne_balanceOverflow out.state · a))
       (fun _ _ _ _ _ hroom hout hjoin => hroom.mono (by
-        rw [BodyState.supply_join hjoin]
+        rw [BodyState.supply_joinCall hjoin]
         exact supply_systemCall_le hout))
       (room.mono (by omega))
   -- The system calls that start the block keep or lower the supply.
@@ -184,8 +185,8 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     (Transactions.processTransaction_ne_balanceOverflow included (room.mono (by omega)))
   -- Each transaction keeps or lowers the supply.
   transaction_inv _ _ _ _ low h := Nat.le_trans (supply_applyTransaction_le h) low
-  join body tx _ := StateErrorOf.not_state fun a =>
-    body.join_ne_error (Transactions.getCode_ne_balanceOverflow tx · a)
+  joinCall body tx _ := StateErrorOf.not_state fun a =>
+    body.joinCall_ne_error (Transactions.getCode_ne_balanceOverflow tx · a)
   -- Each credit raises one balance to at most the supply before the block plus all it creates.
   withdraw hS _ low := StateErrorOf.not_state fun a => withdrawalState_ne_balanceOverflow (by
     have := room.lt
@@ -199,7 +200,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
         rewardWei fork block.header.number
           (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)) := by
       simp only [createdWei, hS, ↓reduceDIte]
-    rw [BodyState.supply_join joined, supply_withdrawalState withdrawn]
+    rw [BodyState.supply_joinCall joined, supply_withdrawalState withdrawn]
     omega
   skip_inv hS _ low := by
     have created : createdWei block = rewardWei fork block.header.number
@@ -213,7 +214,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   call_failed _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   -- A call to a request contract keeps or lowers the supply.
   call_inv _ _ _ _ _ high called joined := by
-    rw [BodyState.supply_join joined]
+    rw [BodyState.supply_joinCall joined]
     have := supply_systemCall_le called
     omega
   rewards _ high := StateErrorOf.not_state fun a =>

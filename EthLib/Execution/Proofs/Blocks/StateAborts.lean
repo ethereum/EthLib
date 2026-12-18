@@ -59,31 +59,31 @@ private theorem systemCall_eq_error {env : BlockEnvironment fork} {block : Block
     · cases h
 
 /-- A system call that joins a body within the bound aborts only with an error of the state. -/
-private theorem systemCall_join_eq_error {env : BlockEnvironment fork} {body : BodyState}
-    {target : Address} {data : ByteArray} {e : EvmError} (hfit : body.block.NoncesFit)
+private theorem systemCall_joinCall_eq_error {env : BlockEnvironment fork} {body : BodyState}
+    {target : Address} {data : ByteArray} {e : EvmError} (hfit : body.blockState.NoncesFit)
     (hwords : env.WordsFit)
     (h : (do
-      let out ← systemCall env body.block target data
-      (body.join out.state).mapError EvmError.state : Except EvmError BodyState) = .error e) :
+      let out ← systemCall env body.blockState target data
+      (body.joinCall out.state).mapError EvmError.state : Except EvmError BodyState) = .error e) :
     ∃ error, e = .state error := by
   rcases Base.bind_eq_error h with h | ⟨out, -, h⟩
   · exact systemCall_eq_error hfit hwords h
-  · cases hj : body.join out.state with
+  · cases hj : body.joinCall out.state with
     | error e' => rw [hj] at h; cases h; exact ⟨e', rfl⟩
     | ok _ => rw [hj] at h; cases h
 
 /-- The system calls at the start of a block abort only with an error of the state. -/
 private theorem startSystemCalls_eq_error {env : BlockEnvironment fork} {parentHash : Hash32}
-    {body : BodyState} {e : EvmError} (hfit : body.block.NoncesFit) (hwords : env.WordsFit)
+    {body : BodyState} {e : EvmError} (hfit : body.blockState.NoncesFit) (hwords : env.WordsFit)
     (h : startSystemCalls env parentHash body = .error e) : ∃ error, e = .state error := by
-  have second : ∀ mid : BodyState, mid.block.NoncesFit →
+  have second : ∀ mid : BodyState, mid.blockState.NoncesFit →
       (if Fork.pectra ≤ fork then do
-        let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
-        Except.mapError EvmError.state (mid.join out.state)
+        let out ← systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
+        Except.mapError EvmError.state (mid.joinCall out.state)
       else pure mid) = .error e → ∃ error, e = .state error := by
     intro mid fit h
     split at h
-    · exact systemCall_join_eq_error fit hwords h
+    · exact systemCall_joinCall_eq_error fit hwords h
     · cases h
   rw [startSystemCalls_unfold] at h
   dsimp only at h
@@ -91,10 +91,10 @@ private theorem startSystemCalls_eq_error {env : BlockEnvironment fork} {parentH
   · rcases Base.bind_eq_error h with h | ⟨out, hout, h⟩
     · exact systemCall_eq_error hfit hwords h
     · rcases Base.bind_eq_error h with h | ⟨mid, hmid, h⟩
-      · cases hj : body.join out.state with
+      · cases hj : body.joinCall out.state with
         | error e' => rw [hj] at h; cases h; exact ⟨e', rfl⟩
         | ok _ => rw [hj] at h; cases h
-      · exact second mid (BodyState.noncesFit_join (mapError_ok_iff.mp hmid)
+      · exact second mid (BodyState.noncesFit_joinCall (mapError_ok_iff.mp hmid)
           (systemCall_noncesFit hfit hout)) h
   · rcases Base.bind_eq_error h with h | ⟨mid, hmid, h⟩
     · cases h
@@ -121,10 +121,10 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   process _ _ _ fit included _ h :=
     stateAbort_aborted (Transactions.processTransaction_eq_error before fit hwords included h)
   transaction_inv _ _ _ _ fit h := applyTransaction_noncesFit fit h
-  join _ _ _ _ _ _ h := by cases h
+  joinCall _ _ _ _ _ _ h := by cases h
   withdraw _ _ _ _ _ _ h := by cases h
   withdraw_inv _ _ _ _ fit withdrawn joined := fun address => by
-    rw [BodyState.getAccount_join joined,
+    rw [BodyState.getAccount_joinCall joined,
       (TransactionState.getAccount_foldlM_createEther _ _ _ withdrawn address).2.1]
     exact fit address
   skip_inv _ _ fit := fit
@@ -135,7 +135,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   call _ _ _ fit _ h := stateAbort_aborted (systemCall_eq_error fit hwords h)
   call_failed _ _ _ _ _ _ _ _ _ h := by cases h
   call_inv _ _ _ _ _ fit called joined :=
-    BodyState.noncesFit_join joined (systemCall_noncesFit fit called)
+    BodyState.noncesFit_joinCall joined (systemCall_noncesFit fit called)
   rewards _ _ _ _ _ h := by cases h
 
 /-! ## The body and the transition -/

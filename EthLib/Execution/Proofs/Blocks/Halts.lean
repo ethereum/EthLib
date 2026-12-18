@@ -85,7 +85,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   start _ _ _ _ _ _ h := by cases h
   inclusion _ _ _ _ _ _ _ _ h := by cases h
   process _ _ _ _ _ _ _ _ _ h := by cases h
-  join _ _ _ _ _ _ _ h := by cases h
+  joinCall _ _ _ _ _ _ _ h := by cases h
   withdraw _ _ _ _ _ _ _ h := by cases h
   code _ _ _ _ _ _ _ h := by cases h
   call _ _ _ _ _ _ _ _ h := by cases h
