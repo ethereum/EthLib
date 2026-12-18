@@ -121,7 +121,9 @@ private theorem fee_BUILDER_EXIT_REQUEST (read : U256 → U256) :
 /-! ## The blocks of the code -/
 
 /-- The number of the code in a balanced tree of runs, each power of 256 below `256^256`. -/
-theorem CODE_NUMBER_eq : CODE_NUMBER =
+theorem CODE_NUMBER_eq :
+    -- The number of the code equals the sum of runs below.
+    CODE_NUMBER =
     -- The same 458 bytes, as runs of at most 32 bytes joined in a balanced tree of sums.
     ((((0x3373ffffffffffffffff * 256 ^ 32 +
     0xfffffffffffffffffffffffe1460e1575f54807fffffffffffffffffffffffff) * 256 ^ 64 +

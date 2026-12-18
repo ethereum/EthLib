@@ -332,8 +332,11 @@ private theorem processSystemMessage_of_run
       -- Its run stops in a frame `stopped`.
       ∃ stopped, runFrame (step fork) (step_decreases fork) message.gas
         (processRunner fork message.gas) (startFrame message state substate meter) held =
-          -- That frame has no error, and its state and output meet `Q`.
-          .ok stopped ∧ stopped.error = none ∧ Q state stopped.state stopped.output) :
+          .ok stopped ∧
+        -- That frame has no error.
+        stopped.error = none ∧
+        -- Its state and output meet `Q`, with the start state `state`.
+        Q state stopped.state stopped.output) :
     -- The system message, with its output mapped to that of a system call, gives `out`.
     ∃ out, (processMessageCall (Meter := Meter) env.chainId.toNat
       (systemMessage env target data) (.ofBlock block) (systemSubstate env target)).map

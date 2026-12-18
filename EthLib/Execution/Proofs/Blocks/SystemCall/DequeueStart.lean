@@ -108,15 +108,23 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
     -- The start at `system` reaches the loop head, with a PUSH of `wstart` bytes.
     (hstart : DequeueStartCode c.code system wstart c.maxPerBlock)
     -- From the loop head at `system + 21 + wstart`, the code ends the call.
-    --
-    -- It needs `rest` gas, scaled from Glamsterdam.
     (hrest : ∀ (S : TransactionState) (ss : Substate) (g : Nat) (r : U256 → U256),
+      -- The account of the contract exists.
       (S.getAccountOptional message.currentTarget).isSome = true →
-      storageOf S message.currentTarget = r → Bounded r → rest * storageGasScale fork ≤ g →
+      -- The storage of the contract reads as `r`.
+      storageOf S message.currentTarget = r →
+      -- The counters of the queue meet its bounds.
+      Bounded r →
+      -- The gas `g` is at least `rest`, scaled from Glamsterdam.
+      rest * storageGasScale fork ≤ g →
+      -- The loop starts with 0, the count to take, the head and the tail on the stack.
       Spec fork (At c.code message (system + 21 + wstart) [BitVec.ofNat 256 0,
           BitVec.ofNat 256 (numDequeued c.maxPerBlock r), r 2, r 3] .empty g S ss returnData)
+        -- The frame stops with no error.
         fun evm => evm.error = none ∧
+          -- It returns the records of the requests it takes.
           evm.output = taken c.record r (numDequeued c.maxPerBlock r) ∧
+          -- The state holds the storage after the call with its input, and keeps the rest.
           WritesStorage message.currentTarget (c.after message.data r) S evm.state)
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)

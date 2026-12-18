@@ -56,22 +56,23 @@ def loopCost (cost : Nat → Nat) : Nat → Nat
   | 0 => 0
   | k + 1 => cost k + loopCost cost k
 
-/-- A loop whose body pays a price that depends on the runs left, with the gas in the invariant.
-
-From the head with `n` runs left and enough gas, the loop reaches the postcondition. -/
+/-- A loop whose body pays a price that depends on the runs left, with the gas in the invariant. -/
 theorem loop_gas {I : Nat → Nat → Evm fork Meter → Prop} {Q : Nat → Evm fork Meter → Prop}
     {cost : Nat → Nat} {exitCost : Nat}
-    -- The invariant `I k g` holds at the head of the loop with `k` runs left and `g` gas.
-    --
-    -- A run of the body with `k + 1` runs left pays `cost k`.
-    (body : ∀ k g, cost k ≤ g → Triple S (I (k + 1) g) (I k (g - cost k)))
-    -- The exit pays `exitCost`.
-    (exit : ∀ g, exitCost ≤ g → Triple S (I 0 g) (Q (g - exitCost))) (n : Nat) (g : Nat)
+    -- A run of the body with `k + 1` runs left and at least `cost k` gas pays `cost k`.
+    (body : ∀ k g, cost k ≤ g →
+      -- The body takes `I` at the head from `k + 1` runs and `g` gas to `k` runs and `g - cost k`.
+      Triple S (I (k + 1) g) (I k (g - cost k)))
+    -- The exit, with at least `exitCost` gas, pays `exitCost` and reaches the postcondition.
+    (exit : ∀ g, exitCost ≤ g → Triple S (I 0 g) (Q (g - exitCost)))
+    -- The loop starts with `n` runs left and `g` gas.
+    (n : Nat) (g : Nat)
+    -- The gas `g` covers the sum of the prices of the runs and the price of the exit.
     (hgas : loopCost cost n + exitCost ≤ g) :
-    -- The postcondition gets the gas left after every run and the exit.
-    --
-    -- The loop pays the sum of the prices of the runs and the price of the exit.
-    Triple S (I n g) (Q (g - (loopCost cost n + exitCost))) := by
+    -- From the head with `n` runs left and `g` gas, the loop reaches the postcondition.
+    Triple S (I n g)
+      -- The postcondition gets the gas left after every run and the exit.
+      (Q (g - (loopCost cost n + exitCost))) := by
   induction n generalizing g with
   | zero =>
     simp only [loopCost, Nat.zero_add] at hgas ⊢

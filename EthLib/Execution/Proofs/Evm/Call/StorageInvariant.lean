@@ -636,9 +636,10 @@ theorem goodAt_processMessage
     (hyp : CodeHyp code)
     -- A frame that runs `code` at `address` and ends without error keeps `Inv` and the code.
     (frames : FramesKeepCode address code fork Meter Inv)
-    -- The message, the state and substate it starts from, and a meter that holds at most its gas.
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     -- The call runs to the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended)
@@ -653,19 +654,18 @@ theorem goodAt_processMessage
   ((goodAt_processMessage_induction hyp frames message.gas).1 message state substate meter held
     rfl ended h).2.2.2 apart good runs
 
-/-- A creation elsewhere that returns a frame keeps the invariant and the code of `address`.
-
-It holds at every fork, whether or not the frame of the creation halts with an error. -/
+/-- A creation elsewhere that returns a frame keeps the invariant and the code of `address`. -/
 theorem goodAt_processCreateMessage
     -- The hash of `code` is not that of the empty code, and `code` names no delegate.
     (hyp : CodeHyp code)
     -- A frame that runs `code` at `address` and ends without error keeps `Inv` and the code.
     (frames : FramesKeepCode address code fork Meter Inv)
-    -- The message, the state and substate it starts from, and a meter that holds at most its gas.
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
-    -- The creation runs to the frame `ended`.
+    -- At any fork, the creation runs to the frame `ended`, which may have halted with an error.
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     -- No frame that the run of the creation reaches outputs a code that collides with `code`.
     (apart : NoCollision code (.create message state substate meter))

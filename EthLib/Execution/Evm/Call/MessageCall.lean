@@ -86,26 +86,30 @@ def runPrecompile (fork : Fork) (address : Nat) (evm : Evm fork Meter) : Option 
     | .error e => some (exceptionalHalt evm e)
     | .ok gas => some { evm with gas, output, running := false }
 
-/-- A precompile run gives a frame in one of three cases.
-
-A failed precompile and an unpaid price halt the frame; a paid price stops it with the output. -/
+/-- A precompile run gives a frame in one of three cases. -/
 theorem runPrecompile_eq_some_iff {address : Nat} {evm after : Evm fork Meter} :
+    -- The run of the precompile gives the frame `after` exactly when one of three cases holds.
     runPrecompile fork address evm = some after ↔
-      -- A failed precompile halts the frame with the precompile error of its address.
+      -- First case: the precompile fails with some error `e`.
       (∃ e, Precompiles.run fork address evm.message.data (GasMeter.gasLeft evm.gas) =
           some (.error e) ∧
+        -- The frame halts with the precompile error of its address.
         after = exceptionalHalt evm (.precompile address)) ∨
-      -- A price that the meter cannot charge halts the frame with the error of the charge.
+      -- Second case: the precompile gives an output `output`.
       (∃ output e, Precompiles.run fork address evm.message.data (GasMeter.gasLeft evm.gas) =
           some (.ok output) ∧
+        -- The meter cannot charge the price of the precompile, with the error `e`.
         GasMeter.charge evm.gas ((Precompiles.price fork address evm.message.data).getD 0) =
           .error e ∧
+        -- The frame halts with that error.
         after = exceptionalHalt evm e) ∨
-      -- A paid price stops the frame with the charged meter and the output.
+      -- Third case: the precompile gives an output `output`.
       (∃ output gas, Precompiles.run fork address evm.message.data (GasMeter.gasLeft evm.gas) =
           some (.ok output) ∧
+        -- The meter charges the price of the precompile, which leaves the meter `gas`.
         GasMeter.charge evm.gas ((Precompiles.price fork address evm.message.data).getD 0) =
           .ok gas ∧
+        -- The frame stops with the meter `gas` and the output.
         after = { evm with gas, output, running := false }) := by
   unfold runPrecompile
   constructor

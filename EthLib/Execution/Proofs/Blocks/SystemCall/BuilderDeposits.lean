@@ -151,7 +151,9 @@ def BUILDER_DEPOSIT_REQUEST : RequestContract where
 /-! ## The blocks of the code -/
 
 /-- The number of the code in a balanced tree of runs, each power of 256 below `256^256`. -/
-theorem CODE_NUMBER_eq : CODE_NUMBER =
+theorem CODE_NUMBER_eq :
+    -- The number of the code equals the sum below.
+    CODE_NUMBER =
     -- The runs of the code, the first byte highest, combined in a balanced tree.
     ((((0x3373ffffffffffffffffffffffffffffffffffff * 256 ^ 64 +
     (0xfffe1461011c575f54807fffffffffffffffffffffffffffffffffffffffffff * 256 ^ 32 +
@@ -377,12 +379,12 @@ theorem spec_getFee {m : Nat}
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- The frame returns the fee as a word or reverts with no output, as EIP-8282 describes.
-      --
-      -- The fee counts the requests of the block so far above the target of 8.
-      --
-      -- Its state reads as the state it starts from.
-      (Answer state (BUILDER_DEPOSIT_REQUEST.getFeeResult (storageOf state message.currentTarget)
-        message.data message.value)) := by
+      (Answer
+        -- The state of the frame reads as `state`, the state it starts from.
+        state
+        -- The fee counts the requests of the block so far above the target of 8.
+        (BUILDER_DEPOSIT_REQUEST.getFeeResult (storageOf state message.currentTarget)
+          message.data message.value)) := by
   refine user_start hcaller (by omega) ?_
   have h := builderFeeCode_CODE.spec_getFee (message := message) (state := state)
     (substate := substate) (returnData := returnData) (gas := gas - 21) hfork hsize hbound hfits
@@ -401,10 +403,9 @@ private theorem add_checks {S : TransactionState} {ss : Substate} {g F : Nat}
     -- The frame has at least 100 gas.
     (hg : 100 ≤ g)
     -- A check fails unless the stake is at least the minimum and the value pays it and the fee.
-    --
-    -- On a failed check, a revert with no output, whose state reads as `S`, meets `Q`.
     (hrev : ¬ (BUILDER_MIN_DEPOSIT ≤ amount message.data * GWEI_TO_WEI ∧
       amount message.data * GWEI_TO_WEI + F ≤ message.value.toNat) →
+      -- On a failed check, a revert with no output, whose state reads as `S`, meets `Q`.
       ∀ evm, Answer S none evm → Q evm)
     -- When the stake is at least the minimum and the value pays it and the fee, the code goes on.
     (next : BUILDER_MIN_DEPOSIT ≤ amount message.data * GWEI_TO_WEI →
@@ -798,9 +799,9 @@ theorem spec_add {m : Nat}
         (effectiveExcess TARGET_DEPOSIT_REQUESTS_PER_BLOCK
           (storageOf state message.currentTarget)) m)
     -- The frame has at least 300,000 gas before Glamsterdam and 1,500,000 from it.
-    --
-    -- It has 100 more for each of these steps.
-    (hgas : 300000 * storageGasScale fork + 100 * m ≤ gas) :
+    (hgas : 300000 * storageGasScale fork +
+      -- The frame has 100 more gas for each step of the loop of the fee.
+      100 * m ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
       -- When the deposit is accepted, the frame queues the input.
@@ -880,13 +881,12 @@ theorem spec_add_covered {m : Nat}
         (effectiveExcess TARGET_DEPOSIT_REQUESTS_PER_BLOCK
           (storageOf state message.currentTarget)) m)
     -- The frame has at least 300,000 gas before Glamsterdam and 1,500,000 from it.
-    --
-    -- It has 100 more for each of these steps.
-    (hgas : 300000 * storageGasScale fork + 100 * m ≤ gas) :
+    (hgas : 300000 * storageGasScale fork +
+      -- The frame has 100 more gas for each step of the loop of the fee.
+      100 * m ≤ gas) :
     -- The frame runs under the meter of every fork from Glamsterdam.
-    --
-    -- Its execution gas alone covers `gas`, and the reservoir is not used.
     Spec (Meter := StateGasMeter) fork
+      -- Its execution gas alone covers `gas`, and the reservoir is not used.
       (Covered (At CODE message 0 [] .empty gas state substate returnData))
       (Covered fun evm =>
         -- When the deposit is accepted, the frame stores and logs the input.
@@ -1486,15 +1486,12 @@ theorem spec_dequeue
       evm.output = dequeued MAX_DEPOSIT_REQUESTS_PER_BLOCK record
         (storageOf state message.currentTarget) ∧
       -- The state holds the storage after the requests are taken and the count reset.
-      --
-      -- A non-empty input sets the inhibitor.
-      --
-      -- An empty input clears a set inhibitor, or else updates the excess.
-      --
-      -- It keeps the storage of every other account, the accounts and the codes.
       WritesStorage message.currentTarget
+        -- The new storage takes the requests, then a non-empty input sets the inhibitor.
         (afterSystemCall MAX_DEPOSIT_REQUESTS_PER_BLOCK TARGET_DEPOSIT_REQUESTS_PER_BLOCK
+          -- With an empty input, a set inhibitor is cleared, or else the excess is updated.
           message.data (storageOf state message.currentTarget))
+        -- The state keeps the storage of every other account, the accounts and the codes.
         state evm.state :=
   BUILDER_DEPOSIT_REQUEST.spec_dequeue (rest := 1100000) systemJumpCode_CODE
     dequeueStartCode_CODE
@@ -1522,11 +1519,10 @@ theorem systemCall_dequeue {fork : Fork} {env : BlockEnvironment fork}
       out.output = dequeued MAX_DEPOSIT_REQUESTS_PER_BLOCK record
         (storageOf (.ofBlock block) BUILDER_DEPOSIT_CONTRACT_ADDRESS) ∧
       -- The storage of the contract is then the storage after the call with that data.
-      --
-      -- The call keeps the storage of every other account, the accounts and the codes.
       WritesStorage BUILDER_DEPOSIT_CONTRACT_ADDRESS
         (afterSystemCall MAX_DEPOSIT_REQUESTS_PER_BLOCK TARGET_DEPOSIT_REQUESTS_PER_BLOCK data
           (storageOf (.ofBlock block) BUILDER_DEPOSIT_CONTRACT_ADDRESS))
+        -- The call keeps the storage of every other account, the accounts and the codes.
         (.ofBlock block) out.state :=
   SystemContract.systemCall_of_writesStorage (P := Bounded) _ _ (Nat.le_trans (by decide) hfork)
     (fun _ => supportedCode_CODE) hcode BUILDER_DEPOSIT_REQUEST.size_ne_zero

@@ -87,6 +87,7 @@ theorem tstoreStep_cons {evm : Evm fork Meter} {key value : U256} {rest : List U
         return { evm with
           -- Otherwise the two operands leave the stack.
           stack := ⟨rest, by
+            -- The new stack is shorter than the old one, so it stays within the limit.
             have size := evm.stack.property
             rw [stack] at size
             simp only [List.length_cons] at size

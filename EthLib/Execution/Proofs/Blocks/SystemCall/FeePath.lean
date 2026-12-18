@@ -117,25 +117,35 @@ theorem systemJump : SystemJumpCode code 1 system where
   dest_system := hc.dest_system
 
 /-- A call from another address reaches byte 113 with the fee, or reverts under the inhibitor. -/
-theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fork)
-    (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hpos : 0 < fraction)
+theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is not the system address.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The fraction that divides the excess in the exponent of the fee is positive.
+    (hpos : 0 < fraction)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits 1 fraction (storageOf state message.currentTarget 0).toNat m)
+    -- The frame has at least 2,216 gas, and 87 more for each of these steps.
     (hgas : 2216 + 87 * m ≤ gas)
     -- The revert while the inhibitor holds meets `Q`.
     (hrev : storageOf state message.currentTarget 0 = EXCESS_INHIBITOR →
       ∀ evm, Answer state none evm → Q evm)
-    -- So does every run on from byte 113, with the fee alone on the stack.
-    --
-    -- The read of slot 0 is recorded.
+    -- When the inhibitor does not hold, every run on from byte 113 meets `Q`.
     (hcont : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR → ∀ g ss,
-      gas - (2216 + 87 * m) ≤ g → ss.logs = substate.logs →
+      -- The gas `g` is at least `gas` less 2,216 and 87 for each step.
+      gas - (2216 + 87 * m) ≤ g →
+      -- The substate `ss` has the logs of `substate`.
+      ss.logs = substate.logs →
+      -- The run starts at byte 113 with the fee alone on the stack.
       Spec fork (At code message 113
         [BitVec.ofNat 256 (fakeExponential 1 (storageOf state message.currentTarget 0).toNat
           fraction hpos)]
+        -- The read of slot 0 is recorded.
         .empty g (state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) ss
         returnData) Q) :
+    -- The frame from byte 0 meets `Q`.
     Spec fork (At code message 0 [] .empty gas state substate returnData) Q := by
   have hb := hc.byte
   have hl : ∀ i, i < 143 → i < code.size := fun _ h => hc.lt_size h
@@ -203,13 +213,20 @@ variable (c : RequestContract) {system revert : Nat}
   {fork : Fork} {message : Message fork} {gas : Nat} {state : TransactionState}
   {substate : Substate} {returnData : ByteArray}
 
-/-- A call from another address, whose input is not a request, gets the fee or reverts.
-
-An input is a request when its size is that of a request. -/
-theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction revert c.inputSize)
-    -- The fee is that of EIP-7002, and the code fixes the fee at an excess of 0 to 1 wei.
-    (hexcess : c.FeeOfExcess) (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
-    (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size ≠ c.inputSize)
+/-- A call from another address, whose input is not a request, gets the fee or reverts. -/
+theorem spec_getFee {m : Nat}
+    -- The code runs the path of a call from another address, with the constants of the contract.
+    (hc : FeePathCode c.code system c.feeFraction revert c.inputSize)
+    -- The fee is that of EIP-7002.
+    (hexcess : c.FeeOfExcess)
+    -- The code fixes the fee at an excess of 0 to 1 wei.
+    (hmin : c.minFee = 1)
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is not the system address.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The input is not a request: its size is not that of a request.
+    (hsize : message.data.size ≠ c.inputSize)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
     (hbound : message.data.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
@@ -217,10 +234,9 @@ theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction reve
       FeeFits c.minFee c.feeFraction (storageOf state message.currentTarget 0).toNat m)
     -- The frame has at least 2,300 gas, and 87 more for each of these steps.
     (hgas : 2300 + 87 * m ≤ gas) :
+    -- The frame from byte 0 ends with the answer of the code to its input and value.
     Spec fork (At c.code message 0 [] .empty gas state substate returnData)
-      -- The frame returns the fee as a word or reverts with no output, as the code does.
-      --
-      -- Its state reads as the state it starts from.
+      -- Its state reads as the start state, and it returns the fee word or reverts with no output.
       (Answer state (c.getFeeResult (storageOf state message.currentTarget) message.data
         message.value)) := by
   have hb := hc.byte
@@ -290,24 +306,36 @@ theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction reve
       simp only [getFeeResult, feeResult, h0, false_and, ite_false]
       exact hread _ _ h
 
-/-- A call from another address, with an input of the size of a request, pays the fee or reverts.
-
-When it pays, the run goes on from byte 143, with the read of slot 0 recorded. -/
+/-- A call from another address, with an input of the size of a request, pays the fee or reverts. -/
 theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
+    -- The code runs the path of a call from another address, with the constants of the contract.
     (hc : FeePathCode c.code system c.feeFraction revert c.inputSize)
-    -- The fee is that of EIP-7002, and the code fixes the fee at an excess of 0 to 1 wei.
-    (hexcess : c.FeeOfExcess) (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
-    (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size = c.inputSize)
+    -- The fee is that of EIP-7002.
+    (hexcess : c.FeeOfExcess)
+    -- The code fixes the fee at an excess of 0 to 1 wei.
+    (hmin : c.minFee = 1)
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is not the system address.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The input is a request: its size is that of a request.
+    (hsize : message.data.size = c.inputSize)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits c.minFee c.feeFraction (storageOf state message.currentTarget 0).toNat m)
     -- The frame has at least 2,266 gas, and 87 more for each of these steps.
     (hgas : 2266 + 87 * m ≤ gas)
-    -- Every run on from byte 143 meets `P`, when the value pays the fee.
+    -- When the value pays the fee, every run on from byte 143 meets `P`.
     (hadd : c.pays (storageOf state message.currentTarget) message.value = true → ∀ g ss,
-      gas - (2266 + 87 * m) ≤ g → ss.logs = substate.logs →
+      -- The gas `g` is at least `gas` less 2,266 and 87 for each step.
+      gas - (2266 + 87 * m) ≤ g →
+      -- The substate `ss` has the logs of `substate`.
+      ss.logs = substate.logs →
+      -- The run starts at byte 143 with an empty stack.
       Spec fork (At c.code message 143 [] .empty g
+        -- The read of slot 0 is recorded.
         (state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) ss returnData) P) :
+    -- The frame from byte 0 ends as below.
     Spec fork (At c.code message 0 [] .empty gas state substate returnData) fun evm =>
       -- When the value pays the fee, the frame meets `P`.
       if c.pays (storageOf state message.currentTarget) message.value then P evm

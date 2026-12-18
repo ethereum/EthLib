@@ -624,7 +624,7 @@ private theorem callValuePrecompile_route
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- Name the growth of memory and the gas of the message.
+    -- `expand` and `call` are the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -654,10 +654,14 @@ private theorem callValuePrecompile_route
           -- Its data is the input range of memory.
           msg.data = memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
             inputSize.toNat ∧
-          -- It moves `v`, one frame deeper.
-          msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
-          -- It may change the state, runs precompiles, and is no CALLCODE.
-          msg.isStatic = false ∧ msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧
+          -- It carries the value `v`, and its flag to transfer the value is set.
+          msg.value = v ∧ msg.shouldTransferValue = true ∧
+          -- It runs one frame deeper.
+          msg.depth = message.depth + 1 ∧
+          -- It may change the state, and runs precompiles.
+          msg.isStatic = false ∧ msg.disablePrecompiles = false ∧
+          -- It is no CALLCODE.
+          msg.isCallCode = false ∧
           -- It keeps the environment of the transaction.
           msg.txEnv = message.txEnv) ∧
         -- The frame of the precompile starts after the move of `v` to the address of `to`.
@@ -751,7 +755,7 @@ theorem callValuePrecompile
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
+    -- `expand`, `call`, `data` and `price` are memory growth, call gas, data and precompile price.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -783,10 +787,14 @@ theorem callValuePrecompile
           msg.target = some (toAddressMasked to) ∧ msg.codeAddress = some (toAddressMasked to) ∧
           -- It runs the code of `to`, on the input range of memory.
           msg.code = calleeCode ∧ msg.data = data ∧
-          -- It moves `v`, one frame deeper.
-          msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
-          -- It may change the state, runs precompiles, and is no CALLCODE.
-          msg.isStatic = false ∧ msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧
+          -- It carries the value `v`, and its flag to transfer the value is set.
+          msg.value = v ∧ msg.shouldTransferValue = true ∧
+          -- It runs one frame deeper.
+          msg.depth = message.depth + 1 ∧
+          -- It may change the state, and runs precompiles.
+          msg.isStatic = false ∧ msg.disablePrecompiles = false ∧
+          -- It is no CALLCODE.
+          msg.isCallCode = false ∧
           -- It keeps the environment of the transaction.
           msg.txEnv = message.txEnv) ∧
         -- The frame starts after `v` moves; from Glamsterdam a move to another account logs it.
@@ -866,7 +874,7 @@ theorem callValuePrecompile_fails
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message and its data.
+    -- `expand`, `call` and `data` are the growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -899,10 +907,14 @@ theorem callValuePrecompile_fails
           msg.target = some (toAddressMasked to) ∧ msg.codeAddress = some (toAddressMasked to) ∧
           -- It runs the code of `to`, on the input range of memory.
           msg.code = calleeCode ∧ msg.data = data ∧
-          -- It moves `v`, one frame deeper.
-          msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
-          -- It may change the state, runs precompiles, and is no CALLCODE.
-          msg.isStatic = false ∧ msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧
+          -- It carries the value `v`, and its flag to transfer the value is set.
+          msg.value = v ∧ msg.shouldTransferValue = true ∧
+          -- It runs one frame deeper.
+          msg.depth = message.depth + 1 ∧
+          -- It may change the state, and runs precompiles.
+          msg.isStatic = false ∧ msg.disablePrecompiles = false ∧
+          -- It is no CALLCODE.
+          msg.isCallCode = false ∧
           -- It keeps the environment of the transaction.
           msg.txEnv = message.txEnv) ∧
         -- The frame of the precompile starts after the move of `v` to the address of `to`.
@@ -979,7 +991,7 @@ private theorem callcodeValuePrecompile_route
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- Name the growth of memory and the gas of the message.
+    -- `expand` and `call` are the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callValueCost fork v)
@@ -1008,8 +1020,10 @@ private theorem callcodeValuePrecompile_route
           -- Its data is the input range of memory.
           msg.data = memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
             inputSize.toNat ∧
-          -- It moves `v`, one frame deeper.
-          msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
+          -- It carries the value `v`, and its flag to transfer the value is set.
+          msg.value = v ∧ msg.shouldTransferValue = true ∧
+          -- It runs one frame deeper.
+          msg.depth = message.depth + 1 ∧
           -- It is static when the frame is, and runs precompiles.
           msg.isStatic = message.isStatic ∧ msg.disablePrecompiles = false ∧
           -- It is CALLCODE, and keeps the environment of the transaction.
@@ -1092,7 +1106,7 @@ theorem callcodeValuePrecompile
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
+    -- `expand`, `call`, `data` and `price` are memory growth, call gas, data and precompile price.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callValueCost fork v)
@@ -1121,10 +1135,14 @@ theorem callcodeValuePrecompile
           msg.caller = message.currentTarget ∧ msg.currentTarget = message.currentTarget ∧
           -- Its target is the current account.
           msg.target = some message.currentTarget ∧
-          -- Its code address is `to`, and it runs the code of `to` on the input range of memory.
-          msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧ msg.data = data ∧
-          -- It moves `v`, one frame deeper.
-          msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
+          -- Its code address is `to`, and it runs the code of `to`.
+          msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧
+          -- Its data is the input range of memory.
+          msg.data = data ∧
+          -- It carries the value `v`, and its flag to transfer the value is set.
+          msg.value = v ∧ msg.shouldTransferValue = true ∧
+          -- It runs one frame deeper.
+          msg.depth = message.depth + 1 ∧
           -- It is static when the frame is, and runs precompiles.
           msg.isStatic = message.isStatic ∧ msg.disablePrecompiles = false ∧
           -- It is CALLCODE, and keeps the environment of the transaction.
@@ -1200,7 +1218,7 @@ theorem callcodeValuePrecompile_fails
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message and its data.
+    -- `expand`, `call` and `data` are the growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callValueCost fork v)
@@ -1230,10 +1248,14 @@ theorem callcodeValuePrecompile_fails
           msg.caller = message.currentTarget ∧ msg.currentTarget = message.currentTarget ∧
           -- Its target is the current account.
           msg.target = some message.currentTarget ∧
-          -- Its code address is `to`, and it runs the code of `to` on the input range of memory.
-          msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧ msg.data = data ∧
-          -- It moves `v`, one frame deeper.
-          msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
+          -- Its code address is `to`, and it runs the code of `to`.
+          msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧
+          -- Its data is the input range of memory.
+          msg.data = data ∧
+          -- It carries the value `v`, and its flag to transfer the value is set.
+          msg.value = v ∧ msg.shouldTransferValue = true ∧
+          -- It runs one frame deeper.
+          msg.depth = message.depth + 1 ∧
           -- It is static when the frame is, and runs precompiles.
           msg.isStatic = message.isStatic ∧ msg.disablePrecompiles = false ∧
           -- It is CALLCODE, and keeps the environment of the transaction.

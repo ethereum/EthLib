@@ -356,8 +356,10 @@ theorem of_child [LawfulGasMeter Meter] {P Q : Evm fork Meter → Prop}
       ∀ child, GasMeter.gasHeld child.gas ≤ message.gas → callee caller message child →
         -- The resume gives a frame of `Q`.
         (∃ after, resume child = .ok after ∧ Q after) ∨
-          -- Or it fails with an error that does not abort, and the exceptional halt is in `Q`.
-          ∃ e, resume child = .error e ∧ e.aborts = false ∧ Q (exceptionalHalt evm e)) :
+          -- Or it fails with an error `e` that does not abort.
+          ∃ e, resume child = .error e ∧ e.aborts = false ∧
+            -- The frame `evm` halted on `e` is in `Q`.
+            Q (exceptionalHalt evm e)) :
     -- Under the assumption, each frame of `P` reaches a frame of `Q`, or one whose run aborts.
     HoareUnder fork callee P Q := by
   intro bound runChild meets evm hp within

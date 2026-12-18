@@ -28,16 +28,19 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## The calls -/
 
-/-- Resolving a delegation adds exactly its delegate's account read.
-
-With no delegate, it keeps the transaction state. -/
+/-- Resolving a delegation adds exactly its delegate's account read. -/
 theorem state_accessDelegation {evm after : Evm fork Meter} {address : Address} {known : Nat}
-    {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
+    {callee : Callee}
+    -- Resolving the delegation at `address` succeeds with `callee` and the frame `after`.
+    (h : accessDelegation evm address known = .ok (callee, after)) :
+    -- The state of `after` is the following one.
     after.state =
+      -- From Pectra, the delegate is the address that a delegation indicator at `address` names.
       match (generalizing := false) (if fork ≥ .pectra then
         (accountCode evm address).toOption.bind delegatedAddress else none) with
       -- Only the delegate is recorded, once its gas check passes.
       | some delegate => evm.state.recordAccountRead delegate
+      -- With no delegate, it keeps the transaction state.
       | none => evm.state := by
   unfold accessDelegation at h
   obtain ⟨code, hcode, h⟩ := Base.bind_ok_iff.mp h

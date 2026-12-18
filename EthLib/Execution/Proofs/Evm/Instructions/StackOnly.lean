@@ -70,6 +70,7 @@ theorem swapN_of_getElem? {n : Fin 16} {evm : Evm fork Meter} {top x : U256} {re
       { evm with
         -- The stack holds `x` on top, and `top` in place of `x`.
         stack := ⟨x :: rest.set n.val top, by
+          -- The new stack is as long as the old one, so it stays within the limit.
           have := evm.stack.property
           rw [h] at this
           simpa using this⟩,
@@ -91,6 +92,7 @@ theorem popStep_cons {evm : Evm fork Meter} {x : U256} {rest : List U256}
       { evm with
         -- The stack is `rest`.
         stack := ⟨rest, by
+          -- The new stack is shorter than the old one, so it stays within the limit.
           have := evm.stack.property
           rw [h, List.length_cons] at this
           omega⟩,

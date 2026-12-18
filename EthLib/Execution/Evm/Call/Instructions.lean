@@ -556,7 +556,9 @@ def callStep (kind : CallKind) (evm : Evm fork Meter) :
   callStepUsing .next (fun outcome _ => outcome) kind evm
 
 /-- A call pops its operands, accesses the address and a delegate, pays, then finishes. -/
-theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) : callStep kind evm = (do
+theorem callStep_eq (kind : CallKind) (evm : Evm fork Meter) :
+    -- The step of the call is the program below.
+    callStep kind evm = (do
     -- The call pops its operands from the stack.
     let (call, evm) ← popCallOperands kind evm
     -- From Glamsterdam, CALL with a nonzero value in a static frame fails right after its pops.

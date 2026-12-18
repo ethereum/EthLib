@@ -279,7 +279,9 @@ def sstoreStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
         return advance { evm with state, substate := { evm.substate with refundCounter } }
 
 /-- A successful SSTORE passed both checks and popped two words, then wrote the slot or halted. -/
-theorem sstoreStep_eq_ok {evm after : Evm fork Meter} (h : sstoreStep evm = .ok after) :
+theorem sstoreStep_eq_ok {evm after : Evm fork Meter}
+    -- The step of SSTORE succeeds with the frame `after`.
+    (h : sstoreStep evm = .ok after) :
     -- The static check of Glamsterdam passes: the fork is earlier, or the frame is not static.
     ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic) ∧
     -- The first pop gives the key as the word `word`, and the frame `e1`.

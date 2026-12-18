@@ -31,23 +31,24 @@ open EthLib.Execution.Transactions (Transaction)
 
 variable {fork : Fork}
 
-/-- Before Hegotá, the transition of a block fails only with an error that makes it invalid.
-
-A root or a parent with a field of `2^64` bytes or more also counts as an invalid block. -/
+/-- Before Hegotá, the transition of a block fails only with an error that makes it invalid. -/
 theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block fork Transaction}
     -- The fork is before Hegotá, whose rules are not yet specified.
     {checkSeal : Bool} {e : BlockError} (before : fork < .hegota)
     -- Every nonce of the state is at most `2^64 - 1`, by EIP-2681.
-    --
+    (hfit : chain.state.NoncesFit)
     -- The state holds the code of every account.
-    (hfit : chain.state.NoncesFit) (available : chain.state.HasCodes)
+    (available : chain.state.HasCodes)
     -- The supply plus the ether that the block creates leaves room for every credit.
     (room : SupplyRoom fork (chain.state.supply + createdWei block))
     -- The numbers of the header that an instruction pushes as words are below `2^256`.
     (hwords : ∀ hashes, (blockEnvironment chain.config hashes block.header).WordsFit)
+    -- The transition of the block fails with the error `e`.
     (h : stateTransition chain block checkSeal = .error e) :
-    -- The transition neither aborts nor fails with an error of the state.
-    (∀ error, e ≠ .aborted error) ∧ (∀ error, e ≠ .state error) ∧
+    -- The transition never aborts, even on a root or a parent with a field of `2^64` bytes or more.
+    (∀ error, e ≠ .aborted error) ∧
+      -- The transition does not fail with an error of the state.
+      (∀ error, e ≠ .state error) ∧
       -- A system call that must succeed fails only with an error that does not abort, on any state.
       (∀ address error, e = .systemCallFailed address error → error.aborts = false) ∧
       -- The state holds the code of every sender, so no transaction is invalid for a missing code.

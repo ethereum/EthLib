@@ -188,16 +188,21 @@ theorem HistoryOk.eq_of_number {chain : BlockChain} {last : RecentBlock}
   subst this
   rfl
 
-/-- BLOCKHASH reads the hash of each of the last 256 blocks before the current one.
-
-The chain must have its history in order. -/
+/-- BLOCKHASH reads the hash of each of the last 256 blocks before the current one. -/
 theorem blockHash_ancestor {chain : BlockChain} {hashes : List Hash32} {last : RecentBlock}
-    (hok : HistoryOk chain) (hlast : chain.recent.getLast? = some last)
+    -- The chain has its history in order.
+    (hok : HistoryOk chain)
+    -- The last recent block of the chain is `last`.
+    (hlast : chain.recent.getLast? = some last)
+    -- The recent blocks of the chain give the list of hashes `hashes`.
     (hhashes : recentHashes chain.recent = .ok hashes) {n : Nat}
-    -- The current block is numbered one above the last recent block.
-    (hlt : n < last.header.number + 1) (hwin : last.header.number + 1 ≤ n + 256) :
-    -- The list of hashes is long enough, so the fallback to 0 for a short list is not used.
+    -- Block `n` is before the current block, which is numbered one above the last recent block.
+    (hlt : n < last.header.number + 1)
+    -- The current block is at most 256 blocks above block `n`.
+    (hwin : last.header.number + 1 ≤ n + 256) :
+    -- The list of hashes has an entry `h` for `n`, so the fallback to 0 for a short list is unused.
     ∃ h, hashes.reverse[last.header.number + 1 - n - 1]? = some h ∧
+      -- In the current block, BLOCKHASH of `n` gives `h` read as a big-endian word.
       blockHash hashes (last.header.number + 1) n = U256.fromBeBytes h ∧
       -- The entry for `n` is the hash of the last recent block when `n` is its number.
       ((n = last.header.number ∧ last.header.hash = .ok h) ∨
@@ -330,16 +335,17 @@ theorem ChainRun.windows {chain : BlockChain}
 
 /-! ## Too few recent blocks -/
 
-/-- A chain with fewer recent blocks than its history asks for gives 0 inside the window.
-
-So the length condition of a history in order is needed. -/
+/-- A chain with fewer recent blocks than a history in order needs gives 0 inside the window. -/
 theorem blockHash_of_short {chain : BlockChain} {hashes : List Hash32} {last : RecentBlock}
+    -- The last recent block of the chain is `last`.
     (hlast : chain.recent.getLast? = some last)
+    -- The recent blocks of the chain give the list of hashes `hashes`.
     (hhashes : recentHashes chain.recent = .ok hashes)
     -- The last block is numbered `m`, and the chain keeps `k` recent blocks, with `k < min m 255`.
     (hshort : chain.recent.length < min last.header.number 255) :
-    -- In the next block, BLOCKHASH of block `m - k - 1` is inside the window.
+    -- Block `m - k - 1` is before the next block, numbered `m + 1`.
     last.header.number - chain.recent.length - 1 < last.header.number + 1 ∧
+      -- The next block is at most 256 blocks above block `m - k - 1`, inside the window.
       last.header.number + 1 ≤ last.header.number - chain.recent.length - 1 + 256 ∧
       -- The list of hashes holds no entry for it, so BLOCKHASH gives 0.
       blockHash hashes (last.header.number + 1)

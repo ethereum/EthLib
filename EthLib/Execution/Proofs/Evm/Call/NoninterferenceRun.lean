@@ -884,16 +884,22 @@ private theorem runBody_agrees [LawfulGasMeter Meter]
     {block : BlockState}
     -- The sets hold the code hash in the block of each account in the account set.
     (covers : CoversBlock block account code)
-    -- The message, its substate, and a meter that holds at most its gas.
+    -- The message `message` starts from the substate `substate`, with the meter `meter`.
     {message : Message fork}
-    {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
     -- Below its gas, the runner agrees from agreeing callers when the first run reads in the sets.
     (sim : ∀ c1 c2 m lt ended, FrameAgrees account slot code c1 c2 →
       -- The first caller has code from the block or writes, and has read the target.
       CodeOrigin block c1.state → m.currentTarget ∈ c1.state.accountReads →
+      -- The runner from `c1` ends with `ended`.
       runner (Meter := Meter) fork message.gas c1 m lt = .ok ended →
+      -- The reads of `ended` are in the sets.
       ReadsIn account slot ended.val.state →
+      -- Then the runner from `c2` ends with a frame `ended'`.
       ∃ ended', runner (Meter := Meter) fork message.gas c2 m lt = .ok ended' ∧
+        -- The frames `ended` and `ended'` agree.
         FrameAgrees account slot code ended.val ended'.val)
     -- The two states.
     {state other : TransactionState}
@@ -1075,9 +1081,10 @@ theorem processMessage_agrees [LawfulGasMeter Meter]
     {account : Address → Prop} {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
     -- The sets must cover the block: they hold the code hash in the block of each set account.
     (covers : CoversBlock block account code)
-    -- The message, the two states, the substate, and a meter that holds at most its gas.
+    -- The message `message` runs from `state` or from `other`, with `substate` and `meter`.
     {message : Message fork}
     {state other : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas}
     -- The states `state` and `other` agree on the three sets.
     (hagree : AgreesOn account slot code state other)
@@ -1105,9 +1112,10 @@ theorem processCreateMessage_agrees [LawfulGasMeter Meter]
     {account : Address → Prop} {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
     -- The sets must cover the block: they hold the code hash in the block of each set account.
     (covers : CoversBlock block account code)
-    -- The message, the two states, the substate, and a meter that holds at most its gas.
+    -- The message `message` runs from `state` or from `other`, with `substate` and `meter`.
     {message : Message fork}
     {state other : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas}
     -- The states `state` and `other` agree on the three sets.
     (hagree : AgreesOn account slot code state other)

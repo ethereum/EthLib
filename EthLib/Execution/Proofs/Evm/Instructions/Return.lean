@@ -25,17 +25,27 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-- RETURN pays the growth of memory, then stops with the bytes of memory as output. -/
 theorem returnStep_cons {evm : Evm fork Meter} {start size : U256} {rest : List U256}
+    -- The stack holds the start and the size of the range, on top of `rest`.
     (h : evm.stack.val = start :: size :: rest) :
+    -- RETURN runs as below.
     returnStep evm =
+      -- It charges the growth of memory over the range, and on success gives the frame below.
       (GasMeter.charge evm.gas (extendMemory evm.memory.size [(start, size)]).cost).map
         fun gas =>
+          -- `memory` is memory grown to cover the range.
           let memory :=
             memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy
+          -- Every other field of the frame stays.
           { evm with
+            -- The operands leave the stack.
             stack := ⟨rest, by have := evm.stack.property; rw [h] at this; simp at this; omega⟩
+            -- The gas left is what remains after the charge.
             gas
+            -- Memory is the grown memory.
             memory
+            -- The output is the `size` bytes of grown memory from the start.
             output := memoryReadBytes memory start.toNat size.toNat
+            -- The frame stops running.
             running := false } := by
   have hstack : evm.stack = ⟨start :: size :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   simp only [returnStep, haltWithOutput, popWord, chargeGasAndMemory, chargeGas, hstack,
