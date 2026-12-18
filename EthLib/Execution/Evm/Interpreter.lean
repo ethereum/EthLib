@@ -43,15 +43,15 @@ theorem instruction_rec {op : Op} {run : Evm fork Meter → Except EvmError (Evm
     (hrun : instruction fork op = some run)
     -- The goal holds when the opcodes that read and write only the stack, or KECCAK256, give `run`.
     (stackOnly : stackOnlyStep fork op = some run → goal)
-    -- It holds when the opcodes that move or read the program counter, or STOP, give it.
+    -- It holds when the opcodes that move or read the program counter, STOP or GAS give it.
     (controlFlow : controlFlowStep op = some run → goal)
-    -- It holds when the opcodes that move bytes to or from memory or a buffer give it.
+    -- It holds when the opcodes that move bytes of memory or a buffer, or read its size, give it.
     (memoryData : memoryDataStep op = some run → goal)
     -- It holds when RETURN or REVERT gives it.
     (returnOp : returnOpStep fork op = some run → goal)
     -- It holds when the opcodes that push a value of the environment give it.
     (environment : environmentStep fork op = some run → goal)
-    -- It holds when the opcodes that read another account give it.
+    -- It holds when the opcodes that read another account, or SELFBALANCE, give it.
     (account : accountStep fork op = some run → goal)
     -- It holds when the opcodes that use storage give it.
     (storage : storageStep op = some run → goal)
