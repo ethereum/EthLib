@@ -87,5 +87,4 @@ The executable tests use small mock keys and exact-match evidence, including a d
 Their expected results follow from the documented trust boundaries; they are not PQ test vectors.
 The v4 regression uses the pinned EIP-778 vector, then rejects a changed sequence, an absent signature, the draft scheme name and an oversized record.
 CI runs this executable and the scoped audit separately from the default build.
-The `doc-names` executable loads this model by default to check this README, so a compile error here also fails `doc-names`; nothing else depends on it.
 No test opens a socket or contacts a discovery endpoint.
