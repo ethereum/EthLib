@@ -549,18 +549,4 @@ theorem apiSszOr500_bootstrap_of_large [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat
     exact serialize_syncCommittee_ne_ok large bootstrap.currentSyncCommittee committeeBytes
       (SszType.serialize_ok_iff.mpr committee)
 
-/-- When a sync committee takes `2^32` bytes or more, a served bootstrap gets code 500 in SSZ. -/
-theorem apiSszOr500_bootstrapFor_of_large [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {config : Config} {store : Store preset fork}
-    {root : Root} {bootstrap : LightClientBootstrap preset fork}
-    -- The keys and the aggregate key of a sync committee take `2^32` bytes or more.
-    (large : 2 ^ 32 ≤ 48 * preset.SYNC_COMMITTEE_SIZE.toNat + 48)
-    -- The store serves a bootstrap for the root.
-    (served : bootstrapFor config store root = .ok bootstrap) :
-    -- The SSZ answer is the error with code 500.
-    (bootstrapFor config store root >>= apiSszOr500) =
-      .error (internalError "no SSZ of a value") := by
-  rw [served]
-  exact apiSszOr500_bootstrap_of_large large bootstrap
-
 end EthLib.Consensus.BeaconApi
