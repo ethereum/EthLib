@@ -2557,6 +2557,10 @@ An account changes its code when it is new or when its code hash changes; a code
 `sstoreStep_halts` proves that SSTORE never completes in a static frame, or when the current address has no account.
 In that second case the write fails and aborts the run.
 `Logic.running_eq_false_of_log_of_isStatic` proves the same for LOG0 to LOG4.
+`Logic.running_eq_false_of_tstore_of_isStatic` proves it for TSTORE, from Dencun with the one-counter meter.
+`Logic.running_eq_false_of_selfdestruct_of_isStatic`, `Logic.running_eq_false_of_create_of_isStatic` and `Logic.running_eq_false_of_callValue_of_isStatic` prove it for SELFDESTRUCT, CREATE and a CALL that sends a value, at every fork with the one-counter meter.
+`Logic.running_eq_false_of_create2_of_isStatic` proves it for CREATE2, from Constantinople with the one-counter meter.
+CALLCODE with a value may run in a static frame, by EIP-214, so no rule stops it.
 `memoryReadBytes_memoryWrite_of_disjoint` proves that a write within memory leaves a read of a disjoint range unchanged.
 `memoryReadBytes_memoryWrite_memoryWrite` proves that a read across two adjacent writes gives both values in order.
 `memoryWrite_comm_of_disjoint` proves that two writes within memory to disjoint ranges commute.

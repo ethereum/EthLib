@@ -10,7 +10,7 @@ A frame that knows a few slots of storage can create an account, and go on knowi
 
 The rules here hold from Berlin to the fork before Glamsterdam, with one counter of gas.
 
-Out of scope: a creation that runs no message or runs in a static frame.
+Out of scope: a creation that runs no message.
 
 Sources: EIP-150, EIP-684, EIP-1014, EIP-2929 and EIP-3860.
 -/
