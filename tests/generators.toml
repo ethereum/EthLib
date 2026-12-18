@@ -188,6 +188,16 @@ version = "the file at that commit, run with the Python standard library alone"
 source = "tests/cryptography/leansphincs/verify/format.md"
 imports = ["sphincs"]
 
+[generators."geas 0.3.3"]
+computes = "the geas assembler, from the sources of sys-asm at 38c6ece0 and of evm/asm in ethereum/lean-xmss at 627950c6"
+version = "geas 0.3.3, the GEAS_VERSION of both Makefiles"
+source = "https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/Makefile"
+
+[generators."xmss.py at lean-xmss 627950c6"]
+computes = "evm/xmss.py of ethereum/lean-xmss, the Python signer that test/PQRegistration.t.sol of sys-asm names for its proof"
+version = "not recorded: the test names the file and no commit; sys-asm takes its verifier from lean-xmss 627950c6"
+source = "https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/test/PQRegistration.t.sol"
+
 [generators."RFC 9380 proof of concept"]
 computes = "the Sage and Python proof of concept of the RFC 9380 authors, in cfrg/draft-irtf-cfrg-hash-to-curve"
 version = "the commit run for the RFC not recorded"
@@ -687,6 +697,14 @@ generator = "go-ethereum evm under retesteth"
 cases = ["BasicTests/genesishashestest.json"]
 generator = "not established"
 checked = "the file has no _info, and ethereum/tests 149cc9bb (2015) names no tool"
+
+[[directories."tests/execution/pq_registration"]]
+cases = ["**/*.hex"]
+generator = "geas 0.3.3"
+
+[[directories."tests/execution/pq_registration"]]
+cases = ["proof_of_possession.json"]
+generator = "xmss.py at lean-xmss 627950c6"
 
 [[directories."bindings/python/tests/pow/difficulty"]]
 cases = ["**"]

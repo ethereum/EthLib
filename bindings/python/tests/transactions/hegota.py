@@ -93,9 +93,9 @@ def signed(kind: int, fields: Sequence[Item]) -> bytes:
     return bytes([kind]) + rlp.encode([*fields, *tail])
 
 
-def run(tx: bytes, pre: bytes) -> transactions.Run:
-    """Run one transaction at Hegotá on the pre-state."""
-    return transactions.run(FORK, CHAIN_ID, tx, pre, _ENV)
+def run(tx: bytes, pre: bytes, chain_id: int = CHAIN_ID) -> transactions.Run:
+    """Run one transaction at Hegotá on the pre-state, on chain 1 unless `chain_id` says."""
+    return transactions.run(FORK, chain_id, tx, pre, _ENV)
 
 
 class AccountAfter(NamedTuple):

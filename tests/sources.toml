@@ -252,6 +252,11 @@ directories = ["tests/cryptography/leanvm_aggregate"]
 commit = "e03316dff00781c6e11a9ddaba15d3f6b63a87d5"
 directories = ["tests/cryptography/leansphincs"]
 
+# The code of the EIP-8483 contracts of hegota-devnet-1, and a proof of possession from their tests.
+[repositories."ethereum/sys-asm"]
+commit = "38c6ece09e771256d8b7d6bef545c100f5d2a792"
+directories = ["tests/execution/pq_registration"]
+
 # The gossip RPC tests build their frames from the protobuf encoding guide at this commit.
 [repositories."protocolbuffers/protocolbuffers.github.io"]
 commit = "7712b0c36f911534ef07b755900aa142efc39b9f"
