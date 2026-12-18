@@ -332,14 +332,20 @@ theorem SameCheckpoints.unrealizedFinalized {after : Store preset fork}
     (same : SameCheckpoints store after) :
     after.unrealizedFinalizedCheckpoint = store.unrealizedFinalizedCheckpoint := same.2.2.2
 
-/-- The tip pulled up to the end of its epoch lowers neither epoch, and keeps the blocks.
-
-It also keeps the clock. -/
+/-- The tip pulled up to its epoch's end lowers neither epoch, keeps blocks, states and clock. -/
 theorem computePulledUpTip_frame {root : Root} {after : Store preset fork}
+    -- Pulling up the tip at `root` succeeds with the store `after`.
     (pulled : store.computePulledUpTip config root = .ok after) :
-    store.CheckpointsAdvance after ∧ after.blocks = store.blocks ∧
+    -- The justified and the finalized checkpoints each stay or move to a greater epoch.
+    store.CheckpointsAdvance after ∧
+      -- The blocks stay.
+      after.blocks = store.blocks ∧
+      -- The block states stay.
       after.blockStates = store.blockStates ∧
-      SameClock store after ∧ ∃ state counted, store.blockStates[root]? = some state ∧
+      -- The time and the genesis time stay.
+      SameClock store after ∧
+      -- The store holds a state of the tip.
+      ∃ state counted, store.blockStates[root]? = some state ∧
         -- It runs justification and finalization on the held state of the tip.
         processJustificationAndFinalization state = .ok counted ∧ ∃ moved : Store preset fork,
           -- The result updates the unrealized checkpoints of the store.
@@ -349,8 +355,10 @@ theorem computePulledUpTip_frame {root : Root} {after : Store preset fork}
             moved = (store.updateUnrealizedCheckpoints counted.currentJustifiedCheckpoint
               counted.finalizedCheckpoint).updateCheckpoints counted.currentJustifiedCheckpoint
                 counted.finalizedCheckpoint) ∧
+          -- The four checkpoints of `after`, realized and unrealized, are those of that store.
+          SameCheckpoints moved after ∧
           -- The tip's unrealized justification becomes that result's current justified checkpoint.
-          SameCheckpoints moved after ∧ after.unrealizedJustifications =
+          after.unrealizedJustifications =
             store.unrealizedJustifications.insert root counted.currentJustifiedCheckpoint := by
   unfold computePulledUpTip at pulled
   simp only [bind_ok_iff] at pulled
@@ -1477,16 +1485,21 @@ theorem validatePayloadData_of_missing {sources : BlockSources preset fork} {roo
 
 /-- The first payload passes exactly when it follows a terminal block of proof of work. -/
 theorem validateMergeBlock_ok {powBlock : Hash32 → Option PowBlock}
-    {block : BeaconBlock preset fork} {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} :
+    {block : BeaconBlock preset fork}
+    -- The fork is from Bellatrix and before Gloas.
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} :
+    -- The check of the first payload passes exactly when the condition below holds.
     validateMergeBlock config powBlock block bellatrix = .ok () ↔
       -- With a configured terminal block hash, the epoch must reach its activation.
       if config.TERMINAL_BLOCK_HASH ≠ Vector.replicate 32 0 then
         config.TERMINAL_BLOCK_HASH_ACTIVATION_EPOCH ≤ computeEpochAtSlot preset block.slot ∧
           -- The payload must then follow that hash.
           (block.body.executionPayload bellatrix).parentHash = config.TERMINAL_BLOCK_HASH
-      -- Otherwise the node must know the parent of the payload and its own parent.
+      -- Otherwise the node must know two blocks of proof of work.
       else ∃ terminal parent,
+        -- The first is the parent of the payload.
         powBlock (block.body.executionPayload bellatrix).parentHash = some terminal ∧
+          -- The second is the parent of the first.
           powBlock terminal.parentHash = some parent ∧
           -- The first of the two must then be terminal.
           isValidTerminalPowBlock config terminal parent = true := by
@@ -2445,21 +2458,22 @@ theorem notifyPtcMessages_of_zero {checks : SignatureChecks} {gloas : .glamsterd
     store.notifyPtcMessages config checks gloas state attestations = .ok store := by
   simp [notifyPtcMessages, zero, pure, Except.pure]
 
-/-- An accepted envelope names a block whose state the store holds.
-
-The store then keeps the envelope at the root of its block.
-
-Nothing else in the store changes. -/
+/-- An accepted envelope names a block whose state the store holds, and the store keeps it. -/
 theorem onExecutionPayloadEnvelope_ok {checks : SignatureChecks}
-    {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
+    {sources : BlockSources preset fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {after : Store preset fork}
+    -- The store accepts the envelope `signed` and becomes `after`.
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
+    -- The store holds a state of the block that the envelope names.
     ∃ state, store.blockStates[signed.message.beaconBlockRoot]? = some state ∧
       -- The data of the payload is available against the bid in that state.
       validatePayloadData config sources signed.message.beaconBlockRoot
         (state.latestExecutionPayloadBid gloas) = .ok () ∧
       -- The envelope passes its checks against that state.
       verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed = .ok () ∧
+      -- The store keeps the envelope at the root of its block, and nothing else changes.
       after = { store with payloads := fun _ =>
         (store.payloads gloas).insert signed.message.beaconBlockRoot signed.message } := by
   unfold onExecutionPayloadEnvelope at accepted

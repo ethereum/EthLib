@@ -162,31 +162,38 @@ theorem getShufflingDependentRoot_eq_of_isAncestor {root common : Root} {epoch :
     cases store.getAncestor ⟨common, .pending⟩ dependentSlot <;>
     simp_all [Functor.map, Except.map]
 
-/-- A new timely block takes the boost when no block holds it and the head suits it.
-
-The head of the store and the parent of the block have one dependent root for the epoch.
-
-It is timely when the clock is in its slot, before the attestations are due.
-
-The store must hold its parent, at an earlier slot, and not the block itself. -/
+/-- A new timely block takes the boost when no block holds it and the head suits it. -/
 theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
     {head : ForkChoiceNode} {parent : BeaconBlock preset fork} {time due : UInt64}
     {dependent : Root}
+    -- No block holds the boost: the boost root is the zero root.
     (unboosted : store.proposerBoostRoot = Vector.replicate 32 0)
+    -- The current slot of the store is the slot of the block.
     (current : store.getCurrentSlot config = .ok signed.message.slot)
+    -- The time into that slot is `time`.
     (into : store.getTimeIntoSlotMs config = .ok time)
-    (dueOk : getAttestationDueMs config fork = .ok due) (early : time < due)
+    -- The attestation deadline is `due` into the slot.
+    (dueOk : getAttestationDueMs config fork = .ok due)
+    -- The block is timely: the time into the slot is before the deadline.
+    (early : time < due)
+    -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head)
-    -- The head and the parent have one dependent root for the epoch of the slot.
+    -- The head has the dependent root `dependent` for the epoch of the slot.
     (headDependent : store.getShufflingDependentRoot head.root
       (computeEpochAtSlot preset signed.message.slot) = .ok dependent)
+    -- The parent of the block has the same dependent root for that epoch.
     (parentDependent : store.getShufflingDependentRoot signed.message.parentRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependent)
+    -- The store does not hold the block itself.
     (fresh : store.blocks[blockRoot]? = none)
+    -- The store holds the parent of the block.
     (parentFound : store.blocks[signed.message.parentRoot]? = some parent)
+    -- The parent is at an earlier slot than the block.
     (lower : parent.slot < signed.message.slot)
+    -- Adding the block under the root `blockRoot` gives the store `after`.
     (added : store.addBlock config checks sources signed blockRoot = .ok after) :
+    -- The new store boosts the block.
     after.proposerBoostRoot = blockRoot := by
   obtain ⟨⟨_, -, read, readOk, _, -, _, _, rfl, recorded, record, _, boost, added⟩⟩ :=
     addBlock_run added
@@ -613,8 +620,10 @@ private theorem Execution.clock_of_le
 /-- A store boosts a block that it took before the deadline, for the rest of the slot. -/
 theorem Execution.proposerBoostRoot_of_held
     (e : Execution (forkChoice config checks sources signed sends) J) {u : ν} {k n : ℕ}
-    -- The event `n` is no earlier than `k`, and up to `k` each parent is at an earlier slot.
-    (later : k ≤ n) (lower : ∀ m ≤ k, ((e.world m).state u).ParentsBelow) {root : Root}
+    -- The event `n` is no earlier than `k`.
+    (later : k ≤ n)
+    -- Up to `k`, each parent that the store holds is at an earlier slot than its child.
+    (lower : ∀ m ≤ k, ((e.world m).state u).ParentsBelow) {root : Root}
     -- The root of the block is not zero.
     (nonzero : root ≠ Vector.replicate 32 0) {block : BeaconBlock preset fork}
     -- The store at the start does not hold the block.
@@ -625,8 +634,10 @@ theorem Execution.proposerBoostRoot_of_held
     (current : ((e.world k).state u).getCurrentSlot config = .ok block.slot)
     -- The time into the slot there is `elapsed`.
     (into : ((e.world k).state u).getTimeIntoSlotMs config = .ok elapsed)
+    -- The attestation deadline is `due` into the slot.
+    (dueOk : getAttestationDueMs config fork = .ok due)
     -- That time is before the attestation deadline `due`.
-    (dueOk : getAttestationDueMs config fork = .ok due) (early : elapsed < due)
+    (early : elapsed < due)
     -- At each event up to `k` where the store does not hold the block yet:
     (headed : ∀ m ≤ k, ((e.world m).state u).blocks[root]? = none →
       -- It holds the parent there.
@@ -1004,8 +1015,10 @@ private theorem onBlock_finalized_of_zero {signed : SignedBeaconBlock preset for
     (new : ¬ store.blocks.contains blockRoot)
     -- The checks on the block pass and give the state `state`.
     (valid : store.validateOnBlock config checks sources signed blockRoot = .ok state)
-    -- The store and that state both finalize epoch zero.
-    (zero : store.finalizedCheckpoint.epoch = 0) (stateZero : state.finalizedCheckpoint.epoch = 0)
+    -- The store finalizes epoch zero.
+    (zero : store.finalizedCheckpoint.epoch = 0)
+    -- That state finalizes epoch zero too.
+    (stateZero : state.finalizedCheckpoint.epoch = 0)
     -- Justification and finalization leave that state as it is.
     (pulled : processJustificationAndFinalization state = .ok state)
     -- The block handler accepts the block and gives the store `after`.
@@ -1063,8 +1076,10 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
     {sources : BlockSources preset fork} (assignment : Assignment preset)
     -- The store starts from an anchor.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
-    -- The block and the state of the anchor sit at slot zero.
-    (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
+    -- The state of the anchor sits at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The block of the anchor sits at slot zero.
+    (blockZero : anchorBlock.slot = 0)
     -- The fork is before Bellatrix.
     (before : fork < .bellatrix) {signed : SignedBeaconBlock preset fork}
     -- The block is at slot one.
@@ -1083,15 +1098,21 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
     (noAttestations : signed.message.body.attestations.data = #[])
     -- The block carries no attester slashing.
     (noSlashings : signed.message.body.attesterSlashings.data = #[])
-    -- A slot lasts a positive time, and slot one does not start an epoch.
-    (slots : 0 < config.SLOT_DURATION_MS) (epochs : 1 < preset.SLOTS_PER_EPOCH) {due : UInt64}
-    -- The attestation deadline is `due` into the slot, and the delay `Δ` is positive.
-    (dueOk : getAttestationDueMs config fork = .ok due) {Δ : ℕ} (positive : 0 < Δ) {L : ℕ}
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Slot one does not start an epoch.
+    (epochs : 1 < preset.SLOTS_PER_EPOCH) {due : UInt64}
+    -- The attestation deadline is `due` into the slot.
+    (dueOk : getAttestationDueMs config fork = .ok due) {Δ : ℕ}
+    -- The delay `Δ` is positive.
+    (positive : 0 < Δ) {L : ℕ}
     -- The time `L` is at or after the start of slot one.
     (early : store.genesisTimeMs.toNat + config.SLOT_DURATION_MS.toNat ≤ L)
-    -- It is before the end of slot one, and it fits in 64 bits.
+    -- It is before the end of slot one.
     (late : L < store.genesisTimeMs.toNat + config.SLOT_DURATION_MS.toNat +
-      config.SLOT_DURATION_MS.toNat) (fitsL : L < 2 ^ 64) :
+      config.SLOT_DURATION_MS.toNat)
+    -- It fits in 64 bits.
+    (fitsL : L < 2 ^ 64) :
     -- An execution of honest fork choice, whose only validator is the proposer.
     ∃ e : Execution (honestForkChoice config .acceptAll sources anchorState anchorBlock
         assignment store.genesisTimeMs) {signed.message.proposerIndex},
@@ -1557,20 +1578,16 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
   · rw [stateSix, show (e.world 6).view v = {.block signed} by rw [worldSix]; simp, ← caughtTime]
     exact upToDate_known caughtSlot rooted caughtContains noAttestations noSlashings
 
-/-- Honest validators that propose have an execution, where a store names its validator.
-
-The witness covers one validator, one slot and the forks before Bellatrix.
-
-The facts on roots and on the state transition are hypotheses on given values.
-
-They are not computed here, since that computation is too large for the kernel. -/
+/-- Honest validators that propose have an execution, where a store names its validator. -/
 theorem exists_proposes_execution {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     {sources : BlockSources preset fork} (assignment : Assignment preset)
     -- The store starts from an anchor.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
-    -- The block and the state of the anchor sit at slot zero.
-    (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
+    -- The state of the anchor sits at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The block of the anchor sits at slot zero.
+    (blockZero : anchorBlock.slot = 0)
     -- The fork is before Bellatrix.
     (before : fork < .bellatrix) {signed : SignedBeaconBlock preset fork}
     -- The block is at slot one.
@@ -1579,24 +1596,35 @@ theorem exists_proposes_execution {anchorState : BeaconState preset fork}
     (onAnchor : SszType.hashTreeRoot anchorBlock = .ok signed.message.parentRoot)
     -- The anchor block does not name its own root as its parent.
     (parent : anchorBlock.parentRoot ≠ signed.message.parentRoot) {root : Root}
-    -- The root of the block is not that of the anchor block.
+    -- The block has the root `root`.
     (rooted : SszType.hashTreeRoot signed.message = .ok root)
+    -- That root is not the root of the anchor block.
     (fresh : root ≠ signed.message.parentRoot) {post : BeaconState preset fork}
     -- The state transition accepts the block on the anchor state, with its state root.
-    (transition : stateTransition config .acceptAll sources.engine anchorState signed = .ok post)
+    (transition :
+      -- The facts on roots and on this transition are assumed, being too large for the kernel.
+      stateTransition config .acceptAll sources.engine anchorState signed = .ok post)
     -- The block carries no vote.
     (noAttestations : signed.message.body.attestations.data = #[])
+    -- The block carries no attester slashing.
     (noSlashings : signed.message.body.attesterSlashings.data = #[])
-    -- A slot lasts a positive time, and slot one does not start an epoch.
-    (slots : 0 < config.SLOT_DURATION_MS) (epochs : 1 < preset.SLOTS_PER_EPOCH)
-    -- The start of slot one fits in 64 bits, and so does the attestation deadline.
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Slot one does not start an epoch.
+    (epochs : 1 < preset.SLOTS_PER_EPOCH)
+    -- The start of slot one fits in 64 bits.
     (fits : store.genesisTimeMs.toNat + config.SLOT_DURATION_MS.toNat < 2 ^ 64) {due : UInt64}
-    (dueOk : getAttestationDueMs config fork = .ok due) {Δ : ℕ} (positive : 0 < Δ) :
+    -- The attestation deadline is `due` into the slot.
+    (dueOk : getAttestationDueMs config fork = .ok due) {Δ : ℕ}
+    -- The delay `Δ` is positive.
+    (positive : 0 < Δ) :
     -- Signature checks accept every signature, as the consensus test vectors with placeholders do.
     ∃ e : Execution (honestForkChoice config .acceptAll sources anchorState anchorBlock
         assignment store.genesisTimeMs) {signed.message.proposerIndex},
       -- The execution starts at the time of the anchor.
-      e.startTime = store.timeMs.toNat ∧ e.start = (fun _ => store) ∧
+      e.startTime = store.timeMs.toNat ∧
+      -- Every store starts as the anchor store.
+      e.start = (fun _ => store) ∧
       -- The proposer sends the block at the start of slot one.
       e.events 2 = .send signed.message.proposerIndex (.block signed) ∧
       -- Its store then names it as the proposer of slot one.
@@ -1606,9 +1634,9 @@ theorem exists_proposes_execution {anchorState : BeaconState preset fork}
       ProposalAt e signed.message.proposerIndex 1
         (store.genesisTimeMs.toNat + config.SLOT_DURATION_MS.toNat) 2 signed ∧
       -- The validator does its duty to propose in slot one.
-      --
+      Proposes 1 2 e ∧
       -- The execution is synchronous for every positive delay.
-      Proposes 1 2 e ∧ e.Synchronous Δ ∧
+      e.Synchronous Δ ∧
       -- The store of the validator stays reachable from the anchor.
       ∀ n, Store.Reachable config anchorState anchorBlock
         ((e.world n).state signed.message.proposerIndex) := by
@@ -1624,8 +1652,10 @@ theorem exists_synchronous_receiver_execution {anchorState : BeaconState preset 
     {sources : BlockSources preset fork} (assignment : Assignment preset)
     -- The store starts from an anchor.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
-    -- The block and the state of the anchor sit at slot zero.
-    (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
+    -- The state of the anchor sits at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The block of the anchor sits at slot zero.
+    (blockZero : anchorBlock.slot = 0)
     -- The anchor state has finalized nothing after epoch zero.
     (finalizedZero : anchorState.finalizedCheckpoint.epoch = 0)
     -- The fork is before Bellatrix.
@@ -1646,16 +1676,20 @@ theorem exists_synchronous_receiver_execution {anchorState : BeaconState preset 
     (noAttestations : signed.message.body.attestations.data = #[])
     -- The block carries no attester slashing.
     (noSlashings : signed.message.body.attesterSlashings.data = #[])
-    -- A slot lasts a positive time, and slot one does not start an epoch.
-    (slots : 0 < config.SLOT_DURATION_MS) (epochs : 1 < preset.SLOTS_PER_EPOCH)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Slot one does not start an epoch.
+    (epochs : 1 < preset.SLOTS_PER_EPOCH)
     -- The attestation deadline is `due` into the slot.
     {due : UInt64} (dueOk : getAttestationDueMs config fork = .ok due)
     -- The deadline of slot one fits in 64 bits.
     (fits : store.genesisTimeMs.toNat + config.SLOT_DURATION_MS.toNat + due.toNat < 2 ^ 64)
     -- The delay `Δ` is positive.
     {Δ : ℕ} (positive : 0 < Δ)
-    -- The delay is shorter than the deadline, which falls inside the slot.
-    (fast : Δ < due.toNat) (inSlot : due < config.SLOT_DURATION_MS) :
+    -- The delay is shorter than the deadline.
+    (fast : Δ < due.toNat)
+    -- The deadline falls inside the slot.
+    (inSlot : due < config.SLOT_DURATION_MS) :
     -- An execution whose only validator is the proposer, as a receiver of a timely honest block.
     ∃ e : Execution (honestForkChoice config .acceptAll sources anchorState anchorBlock
         assignment store.genesisTimeMs) {signed.message.proposerIndex},

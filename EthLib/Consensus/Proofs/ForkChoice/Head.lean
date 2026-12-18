@@ -485,7 +485,10 @@ private theorem filterM_entries_isEmpty_iff {β ε : Type} {test : Root × β �
     exact ⟨fun same => ⟨all, by rw [same]⟩, fun ⟨_, same⟩ => Bool.eq_iff_iff.mpr same.symm⟩
 
 /-- Whether the boost applies, from Gloas, on the blocks of the store and their timeliness. -/
-theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool} (gloas : .glamsterdam ≤ fork) :
+theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) :
+    -- The check of the boost succeeds with `apply` exactly when one of the cases below holds.
     store.shouldApplyProposerBoost config gloas = .ok apply ↔
       -- Without a boosted block it does not apply.
       store.proposerBoostRoot = Vector.replicate 32 0 ∧ apply = false ∨
@@ -501,19 +504,17 @@ theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool} (gloas : .glamsterdam 
             (store.isHeadWeak config block.parentRoot = .ok false ∧ apply = true ∨
               store.isHeadWeak config block.parentRoot = .ok true ∧
                 -- After a weak parent, every block of the store must have its timeliness.
-                --
-                -- That timeliness is the one for the payload committee.
                 (∀ (root : Root) (other : BeaconBlock preset fork),
                   store.blocks[root]? = some other →
+                  -- That timeliness is the one for the payload committee.
                   ∃ timely, (store.ptcTimeliness gloas)[root]? = some timely ∧
                     -- A timely block of the parent's proposer must not be in the last slot either.
                     (timely = true → other.proposerIndex = parent.proposerIndex →
                       other.slot.toNat + 1 < 2 ^ 64)) ∧
-                -- Take each timely block of the parent's proposer in the slot before.
-                --
-                -- The boost then applies exactly when each such block is the parent itself.
+                -- The boost then applies exactly when each block taken below is the parent itself.
                 (apply = true ↔ ∀ (root : Root) (other : BeaconBlock preset fork),
                   store.blocks[root]? = some other →
+                  -- Take each timely block of the parent's proposer in the slot before.
                   (store.ptcTimeliness gloas)[root]? = some true →
                   other.proposerIndex = parent.proposerIndex →
                   other.slot.toNat + 1 = block.slot.toNat → root = block.parentRoot))) := by
@@ -983,22 +984,23 @@ theorem isPreviousSlotPayloadDecision_eq_false {node : ForkChoiceNode}
       exact differ (by rw [← nextNat, same])
     simp [ne]
 
-/-- A head with a viable node besides the justified block's pending node read the justified state.
-
-This holds at every fork.
-
-It gives a receiver's justified state without assuming the read. -/
+/-- At every fork, a head with a viable node besides the justified one read the justified state. -/
 theorem checkpointState_justified_of_getHead
     {nodes : List ForkChoiceNode} {head node : ForkChoiceNode}
+    -- The filtered tree of the store is `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
-    (found : store.getHead config = .ok head) (member : node ∈ nodes)
-    -- From Gloas the node may be a payload node of the justified block.
+    -- The head of the store is `head`.
+    (found : store.getHead config = .ok head)
+    -- The node `node` is in that tree.
+    (member : node ∈ nodes)
+    -- It is not the justified block's pending node; from Gloas it may be one of its payload nodes.
     (other : node ≠ ⟨store.justifiedCheckpoint.root, .pending⟩)
     -- From Gloas the justified block must be older than the previous slot.
     (justifiedEarly : .glamsterdam ≤ fork → ∃ current justifiedBlock,
       store.getCurrentSlot config = .ok current ∧
       store.blocks[store.justifiedCheckpoint.root]? = some justifiedBlock ∧
       justifiedBlock.slot.toNat + 1 < current.toNat) :
+    -- The store reads the state of the justified checkpoint, so a receiver need not assume it.
     ∃ state, store.checkpointState store.justifiedCheckpoint = .ok state := by
   have walk : store.filterNodeTree config ⟨store.justifiedCheckpoint.root, .pending⟩ =
       .ok nodes := tree
@@ -1336,8 +1338,10 @@ theorem heaviestChild_of_previousSlot
     (current : store.getCurrentSlot config = .ok next)
     -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
-    -- The empty and the full node of the block are both among the viable nodes.
-    (emptyIn : ⟨root, .empty⟩ ∈ nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
+    -- The empty node of the block is among the nodes `nodes`.
+    (emptyIn : ⟨root, .empty⟩ ∈ nodes)
+    -- The full node of the block is among the nodes `nodes`.
+    (fullIn : ⟨root, .full⟩ ∈ nodes)
     -- The flag `extend` says whether to extend the payload of the block.
     (extendOk : store.shouldExtendPayload config gloas root = .ok extend) :
     -- The heaviest child of the pending node is the full node when `extend` holds, else the empty.

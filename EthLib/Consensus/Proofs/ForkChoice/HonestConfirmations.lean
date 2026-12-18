@@ -123,9 +123,7 @@ theorem ConfirmingMoves.fcr_eq_or {time : ℕ} {view : Set (Message preset fork)
   | confirms start fresh genesis upToDate current confirmed =>
     exact .inr ⟨_, start, fresh, genesis, upToDate, current, rfl, ⟨_, confirmed⟩, rfl⟩
 
-/-- A property of the state of each honest validator holds along an execution of the protocol.
-
-Its case of a run gives the result of the run, which another theorem splits into four cases. -/
+/-- A property of the state of each honest validator holds along an execution of the protocol. -/
 theorem Execution.confirmingInduction {J : Set ValidatorIndex}
     (e : Execution (honestConfirming config checks sources genesisTimeMs anchorState anchorBlock
       assignment) J) {I : ValidatorIndex → ConfirmingState preset fork → Prop}
@@ -139,8 +137,11 @@ theorem Execution.confirmingInduction {J : Set ValidatorIndex}
       IsSlotStart config genesisTimeMs slot time → (∀ last, s.lastSlot = some last → last < slot) →
       s.store.genesisTimeMs = genesisTimeMs → UpToDate config checks sources time view s.store →
       s.store.getCurrentSlot config = .ok slot →
+      -- If the run returns `fcr`, split in four cases elsewhere, the property holds after it.
       s.store.onFastConfirmation config optimistic s.fcr = .ok fcr → I v ⟨s.store, fcr, some slot⟩)
-    (n : ℕ) : ∀ v ∈ J, I v ((e.world n).state v) :=
+    (n : ℕ) :
+    -- At every event, the property holds of the state of each honest validator.
+    ∀ v ∈ J, I v ((e.world n).state v) :=
   e.state_induction start (fun v honest time view s _ holds moved => by
     cases moved with
     | handles handled => exact handles v honest time view s _ holds handled
@@ -517,34 +518,51 @@ private theorem VoteAt.transfer
   obtain ⟨sends, atTime, genesis, upToDate, honestData, reads, alone⟩ := vote
   refine ⟨event.trans sends, ?_, ?_, ?_, ?_, ?_, alone⟩ <;> rw [world] <;> assumption
 
-/-- Honest validators that vote and run the rule have an execution, with one honest validator.
-
-The hypotheses are those of the execution where the validator only votes. -/
+/-- Honest validators that vote and run the rule have an execution, with one honest validator. -/
 theorem exists_votes_and_confirmations_execution {store : Store preset fork}
+    -- As in the execution where the validator only votes, the store starts from an anchor.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
-    (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
+    -- The state of the anchor sits at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The block of the anchor sits at slot zero.
+    (blockZero : anchorBlock.slot = 0)
+    -- The fork is before Electra.
     (before : fork < .pectra)
+    -- The anchor block does not name its own root as its parent.
     (parent : ∀ root, SszType.hashTreeRoot anchorBlock = .ok root → anchorBlock.parentRoot ≠ root)
     {committee : Array ValidatorIndex}
+    -- The committee is the first committee of slot zero, in the anchor state.
     (committeeOk : getBeaconCommittee anchorState 0 0 = .ok committee) {v : ValidatorIndex}
-    (first : committee[0]? = some v) (small : committee.size ≤ maxAttesters preset fork)
+    -- The validator `v` holds the first seat of that committee.
+    (first : committee[0]? = some v)
+    -- That committee fits in the bits of an attestation.
+    (small : committee.size ≤ maxAttesters preset fork)
+    -- The slot duration is positive.
     (slots : 0 < config.SLOT_DURATION_MS) {due : UInt64}
-    (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
-    (fits : store.genesisTimeMs.toNat + due.toNat < 2 ^ 64) {Δ : ℕ} (positive : 0 < Δ) :
+    -- The attestation deadline is `due` milliseconds into a slot.
+    (dueOk : getAttestationDueMs config fork = .ok due)
+    -- That deadline falls inside the slot.
+    (inSlot : due < config.SLOT_DURATION_MS)
+    -- The deadline of slot zero fits in 64 bits.
+    (fits : store.genesisTimeMs.toNat + due.toNat < 2 ^ 64) {Δ : ℕ}
+    -- The delay `Δ` is positive.
+    (positive : 0 < Δ) :
+    -- Signature checks accept every signature, as the consensus test vectors with placeholders do.
     ∃ e : Execution (honestConfirming config .acceptAll sources store.genesisTimeMs anchorState
+        -- The assignment puts the only honest validator `v` in that committee, at slot zero only.
         anchorBlock (Assignment.single v 0 0)) {v},
+      -- The execution starts at the time of the anchor.
       e.startTime = store.timeMs.toNat ∧
+      -- Every validator starts with the anchor store, the rule's store from it, and no last run.
       e.start = (fun _ => ⟨store, getFastConfirmationStore store, none⟩) ∧
-      -- The store of the rule of the validator starts from the finalized checkpoint.
-      --
-      -- That checkpoint is the one of its store of the fork choice.
+      -- The store of the rule starts from the finalized checkpoint of the fork-choice store.
       (∀ u, (e.start u).Initial) ∧
       -- The validator does its duty to vote.
-      --
+      Votes 0 e.toForkChoice ∧
       -- It does its duty to run the rule for the set of only slot zero.
-      --
+      Confirms {0} 0 e ∧
       -- The execution is synchronous for every positive delay.
-      Votes 0 e.toForkChoice ∧ Confirms {0} 0 e ∧ e.Synchronous Δ ∧
+      e.Synchronous Δ ∧
       -- The store of the fork choice of the validator stays reachable from the anchor.
       ∀ n, Store.Reachable config anchorState anchorBlock ((e.world n).state v).store := by
   obtain ⟨e₀, startTime₀, start₀, -, votes₀, ⟨-, unbounded₀, deliver₀⟩, reachable₀⟩ :=
