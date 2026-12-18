@@ -111,8 +111,8 @@ def forkTimeOf (config : ChainConfig) (fork : Fork) : Option Nat :=
 
 /-- The blob schedule that a configuration keeps for a fork, if it keeps one. -/
 def blobScheduleOf (config : ChainConfig) (fork : Fork) : Option BlobSchedule :=
-  config.blobSchedules.findSome? fun (owner, _, blobSchedule) =>
-    if owner = some fork then some blobSchedule else none
+  config.blobSchedules.findSome? fun entry =>
+    if entry.fork = some fork then some entry.blobSchedule else none
 
 /-- The time and the blob schedule of one fork, from the file and the base. -/
 def readFork (base : ChainConfig) (j blobScheduleObject : Json) (fork : Fork) (name : String) :
@@ -173,7 +173,8 @@ def read (base : ChainConfig) (j : Json) : Except Error ChainConfig := do
     -- A file without one gives that fork the blob schedule before it.
     blobSchedules := forks.filterMap fun (fork, time, blobSchedule) =>
       match time, blobSchedule with
-      | some time, some blobSchedule => some (some fork, .time time, blobSchedule)
+      | some time, some blobSchedule =>
+        some { fork := some fork, activation := .time time, blobSchedule }
       | _, _ => none }
   -- The forks of the result must activate in the order of the timeline.
   unless decide config.Ordered do throw .forksNotOrdered
@@ -214,10 +215,10 @@ def Writable (config : ChainConfig) : Prop :=
     fork ∈ forkNames.map Prod.fst ∧ time < ACTIVATION_BOUND) ∧
   -- Each blob schedule belongs to a fork, in the order of the forks.
   config.blobSchedules.Pairwise (fun earlier later =>
-    ∀ fork fork', earlier.1 = some fork → later.1 = some fork' → fork < fork') ∧
+    ∀ fork fork', earlier.fork = some fork → later.fork = some fork' → fork < fork') ∧
   -- Each belongs to a fork from Dencun on, and activates with it, by time.
-  (∀ owner activation blobSchedule, (owner, activation, blobSchedule) ∈ config.blobSchedules →
-    ∃ fork time, owner = some fork ∧ .dencun ≤ fork ∧ activation = .time time ∧
+  (∀ entry ∈ config.blobSchedules,
+    ∃ fork time, entry.fork = some fork ∧ .dencun ≤ fork ∧ entry.activation = .time time ∧
       (fork, Activation.time time) ∈ config.activations)
 
 end EthLib.Base.ChainConfig.File

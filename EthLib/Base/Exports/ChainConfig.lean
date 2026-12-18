@@ -89,7 +89,7 @@ def activationOfJson (j : Json) : Result (Fork × Activation) := do
 A fork name in front gives the fork that the blob schedule belongs to.
 
 The three numbers must meet the bounds of a blob schedule, so target and maximum stay in 64 bits. -/
-def blobScheduleOfJson (j : Json) : Result (Option Fork × Activation × BlobSchedule) := do
+def blobScheduleOfJson (j : Json) : Result BlobScheduleActivation := do
   let (fork, kind, n, target, max, fraction) ← match j with
     | .arr #[.str kind, n, target, max, fraction] => pure (none, kind, n, target, max, fraction)
     | .arr #[.str name, .str kind, n, target, max, fraction] =>
@@ -103,7 +103,7 @@ def blobScheduleOfJson (j : Json) : Result (Option Fork × Activation × BlobSch
   let blobSchedule ← match BlobSchedule.ofNat target max fraction with
     | .ok blobSchedule => pure blobSchedule
     | .error reason => rejectArgument none s!"a blob schedule breaks a bound: {reprStr reason}"
-  return (fork, ← activationOf kind n, blobSchedule)
+  return { fork, activation := ← activationOf kind n, blobSchedule }
 
 /-- The deposit contract address of a configuration: `0x` and forty hex digits. -/
 def depositContractOfJson (j : Json) : Result Address := do
@@ -171,10 +171,11 @@ def configJsonOf (config : ChainConfig) : Json :=
     ("activations", .arr (config.activations.map fun (fork, a) =>
       Json.arr (.str fork.name :: activationJson a).toArray).toArray),
     -- Each blob schedule is its fork's name if it has one, its activation and its three numbers.
-    ("blobSchedules", .arr (config.blobSchedules.map fun (fork, a, s) =>
-      Json.arr ((fork.map fun f => Json.str f.name).toList ++ activationJson a ++
-        [Lean.toJson s.target.toNat, Lean.toJson s.max.toNat,
-          Lean.toJson s.baseFeeUpdateFraction]).toArray).toArray)]
+    ("blobSchedules", .arr (config.blobSchedules.map fun entry =>
+      Json.arr ((entry.fork.map fun f => Json.str f.name).toList ++
+        activationJson entry.activation ++
+        [Lean.toJson entry.blobSchedule.target.toNat, Lean.toJson entry.blobSchedule.max.toNat,
+          Lean.toJson entry.blobSchedule.baseFeeUpdateFraction]).toArray).toArray)]
 
 /-- The configuration of a chain that EthLib holds, as a `dict`. -/
 def chainConfigValue (name : String) : Result PyValue := do

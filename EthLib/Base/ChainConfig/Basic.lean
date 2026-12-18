@@ -15,6 +15,16 @@ The configuration of an execution chain, and the fork and blob schedule active a
 
 namespace EthLib.Base
 
+/-- A blob schedule of a chain, with its activation and the fork that it belongs to, if any. -/
+structure BlobScheduleActivation where
+  /-- The fork of the blob schedule, as EIP-7840 keys it, if any. -/
+  fork : Option Fork
+  /-- When the blob schedule takes effect. -/
+  activation : Activation
+  /-- The blob schedule itself. -/
+  blobSchedule : BlobSchedule
+  deriving DecidableEq, Repr
+
 /-- The configuration of an execution chain. -/
 structure ChainConfig where
   /-- The 64-bit chain ID that a transaction signs, from EIP-155. -/
@@ -31,7 +41,7 @@ structure ChainConfig where
 
   [eip-7840]: https://eips.ethereum.org/EIPS/eip-7840#specification
   [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration -/
-  blobSchedules : List (Option Fork × Activation × BlobSchedule) := []
+  blobSchedules : List BlobScheduleActivation := []
   deriving DecidableEq, Repr
 
 namespace ChainConfig
@@ -46,7 +56,7 @@ def Ordered (config : ChainConfig) : Prop :=
   -- So Petersburg never activates before Constantinople, a case that EIP-1716 sets apart.
   config.activations.Pairwise (fun x y => x.1 < y.1 ∧ x.2 ≤ y.2) ∧
     -- Each blob schedule activates no earlier than the previous ones.
-    config.blobSchedules.Pairwise fun x y => x.2.1 ≤ y.2.1
+    config.blobSchedules.Pairwise fun x y => x.activation ≤ y.activation
 
 instance (config : ChainConfig) : Decidable config.Ordered :=
   inferInstanceAs (Decidable (List.Pairwise _ _ ∧ List.Pairwise _ _))
@@ -80,8 +90,8 @@ def activeFork (config : ChainConfig) (number timestamp : Nat) : Option Fork :=
 Without one, the block's fork uses the blob schedule of its EIPs. -/
 def blobScheduleAt (config : ChainConfig) (number timestamp : Nat) : Option BlobSchedule :=
   -- Search from the end, so of two blob schedules at one block the later one holds.
-  (config.blobSchedules.reverse.find? fun entry => entry.2.1.reached number timestamp).map
-    (·.2.2)
+  (config.blobSchedules.reverse.find? fun entry => entry.activation.reached number timestamp).map
+    (·.blobSchedule)
 
 end ChainConfig
 

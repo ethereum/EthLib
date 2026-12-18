@@ -132,10 +132,10 @@ Each is four integers: activation time, target, maximum and update fraction.
 
 The header check needs no fork for a blob schedule, so none carries one. -/
 def blobSchedulesOf (entries : List (Nat × Nat × Nat × Nat)) :
-    Result (List (Option Fork × Activation × BlobSchedule)) :=
+    Result (List BlobScheduleActivation) :=
   entries.mapM fun (time, target, max, fraction) =>
     match BlobSchedule.ofNat target max fraction with
-    | .ok blobSchedule => pure (none, .time time, blobSchedule)
+    | .ok blobSchedule => pure { fork := none, activation := .time time, blobSchedule }
     -- No error code covers a blob schedule of the binding, so its code is 0.
     | .error reason => rejectArgument none s!"a blob schedule breaks a bound: {reprStr reason}"
 
