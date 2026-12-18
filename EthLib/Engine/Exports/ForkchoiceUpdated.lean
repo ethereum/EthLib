@@ -107,8 +107,8 @@ def forkchoiceUpdatedOf (args : PyValue × PyValue × PyValue × Nat × PyValue)
   -- Step 8: valid attributes on an applied valid head start a build, named by its ID.
   --
   -- The payload ID is that of the build, from the head and the attributes, and else `null`.
-  let (status, id) := forkchoiceUpdatedResponse result
-  return .ofJson (forkchoiceUpdatedResponseJson status none id)
+  let response := forkchoiceUpdatedResponse result
+  return .ofJson (forkchoiceUpdatedResponseJson response.payloadStatus none response.payloadId)
 
 /-- A forkchoice response read from its JSON: the status name, the hash, the error, the ID.
 

@@ -59,7 +59,8 @@ def nodeCall (setup : TrustedSetup) (node : Node) (request : Json) : Result (Jso
   -- From version 4 the node also adopts the custody columns of the update.
   if let some version := forkchoiceUpdatedVersion method then
     let (answer, next) := node.forkchoiceUpdatedCustodyStep exportBuilder version params
-    let answer := answer.map fun (status, id) => forkchoiceUpdatedResponseJson status none id
+    let answer := answer.map fun response =>
+      forkchoiceUpdatedResponseJson response.payloadStatus none response.payloadId
     return (responseJson answer, next)
   if let some version := getPayloadVersion method then
     let answer ← match getPayloadParams params with

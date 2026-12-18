@@ -5215,6 +5215,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the update, the call and the response of `engine_forkchoiceUpdated` are named structures instead of tuples ([#6774](https://github.com/ethereum/EthLib/pull/6774)).
+  The definitions compute the same values, the lemmas state the same facts with the structures, and no Python name changes.
+  - `forkchoiceUpdated` returns `ForkchoiceUpdate`, with fields `payloadStatus` and `head` (`Engine/ForkchoiceUpdated.lean`).
+  - `forkchoiceUpdatedCall` returns `ForkchoiceUpdatedAnswer`, with fields `payloadStatus`, `head` and `payloadAttributes` (`Engine/ForkchoiceUpdated.lean`).
+  - `forkchoiceUpdatedResponse`, `Node.forkchoiceUpdatedOnValidatedHead`, `Node.forkchoiceUpdatedStep`, `Node.forkchoiceUpdatedBuildStep` and `Node.forkchoiceUpdatedCustodyStep` answer `ForkchoiceUpdatedResponse`, with fields `payloadStatus` and `payloadId` (`Engine/ForkchoiceUpdated.lean`, `Engine/Node.lean`).
 - In Lean, `readPayloadHeader` returns `PayloadHeader`, with fields `declaredLength`, `maxCompressedLength` and `afterPrefix`, in place of `UInt64 × UInt64 × List UInt8` (`Networking/ReqResp/Encoding.lean`, [#6773](https://github.com/ethereum/EthLib/pull/6773)).
   The decoders read the same bytes, `readPayloadHeader_eq_ok_iff` states the same fact with the structure, and no Python name changes.
 - In Lean, the four parts of the expected withdrawals return a named structure instead of a triple ([#6772](https://github.com/ethereum/EthLib/pull/6772)).
