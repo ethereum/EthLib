@@ -25,8 +25,9 @@ structure BodyObserver (M N : Type → Type) (fork : Fork) where
   observeSystemCall : TransactionObserver M fork
   /-- What it sees of each event of the frames of a transaction, where an error stops it. -/
   observeTransaction : TransactionObserver M fork
-  /-- How the run of a frame, in the monad `M`, runs in the body, in the monad `N`. -/
-  -- The body fails as this specification does when it maps an error `e` to `.aborted e`.
+  /-- How a run in the monad `M`, of a frame or of a read of the state, runs in the body, in `N`.
+
+  This specification aborts the block on each error of such a run, with that error as its cause. -/
   abort : {α : Type} → M α → N α
   /-- What it does with each transaction once it has run, before its writes join the block. -/
   onTransaction : (transactionIndex : Nat) → (included : Included) → (tx : Transaction) →
