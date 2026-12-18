@@ -52,7 +52,7 @@ def nodeCall (setup : TrustedSetup) (node : Node) (request : Json) : Result (Jso
   -- The methods are `engine_newPayload`, `engine_forkchoiceUpdated` and `engine_getPayload`.
   if let some version := newPayloadVersion method then
     let (answer, next) := node.newPayloadStep version params
-    let answer := answer.map fun (status, reason) => statusJson status reason
+    let answer := answer.map fun result => statusJson result.payloadStatus result.reason
     return (responseJson answer, next)
   -- An update that starts a build stores it, and a request for its ID returns it.
   --

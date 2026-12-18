@@ -55,7 +55,8 @@ def newPayloadRoutesOf (args : PyValue × String × String × ByteArray) :
   | none => return (.none, .none, .none, accepted)
   | some params =>
     match newPayloadWithoutState config (newPayloadVersion fork) params with
-    | .ok (status, _) => return (.ofJson params, .str status.status.name, .none, accepted)
+    | .ok answer =>
+      return (.ofJson params, .str answer.payloadStatus.status.name, .none, accepted)
     | .error e => return (.ofJson params, .none, .int e.code.toNat, accepted)
 
 /-- The payload request of the beacon chain through the method and through its execution layer.

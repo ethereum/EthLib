@@ -368,9 +368,14 @@ theorem newPayloadOnChain_of_buildPayload {transition : TransitionConfiguration}
       passesTerminalCheck transition totalDifficulty parent = true) :
     -- The answer is valid, with no error and the block's own hash as the latest valid hash.
     newPayloadOnChain transition totalDifficulty chain version params =
-      .ok (⟨.valid, checked.block.header.hash.toOption⟩, none,
-        -- The block becomes the last recent block, with the state of the build after it.
-        some (⟨checked.fork, checked.block.header, []⟩, built.postState)) := by
+      .ok
+        { payloadStatus :=
+            { status := .valid, latestValidHash := checked.block.header.hash.toOption }
+          reason := none
+          -- The block becomes the last recent block, with the state of the build after it.
+          imported := some
+            { block := { fork := checked.fork, header := checked.block.header, ommers := [] }
+              postState := built.postState } } := by
   obtain ⟨-, -, -, -, -, -, -, -, parent, hP, hHash, -⟩ := buildPayload_fields h
   rw [hBlock] at hHash
   exact newPayloadOnChain_of_stateTransition_ok hCheck hP hHash (hTerminal parent hP)

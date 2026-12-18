@@ -315,7 +315,7 @@ private theorem params_of_newPayloadParams_ok {version : Nat} {params : Lean.Jso
 
 None of them is null. -/
 theorem params_of_checkNewPayload_ok {config : ChainConfig} {version : Nat} {params : Lean.Json}
-    {r : Except (PayloadStatus × PayloadError) (CheckedBlock version)}
+    {r : Except RejectedPayload (CheckedBlock version)}
     (h : checkNewPayload config version params = .ok r) :
     ∃ items : Array Lean.Json, params = .arr items ∧ items.size = newPayloadParamCount version ∧
       ∀ j ∈ items, j.isNull = false := by
@@ -330,7 +330,8 @@ private theorem status_cases_of_checkNewPayload {config : ChainConfig} {version 
     -- The parameters, the status and the reason of the failure.
     {params : Lean.Json} {status : PayloadStatus} {reason : PayloadError}
     -- The payload fails the checks before execution with that status and that reason.
-    (h : checkNewPayload config version params = .ok (.error (status, reason))) :
+    (h : checkNewPayload config version params =
+      .ok (.error { payloadStatus := status, reason := reason })) :
     -- The latest valid hash is null.
     status.latestValidHash = none ∧
       -- Either the status is an invalid block hash.
@@ -371,7 +372,8 @@ At any other version, its status is invalid.
 Its latest valid hash is null. -/
 theorem status_of_checkNewPayload {config : ChainConfig} {version : Nat} {params : Lean.Json}
     {status : PayloadStatus} {reason : PayloadError}
-    (h : checkNewPayload config version params = .ok (.error (status, reason))) :
+    (h : checkNewPayload config version params =
+      .ok (.error { payloadStatus := status, reason := reason })) :
     status.latestValidHash = none ∧
       (status.status = .invalid ∨ status.status = .invalidBlockHash ∧ version = 1) := by
   obtain ⟨hn, ⟨hs, hv, -⟩ | ⟨hs, -⟩⟩ := status_cases_of_checkNewPayload h
@@ -381,7 +383,8 @@ theorem status_of_checkNewPayload {config : ChainConfig} {version : Nat} {params
 /-- A failed check answers an invalid block hash exactly for a wrong block hash at version 1. -/
 theorem invalidBlockHash_iff_of_checkNewPayload {config : ChainConfig} {version : Nat}
     {params : Lean.Json} {status : PayloadStatus} {reason : PayloadError}
-    (h : checkNewPayload config version params = .ok (.error (status, reason))) :
+    (h : checkNewPayload config version params =
+      .ok (.error { payloadStatus := status, reason := reason })) :
     status.status = .invalidBlockHash ↔
       version = 1 ∧ ∃ expected computed, reason = .wrongBlockHash expected computed := by
   obtain ⟨-, ⟨hs, hw⟩ | ⟨hs, hw⟩⟩ := status_cases_of_checkNewPayload h
@@ -396,9 +399,14 @@ It is syncing with no reason when it passes the checks, and invalid with a reaso
 The status of an invalid block hash comes only at version 1. -/
 theorem status_of_newPayloadWithoutState {config : ChainConfig} {version : Nat}
     {params : Lean.Json} {status : PayloadStatus} {reason : Option PayloadError}
-    (h : newPayloadWithoutState config version params = .ok (status, reason)) :
+    -- The method without a state answers the status `status` and the reason `reason`.
+    (h : newPayloadWithoutState config version params =
+      .ok { payloadStatus := status, reason := reason }) :
+    -- The latest valid hash is null.
     status.latestValidHash = none ∧
+      -- Either the status is syncing, with no reason.
       (status.status = .syncing ∧ reason = none ∨
+        -- Or it is invalid, or an invalid block hash at version 1, with a reason.
         (status.status = .invalid ∨ status.status = .invalidBlockHash ∧ version = 1) ∧
           reason.isSome) := by
   unfold newPayloadWithoutState at h
@@ -408,12 +416,12 @@ theorem status_of_newPayloadWithoutState {config : ChainConfig} {version : Nat}
     cases r with
     | error p =>
       obtain ⟨st, re⟩ := p
-      simp only [hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      simp only [hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       obtain ⟨hn, hs⟩ := status_of_checkNewPayload hc
       exact ⟨hn, .inr ⟨hs, rfl⟩⟩
     | ok _ =>
-      simp only [hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      simp only [hc, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨rfl, .inl ⟨rfl, rfl⟩⟩
 
@@ -428,7 +436,10 @@ theorem of_newPayloadOnChain_some {transition : TransitionConfiguration}
     {post : Execution.State.State}
     -- On the chain, the method gives back a block and the state after it.
     (h : newPayloadOnChain transition totalDifficulty chain version params =
-      .ok (status, reason, some (block, post))) :
+      .ok
+        { payloadStatus := status
+          reason := reason
+          imported := some { block := block, postState := post } }) :
     -- The status is valid.
     status.status = .valid ∧
       -- The payload passed the checks before execution, as a checked block.
@@ -450,8 +461,7 @@ theorem of_newPayloadOnChain_some {transition : TransitionConfiguration}
         · split at h
           · split at h
             · rename_i post' hRun
-              simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq,
-                Option.some.injEq] at h
+              simp only [pure, Except.pure, Except.ok.injEq] at h
               obtain ⟨rfl, -, rfl, rfl⟩ := h
               exact ⟨rfl, checked, rfl, hRun, rfl⟩
             · simp [pure, Except.pure] at h
@@ -469,7 +479,10 @@ theorem passesTerminalCheck_of_newPayloadOnChain_some {transition : TransitionCo
     {post : Execution.State.State}
     -- On the chain, the method gives back a block and the state after it.
     (h : newPayloadOnChain transition totalDifficulty chain version params =
-      .ok (status, reason, some (block, post))) :
+      .ok
+        { payloadStatus := status
+          reason := reason
+          imported := some { block := block, postState := post } }) :
     -- The chain has a last recent block, the parent.
     ∃ parent, chain.recent.getLast? = some parent ∧
       -- The parent passes the terminal check: it is no proof of work block that is not terminal.
@@ -496,10 +509,10 @@ So a valid answer always comes from a block that passed the state transition. -/
 theorem valid_iff_of_newPayloadOnChain {transition : TransitionConfiguration}
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat} {params : Lean.Json}
     {status : PayloadStatus} {reason : Option PayloadError}
-    {next : Option (RecentBlock × Execution.State.State)}
+    {next : Option ImportedPayload}
     (h : newPayloadOnChain transition totalDifficulty chain version params =
-      .ok (status, reason, next)) :
-    status.status = .valid ↔ ∃ block post, next = some (block, post) := by
+      .ok { payloadStatus := status, reason := reason, imported := next }) :
+    status.status = .valid ↔ ∃ block post, next = some { block := block, postState := post } := by
   constructor
   · intro hValid
     unfold newPayloadOnChain at h
@@ -510,7 +523,7 @@ theorem valid_iff_of_newPayloadOnChain {transition : TransitionConfiguration}
       | error p =>
         -- A payload that fails the checks is invalid, never valid.
         obtain ⟨st, re⟩ := p
-        simp only [hC, bind, Except.bind, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+        simp only [hC, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
         obtain ⟨rfl, -, -⟩ := h
         rcases (status_of_checkNewPayload hC).2 with hs | ⟨hs, -⟩ <;> rw [hs] at hValid <;>
           cases hValid
@@ -518,7 +531,7 @@ theorem valid_iff_of_newPayloadOnChain {transition : TransitionConfiguration}
         simp only [hC, bind, Except.bind] at h
         -- Every answer of the execution is syncing or invalid, except the one with a block.
         repeat' split at h
-        all_goals simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+        all_goals simp only [pure, Except.pure, Except.ok.injEq] at h
         all_goals obtain ⟨rfl, -, rfl⟩ := h
         all_goals first | exact ⟨_, _, rfl⟩ | cases hValid
   · rintro ⟨block, post, rfl⟩
@@ -537,7 +550,10 @@ theorem newPayloadOnChain_of_not_parent {transition : TransitionConfiguration}
       parent.header.hash ≠ .ok checked.block.header.parentHash) :
     -- The status is syncing, with no latest valid hash, no reason, and no block or state.
     newPayloadOnChain transition totalDifficulty chain version params =
-      .ok (⟨.syncing, none⟩, none, none) := by
+      .ok
+        { payloadStatus := { status := .syncing, latestValidHash := none }
+          reason := none
+          imported := none } := by
   cases hLast : chain.recent.getLast? with
   | none => simp [newPayloadOnChain, hCheck, hLast, bind, Except.bind, pure, Except.pure]
   | some parent =>
@@ -613,8 +629,10 @@ theorem newPayloadOnChain_of_not_terminal {transition : TransitionConfiguration}
     -- The status is invalid with the zero latest valid hash, as payload validation step 2 asks.
     newPayloadOnChain transition totalDifficulty chain version params =
       -- The reason is an invalid terminal block at the parent hash, and no block or state comes.
-      .ok (⟨.invalid, some 0⟩, some (.invalidTerminalBlock checked.block.header.parentHash),
-        none) := by
+      .ok
+        { payloadStatus := { status := .invalid, latestValidHash := some 0 }
+          reason := some (.invalidTerminalBlock checked.block.header.parentHash)
+          imported := none } := by
   have hFail : passesTerminalCheck transition totalDifficulty parent = false := by
     have hp : decide (Fork.paris ≤ parent.fork) = false := decide_eq_false (Nat.not_le.mpr hPow)
     rw [passesTerminalCheck, hp, Bool.false_or]
@@ -644,9 +662,14 @@ theorem newPayloadOnChain_of_stateTransition_ok {transition : TransitionConfigur
     (hRun : stateTransition chain checked.block false = .ok post) :
     -- The status is valid, with the block hash of the payload as latest valid hash, and no reason.
     newPayloadOnChain transition totalDifficulty chain version params =
-      .ok (⟨.valid, checked.block.header.hash.toOption⟩, none,
-        -- The method gives back the block, with no ommers, and the state `post`.
-        some (⟨checked.fork, checked.block.header, []⟩, post)) := by
+      .ok
+        { payloadStatus :=
+            { status := .valid, latestValidHash := checked.block.header.hash.toOption }
+          reason := none
+          -- The method gives back the block, with no ommers, and the state `post`.
+          imported := some
+            { block := { fork := checked.fork, header := checked.block.header, ommers := [] }
+              postState := post } } := by
   simp [newPayloadOnChain, hCheck, hParent, hHash, hTerminal, hRun, bind, Except.bind, pure,
     Except.pure, Except.toOption]
 
@@ -672,9 +695,14 @@ theorem newPayloadOnChain_of_stateTransition_error {transition : TransitionConfi
     (hAbort : ∀ cause, e ≠ .aborted cause) :
     -- The status is invalid; its latest valid hash is the parent hash, or zero before Paris.
     newPayloadOnChain transition totalDifficulty chain version params =
-      .ok (⟨.invalid, some (if parent.fork < .paris then 0 else checked.block.header.parentHash)⟩,
-        -- The reason carries the error `e`, and no block or state comes.
-        some (.invalidBlock e), none) := by
+      .ok
+        { payloadStatus :=
+            { status := .invalid
+              latestValidHash :=
+                some (if parent.fork < .paris then 0 else checked.block.header.parentHash) }
+          -- The reason carries the error `e`, and no block or state comes.
+          reason := some (.invalidBlock e)
+          imported := none } := by
   cases e with
   | aborted cause => exact absurd rfl (hAbort cause)
   | _ =>

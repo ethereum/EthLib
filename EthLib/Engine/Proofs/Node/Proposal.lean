@@ -112,7 +112,7 @@ private theorem Consistent.recordBlock {hash : Hash32} {b : KnownBlock} (hc : no
 private theorem Consistent.recordExecution {hash : Hash32}
     {block : (fork : Fork) × Block fork Transaction}
     {status : PayloadStatus}
-    {next : Option (Execution.Blocks.RecentBlock × Execution.State.State)}
+    {next : Option ImportedPayload}
     (hc : node.Consistent) (hHash : block.2.header.hash = .ok hash) (hFork : .paris ≤ block.1) :
     (node.recordExecution hash block status next).Consistent := by
   unfold Node.recordExecution
@@ -369,7 +369,10 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
         -- From version 3, the parent beacon block root follows, or zero before Dencun.
         ((sinceValue r.stored.built.block.header.parentBeaconBlockRoot).getD 0)
         -- From version 4, the requests of the build follow.
-        r.stored.built.requests)).1 = .ok (⟨.valid, some r.payload.blockHash⟩, none) := by
+        r.stored.built.requests)).1 =
+          .ok
+            { payloadStatus := { status := .valid, latestValidHash := some r.payload.blockHash }
+              reason := none } := by
   have hGet' : getPayload next.config setup next.payloadStore version' pid = .ok r := by
     rw [getPayloadStep_eq] at hGet
     exact hGet

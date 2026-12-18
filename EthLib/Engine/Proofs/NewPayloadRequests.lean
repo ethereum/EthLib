@@ -49,7 +49,10 @@ theorem requestsHash_of_newPayloadOnChain {transition : TransitionConfiguration}
     {output : BlockOutput checked.fork}
     -- The method on the chain gives a new block and the state after it.
     (h : newPayloadOnChain transition totalDifficulty chain version params =
-      .ok (status, reason, some (block, post)))
+      .ok
+        { payloadStatus := status
+          reason := reason
+          imported := some { block := block, postState := post } })
     -- The parameters decode, with the execution requests `requests`.
     (hDecode : newPayloadParams version params =
       .ok (any, amsterdam, hashes, beacon, some requests))
@@ -91,7 +94,10 @@ theorem requests_eq_or_collision_of_newPayloadOnChain {transition : TransitionCo
     {output : BlockOutput checked.fork}
     -- The method on the chain gives a new block and the state after it.
     (h : newPayloadOnChain transition totalDifficulty chain version params =
-      .ok (status, reason, some (block, post)))
+      .ok
+        { payloadStatus := status
+          reason := reason
+          imported := some { block := block, postState := post } })
     -- The parameters decode, with the execution requests `requests`.
     (hDecode : newPayloadParams version params =
       .ok (any, amsterdam, hashes, beacon, some requests))

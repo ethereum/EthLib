@@ -61,7 +61,10 @@ theorem newPayloadStep_valid_of_accepts {r : Consensus.NewPayloadRequest preset 
     ∃ params, newPayloadRequestJson r = some params ∧
       -- The node answers valid, with the payload's hash as latest valid hash and no payload error.
       (node.newPayloadStep (newPayloadVersion fork) params).1 =
-        .ok (⟨.valid, some r.executionPayload.blockHash⟩, none) := by
+        .ok
+          { payloadStatus :=
+              { status := .valid, latestValidHash := some r.executionPayload.blockHash }
+            reason := none } := by
   have hTerminal' := terminal_of_chainAt hParent hTerminal
   -- The chain route gives the JSON of the request, and a valid answer of the method on the chain.
   obtain ⟨params, ⟨status, reason, next⟩, hJson, hRun, hValid⟩ :=
@@ -106,7 +109,7 @@ theorem newPayloadStep_valid_iff_accepts {r : Consensus.NewPayloadRequest preset
         -- The node answers `answer` to them.
         (node.newPayloadStep (newPayloadVersion fork) params).1 = .ok answer ∧
         -- The status of that answer is valid.
-        answer.1.status = .valid) ↔
+        answer.payloadStatus.status = .valid) ↔
       -- The model of the execution layer on the chain of the parent accepts the request.
       Consensus.ExecutionEngine.verifyAndNotifyNewPayload
         (executionEngine (node.chainAt r.executionPayload.parentHash post)) r = .ok true := by
@@ -176,7 +179,11 @@ theorem newPayloadStep_valid_of_processExecutionPayload {config : Consensus.Conf
     ∃ params, newPayloadRequestJson (body.newPayloadRequest state bellatrix) = some params ∧
       -- The node answers valid, with the payload's hash as latest valid hash and no payload error.
       (node.newPayloadStep (newPayloadVersion fork) params).1 =
-        .ok (⟨.valid, some (body.executionPayload bellatrix).blockHash⟩, none) :=
+        .ok
+          { payloadStatus :=
+              { status := .valid
+                latestValidHash := some (body.executionPayload bellatrix).blockHash }
+            reason := none } :=
   -- A passing step means that the model on the chain of the head accepts the payload request.
   newPayloadStep_valid_of_accepts ⟨bellatrix.1, Nat.lt_trans bellatrix.2 (by decide)⟩ hParent
     hHead hTerminal hKnown (Consensus.processExecutionPayload_ok computed).1
