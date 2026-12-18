@@ -643,6 +643,7 @@ PyObject* py_block_deposit_requests                       (PyObject* self, PyObj
 PyObject* py_block_requests_hash                          (PyObject* self, PyObject* args);
 PyObject* py_block_access_list_hash                       (PyObject* self, PyObject* args);
 PyObject* py_block_access_list_check                      (PyObject* self, PyObject* args);
+PyObject* py_block_access_list_check_at                   (PyObject* self, PyObject* args);
 PyObject* py_block_validate_size                          (PyObject* self, PyObject* args);
 PyObject* py_fees_base_fee_per_gas                        (PyObject* self, PyObject* args);
 PyObject* py_fees_fake_exponential                        (PyObject* self, PyObject* args);

@@ -382,8 +382,8 @@ theorem accessListHashOf_of_lt_glamsterdam {body : BodyState} {gasLimit : Nat}
 That list passes every check of a list alone: its order, its uniqueness and its size. -/
 theorem accessListHashOf_eq_ok {body : BodyState} {gasLimit : Nat} {hash : Option Hash32}
     (h : accessListHashOf fork body gasLimit = .ok hash) (hFork : .glamsterdam ≤ fork) :
-    -- The list is well formed and fits the gas limit.
-    BlockAccessList.check body.accessListBuilder.build gasLimit = .ok () ∧
+    -- The list is well formed and fits the item limit of the fork.
+    BlockAccessList.checkAt fork body.accessListBuilder.build gasLimit = .ok () ∧
       ∃ value, hash = some value ∧
         BlockAccessList.hash body.accessListBuilder.build = .ok value := by
   unfold accessListHashOf at h

@@ -1,4 +1,4 @@
-"""Block access lists against the EIP-7928 tests of execution-specs."""
+"""Block access lists against the EIP-7928 tests of execution-specs and the EIP-8483 limit."""
 
 from pathlib import Path
 
@@ -288,9 +288,12 @@ def test_valid_list(case: dict[str, JsonValue]) -> None:
 
 
 @pytest.mark.parametrize("case", [c for c in INVALID if _function(c) in FORM], ids=_id)
-def test_form_rejected(case: dict[str, JsonValue]) -> None:
+@pytest.mark.parametrize("fork", [None, "hegota"])
+def test_form_rejected(case: dict[str, JsonValue], fork: str | None) -> None:
     with raises(blocks.BlockError, _message(case)) as error:
-        blocks.check_block_access_list(bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit"))
+        blocks.check_block_access_list(
+            bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit"), fork=fork
+        )
     assert error.value.code in FORM_CODES
 
 
@@ -435,3 +438,38 @@ def test_size_boundary() -> None:
     ) as error:
         blocks.check_block_access_list(bal, 1999)
     assert error.value.code == TOO_MANY_ITEMS
+
+
+# EIP-8483, Block access list size limit, adds 12000 items after the division by 2000.
+# https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit
+@pytest.mark.parametrize(
+    ("fork", "limit"),
+    [(None, 15_000), ("glamsterdam", 15_000), ("hegota", 27_000), ("provisional", 27_000)],
+)
+def test_system_item_allowance(fork: str | None, limit: int) -> None:
+    # One account and limit - 1 distinct reads fill the list.
+    # Starting at 256 keeps every key a minimal two-byte integer.
+    reads = [i.to_bytes(2, "big") for i in range(256, 256 + limit)]
+    full = rlp.encode([[bytes(20), [], reads[:-1], [], [], []]])
+    extra = rlp.encode([[bytes(20), [], reads, [], [], []]])
+    blocks.check_block_access_list(full, 30_000_000, fork=fork)
+    with raises(blocks.BlockError, _INVALID + f"tooManyItems {limit + 1} {limit}") as error:
+        blocks.check_block_access_list(extra, 30_000_000, fork=fork)
+    assert error.value.code == TOO_MANY_ITEMS
+    with raises(blocks.BlockError, _INVALID + f"tooManyItems {limit} {limit - 1}") as error:
+        blocks.check_block_access_list(full, 29_999_999, fork=fork)
+    assert error.value.code == TOO_MANY_ITEMS
+
+
+@pytest.mark.parametrize(
+    ("fork", "message"),
+    [
+        ("bpo5", "the fork is before Glamsterdam"),
+        ("pq", "fork pq not yet specified"),
+        ("unknown", "no fork named unknown"),
+    ],
+)
+def test_unsupported_fork(fork: str, message: str) -> None:
+    with raises(blocks.BlockError, message) as error:
+        blocks.check_block_access_list(b"\xc0", 0, fork=fork)
+    assert error.value.code == 0

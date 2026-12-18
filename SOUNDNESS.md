@@ -3386,6 +3386,11 @@ Applied through `ChainRunTo.reaches` to the first `i` blocks, they give both fac
 `stateTransition_noncesFit` and `stateTransition_hasCodes` then give both facts after it.
 No single theorem states this combination; it follows from these lemmas.
 
+From Glamsterdam, `accessListHashOf_eq_ok` proves that a successful check of the block access list gives the hash of the list that the body built.
+`checkAt_build` proves that the builder always meets the order and uniqueness rules, so only the item limit can fail.
+At Glamsterdam the [EIP-7928 limit](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint) is the gas limit divided by 2000, rounded down (`itemLimit_of_lt_hegota`).
+From Hegotá, [EIP-8483](https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit) adds 12000 items per block, even when no registration arrives (`itemLimit_of_hegota_le`).
+
 The block access list of EIP-7928 holds two numbers in fixed widths that EthLib computes as natural numbers and converts without a check.
 A new nonce is a 64-bit integer there, and execution-specs fails when a nonce of `2^64` or more is converted.
 `applyBody_nonceChanges_le` (`Execution/Proofs/Blocks/NoncesFit.lean`) proves that the body records no nonce above `2^64 - 1` when the state before it meets the bound, so the conversion never wraps.
@@ -10172,7 +10177,7 @@ For a non-pending query, successful JSON and raw answers both read back as the r
 In a valid view, the raw answer for a canonical block after the lowest hashes to the `blockAccessListHash` of its header (`Valid.rawBlockAccessList_hash`).
 The proof uses the list built by execution and the state transition's check of its hash.
 `Valid.blockAccessList_answers` proves that both methods succeed when a non-pending query resolves to such a block with a retained list.
-`Valid.check_accessList` derives the retained list's order, uniqueness and gas-limit checks from execution.
+`Valid.check_accessList` derives the order, uniqueness and size checks of the retained list from execution at the fork of the block.
 `ChainView.dispatchMethod_blockAccessList` and `ChainView.dispatchMethod_rawBlockAccessList` connect the public RPC method names to the view methods after parameter decoding.
 `Valid.dispatchMethod_blockAccessList_answers` proves that both dispatched replies recover the checked retained list and that the raw bytes hash to its header.
 The lowest block, side blocks and the pending block are inputs, so that hash guarantee does not cover their retained lists.
@@ -10541,7 +10546,7 @@ A simulated block differs from a real one in these places:
 - each call runs from its given sender with `r`, `s` and `yParity` 0, so it needs no signature and may come from an account with code;
 - no call fails for the code of its sender (`applyTransactions_ne_senderNotEoa`), and the method lists no code for a sender that is not an EOA;
 - the cap at `2^32 - 1` on the gas limit never applies, and without validation the nonce check and the caps at `2^24` of EIP-8037 do not either;
-- without validation, the block access list need not fit the gas limit;
+- without validation, the block access list need not fit the item limit of the fork;
 - without validation, a call pays nothing for its gas when its fee cap is 0, and nothing for its blob gas when its blob fee cap is 0 or omitted, even below a price that the request sets;
 - the overrides of the accounts change the state before the block, and are not in its access list;
 - code that the overrides set at the address of a precompile runs in place of the precompile, as the [state override schema](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml) says;
@@ -10581,7 +10586,8 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - a nonce at `2^64 - 1` gets `-32603`, as the fixtures show;
 - a call that does not fit the gas or the blob gas left gets `-38015`, and a rule without a code of its own gets `-32602`;
 - without validation, a fee cap of 0 passes at any base fee, as a fixture shows at a base fee of 10;
-- without validation, the block access list need not fit the gas limit, as a fixture shows at a gas limit of 1004, where the bound of [EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint) allows no item, though the notes say that the list otherwise follows EIP-7928 without change; with validation it must, since the simulation then makes the checks of a real block;
+- without validation, a fixture at Glamsterdam accepts a nonempty block access list at a gas limit of 1004, where the bound of [EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint) allows no item.
+  With validation, the simulation applies the same item limit as a real block at that fork.
 - a nonzero fee cap below the base fee still gets `-38012`;
 - a blob fee cap that the notes check and that is below the blob price fails with `-32602`, a code that the error list leaves out;
 - the base block must be canonical, so that the hashes before each block are those of its chain;

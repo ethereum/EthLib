@@ -269,6 +269,10 @@ directories = ["tests/cryptography/leanvm_aggregate"]
 commit = "27c690a43fef4df2077002ab50bbbd0fd5c79f49"
 directories = ["tests/cryptography/leansphincs"]
 
+# The EIP-8483 block access list limit and the layout of both registration queues.
+[repositories."ethereum/EIPs, EIP-8483 block access list"]
+commit = "d2bd6d427490825147734314238257fd69b8e35e"
+
 # The code of the EIP-8483 contracts of hegota-devnet-1, and a proof of possession from their tests.
 [repositories."ethereum/sys-asm"]
 commit = "38c6ece09e771256d8b7d6bef545c100f5d2a792"

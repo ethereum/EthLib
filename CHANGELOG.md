@@ -6769,6 +6769,12 @@ Not yet released.
   `computeCommittee` still computes its own shuffle and keeps the same results.
   `Shuffle.shuffledPositions_getD_lt` is removed; `Shuffle.shuffledPositions_inBounds` (new) states the same bound without a limit on the count.
 
+- From Hegotá, the block access list can hold 12000 more items under [EIP-8483](https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit).
+  In Lean, `accessListHashOf_eq_ok`, `Valid.check_accessList` and `Valid.dispatchMethod_blockAccessList_answers` now give `BlockAccessList.checkAt fork` for the fork of the block in place of `BlockAccessList.check`.
+  The original Lean and C checks keep the Glamsterdam limit.
+  In Python, pass `fork="hegota"` to `blocks.check_block_access_list` for the new limit.
+  The default remains Glamsterdam.
+
 - In Lean and Python on the PQ branch, the consensus vectors follow the release `v1.7.0` of consensus-specs, at `2c9db45`, in place of `v1.7.0-beta.6` and the master commit `ce7e716` ([#6756](https://github.com/ethereum/EthLib/pull/6756), closes [#6751](https://github.com/ethereum/EthLib/issues/6751), part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `Config.mainnet` schedules Gloas at epoch 505600, with one entry in its gas limit schedule: 200,000,000 gas from that epoch; `Config.minimal` keeps Gloas unscheduled.
   At Heze, the exports that find a container by name, such as `ssz_static`, no longer know `Eth1Data`, `Eth1Block` and `Deposit`, which the release drops there.

@@ -11,6 +11,7 @@ Execution.Blocks.BOMB_PERIOD	-	100000
 Execution.Blocks.BUILDER_PQ_REGISTRATION_INPUT_SIZE	-	88
 Execution.Blocks.BUILDER_PQ_REGISTRATION_RECORD_SIZE	-	108
 Execution.Blocks.BUILDER_PQ_REGISTRATION_REQUEST_SIZE	-	2352
+Execution.Blocks.BlockAccessList.BAL_SYSTEM_ITEMS	-	12000
 Execution.Blocks.BlockAccessList.ITEM_COST	-	2000
 Execution.Blocks.DAO_EXTRA_DATA_BLOCKS	-	10
 Execution.Blocks.DEPOSIT_EVENT_LENGTH	-	576

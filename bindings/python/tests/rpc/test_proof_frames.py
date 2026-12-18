@@ -329,6 +329,19 @@ def test_block_with_the_proof_is_served() -> None:
     assert result["transactions"] == ["0x" + tx_hash.hex()]
 
 
+def test_validated_block_includes_system_calls_at_a_low_gas_limit() -> None:
+    """At Hegotá, even an empty block touches the six request contracts."""
+    # EIP-8483 gives a fixed allowance even when every contract returns no requests.
+    # The same gas limit permits zero items in test_simulate.test_item_cap_with_validation.
+    overrides = {"gasLimit": hex(1004)}
+    payload = {"blockStateCalls": [{"blockOverrides": overrides}], "validation": True}
+    [answer] = _serve(_block(), [_request("eth_simulateV1", [payload])])
+    assert answer is not None
+    result = as_object(json_values.parse(answer), "result", 0)
+    assert result["gasLimit"] == hex(1004)
+    assert result["blockAccessListHash"] != "0x" + blocks.block_access_list_hash(b"\xc0").hex()
+
+
 # The rewards follow eth_feeHistory in src/eth/fee_market.yaml at the pin in Rpc/Fees.lean.
 # The frame fees follow EIP-8141, Fee budget and Transaction settlement.
 # Repository: ethereum/EIPs
