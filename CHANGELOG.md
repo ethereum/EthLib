@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, eight proofs about the RPC filter and subscription tables and the gossip router maps read `List.lookup_filter_bne_self` and `List.lookup_filter_bne_of_ne`.
+  After filtering out a key, lookup finds no value for it and preserves the value of every other key.
+  The proofs in `Rpc/FilterChanges.lean`, `Rpc/Subscribe.lean`, `Gossip/Router.lean` and `Gossip/Membership.lean` repeated these two list facts by hand.
 - In Lean, from Glamsterdam, the changes of a committed block access list at positions up to `i` rebuild the balance, the nonce in 64 bits, the code hash and the storage after the system calls and the first `i` transactions ([#6783](https://github.com/ethereum/EthLib/pull/6783)).
   `stateTransition_rebuild_upTo` (new, `Execution/Proofs/Blocks/AccessListRebuild.lean`) states it for every `i` up to the number of transactions, with the hypotheses of `stateTransition_rebuild`.
   `stateTransition_rebuild_upTo_of_wipeAllowed` (new, `Execution/Proofs/Blocks/BodyFollow.lean`) states it with the hypotheses of `stateTransition_rebuild_of_wipeAllowed`.
