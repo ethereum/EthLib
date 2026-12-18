@@ -12,7 +12,7 @@ That permutation is leanVM's, and so EthLib's, on the same lanes.
 
 lean-sphincs defines it in [`formal/Scheme/Keccak.lean`][keccak].
 
-[keccak]: https://github.com/ethereum/lean-sphincs/blob/e03316dff00781c6e11a9ddaba15d3f6b63a87d5/formal/Scheme/Keccak.lean
+[keccak]: https://github.com/ethereum/lean-sphincs/blob/27c690a43fef4df2077002ab50bbbd0fd5c79f49/formal/Scheme/Keccak.lean
 -/
 
 @[expose] public section

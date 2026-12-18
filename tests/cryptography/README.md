@@ -75,13 +75,13 @@ Their outputs are Wycheproof's, and they keep its licence in `secp256r1/LICENSE`
 
 ## leanSPHINCS
 
-The cases of `leansphincs/` come from `ethereum/lean-sphincs`, at commit `e03316dff00781c6e11a9ddaba15d3f6b63a87d5`, the commit that EIP-8141 names and that `lakefile.lean` pins.
+The cases of `leansphincs/` come from `ethereum/lean-sphincs`, at commit `27c690a43fef4df2077002ab50bbbd0fd5c79f49`, the commit that EIP-8141 names and that `lakefile.lean` pins.
 None is a copy: `verify/generate.py` and `sign/generate.py` wrote them with `evm/sphincs.py` at that commit, the Python reference of the scheme of `formal/Scheme/Spec.lean`.
 The verdicts of the `verify/` cases are the reference's, as `verify/format.md` says.
 `verify_valid_known_answer` holds the same bytes as the known answer of `formal/Tests/Spec.lean` at that commit.
 `bindings/python/tests/leansphincs/test_verify.py` reads them through the bindings, which run the verification of `formal/Scheme/Spec.lean`.
 
-The case under `sign/` signs the signature hash of a frame transaction, then four zero bytes, as `sign/format.md` says.
+The case under `sign/` signs the 40-byte signature hash of a frame transaction, as `sign/format.md` says.
 `bindings/python/tests/rpc/test_proof_frames.py` runs it as a proof in a block.
 
 ## SHA-256

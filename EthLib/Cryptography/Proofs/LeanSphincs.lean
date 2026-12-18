@@ -9,10 +9,10 @@ import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 
 For any input and any answers, the verifier queries only the forward permutation.
 
-[EIP-8141, Protocol Verifiers][eip] takes the [verifier][spec] of lean-sphincs at e03316d.
+[EIP-8141, Protocol Verifiers][eip] takes the [verifier][spec] of lean-sphincs at 27c690a.
 
-[eip]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
-[spec]: https://github.com/ethereum/lean-sphincs/blob/e03316dff00781c6e11a9ddaba15d3f6b63a87d5/formal/Scheme/Spec.lean#L274-L293
+[eip]: https://github.com/ethereum/EIPs/blob/4cebdca7c381465dfe83f761be46786e8c63489c/EIPS/eip-8141.md#protocol-verifiers
+[spec]: https://github.com/ethereum/lean-sphincs/blob/27c690a43fef4df2077002ab50bbbd0fd5c79f49/formal/Scheme/Spec.lean#L280-L293
 -/
 
 @[expose] public section

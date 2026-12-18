@@ -350,8 +350,7 @@ theorem checkFrameInclusion_provesWordClaim_secp256k1 {fork : Fork} {chainId : U
   obtain ⟨frame, hmem, hmode, htarget, hres, haccess, hprove⟩ :=
     checkFrameInclusion_provesClaim_of_isProtocolVerifier hinc hproc
       (isProtocolVerifier_SECP256K1_VERIFIER included.since) hclaim
-  rw [proveProtocolInput_wordClaim] at hprove
-  obtain ⟨hgas, hverify⟩ := proveWithProtocolVerifier_secp256k1_iff.mp hprove
+  obtain ⟨hgas, hverify⟩ := proveProtocolInput_wordClaim_secp256k1_iff.mp hprove
   exact ⟨frame, hmem, hmode, htarget, hres, by omega, hverify⟩
 
 /-- Under the checks that reject every proof, no claim of the leanSPHINCS verifier holds. -/

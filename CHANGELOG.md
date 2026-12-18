@@ -5421,6 +5421,22 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the leanSPHINCS protocol verifier of EIP-8141 takes the 160-bit scheme of lean-sphincs at `27c690a`, with the 40-byte public key and a 40-byte message in its claim ([#6716](https://github.com/ethereum/EthLib/pull/6716), closes [#6691](https://github.com/ethereum/EthLib/issues/6691), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Its input is 6854 bytes starting with `[40, 40]`, its proof is the 6772-byte signature, and it costs 23500 gas.
+  The message is signed as it is, with no padding, so a zero 40-byte message signs the 40-byte signature hash.
+  This replaces the interim rule of #6703, which put a 32-byte key hash behind `[32, 32]`, and a 36-byte key and a 5646-byte signature in the proof.
+  In Lean, `LEANSPHINCS_PUBLIC_KEY_LENGTH`, `LEANSPHINCS_MESSAGE_LENGTH` and `LEANSPHINCS_SIGNATURE_LENGTH` are 40, 40 and 6772, and `LEANSPHINCS_INPUT_LENGTH` (new) is 6854; `LEANSPHINCS_PROOF_LENGTH` and `leanSphincsMessage` are removed.
+  `leanSphincsVerifier` takes the whole input, `verifierInputParts` and `verifierInputParts_wordClaim` become `secp256k1InputParts` and `secp256k1InputParts_wordClaim`, and `proveWithProtocolVerifier` is removed: `proveProtocolInput` checks the gas and calls each verifier.
+  Its theorems become theorems on `proveProtocolInput`: `proveProtocolInput_eq_true_iff`, `_of_le`, `_verifiers`, `_leanSphincs_iff` and `_leanSphincsChecks_iff`, and `proveWithProtocolVerifier_rejectAll_leanSphincs` is removed beside `proveProtocolInput_rejectAll_leanSphincs`; `proveProtocolInput_wordClaim_secp256k1_iff` (new) replaces `proveProtocolInput_wordClaim` and `proveWithProtocolVerifier_secp256k1_iff`.
+  `proveWithProtocolVerifier_secp256k1_of_recover`, `_of_verify` and `_of_sign` become `secp256k1Verifier_of_recover`, `_of_verify` and `_of_sign`, about the check alone, with no gas.
+  `proveProtocolInput_size` (`Execution/Proofs/Transactions/ProtocolVerifierSeparation.lean`) replaces `proveWithProtocolVerifier_size`: an accepted input has 131 bytes that start with `[32, 32]`, or 6854 that start with `[40, 40]`.
+  `eq_of_proveProtocolInput` (new) replaces `eq_of_proveWithProtocolVerifier`: two verifiers that accept the same input are the same address.
+  `eq_leanSphincs_of_proveWithProtocolVerifier` is removed, since the length bytes, not the key, now separate the two verifiers.
+  `LEANSPHINCS_PUBLIC_KEY_LENGTH_eq`, `LEANSPHINCS_MESSAGE_LENGTH_eq` and `LEANSPHINCS_SIGNATURE_LENGTH_eq` (new, `Execution/Proofs/Evm/ProtocolVerifiers.lean`) tie the three lengths to the parameters of the pinned scheme.
+  `proveClaim_leanSphincs_size` states 6854 data bytes, `calldataFloor_ge_frames` 438720 gas per such frame, and `sphincsSizedFrames_le_45` becomes `sphincsSizedFrames_le_38`.
+  In Python, `leansphincs.PUBLIC_KEY_LEN`, `MESSAGE_LEN` and `SIGNATURE_LEN` are 40, 40 and 6772, the leanSPHINCS cases are regenerated at `27c690a`, and a new test runs the mixed signature vector of EIP-8141.
+  The same test checks that `HASCLAIM` finds the 82-byte leanSPHINCS claim `0x2828 ‖ key ‖ bytes(40)`, and misses it for another key or a zero 32-byte message.
+
 - In Lean and Python on the PQ branch, EIP-8141 `HASCLAIM` pops a verifier, then the offset and the length of a claim in memory, and the TXPARAM index `0x08`, the signature hash, is gone ([#6710](https://github.com/ethereum/EthLib/pull/6710), closes [#6687](https://github.com/ethereum/EthLib/issues/6687), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `HASCLAIM` resolves the claim in memory and the claim of each proof frame against the 40-byte signature hash, and compares them.
   A length outside 66 to 130 costs 3 gas and pushes 0 without a read of memory.

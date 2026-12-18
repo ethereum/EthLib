@@ -148,6 +148,12 @@ commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
 commit = "e20631d9bdb1971a07c4670519237f5477c8d6cf"
 directories = ["bindings/python/tests/eth/frame_hashes"]
 
+# The EIP-8141 text of the 160-bit leanSPHINCS verifier, from pull request 12932, not yet merged.
+# Its mixed signature vector is in bindings/python/tests/transactions/eip8141_mixed_signatures.
+[repositories."ethereum/EIPs, EIP-8141 leanSPHINCS 160-bit"]
+commit = "4cebdca7c381465dfe83f761be46786e8c63489c"
+directories = ["bindings/python/tests/transactions/eip8141_mixed_signatures"]
+
 # The EIP-8151 text with the precompile base of 2800 gas at Hegotá.
 # bindings/python/tests/transactions/test_eip8151.py checks it.
 [repositories."ethereum/EIPs, EIP-8151 base 2800"]
@@ -249,7 +255,7 @@ directories = ["tests/cryptography/leanvm_aggregate"]
 
 # The leanSPHINCS cases, which the Python reference of the scheme at this commit wrote.
 [repositories."ethereum/lean-sphincs"]
-commit = "e03316dff00781c6e11a9ddaba15d3f6b63a87d5"
+commit = "27c690a43fef4df2077002ab50bbbd0fd5c79f49"
 directories = ["tests/cryptography/leansphincs"]
 
 # The code of the EIP-8483 contracts of hegota-devnet-1, and a proof of possession from their tests.

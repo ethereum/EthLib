@@ -105,7 +105,7 @@ meta if (get_config? disableStatementShared) != some "1" then
 require «lean-xmss-security» from git "https://github.com/leanEthereum/leanVM" @
   "ae8153db6b1d4e1baa47e4921bbf64352d99e7f0" / "formal/lean_xmss"
 
--- leanSPHINCS from the lean-sphincs repository, which EIP-8141 names from EIPs commit `2a8d5a46`.
+-- leanSPHINCS from the lean-sphincs repository, at the commit that EIP-8141 names.
 --
 -- It imports Mathlib, VCVio, Batteries and cslib.
 --
@@ -113,7 +113,7 @@ require «lean-xmss-security» from git "https://github.com/leanEthereum/leanVM"
 --
 -- It pins older commits of VCVio and PolyFun, and Lake builds it against EthLib's two pins.
 require leansphincs from git "https://github.com/ethereum/lean-sphincs" @
-  "e03316dff00781c6e11a9ddaba15d3f6b63a87d5" / "formal"
+  "27c690a43fef4df2077002ab50bbbd0fd5c79f49" / "formal"
 
 @[default_target]
 lean_lib «EthLib» where

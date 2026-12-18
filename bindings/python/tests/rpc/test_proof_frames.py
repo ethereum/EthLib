@@ -26,12 +26,13 @@ from frame_transactions import (
     frame,
     int_bytes,
     signature_hash,
+    signature_hash_40,
 )
 from json_values import as_object, as_str
 from raising import raises
 from rlp_items import as_bytes, as_int, as_list
 
-# The signature of the signature hash and four zero bytes, by lean-sphincs's Python reference.
+# The signature of the 40-byte signature hash, by lean-sphincs's Python reference.
 # `tests/sources.toml` and `SHA256SUMS` pin it, and `format.md` beside it says how it was made.
 SIGNATURE_CASE: Final = (
     Path(__file__).resolve().parents[4]
@@ -127,13 +128,13 @@ def _case() -> Case:
 
 
 def _proof() -> bytes:
-    """The leanSPHINCS proof of the pinned case: its public key, then its signature."""
-    return _case().public_key + _case().signature
+    """The leanSPHINCS proof of the pinned case: its signature."""
+    return _case().signature
 
 
 def _claim_key() -> bytes:
-    """The key of the leanSPHINCS claim: the Keccak-256 hash of the public key."""
-    return keccak256(_case().public_key)
+    """The key of the leanSPHINCS claim: the 40-byte public key."""
+    return _case().public_key
 
 
 def _state() -> bytes:
@@ -168,9 +169,11 @@ def _header(block: bytes) -> list[Item]:
     return as_list(rlp.decode(block), 0)
 
 
-def _proof_frame(verifier: bytes, key: bytes, proof: bytes, gas: int) -> list[Item]:
+def _proof_frame(
+    verifier: bytes, key: bytes, proof: bytes, gas: int, message: bytes = bytes(32)
+) -> list[Item]:
     """A proof frame whose zero message stands for the signature hash of its transaction."""
-    return frame(Mode.PROOF, execution=gas, target=verifier, data=claim(key) + proof)
+    return frame(Mode.PROOF, execution=gas, target=verifier, data=claim(key, message) + proof)
 
 
 def _transaction(
@@ -214,9 +217,14 @@ def _signed_frames(
     return b"\x06" + rlp.encode(_transaction(proofs, calls, proof, fee_fields, blob_hashes))
 
 
-def _signed(key: bytes, leansphincs_proof: bytes) -> bytes:
-    # The leanSPHINCS verifier costs 21200 gas after access to its address.
-    return _signed_frames([_proof_frame(LEANSPHINCS_VERIFIER, key, leansphincs_proof, 30_000)], [])
+def _leansphincs_frame(key: bytes, proof: bytes, message: bytes = bytes(40)) -> list[Item]:
+    """A leanSPHINCS proof frame, whose 40 zero bytes stand for the 40-byte signature hash."""
+    # The leanSPHINCS verifier costs 23500 gas after access to its address.
+    return _proof_frame(LEANSPHINCS_VERIFIER, key, proof, 30_000, message)
+
+
+def _signed(key: bytes, leansphincs_proof: bytes, message: bytes = bytes(40)) -> bytes:
+    return _signed_frames([_leansphincs_frame(key, leansphincs_proof, message)], [])
 
 
 def _ordinary_call() -> bytes:
@@ -299,10 +307,10 @@ def _request(method: str, params: list[object]) -> str:
 
 def test_case_signs_the_signature_hash() -> None:
     # The proofs leave the signature hash, so a placeholder of the right length gives it.
-    proof_frame = _proof_frame(LEANSPHINCS_VERIFIER, _claim_key(), bytes(len(_proof())), 30_000)
-    sig_hash = signature_hash(_transaction([proof_frame], [], bytes(65), (10**16, 1), ()))
-    # The verifier checks a signature of the 32-byte message of the claim, then four zero bytes.
-    assert _case().message == sig_hash + bytes(4)
+    proof_frame = _leansphincs_frame(_claim_key(), bytes(len(_proof())))
+    sig_hash = signature_hash_40(_transaction([proof_frame], [], bytes(65), (10**16, 1), ()))
+    # The verifier checks a signature of the 40-byte message of the claim, with no padding.
+    assert _case().message == sig_hash
 
 
 def test_case_signature_verifies() -> None:
@@ -458,11 +466,11 @@ def test_receipt_and_logs_in_a_mixed_block(ordinary_index: int) -> None:
     )
 
 
-def _assert_claim_fails(key: bytes, proof: bytes) -> None:
+def _assert_claim_fails(key: bytes, proof: bytes, claimed: bytes = bytes(40)) -> None:
     """A block whose transaction carries this leanSPHINCS claim is rejected on that claim."""
     # The signature hash leaves out the proof, so the secp256k1 claim of frame 1 still holds.
     # The transaction fails before the roots are compared, so the header leaves them unset.
-    block = rlp.encode([_first_header(), [_signed(key, proof)], [], []])
+    block = rlp.encode([_first_header(), [_signed(key, proof, claimed)], [], []])
     message = (
         "block 1: transaction 0 rejected: frameExecution "
         "(EthLib.Execution.FrameTransactions.FrameInvalidity.claimFailed 0)"
@@ -478,25 +486,27 @@ def _assert_claim_fails(key: bytes, proof: bytes) -> None:
 )
 def test_flipped_signature_byte_is_rejected(position: int) -> None:
     proof = bytearray(_proof())
-    proof[leansphincs.PUBLIC_KEY_LEN + position] ^= 0x01
+    proof[position] ^= 0x01
     _assert_claim_fails(_claim_key(), bytes(proof))
 
 
-def test_key_other_than_the_hash_of_the_public_key_is_rejected() -> None:
-    # The key of the claim is the Keccak-256 hash of the public key that the proof carries.
-    _assert_claim_fails(bytes(31) + b"\x01", _proof())
-
-
-def test_other_public_key_with_its_hash_is_rejected() -> None:
-    # A key that matches the public key of the proof still needs a signature under that key.
-    public_key = bytearray(_case().public_key)
-    public_key[0] ^= 0x01
-    _assert_claim_fails(keccak256(bytes(public_key)), bytes(public_key) + _case().signature)
+# The first byte of PK.seed, and the first byte of PK.root.
+@pytest.mark.parametrize("position", [0, leansphincs.PUBLIC_KEY_LEN // 2])
+def test_other_public_key_is_rejected(position: int) -> None:
+    # The key of the claim is the public key, so a signature under another key fails.
+    public_key = bytearray(_claim_key())
+    public_key[position] ^= 0x01
+    _assert_claim_fails(bytes(public_key), _proof())
 
 
 # A proof one byte short, and one byte long.
 @pytest.mark.parametrize("change", [-1, 1])
 def test_proof_of_another_length_is_rejected(change: int) -> None:
-    # The proof is exactly the 36-byte public key, then the 5646-byte signature.
+    # The proof is exactly the 6772-byte signature.
     proof = _proof()[:-1] if change < 0 else _proof() + bytes(1)
     _assert_claim_fails(_claim_key(), proof)
+
+
+def test_32_byte_message_is_rejected() -> None:
+    # The verifier takes only 40-byte messages, so a zero 32-byte message fails with any proof.
+    _assert_claim_fails(_claim_key(), _proof(), bytes(32))

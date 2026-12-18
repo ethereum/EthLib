@@ -15,7 +15,7 @@ It also asks that `s` be low, and that `v` name the point `R` that verification 
 
 That point must have `x = r` and a `y` of parity `v`, which recovery needs.
 
-Once the gas covers the verifier price, every signature from signing proves its claim.
+Every signature from signing passes the verifier.
 
 Source: [EIP-8141][eip-8141], and SEC 1 v2 §4.1.4 and §4.1.6 for ECDSA.
 
@@ -131,64 +131,54 @@ theorem isLowS_of_secp256k1Verifier {key msg : Bytes32} {proof : ByteArray}
 
 /-! ## Completeness from recovery, verification and signing -/
 
-/-- A low-`s` signature that recovers a key proves its claim once the gas covers the price.
+/-- A low-`s` signature that recovers a key passes the verifier.
 
 The key of the claim is the address of the recovered key, and the proof starts with the id. -/
-theorem proveWithProtocolVerifier_secp256k1_of_recover {verifiers : ProofVerifiers}
-    {msg : Bytes32} {r s gas : Nat} {id : Fin 2} {qx qy : Fp}
+theorem secp256k1Verifier_of_recover {msg : Bytes32} {r s : Nat} {id : Fin 2} {qx qy : Fp}
     (hrec : Ecdsa.recover msg r s id = .ok (.affine qx qy))
-    (hlow : Ecdsa.isLowS s = true) (hgas : SECP256K1_VERIFIER_GAS ≤ gas) :
-    proveWithProtocolVerifier verifiers SECP256K1_VERIFIER (address qx qy).toU256.toBeBytes msg
+    (hlow : Ecdsa.isLowS s = true) :
+    secp256k1Verifier (address qx qy).toU256.toBeBytes msg
       (⟨#[UInt8.ofNat id.val]⟩ ++ ⟨(ByteOrder.toBE 32 r).toArray⟩ ++
-        ⟨(ByteOrder.toBE 32 s).toArray⟩)
-      gas = true := by
+        ⟨(ByteOrder.toBE 32 s).toArray⟩) = true := by
   have hrng := Ecdsa.recover_range hrec
   have hr256 : r < 2 ^ 256 := Nat.lt_trans hrng.1.2 (by decide)
   have hs256 : s < 2 ^ 256 := Nat.lt_trans hrng.2.2 (by decide)
   obtain ⟨hsize, h0, h1, h33⟩ := proof_bytes (UInt8.ofNat id.val) hr256 hs256
-  have hprice : protocolVerifierGas SECP256K1_VERIFIER = some SECP256K1_VERIFIER_GAS := by decide
   have hid : (if (UInt8.ofNat id.val).toNat = 0 then 0 else 1 : Fin 2) = id := by
     fin_cases id <;> rfl
   have hv : (UInt8.ofNat id.val).toNat ≤ 1 := by
     fin_cases id <;> decide
-  simp only [proveWithProtocolVerifier, hprice, ite_true, Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨hgas, ?_⟩
   unfold secp256k1Verifier
   rw [dite_eq_right (not_not.mpr hsize)]
   simp only [h0, h1, h33, hid, hrec]
   rw [ite_eq_left ⟨hv, hrng.1.1, hrng.1.2, hrng.2.1, hlow⟩]
   simp
 
-/-- A verified low-`s` signature proves its claim under one of the two ids, with enough gas.
+/-- A verified low-`s` signature passes the verifier under one of the two ids.
 
 The bound `p ≤ r + n` leaves out about `2^128` values of `r`, whose `R` may have `x = r + n`. -/
-theorem proveWithProtocolVerifier_secp256k1_of_verify {verifiers : ProofVerifiers}
-    {msg : Bytes32} {r s gas : Nat} {qx qy : Fp}
+theorem secp256k1Verifier_of_verify {msg : Bytes32} {r s : Nat} {qx qy : Fp}
     (hv : Ecdsa.verify (.affine qx qy) msg r s = true) (hlow : Ecdsa.isLowS s = true)
-    (hp : Fp.modulus ≤ r + Fn.modulus) (hgas : SECP256K1_VERIFIER_GAS ≤ gas) :
+    (hp : Fp.modulus ≤ r + Fn.modulus) :
     ∃ id : Fin 2,
-      proveWithProtocolVerifier verifiers SECP256K1_VERIFIER (address qx qy).toU256.toBeBytes msg
+      secp256k1Verifier (address qx qy).toU256.toBeBytes msg
         (⟨#[UInt8.ofNat id.val]⟩ ++ ⟨(ByteOrder.toBE 32 r).toArray⟩ ++
-          ⟨(ByteOrder.toBE 32 s).toArray⟩)
-        gas = true := by
+          ⟨(ByteOrder.toBE 32 s).toArray⟩) = true := by
   obtain ⟨id, hrec⟩ := Ecdsa.recover_of_verify hv hp
-  exact ⟨id, proveWithProtocolVerifier_secp256k1_of_recover hrec hlow hgas⟩
+  exact ⟨id, secp256k1Verifier_of_recover hrec hlow⟩
 
-/-- A signature from signing proves its claim when the gas covers the price.
+/-- A signature from signing passes the verifier.
 
 The key of the claim is the address of the public key `sk G`. -/
-theorem proveWithProtocolVerifier_secp256k1_of_sign {verifiers : ProofVerifiers}
-    {sk r s : Fn} {odd : Bool} {msg : Bytes32} {gas : Nat} {qx qy : Fp}
+theorem secp256k1Verifier_of_sign {sk r s : Fn} {odd : Bool} {msg : Bytes32} {qx qy : Fp}
     (hpub : Point.mul sk Point.generator = .affine qx qy)
-    (hsign : Ecdsa.sign sk msg = .ok (r, s, odd)) (hgas : SECP256K1_VERIFIER_GAS ≤ gas) :
-    proveWithProtocolVerifier verifiers SECP256K1_VERIFIER (address qx qy).toU256.toBeBytes msg
+    (hsign : Ecdsa.sign sk msg = .ok (r, s, odd)) :
+    secp256k1Verifier (address qx qy).toU256.toBeBytes msg
       (⟨#[if odd then 1 else 0]⟩ ++ ⟨(ByteOrder.toBE 32 r.val).toArray⟩ ++
-        ⟨(ByteOrder.toBE 32 s.val).toArray⟩)
-      gas = true := by
+        ⟨(ByteOrder.toBE 32 s.val).toArray⟩) = true := by
   have hrec := Ecdsa.recover_sign_rfc6979 hsign
   rw [hpub] at hrec
-  have h := proveWithProtocolVerifier_secp256k1_of_recover (verifiers := verifiers) (gas := gas)
-    hrec (Ecdsa.isLowS_sign hsign) hgas
+  have h := secp256k1Verifier_of_recover hrec (Ecdsa.isLowS_sign hsign)
   cases odd <;> exact h
 
 end EthLib.Execution.Evm

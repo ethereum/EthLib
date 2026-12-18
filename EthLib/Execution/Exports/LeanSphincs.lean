@@ -10,7 +10,7 @@ public import Scheme.Spec
 
 The check of leanSPHINCS for the protocol verifiers, and the C-ABI exports that pass it.
 
-[EIP-8141][eip-8141] takes leanSPHINCS from lean-sphincs at e03316d, which the lakefile pins.
+[EIP-8141][eip-8141] takes leanSPHINCS from lean-sphincs at 27c690a, which the lakefile pins.
 
 The check runs that scheme's verification, and EthLib writes no second implementation of it.
 
@@ -18,7 +18,7 @@ The exports of blocks, of one transaction and of JSON-RPC pass it to proof frame
 
 The Engine API exports keep the default checks: they take no payload from Hegotá, which adds proofs.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4cebdca7c381465dfe83f761be46786e8c63489c/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
@@ -63,9 +63,9 @@ def constSignatureLen (_ : Unit) : UInt64 := UInt64.ofNat LEANSPHINCS_SIGNATURE_
 
 /-! ## Verification -/
 
-/-- leanSPHINCS verification of a 36-byte message, with no claim key and no padding.
+/-- leanSPHINCS verification of a 40-byte message under a 40-byte public key, with no claim.
 
-The public key and the message are 36 bytes each, and the signature is 5646 bytes.
+The public key and the message are 40 bytes each, and the signature is 6772 bytes.
 
 It returns 1 for a valid signature and 0 for an invalid one.
 
