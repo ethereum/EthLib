@@ -2843,7 +2843,7 @@ The value that the message carries is still transferred, and a transfer that fai
 Before Pectra no code names a delegate.
 
 Every message that a step of a call or a creation sends is within the depth limit of 1024 (`depth_le_of_step_eq_child`, `Proofs/Evm/Call/StepRules.lean`).
-A transaction and a system call build their message at depth 0 (`transactionMessage` in `Transactions/Process.lean`, `systemMessage` in `Blocks/SystemCall.lean`), and no other message is built outside a step.
+A transaction and a system call build their message at depth 0 (`transactionMessage` in `Transactions/Process.lean`, `systemMessage` in `Blocks/SystemCall/Message.lean`), and no other message is built outside a step.
 The message processing of execution-specs first checks that a message is within the depth limit.
 EthLib has no such check; the runner enters only those messages and the ones that a step sends, so the check never fails.
 So every frame of a run from a message within the limit is within it too: a run that succeeds keeps any record that its observer keeps at such frames (`processMessageWith_inv_of_depth_le`).
