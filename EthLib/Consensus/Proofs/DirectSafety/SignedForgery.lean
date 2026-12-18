@@ -84,6 +84,7 @@ theorem TwoRuns.of_mem_stepList {γ : Type} (r : TwoRuns preset)
 
 This holds when each run gives at most `bound` values for each of its blocks. -/
 theorem TwoRuns.length_stepList_le {γ : Type} (r : TwoRuns preset)
+    -- A list of values for each step of a run.
     (f : ∀ {x y : ForkedBeaconState preset}, Step r.config r.checks x y → List γ)
     {bound B : Nat}
     -- Assume that each run gives at most `bound` values for each of its blocks.
@@ -91,6 +92,7 @@ theorem TwoRuns.length_stepList_le {γ : Type} (r : TwoRuns preset)
       (run.stepList f).length ≤ run.blockCount * bound)
     -- Assume that the shared, left and right runs have at most `B` blocks.
     (blocks : r.shared.blockCount + r.left.blockCount + r.right.blockCount ≤ B) :
+    -- The list of the three runs has at most `B * bound` values.
     (r.stepList f).length ≤ B * bound := by
   unfold TwoRuns.stepList
   simp only [List.length_append]

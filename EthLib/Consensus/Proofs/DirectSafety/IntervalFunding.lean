@@ -1291,8 +1291,8 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block {fork : Fork}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
     -- The fork is before Gloas.
     (early : fork < .glamsterdam)
-    -- The block step records the events `events`.
     {events : List (BalanceEvent preset)}
+    -- The block step records the events `events`.
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
     -- The replay of the block records the same events and ends at the state after the block.
     blockBalanceReplay (config := config) (checks := checks) early engine s signed.message =
@@ -1411,8 +1411,8 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_block_gloas {fork : Fork}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
-    -- The block step records the events `events`.
     {events : List (BalanceEvent preset)}
+    -- The block step records the events `events`.
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
     -- The Gloas replay of the block records the same events and ends at the state after the block.
     gloasBlockBalanceReplay (config := config) (checks := checks) gloas engine s
@@ -1806,6 +1806,7 @@ theorem sync_bounds_combined {fork : Fork} {s t : BeaconState preset fork}
     (aggregate : SyncAggregate preset)
     -- The sync aggregate pass succeeds from `s` with `t`.
     (ok : processSyncAggregate config checks s altair aggregate = .ok t) :
+    -- There are a participant reward `reward` and a proposer share `proposer` with these facts.
     ∃ reward proposer,
       -- The reward of a participant at `s` is `reward`.
       syncParticipantReward s = .ok reward ∧
@@ -1885,8 +1886,8 @@ private theorem slashingLimits_cons {fork : Fork} {s : BeaconState preset fork}
     {index : ValidatorIndex} {indices : List ValidatorIndex} {v : Validator}
     -- The first index names the validator `v` at `s`.
     (read : getValidator s index = .ok v)
-    -- The limits of the other indices at `s` are `credit` and `debit`.
     {credit debit : Nat}
+    -- The limits of the other indices at `s` are `credit` and `debit`.
     (rest : slashingLimits indices s = .ok (credit, debit)) :
     -- The limits with the first index in front succeed.
     slashingLimits (index :: indices) s = .ok
@@ -2502,37 +2503,55 @@ theorem upgradeBalanceReplay_bounded {s t : ForkedBeaconState preset}
 /-- The balance events of a slot, at every fork: its epoch passes, then its fork upgrades. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_any_fork
     {x y : ForkedBeaconState preset}
+    -- The slot, with its fork upgrades, takes `x` to `y`.
     (ok : advanceSlotAcross config checks x = .ok y)
-    {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    {events : List (BalanceEvent preset)}
+    -- The slot step records the events `events`.
+    (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    -- There are the state after the slot, the cached state and the events of the upgrades.
     ∃ (advanced cached : BeaconState preset x.fork) (crossings : List (BalanceEvent preset)),
+      -- The slot, without its fork upgrades, gives `advanced`.
       advanceSlot config checks x.state = .ok advanced ∧
+      -- The fork upgrades of `advanced` give `y`.
       processUpgrades config checks ⟨x.fork, advanced⟩ = .ok y ∧
+      -- The slot processing of `x` gives `cached`.
       processSlot x.state = .ok cached ∧
+      -- The replay of the fork upgrades of `advanced` records the events `crossings`.
       upgradeBalanceReplay (config := config) (checks := checks) ⟨x.fork, advanced⟩ =
         .ok crossings ∧
-      -- At a slot that is not the last of its epoch, the slot keeps the balances.
-      --
-      -- The events are then those of the upgrades.
-      ((advanced.balances = cached.balances ∧ events = crossings) ∨
-        -- The epoch passes run only at the last slot of an epoch.
-        --
-        -- They run on the state after the slot processing.
+      -- In the first case, as at a slot not the last of its epoch, the cached balances stay.
+      ((advanced.balances = cached.balances ∧
+          -- The events are then those of the upgrades.
+          events = crossings) ∨
+        -- In the second case, the epoch passes run on the cached state.
         ∃ middle paid updated recorded,
+          -- The epoch replay of the cached state ends at `middle` and records `recorded`.
           epochBalanceReplay (config := config) (checks := checks) cached = .ok (middle, recorded) ∧
-          -- The builder payments follow the replay; they keep the validators and the balances.
-          --
-          -- Before Gloas they keep the state.
+          -- The builder payments follow the replay and take `middle` to `paid`.
           EpochStage.Edge config checks .payments middle paid ∧
-          paid.validators = middle.validators ∧ paid.balances = middle.balances ∧
+          -- The payments keep the validators.
+          paid.validators = middle.validators ∧
+          -- The payments keep the balances.
+          paid.balances = middle.balances ∧
+          -- Before Gloas the payments keep the state.
           (x.fork < .glamsterdam → paid = middle) ∧
-          -- The effective-balance updates run on the state after the payments.
-          --
-          -- They give the validators after the slot.
+          -- The effective-balance updates run on the state after the payments and give `updated`.
           processEffectiveBalanceUpdates paid = .ok updated ∧
-          advanced.validators = updated.validators ∧ advanced.balances = middle.balances ∧
-          events = recorded ++ crossings ∧ ∃ next : Slot,
-            next.toNat = x.state.slot.toNat + 1 ∧ advanced.slot = next ∧
+          -- The validators after the slot are those the updates give.
+          advanced.validators = updated.validators ∧
+          -- The balances after the slot are those of `middle`.
+          advanced.balances = middle.balances ∧
+          -- The events are those of the epoch replay, then those of the upgrades.
+          events = recorded ++ crossings ∧
+          -- The epoch passes run only at the last slot of an epoch: the next slot is some `next`.
+          ∃ next : Slot,
+            -- The slot `next` is the slot of `x` plus one.
+            next.toNat = x.state.slot.toNat + 1 ∧
+            -- The slot `next` is the slot of `advanced`.
+            advanced.slot = next ∧
+              -- The slot `next` is the first slot of an epoch.
               next % preset.SLOTS_PER_EPOCH = 0 ∧
+                -- The epoch passes before the builder payments take the cached state to `middle`.
                 epochBeforePayments config checks cached = .ok middle) := by
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, -⟩ := upgradeBalanceReplay_bounded upgrades
@@ -2590,69 +2609,105 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_any_fork
 /-- The balance events of a slot, before Heze: its epoch passes, then its fork upgrades. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_slot_of_lt_hegota
     {x y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks x = .ok y) (_early : y.fork < .hegota)
-    {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    -- The slot, with its fork upgrades, takes `x` to `y`.
+    (ok : advanceSlotAcross config checks x = .ok y)
+    -- The fork after the slot is before Heze.
+    (_early : y.fork < .hegota)
+    {events : List (BalanceEvent preset)}
+    -- The slot step records the events `events`.
+    (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    -- There are the state after the slot, the cached state and the events of the upgrades.
     ∃ (advanced cached : BeaconState preset x.fork) (crossings : List (BalanceEvent preset)),
+      -- The slot, without its fork upgrades, gives `advanced`.
       advanceSlot config checks x.state = .ok advanced ∧
+      -- The fork upgrades of `advanced` give `y`.
       processUpgrades config checks ⟨x.fork, advanced⟩ = .ok y ∧
+      -- The slot processing of `x` gives `cached`.
       processSlot x.state = .ok cached ∧
+      -- The replay of the fork upgrades of `advanced` records the events `crossings`.
       upgradeBalanceReplay (config := config) (checks := checks) ⟨x.fork, advanced⟩ =
         .ok crossings ∧
-      -- At a slot that is not the last of its epoch, the slot keeps the balances.
-      --
-      -- The events are then those of the upgrades.
-      ((advanced.balances = cached.balances ∧ events = crossings) ∨
-        -- The epoch passes run only at the last slot of an epoch.
-        --
-        -- They run on the state after the slot processing.
+      -- In the first case, as at a slot not the last of its epoch, the cached balances stay.
+      ((advanced.balances = cached.balances ∧
+          -- The events are then those of the upgrades.
+          events = crossings) ∨
+        -- In the second case, the epoch passes run on the cached state.
         ∃ middle paid updated recorded,
+          -- The epoch replay of the cached state ends at `middle` and records `recorded`.
           epochBalanceReplay (config := config) (checks := checks) cached = .ok (middle, recorded) ∧
-          -- The builder payments follow the replay; they keep the validators and the balances.
-          --
-          -- Before Gloas they keep the state.
+          -- The builder payments follow the replay and take `middle` to `paid`.
           EpochStage.Edge config checks .payments middle paid ∧
-          paid.validators = middle.validators ∧ paid.balances = middle.balances ∧
+          -- The payments keep the validators.
+          paid.validators = middle.validators ∧
+          -- The payments keep the balances.
+          paid.balances = middle.balances ∧
+          -- Before Gloas the payments keep the state.
           (x.fork < .glamsterdam → paid = middle) ∧
-          -- The effective-balance updates run on the state after the payments.
-          --
-          -- They give the validators after the slot.
+          -- The effective-balance updates run on the state after the payments and give `updated`.
           processEffectiveBalanceUpdates paid = .ok updated ∧
-          advanced.validators = updated.validators ∧ advanced.balances = middle.balances ∧
-          events = recorded ++ crossings ∧ ∃ next : Slot,
-            next.toNat = x.state.slot.toNat + 1 ∧ advanced.slot = next ∧
+          -- The validators after the slot are those the updates give.
+          advanced.validators = updated.validators ∧
+          -- The balances after the slot are those of `middle`.
+          advanced.balances = middle.balances ∧
+          -- The events are those of the epoch replay, then those of the upgrades.
+          events = recorded ++ crossings ∧
+          -- The epoch passes run only at the last slot of an epoch: the next slot is some `next`.
+          ∃ next : Slot,
+            -- The slot `next` is the slot of `x` plus one.
+            next.toNat = x.state.slot.toNat + 1 ∧
+            -- The slot `next` is the slot of `advanced`.
+            advanced.slot = next ∧
+              -- The slot `next` is the first slot of an epoch.
               next % preset.SLOTS_PER_EPOCH = 0 ∧
+                -- The epoch passes before the builder payments take the cached state to `middle`.
                 epochBeforePayments config checks cached = .ok middle) :=
   Step.balanceEvents_slot_any_fork ok replayed
 
 /-- The balance events of a slot, before Gloas: its epoch passes, then its fork upgrades. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_slot {x y : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks x = .ok y) (early : y.fork < .glamsterdam)
-    {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    -- The slot, with its fork upgrades, takes `x` to `y`.
+    (ok : advanceSlotAcross config checks x = .ok y)
+    -- The fork after the slot is before Gloas.
+    (early : y.fork < .glamsterdam)
+    {events : List (BalanceEvent preset)}
+    -- The slot step records the events `events`.
+    (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    -- There are the state after the slot, the cached state and the events of the upgrades.
     ∃ (advanced cached : BeaconState preset x.fork) (crossings : List (BalanceEvent preset)),
+      -- The slot, without its fork upgrades, gives `advanced`.
       advanceSlot config checks x.state = .ok advanced ∧
+      -- The fork upgrades of `advanced` give `y`.
       processUpgrades config checks ⟨x.fork, advanced⟩ = .ok y ∧
+      -- The slot processing of `x` gives `cached`.
       processSlot x.state = .ok cached ∧
+      -- The replay of the fork upgrades of `advanced` records the events `crossings`.
       upgradeBalanceReplay (config := config) (checks := checks) ⟨x.fork, advanced⟩ =
         .ok crossings ∧
-      -- At a slot that is not the last of its epoch, the slot keeps the balances.
-      --
-      -- The events are then those of the upgrades.
-      ((advanced.balances = cached.balances ∧ events = crossings) ∨
-        -- The epoch passes run only at the last slot of an epoch.
-        --
-        -- They run on the state after the slot processing.
+      -- In the first case, as at a slot not the last of its epoch, the cached balances stay.
+      ((advanced.balances = cached.balances ∧
+          -- The events are then those of the upgrades.
+          events = crossings) ∨
+        -- In the second case, the epoch passes run on the cached state.
         ∃ middle updated recorded,
+          -- The epoch replay of the cached state ends at `middle` and records `recorded`.
           epochBalanceReplay (config := config) (checks := checks) cached = .ok (middle, recorded) ∧
-          -- They end at the input of the effective-balance updates.
-          --
-          -- That input holds the balances after the slot.
-          --
-          -- The updates give the validators after the slot.
+          -- The epoch passes end at the input `middle` of the effective-balance updates.
           processEffectiveBalanceUpdates middle = .ok updated ∧
-          advanced.validators = updated.validators ∧ advanced.balances = middle.balances ∧
-          events = recorded ++ crossings ∧ ∃ next : Slot,
-            next.toNat = x.state.slot.toNat + 1 ∧ advanced.slot = next ∧
+          -- The updates give the validators after the slot.
+          advanced.validators = updated.validators ∧
+          -- The balances after the slot are those of `middle`.
+          advanced.balances = middle.balances ∧
+          -- The events are those of the epoch replay, then those of the upgrades.
+          events = recorded ++ crossings ∧
+          -- The epoch passes run only at the last slot of an epoch: the next slot is some `next`.
+          ∃ next : Slot,
+            -- The slot `next` is the slot of `x` plus one.
+            next.toNat = x.state.slot.toNat + 1 ∧
+            -- The slot `next` is the slot of `advanced`.
+            advanced.slot = next ∧
+              -- The slot `next` is the first slot of an epoch.
               next % preset.SLOTS_PER_EPOCH = 0 ∧
+                -- The epoch passes before the builder payments take the cached state to `middle`.
                 epochBeforePayments config checks cached = .ok middle) := by
   obtain ⟨advanced, cached, crossings, advanceOk, upgrades, cachedOk, crossingOk, kept |
       ⟨middle, paid, updated, recorded, recordOk, -, -, -, same, updatedOk, rest⟩⟩ :=
@@ -3365,23 +3420,34 @@ private theorem BalanceChain.plain :
 
 /-- The events of a step in order, around the state at which effective balances update. -/
 theorem _root_.EthLib.Consensus.Step.balanceChain {x y : ForkedBeaconState preset}
+    -- A step of the chain takes `x` to `y`.
     (step : Step config checks x y)
-    {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
-    -- The events of a block run from its start to its end.
-    --
-    -- A slot runs its epoch events up to the state after the slot, then those of its upgrades.
-    ∃ p first second, (step.balancePath = [x, y] ∧ p = x ∨ step.balancePath = [x, p, y]) ∧
+    {events : List (BalanceEvent preset)}
+    -- The step records the events `events`.
+    (replayed : step.balanceEvents = .ok events) :
+    -- There are a middle state `p` and two parts `first` and `second` of the events.
+    ∃ p first second,
+      -- A block goes from `x` to `y` with `p = x`; a slot passes `p`, its state before upgrades.
+      (step.balancePath = [x, y] ∧ p = x ∨ step.balancePath = [x, p, y]) ∧
+      -- The events are those of `first`, then those of `second`.
       events = first ++ second ∧
+      -- With no event in `first`, `p` has the balances of `x`.
       (first = [] → ∀ i, actualBalanceAt p i = actualBalanceAt x i) ∧
-      -- Each event starts at the balances where the one before it ends, from the start of its part.
+      -- The first event of `first` starts at the balances of `x`.
       (∀ e ∈ first.head?, ∀ i, actualBalanceAt e.before i = actualBalanceAt x i) ∧
-      -- The last event of a part ends at the balances of the end of that part.
+      -- The last event of `first` ends at the balances of `p`.
       (∀ e ∈ first.getLast?, ∀ i, actualBalanceAt e.after i = actualBalanceAt p i) ∧
+      -- Each event of `first` starts at the balances where the one before it ends.
       first.IsChain (fun e e' => ∀ i, actualBalanceAt e.after i = actualBalanceAt e'.before i) ∧
+      -- With no event in `second`, `y` has the balances of `p`.
       (second = [] → ∀ i, actualBalanceAt y i = actualBalanceAt p i) ∧
+      -- The first event of `second` starts at the balances of `p`.
       (∀ e ∈ second.head?, ∀ i, actualBalanceAt e.before i = actualBalanceAt p i) ∧
+      -- The last event of `second` ends at the balances of `y`.
       (∀ e ∈ second.getLast?, ∀ i, actualBalanceAt e.after i = actualBalanceAt y i) ∧
+      -- Each event of `second` starts at the balances where the one before it ends.
       second.IsChain (fun e e' => ∀ i, actualBalanceAt e.after i = actualBalanceAt e'.before i) ∧
+      -- When the path passes through `p`, every event of `second` is a fork upgrade crossing.
       (step.balancePath = [x, p, y] → ∀ e ∈ second, e.source = .crossing) :=
   let ⟨p, first, second, path, split, one, two, crossings⟩ := step_balanceChain step replayed
   ⟨p, first, second, path, split, one.plain.1, one.plain.2.1, one.plain.2.2.1,
@@ -4276,6 +4342,7 @@ private theorem funding_deposit_spending_churn {fork : Fork} {s t : BeaconState 
     (electra : .pectra ≤ fork)
     -- The pending deposits pass succeeds from `s` with `t`.
     (ok : processPendingDeposits config checks s electra = .ok t) :
+    -- Some `nextEpoch`, `churn`, `available`, `finalizedSlot` and `pass` meet the facts below.
     ∃ nextEpoch churn available finalizedSlot pass,
       -- The epoch after the current one does not overflow, and it is `nextEpoch`.
       liftArith (Uint64.addChecked (getCurrentEpoch s) 1) = .ok nextEpoch ∧
@@ -4308,6 +4375,7 @@ private theorem funding_deposit_spending {fork : Fork} {s t : BeaconState preset
     (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     -- The pending deposits pass succeeds from `s` with `t`.
     (ok : processPendingDeposits config checks s electra = .ok t) :
+    -- Some `nextEpoch`, `churn`, `available`, `finalizedSlot` and `pass` meet the facts below.
     ∃ nextEpoch churn available finalizedSlot pass,
       -- The epoch after the current one does not overflow, and it is `nextEpoch`.
       liftArith (Uint64.addChecked (getCurrentEpoch s) 1) = .ok nextEpoch ∧
@@ -5017,7 +5085,8 @@ private theorem funding_pending_selected_le {fork : Fork} {s t : BeaconState pre
       (getCurrentEpoch s).toNat < v.withdrawableEpoch.toNat)
     -- A bound `cap` on the churn that the deposits read.
     (cap : Nat)
-      (capOk : ∀ churn, depositChurnLimitAtFork config s = .ok churn → churn.toNat ≤ cap) :
+    -- The deposit churn at `s`, when it is computed, is at most `cap`.
+    (capOk : ∀ churn, depositChurnLimitAtFork config s = .ok churn → churn.toNat ≤ cap) :
     -- The selected balance rises and the carry after are at most the carry before plus `cap`.
     (∑ i ∈ indices, (actualBalanceAt ⟨fork, t⟩ i - actualBalanceAt ⟨fork, s⟩ i)) +
       (t.depositBalanceToConsume electra).toNat ≤
@@ -5049,7 +5118,8 @@ private theorem funding_pending_capacity_le {fork : Fork} {s t : BeaconState pre
     (matched : BalancesMatch s)
     -- A bound `cap` on the churn that the deposits read.
     (cap : Nat)
-      (capOk : ∀ churn, depositChurnLimitAtFork config s = .ok churn → churn.toNat ≤ cap) :
+    -- The deposit churn at `s`, when it is computed, is at most `cap`.
+    (capOk : ∀ churn, depositChurnLimitAtFork config s = .ok churn → churn.toNat ≤ cap) :
     -- The sum runs over the registry positions of `t`.
     (∑ i ∈ Finset.range t.validators.data.size,
       -- A validator of `s` withdrawable at the current epoch adds nothing.
@@ -5398,8 +5468,8 @@ private theorem funding_epoch_early {fork : Fork} {s : BeaconState preset fork}
 theorem funding_epoch_site {fork : Fork} {s t : BeaconState preset fork}
     -- The stages before the payments succeed from `s` with `t`.
     (ok : epochBeforePayments config checks s = .ok t)
-    -- The epoch replay from `s` ends at `t` and records `events`.
     {events : List (BalanceEvent preset)}
+    -- The epoch replay from `s` ends at `t` and records `events`.
     (replayed : epochBalanceReplay (config := config) (checks := checks) s = .ok (t, events)) :
     -- The six stages before the pending deposits run from `s` to `reset`, with their replay.
     ∃ (reset deposited : BeaconState preset fork) (epoch : ReplayedPrefix config checks s reset),
@@ -5494,8 +5564,8 @@ private theorem funding_epoch_capacity_le {fork : Fork} {s t : BeaconState prese
     (electra : .pectra ≤ fork)
     -- The stages before the payments succeed from `s` with `t`.
     (ok : epochBeforePayments config checks s = .ok t)
-    -- The epoch replay from `s` ends at `t` and records `events`.
     {events : List (BalanceEvent preset)}
+    -- The epoch replay from `s` ends at `t` and records `events`.
     (replayed : epochBalanceReplay (config := config) (checks := checks) s = .ok (t, events))
     -- Each validator of `s` has one balance.
     (matched : BalancesMatch s)
@@ -5553,8 +5623,8 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
     (step : Step config checks x y)
     -- Each validator of `x` has one balance.
     (matched : BalancesMatch x.state)
-    -- The step records the events `events`.
     {events : List (BalanceEvent preset)}
+    -- The step records the events `events`.
     (replayed : step.balanceEvents = .ok events)
     -- A rate of churn per epoch.
     (rate : Nat → Nat)
@@ -6061,8 +6131,10 @@ theorem depositChurn_le_activationExitChurn {a : ForkedBeaconState preset}
     (aEarly : a.fork < .glamsterdam)
     -- The states before and after the six stages, and the deposit churn.
     (cached reset : BeaconState preset a.fork) {churn : Gwei}
-    -- The stages start from the validators and the slot of `a`.
-    (validators : cached.validators = a.state.validators) (slot : cached.slot = a.state.slot)
+    -- The stages start from the validators of `a`.
+    (validators : cached.validators = a.state.validators)
+    -- The stages start from the slot of `a`.
+    (slot : cached.slot = a.state.slot)
     -- The six stages of the epoch before the pending deposits run from `cached` to `reset`.
     (trace : EpochTrace (EpochStage.action config checks)
       [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)

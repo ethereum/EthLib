@@ -122,25 +122,32 @@ private theorem keyLoss_le_debits {gloas : Bool} {g x y : ForkedBeaconState pres
         exact Nat.mul_le_mul_left _ (by omega)
       omega
 
-/-- With the Gloas flag, the losses of the unslashed keys active at `x` fit bounds on their sums.
-
-A factor multiplies the slack and the two bounds, and the two bounds count once more. -/
+/-- With the Gloas flag, the losses of the unslashed keys active at `x` fit bounds on their sums. -/
 theorem lossCorrection_le_of_activeWith {gloas : Bool} {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, with the Gloas flag `gloas`.
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (bands : preset.IncrementWithinUpwardBand)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The preset keeps one increment within the upward band of hysteresis.
+    (bands : preset.IncrementWithinUpwardBand)
+    {events : List (BalanceEvent preset)}
+    -- The steps of the branch that start by epoch `high + 1` replay to `events`.
+    (replayed : tail.balanceEvents high = .ok events)
     {penaltyBound partialBound : Nat}
-    -- The penalties of the unslashed keys active at `x`.
+    -- The penalties of the unslashed keys active at `x` sum to at most `penaltyBound`.
     (penalties : ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
       (events.map (unslashedPenaltyDebit x i.toNat)).sum).sum ≤ penaltyBound)
-    -- The pending partials of the keys active at `x`.
+    -- The pending partials paid to the keys active at `x` sum to at most `partialBound`.
     (partials : ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
       (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i.toNat))).sum).sum ≤
         partialBound) :
+    -- The losses charged to the unslashed keys active at `x` are at most the sum below.
     lossCorrection x events ≤
+      -- A factor multiplies the slack at `x` and the two bounds.
       (preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand + 2) *
           (Apriori.startSlack x + penaltyBound + partialBound) +
+        -- The two bounds count once more.
         (penaltyBound + partialBound) := by
   obtain ⟨genesis, -, -, -, -, -, -, -⟩ := id supported
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
@@ -276,17 +283,19 @@ def lossBudget (x : ForkedBeaconState preset) (high : Nat) : Nat :=
     (Apriori.windowPenalties (config := config) x high (driftHorizon x high + 1) +
       Apriori.withdrawalBudget (config := config) x high)
 
-/-- On a supported branch, the losses charged to the unslashed keys active at `x` fit the budget.
-
-The budget reads only `x` and the window. -/
+/-- On a supported branch, the losses charged to the unslashed keys active at `x` fit the budget. -/
 theorem lossCorrection_le_lossBudget {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, so its end is before Gloas.
     (supported : Apriori.Internal.Supported shared tail high)
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The preset keeps one increment within the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    {events : List (BalanceEvent preset)}
+    -- The steps of the branch that start by epoch `high + 1` replay to `events`.
+    (replayed : tail.balanceEvents high = .ok events) :
+    -- The charged losses are at most the budget, which reads only `x` and the window.
     lossCorrection x events ≤ lossBudget (config := config) x high := by
   unfold lossBudget
   exact lossCorrection_le_of_activeWith shared tail supported.toWith twoSlots bands replayed
@@ -296,15 +305,28 @@ theorem lossCorrection_le_lossBudget {g x y : ForkedBeaconState preset}
 /-- Under the guard through `high + 2`, the losses read up to `high` fit the budget there. -/
 theorem lossCorrection_le_lossBudget_of_guard {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
-    (genesis : Genesis (config := config) (checks := checks) g) (parameters : Parameters preset)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    -- The run ends before Gloas and starts by epoch `high + 1`.
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The run ends before Gloas.
     (early : y.fork < .glamsterdam)
+    -- The run starts by epoch `high + 1`.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ high + 1)
     -- The guard of the window, one epoch longer than the events read.
     (guard : Apriori.aprioriGuardAt config x (high + 1))
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (bands : preset.IncrementWithinUpwardBand)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The preset keeps one increment within the upward band of hysteresis.
+    (bands : preset.IncrementWithinUpwardBand)
+    {events : List (BalanceEvent preset)}
+    -- The steps of the run that start by epoch `high + 1` replay to `events`.
+    (replayed : tail.balanceEvents high = .ok events) :
+    -- The charged losses are at most the budget through `high + 1`.
     lossCorrection x events ≤ lossBudget (config := config) x (high + 1) := by
   -- Cut the run after its last step that starts by epoch `high + 1`.
   obtain ⟨m, pre, forkLe, endEpoch, same⟩ := tail.exists_cut_balanceEvents high startEpoch

@@ -312,8 +312,9 @@ def syncAggregateCall {fork : Fork} (config : Config) (state : BeaconState prese
 
 /-- The call of a sync aggregate check is some call exactly when its reads give that call. -/
 theorem syncAggregateCall_eq_some_iff {fork : Fork}
-    -- The state, from Altair, the sync aggregate and the call.
+    -- A state, a sync aggregate and a call.
     {state : BeaconState preset fork}
+    -- The fork of the state is Altair or later.
     {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
     {call : Array BLSPubkey × ByteArray × BLSSignature} :
     -- The call is `call` exactly when some block root, domain and signing root give these facts.
@@ -423,14 +424,14 @@ def SignedConflict (config : Config) (genesisRoot : Root) (reference : ForkedBea
 This needs the assumption on the aggregate calls of the run. -/
 theorem AttestationCheck.signedIn {g a : ForkedBeaconState preset} {run : Run config checks g a}
     {key : BLSPubkey} (c : AttestationCheck run key) {signed : BLSPubkey → ByteArray → Prop}
+    -- No aggregate call of the run accepted a forgery under `signed`.
     (sound : checks.AggregateSoundOn (· ∈ aggregateCalls run) signed) :
     -- The data and domain of the check are a signing of the run, and the signed root is its root.
     ∃ domain root, (c.indexed.data, domain) ∈ attestationSignings run ∧
       computeSigningRoot c.indexed.data domain = .ok root ∧
       -- The key signed the signing root of the data, in the attester domain of the run.
-      --
-      -- The version is what the state before the block reads at the target epoch of the data.
       SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_BEACON_ATTESTER
+        -- The version is what the state before the block reads at the target epoch of the data.
         (c.before.forkVersions.versionAt c.indexed.data.target.epoch) c.indexed.data root := by
   obtain ⟨pubkeys, domain, root, keysOk, domainOk, rootOk, verified⟩ :=
     isValidIndexedAttestation_signature c.valid
@@ -474,17 +475,17 @@ theorem AttestationCheck.signedIn {g a : ForkedBeaconState preset} {run : Run co
 This needs the assumption on the header calls of the run. -/
 theorem HeaderCheck.signedIn {g a : ForkedBeaconState preset} {run : Run config checks g a}
     {key : BLSPubkey} (c : HeaderCheck run key) {signed : BLSPubkey → ByteArray → Prop}
+    -- No header call of the run accepted a forgery under `signed`.
     (sound : checks.VerifySoundOn (· ∈ verifyCalls run) signed) :
+    -- The facts below hold for each of the two headers of the slashing.
     ∀ header ∈ [c.slashing.signedHeader1, c.slashing.signedHeader2],
-      -- Each header and the domain of its check are a signing of the run.
-      --
-      -- The signed root is the root of that signing.
+      -- The header and the domain of its check are a signing of the run.
       ∃ domain root, (header.message, domain) ∈ headerSignings run ∧
+        -- The signed root is the root of that signing.
         computeSigningRoot header.message domain = .ok root ∧
-        -- The key signed the signing root of each header, in the proposer domain of the run.
-        --
-        -- The version is what the state before the block reads at the epoch of the header's slot.
+        -- The key signed the signing root of the header, in the proposer domain of the run.
         SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_BEACON_PROPOSER
+          -- The version is what the state before the block reads at the epoch of the header's slot.
           (c.before.forkVersions.versionAt (computeEpochAtSlot preset header.message.slot))
           header.message root := by
   -- The checked state follows the state before the block, so it keeps its genesis root.
@@ -619,26 +620,30 @@ private theorem headerRoots_ne_or_evidence {g a b : ForkedBeaconState preset}
   · exact .inl differ
   · exact .inr (.inr ⟨_, first, _, second, m, mMember, n, nMember, collision⟩)
 
-/-- A slashing that a tail of a run applied gives the key two signed conflicting objects.
-
-Otherwise SHA-256 collides in the signing roots of two runs `left` and `right` from the genesis. -/
+/-- A slashing that a tail of a run applied gives the key two signed conflicting objects. -/
 theorem signedConflict_of_slashingEvidence {g x z a b : ForkedBeaconState preset}
     -- The run reaches `x` from a genesis built from deposits.
     (shared : Run config checks g x) (genesis : Genesis config checks g)
-    -- The key is that of a validator at `x`.
     {signed : BLSPubkey → ByteArray → Prop} {key : BLSPubkey} {i : Nat} {v : Validator}
-    (found : x.state.validators.data[i]? = some v) (keyEq : v.pubkey = key)
+    -- The validator at index `i` of `x` is `v`.
+    (found : x.state.validators.data[i]? = some v)
+    -- The key is that of `v`.
+    (keyEq : v.pubkey = key)
     -- A tail from `x` applied a slashing that names the key.
     (tail : Run config checks x z) (evidence : tail.SlashingEvidence key)
-    -- The accepted aggregate and header checks of the run from genesis are sound for `signed`.
+    -- No aggregate call of the run from genesis accepted a forgery under `signed`.
     (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
+    -- No header call of the run from genesis accepted a forgery under `signed`.
     (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
-    -- The signings of the tail lie among those of the two runs.
     {left : Run config checks g a} {right : Run config checks g b}
+    -- The attestation signings of the tail lie among those of two runs `left` and `right`.
     (votesIn : attestationSignings (shared.append tail) ⊆
       attestationSignings left ∪ attestationSignings right)
+    -- The header signings of the tail lie among those of the two runs.
     (headersIn : headerSignings (shared.append tail) ⊆ headerSignings left ∪ headerSignings right) :
+    -- The key signed two conflicting objects at two different signing roots.
     SignedConflict config g.state.genesisValidatorsRoot x signed key ∨
+      -- Otherwise SHA-256 collides in the signing roots of the two runs from the genesis.
       SigningEvidence left right := by
   rcases checked_of_slashingEvidence evidence with ⟨one, two, conflict⟩ | ⟨c, conflict⟩
   · obtain ⟨f₁, read₁⟩ := (one.lift shared).versionAt genesis one.indexed.data.target.epoch
@@ -673,27 +678,27 @@ theorem signedConflict_of_slashingEvidence {g x z a b : ForkedBeaconState preset
       exact found
     · exact .inr collides
 
-/-- **A run slashes a validator only if its key signed two conflicting objects.**
-
-They are two slashable attestation data, or two different headers of one slot and one proposer.
-
-Otherwise SHA-256 collides in the signing roots that the checks of the run from genesis compute. -/
+/-- **A run slashes a validator only if its key signed two conflicting objects.** -/
 theorem signedConflict_of_slashed {g x a : ForkedBeaconState preset}
-    -- A run reaches `x` from a genesis built from deposits, and a tail goes on from `x`.
+    -- A run reaches `x`, and a tail goes on from `x`.
     (shared : Run config checks g x) (tail : Run config checks x a)
+    -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g) {signed : BLSPubkey → ByteArray → Prop}
-    -- The accepted aggregate and header checks of the run from genesis are sound for `signed`.
-    --
-    -- An accepted check that names the key then carries only objects that the key signed.
+    -- No aggregate call of the run from genesis accepted a forgery under `signed`.
     (votes : checks.AggregateSoundOn (· ∈ aggregateCalls (shared.append tail)) signed)
+    -- No header call of the run from genesis accepted a forgery under `signed`.
     (headers : checks.VerifySoundOn (· ∈ verifyCalls (shared.append tail)) signed)
-    -- A validator at `x` has a key that no slashed validator holds at `x`.
-    --
-    -- A slashed validator holds that key at the end of the tail.
+    -- A validator `v` is at index `i` of `x`.
     {i : Nat} {v : Validator} (found : x.state.validators.data[i]? = some v)
-    (unslashed : ¬ SlashedAt x.state v.pubkey) (slashed : SlashedAt a.state v.pubkey) :
+    -- No slashed validator holds the key of `v` at `x`.
+    (unslashed : ¬ SlashedAt x.state v.pubkey)
+    -- A slashed validator holds that key at the end of the tail.
+    (slashed : SlashedAt a.state v.pubkey) :
+    -- The key signed two slashable attestation data, or two headers of one slot and one proposer.
     SignedConflict config g.state.genesisValidatorsRoot x signed v.pubkey ∨
+      -- Otherwise SHA-256 collides in the signing roots that the checks of the run compute.
       SigningEvidence (shared.append tail) (shared.append tail) := by
+  -- An accepted check that names the key carries only objects that the key signed.
   obtain ⟨w, member, key, flag⟩ := slashed
   rcases tail.slashed_evidence w member flag with before | evidence
   · exact absurd (key ▸ before) unslashed
@@ -701,42 +706,33 @@ theorem signedConflict_of_slashed {g x a : ForkedBeaconState preset}
     exact signedConflict_of_slashingEvidence shared genesis found rfl tail evidence votes headers
       Set.subset_union_left Set.subset_union_left
 
-/-- Every accountable key signed two different signing roots of two conflicting objects.
-
-Otherwise SHA-256 collides in the signing roots that the checks of the runs compute. -/
+/-- Every accountable key signed two different signing roots of two conflicting objects. -/
 theorem signedConflict_of_accountable {g x a b : ForkedBeaconState preset}
-    -- The runs start at a genesis from deposits.
+    -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a)
+    -- The runs start at a genesis from deposits.
     (right : Run config checks x b) (genesis : Genesis config checks g)
     -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- This needs the assumptions on the aggregate and header calls of both runs.
-    --
-    -- A check that accepted says nothing about who signed, unless an assumption links the two.
-    --
-    -- These cover only the accepted signature checks that blocks of the runs made.
-    --
-    -- For the relation of real signatures, they say that none of those checks accepted a forgery.
     {signed : BLSPubkey → ByteArray → Prop}
+    -- No aggregate call of either run accepted a forgery under `signed`.
     (aggregate : checks.AggregateSoundOn
+      -- The assumption covers only the accepted aggregate checks that blocks of the runs made.
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
+    -- No header call of either run accepted a forgery under `signed`.
     (single : checks.VerifySoundOn
+      -- The assumption covers only the accepted header checks that blocks of the runs made.
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
+    -- The key is an unslashed active key at `x` that is accountable on the two tails.
     {key : BLSPubkey} (member : key ∈ accountableKeys shared left right) :
-    -- The objects are two attestation data that the test of slashable votes flags.
-    --
-    -- Or they are two headers of one slot.
-    --
-    -- The proposer index of the two headers holds the key at `x`.
-    --
-    -- The states of the runs hold only versions of the config, so their checks read no other.
-    --
-    -- The two signed roots of a pair differ.
+    -- The key signed two slashable votes, or two headers of one slot whose proposer it is at `x`.
     SignedConflict config g.state.genesisValidatorsRoot x signed key ∨
       -- Otherwise SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) := by
+  -- A check that accepted says nothing about who signed, unless an assumption links the two.
   classical
+  -- For real signatures, the assumptions say that none of those checks accepted a forgery.
   obtain ⟨unslashed, accountable⟩ := Finset.mem_filter.mp member
   -- An unslashed key at `x` is the key of a validator at some index of the registry at `x`.
   obtain ⟨i, v, found, keyEq⟩ :
@@ -757,6 +753,7 @@ theorem signedConflict_of_accountable {g x a b : ForkedBeaconState preset}
             DOMAIN_BEACON_ATTESTER (config.forkVersion f) data root := by
       rcases accepted with accepted | accepted
       · obtain ⟨c, rfl⟩ := Run.attestationCheck_of_accepted lookahead accepted
+        -- The states of the runs hold only versions of the config, so their checks read no other.
         obtain ⟨f, read⟩ := c.versionAt genesis c.indexed.data.target.epoch
         obtain ⟨domain, root, signing, rooted, signs⟩ :=
           c.signedIn fun _ _ _ call => aggregate _ _ _ (.inl call)
@@ -791,8 +788,9 @@ noncomputable def signedConflictKeys (config : Config) (genesisRoot : Root)
 
 /-- Every accountable key is among the keys that signed conflicting objects, or SHA-256 collides. -/
 theorem accountableKeys_subset_signedConflictKeys {g x a b : ForkedBeaconState preset}
-    -- A shared run to `x`, two tails from `x`, and a genesis from deposits where the runs start.
+    -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a)
+    -- The runs start at a genesis from deposits.
     (right : Run config checks x b) (genesis : Genesis config checks g)
     -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
@@ -818,39 +816,38 @@ theorem accountableKeys_subset_signedConflictKeys {g x a b : ForkedBeaconState p
     exact (signedConflict_of_accountable shared left right genesis lookahead aggregate single
       member).resolve_right evidence
 
-/-- Direct accountable safety, for the keys that signed conflicting objects.
-
-Its hypotheses are those of direct accountable safety and the two signature assumptions. -/
+/-- Direct accountable safety, for the keys that signed conflicting objects. -/
 theorem accountable_safety_signed {g x a b : ForkedBeaconState preset}
+    -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The runs start at a genesis built from deposits.
+    (genesis : Genesis config checks g)
+    -- The left run has active stake above 1.5 increments to the finalized epoch of `b` plus one.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has active stake above 1.5 increments to the finalized epoch of `b` plus one.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The finalized checkpoints of the runs conflict, and the left epoch is at most the right one.
+    -- The left finalized epoch is at most the right one.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The finalized checkpoints of the runs conflict.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
-    -- This needs the assumptions on the aggregate and header calls of both runs.
     {signed : BLSPubkey → ByteArray → Prop}
+    -- No aggregate call of either run accepted a forgery under `signed`.
     (aggregate : checks.AggregateSoundOn
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
+    -- No header call of either run accepted a forgery under `signed`.
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed) :
-    -- The unslashed active stake at `x` is at most three times the stake of those keys at `x`.
-    --
-    -- Twice the larger drift of the two tails is added.
-    --
-    -- So those keys hold at least a third of that stake.
-    --
-    -- Two thirds of the larger drift of the tails are subtracted from that third.
+    -- The unslashed active stake at `x` is at most three times the stake of the signers at `x`.
     Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
         3 * Models.stake (effectiveWeight x.state)
           (signedConflictKeys config g.state.genesisValidatorsRoot signed x) +
+        -- Twice the larger tail drift is added, so the signers hold a third less two thirds of it.
         2 * max (derivedDrift b.state.finalizedCheckpoint.epoch.toNat left)
           (derivedDrift b.state.finalizedCheckpoint.epoch.toNat right) ∨
-      -- Otherwise SHA-256 collides in the root of a header of the runs.
-      --
-      -- Or a header or state has root zero.
+      -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
       -- Or SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) := by
@@ -865,45 +862,53 @@ theorem accountable_safety_signed {g x a b : ForkedBeaconState preset}
     · exact .inr (.inl hashes)
   · exact .inr (.inr collides)
 
-/-- Direct accountable safety, for the keys that signed conflicting objects, in its one-third form.
-
-The signers of conflicting objects hold at least a third of the unslashed active stake at `x`.
-
-Otherwise SHA-256 collides in the root of a header or in a signing root, or a root is zero.
-
-When the unslashed active keys stay those of `x` on both tails, the drift is zero. -/
+/-- The one-third form of direct accountable safety, for the signers of conflicting objects. -/
 theorem accountable_safety_signed_third {g x a b : ForkedBeaconState preset}
-    -- The hypotheses are those of the signed form, with stable unslashed active keys on both tails.
+    -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The runs start at a genesis built from deposits.
+    (genesis : Genesis config checks g)
+    -- The left run has active stake above 1.5 increments to the finalized epoch of `b` plus one.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has active stake above 1.5 increments to the finalized epoch of `b` plus one.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The left finalized epoch is at most the right one.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The finalized checkpoints of the runs conflict.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     {signed : BLSPubkey → ByteArray → Prop}
+    -- No aggregate call of either run accepted a forgery under `signed`.
     (aggregate : checks.AggregateSoundOn
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
+    -- No header call of either run accepted a forgery under `signed`.
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
-    -- Stability holds up to one epoch past the later finalized epoch, as for the one-third form.
+    -- Each state `u` of the left tail, `x` included, keeps the keys, with its recent keys active.
     (stableA : ∀ {u : ForkedBeaconState preset} (pre : Run config checks x u)
       (post : Run config checks u a), pre.append post = left →
+        -- The current epoch of `u` is at most one past the later finalized epoch.
         (getCurrentEpoch u.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 →
+          -- Its unslashed active keys are those of `x` not slashed since, with their balances.
           StableKeys x u)
+    -- Each state `u` of the right tail, `x` included, keeps the keys, with its recent keys active.
     (stableB : ∀ {u : ForkedBeaconState preset} (pre : Run config checks x u)
       (post : Run config checks u b), pre.append post = right →
+        -- The current epoch of `u` is at most one past the later finalized epoch.
         (getCurrentEpoch u.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 →
+          -- Its unslashed active keys are those of `x` not slashed since, with their balances.
           StableKeys x u) :
+    -- The signers hold at least a third of the unslashed active stake at `x`.
     Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
         3 * Models.stake (effectiveWeight x.state)
           (signedConflictKeys config g.state.genesisValidatorsRoot signed x) ∨
-      -- Otherwise SHA-256 collides in the root of a header of the runs.
-      --
-      -- Or a header or state has root zero.
+      -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
       -- Or SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) := by
+  -- With the unslashed active keys of `x` on both tails, the drift is zero.
   classical
   rcases accountableKeys_subset_signedConflictKeys shared left right genesis parameters.lookahead
     aggregate single with subset | collides
@@ -1156,8 +1161,8 @@ theorem syncAggregateChecks_deposited {g a : ForkedBeaconState preset}
     {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
     -- They are those of an accepted sync check by a block of the run.
     (hpair : pair ∈ syncAggregateChecks run)
-    -- The committee holds `key` in some seat.
     {key : BLSPubkey}
+    -- The committee holds `key` in some seat.
     (hkey : key ∈ pair.1.pubkeys.toList) :
     -- Some deposit data has the three facts below.
     ∃ data : DepositData,
@@ -1212,8 +1217,8 @@ theorem syncAggregateChecks_deposited_of_le_half [NeZero preset.SYNC_COMMITTEE_S
     {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
     -- They are those of an accepted sync check by a block of the run.
     (hpair : pair ∈ syncAggregateChecks run)
-    -- The check reads the keys `keys` for the bits of the aggregate.
     {keys : Array BLSPubkey}
+    -- The check reads the keys `keys` for the bits of the aggregate.
     (read : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys)
     -- At most half of the bits are set.
     (half : pair.2.syncCommitteeBits.bits.toArray.countP id ≤
@@ -1247,8 +1252,8 @@ theorem syncAggregateChecks_keyScalar_sum {g a : ForkedBeaconState preset}
     {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
     -- They are those of an accepted sync check by a block of the run.
     (hpair : pair ∈ syncAggregateChecks run)
-    -- The check reads the keys `keys`.
     {keys : Array BLSPubkey}
+    -- The check reads the keys `keys`.
     (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys) :
     -- Their scalars sum to the scalars of the keys of the members whose bit is set.
     (keys.toList.map Signatures.keyScalar).sum =
@@ -1270,8 +1275,8 @@ theorem syncAggregateChecks_represents {g a : ForkedBeaconState preset}
     {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
     -- They are those of an accepted sync check by a block of the run.
     (hpair : pair ∈ syncAggregateChecks run)
-    -- The check reads the keys `keys`.
     {keys : Array BLSPubkey}
+    -- The check reads the keys `keys`.
     (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys)
     -- Those keys have a sum, the point `P`.
     {P : G1} (summed : Signatures.aggregatePubkeyPoint keys = .ok P) :
@@ -1312,22 +1317,25 @@ theorem syncAggregateCalls_deposited {g a : ForkedBeaconState preset}
   exact syncAggregateChecks_deposited initialized ⟨c, block, after, altair, rfl⟩
     (SyncCommittee.mem_pubkeys_of_mem_participantKeys hkey)
 
-/-- From Altair, take a sync aggregate call of a run from genesis under the BLS checks.
-
-The sync check of BLS accepts its keys, its signing root and its signature.
-
-The block's own check may have read other keys, and the call may list no key. -/
+/-- From Altair, the BLS sync check accepts each sync aggregate call of a run from genesis. -/
 theorem syncAggregateCalls_syncAggregateVerify {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- Assume that the run checks signatures with BLS.
     (bls : checks = .bls)
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run and a call.
     {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
+    -- The call is a sync aggregate call of the run.
     (hcall : call ∈ syncAggregateCalls run) :
+    -- The sync check of BLS accepts its keys, its signing root and its signature.
     syncAggregateVerify .bls call.1 call.2.1 call.2.2 = true := by
+  -- The block's own check may have read other keys, and the call may list no key.
   subst bls
   obtain ⟨c, block, after, altair, called⟩ := hcall
   obtain ⟨root, domain, signingRoot, rootOk, domainOk, signingRootOk, rfl⟩ :=
@@ -1343,35 +1351,38 @@ theorem syncAggregateCalls_syncAggregateVerify {g a : ForkedBeaconState preset}
     (syncAggregateChecks_aggregatePubkeys initialized ⟨c, block, after, altair, rfl⟩)
     sync.pubkeysOk sync.verified
 
-/-- From Altair, the BLS fast aggregate check accepts each sync aggregate call that lists a key.
-
-The call is one of a run from genesis under the BLS checks. -/
+/-- From Altair, the BLS fast aggregate check accepts each sync aggregate call that lists a key. -/
 theorem syncAggregateCalls_fastAggregateVerify {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- Assume that the run checks signatures with BLS.
     (bls : checks = .bls)
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run and a call.
     {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
-    (hcall : call ∈ syncAggregateCalls run) (listed : call.1 ≠ #[]) :
+    -- The call is a sync aggregate call of the run.
+    (hcall : call ∈ syncAggregateCalls run)
+    -- The call lists a key.
+    (listed : call.1 ≠ #[]) :
+    -- The fast aggregate check of BLS accepts its keys, its signing root and its signature.
     SignatureChecks.bls.fastAggregateVerify call.1 call.2.1 call.2.2 = true :=
   (syncAggregateVerify_of_ne_empty listed _ _).symm.trans
     (syncAggregateCalls_syncAggregateVerify bls initialized hcall)
 
-/-- From Altair, each key of a sync aggregate call of a run signed the message of the call.
-
-It assumes that the aggregate check accepts no forged sync aggregate call of the run.
-
-The run is from genesis under the BLS checks.
-
-So the key of each member whose bit is set signed, whichever keys the check of the block read. -/
+/-- From Altair, each key of a sync aggregate call of a run signed the message of the call. -/
 theorem syncAggregateCalls_signed {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- Assume that the run checks signatures with BLS.
     (bls : checks = .bls)
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
@@ -1379,7 +1390,11 @@ theorem syncAggregateCalls_signed {g a : ForkedBeaconState preset}
     -- Assume that the aggregate check accepts no forged sync aggregate call of the run.
     (sound : checks.AggregateSoundOn (· ∈ syncAggregateCalls run) signed)
     {call : Array BLSPubkey × ByteArray × BLSSignature}
-    (hcall : call ∈ syncAggregateCalls run) {key : BLSPubkey} (hkey : key ∈ call.1) :
+    -- The call is a sync aggregate call of the run.
+    (hcall : call ∈ syncAggregateCalls run)
+    -- The call lists `key`, the key of a member whose bit is set.
+    {key : BLSPubkey} (hkey : key ∈ call.1) :
+    -- The key signed the message of the call, whichever keys the check of the block read.
     signed key call.2.1 :=
   -- The call lists a key, so the BLS fast aggregate check accepts it.
   sound _ _ _ hcall (bls ▸ syncAggregateCalls_fastAggregateVerify bls initialized hcall
@@ -1404,32 +1419,27 @@ theorem syncAggregateCalls_complete {g a : ForkedBeaconState preset}
       sync.domainOk, sync.signingRootOk, rfl⟩
   exact ⟨block, result, _, ⟨c, block, result, altair, called⟩, called⟩
 
-/-- From Altair, the message of the sync aggregate call of a block is over the block's parent root.
-
-It is the signing root of the parent root that the block names, in a sync committee domain.
-
-It assumes a condition on the first state of the run, which a run from genesis meets. -/
+/-- From Altair, the message of a block's sync aggregate call is over the block's parent root. -/
 theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
+    -- A run and a block of it.
     {run : Run config checks g a} (c : CheckSite run)
-    -- Assume that the first state records the root of its latest header at the slot before.
-    --
-    -- This matters only if the first state is after the slot of that header.
+    -- If the first state is past its latest header, it records the header root at the slot before.
     (first : g.state.latestBlockHeader.slot < g.state.slot → ∃ root,
       readCircular g.state.blockRoots.elements (g.state.slot - 1) = .ok root ∧
         SszType.hashTreeRoot g.state.latestBlockHeader = .ok root)
-    (block : BlockRun config checks c.engine c.before c.signed.message) {altair : .altair ≤ c.fork}
+    -- The steps of the block up to the state after it.
+    (block : BlockRun config checks c.engine c.before c.signed.message)
+    -- The fork of the block is Altair or later.
+    {altair : .altair ≤ c.fork}
     {call : Array BLSPubkey × ByteArray × BLSSignature}
+    -- The sync aggregate of the block gives the call `call` at the state after its operations.
     (called : syncAggregateCall config block.operated altair
       (c.signed.message.body.syncAggregate altair) = some call) :
+    -- Some domain and signing root have the facts below.
     ∃ domain root,
-      -- The domain is that of the genesis validators root of the run.
-      --
-      -- The state before the block reads its version, at the epoch of the slot before the block.
-      --
-      -- The block is after the slot of the latest header of the state before it.
-      --
-      -- So its slot is at least 1, and `slot - 1` does not wrap.
+      -- The domain is the sync committee domain of the genesis validators root of the run.
       computeDomain config DOMAIN_SYNC_COMMITTEE
+        -- The state before the block reads its version, at the epoch of the slot before the block.
         (c.before.forkVersions.versionAt (computeEpochAtSlot preset (c.signed.message.slot - 1)))
         g.state.genesisValidatorsRoot = .ok domain ∧
       -- The message is the signing root of the parent root in that domain, as bytes.
@@ -1441,6 +1451,7 @@ theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
   -- The block is at the slot of the state before it, after the slot of the latest block header.
   obtain ⟨blockRun, -⟩ := applySignedBlock_steps c.applied
   obtain ⟨atSlot, newer, parentOk⟩ := processBlock_parentRoot blockRun.processedOk
+  -- So the slot of the block is at least 1, and `slot - 1` does not wrap.
   rw [atSlot] at newer
   -- So that state records the root of the header at the slot before, as the first state does.
   obtain ⟨parent, read, hashed⟩ :=
@@ -1467,39 +1478,35 @@ theorem CheckSite.syncAggregateCall_message {g a : ForkedBeaconState preset}
       c.genesisValidatorsRoot] at domainOk
   exact ⟨domain, root, domainOk, signingRootOk, rfl⟩
 
-/-- From Altair, each key of a block's sync aggregate call signed its parent root's signing root.
-
-The signing root is in a sync committee domain.
-
-It assumes that the aggregate check accepts no forged sync aggregate call of the run.
-
-It also assumes a run from a genesis of deposits under the BLS checks. -/
+/-- From Altair, each key of a block's sync aggregate call signed its parent root's signing root. -/
 theorem CheckSite.syncAggregateCall_signedIn {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- Assume that the run checks signatures with BLS.
     (bls : checks = .bls)
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run, a block of it, and the relation `signed`, all that "signed" means in the conclusion.
     {run : Run config checks g a} (c : CheckSite run) {signed : BLSPubkey → ByteArray → Prop}
     -- Assume that the aggregate check accepts no forged sync aggregate call of the run.
-    --
-    -- "Signed" in the conclusion means this relation, and nothing more.
     (sound : checks.AggregateSoundOn (· ∈ syncAggregateCalls run) signed)
-    (block : BlockRun config checks c.engine c.before c.signed.message) {altair : .altair ≤ c.fork}
+    -- The steps of the block up to the state after it.
+    (block : BlockRun config checks c.engine c.before c.signed.message)
+    -- The fork of the block is Altair or later.
+    {altair : .altair ≤ c.fork}
     {call : Array BLSPubkey × ByteArray × BLSSignature}
+    -- The sync aggregate of the block gives the call `call` at the state after its operations.
     (called : syncAggregateCall config block.operated altair
       (c.signed.message.body.syncAggregate altair) = some call)
+    -- The call lists `key`.
     {key : BLSPubkey} (hkey : key ∈ call.1) :
-    -- The domain is a sync committee domain, of the genesis validators root of the run.
-    --
-    -- The state before the block reads its version, at the epoch of the slot before the block.
-    --
-    -- The block is after the slot of the latest header of the state before it.
-    --
-    -- So its slot is at least 1, and `slot - 1` does not wrap.
+    -- The key signed the parent root's signing root, in the sync committee domain of the run.
     ∃ root, SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_SYNC_COMMITTEE
+      -- The state before the block reads the version, at the epoch of the slot before the block.
       (c.before.forkVersions.versionAt (computeEpochAtSlot preset (c.signed.message.slot - 1)))
       c.signed.message.parentRoot root := by
   -- The genesis state is at slot 0, so it is not after the slot of its latest header.
@@ -1508,6 +1515,7 @@ theorem CheckSite.syncAggregateCall_signedIn {g a : ForkedBeaconState preset}
         SszType.hashTreeRoot g.state.latestBlockHeader = .ok root := fun lt => by
     rw [(initializeBeaconStateFromEth1_checkpoints initialized).1] at lt
     exact absurd lt (UInt64.not_lt.mpr UInt64.zero_le)
+  -- The block is after the slot of the latest header before it, so `slot - 1` does not wrap.
   obtain ⟨domain, root, domainOk, rootOk, message⟩ := c.syncAggregateCall_message first block called
   -- Block processing gives one result, so the steps end at the state after the block step.
   obtain ⟨blockRun, after⟩ := applySignedBlock_steps c.applied
@@ -1518,16 +1526,18 @@ theorem CheckSite.syncAggregateCall_signedIn {g a : ForkedBeaconState preset}
   exact ⟨root, domain, domainOk, rootOk, message ▸ syncAggregateCalls_signed bls initialized sound
     ⟨c, block, result, altair, called⟩ hkey⟩
 
-/-- From Gloas, each payload attestation of a block of the run has its accepted check and its call.
-
-The check is the one that the operations of the block run on the attestation.
-
-Its call is among the payload attestation calls of the run. -/
+/-- From Gloas, each payload attestation of a block of the run has an accepted check and a call. -/
 theorem payloadAttestationCalls_complete {g a : ForkedBeaconState preset}
-    {run : Run config checks g a} (c : CheckSite run) (gloas : .glamsterdam ≤ c.fork)
+    -- A run and a block of it.
+    {run : Run config checks g a} (c : CheckSite run)
+    -- The fork of the block is Gloas or later.
+    (gloas : .glamsterdam ≤ c.fork)
     {attestation : PayloadAttestation preset}
+    -- The block carries the payload attestation `attestation`.
     (member : attestation ∈ (c.signed.message.body.payloadAttestations gloas).data.toList) :
+    -- The operations of the block run an accepted check on the attestation.
     ∃ check : PayloadAttestationCheck run, check.toCheckSite = c ∧
+      -- The check is on `attestation`, and it reads some keys, a domain and a signing root.
       check.attestation = attestation ∧ ∃ keys domain root,
         -- The keys that the check reads, its domain and its signing root.
         (check.indexed.attestingIndices.data.toList.toArray.mapM fun index => do

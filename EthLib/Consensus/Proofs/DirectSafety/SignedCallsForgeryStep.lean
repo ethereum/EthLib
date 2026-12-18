@@ -394,31 +394,27 @@ The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit 
 
 Applying it to Ethereum assumes honest keys sign only their own deposits and Ethereum signing roots.
 
-It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair. -/
+It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair.
+
+In the game, the honest signer signs deposit pairs only for its own key.
+
+The game's deposit oracle hashes tagged pairs of key bytes and extra data, not signing roots. -/
 theorem twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_blockCount_le
     [NeZero n]
-    -- The game draws honest scalars uniformly, zero included.
-    --
-    -- Its honest signer signs deposit pairs only for its own key.
-    --
-    -- Its deposit oracle hashes tagged pairs of key bytes and extra data, not signing roots.
+    -- A forger of the deposit game, which draws honest scalars uniformly, zero included.
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
-    {q qD B : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
-    -- Assume that the shared, left and right runs of each forger output have at most `B` blocks.
-    --
-    -- The replay of a block lists at most `c` aggregate calls of at most `v` keys each.
-    --
-    -- It also lists two header calls of one key for each of at most `p` proposer slashings.
-    --
-    -- So the list has at most `H = B * (c + 2 * p)` calls.
+    {q qD B : ℕ}
+    -- Each run of the forger makes at most `q` message and `qD` deposit hash calls.
+    (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
+    -- The shared, left and right runs of each forger output have at most `B` blocks in all.
     (hB : ∀ a, ∀ z ∈ support (adversary.runAt a),
       z.1.shared.blockCount + z.1.left.blockCount + z.1.right.blockCount ≤ B)
-    -- Assume `2 * (qD + 2 * K) + 1 ≤ r`, with `r` the scalar field order.
-    --
-    -- Here `K = B * c * v + B * (2 * p)` counts each key every time a call lists it.
+    -- `2 * (qD + 2 * K) + 1` is at most the field order, for `K` key listings in `B` blocks.
     (hchar : 2 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
       B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat))) + 1 ≤ Fr.modulus) :
+    -- The chance that a listed signed call wins at the oracle's hashes is at most this bound.
     twoRunsAggregateAnyFailProbabilityOn TwoRuns.signedCalls adversary (·.signedCallList) ≤
+      -- It is `n` times a sum whose first term is `q + H + 1` times the co-CDH advantage.
       n * ((q + B * (preset.largestAggregateCallsPerBlock +
           2 * preset.MAX_PROPOSER_SLASHINGS.toNat) + 1 : ℕ) *
         coCdhAdvantage Scalar g1 g2
@@ -427,12 +423,16 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedCalls_le_coCdhAdvantage_of_bl
               |>.guess Scalar g1).toPop Scalar)
             (q + B * (preset.largestAggregateCallsPerBlock +
               2 * preset.MAX_PROPOSER_SLASHINGS.toNat) + 1)) +
+        -- The second term of the sum is `q + H + 1 + 4 * (qD + 2 * K) + 1` over the field order.
         ((q + B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
           1 + 4 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
             B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat))) + 1 : ℕ) : ℝ≥0∞) *
           (Fr.modulus : ℝ≥0∞)⁻¹) :=
+  -- The replay of a block lists at most `c` aggregate calls of at most `v` keys each.
   twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage TwoRuns.signedCalls adversary _
+    -- It also lists two header calls of one key for each of at most `p` proposer slashings.
     (fun _ z _ _ member => z.1.mem_signedCallList member) hq
+    -- So `H = B * (c + 2 * p)` bounds the calls, and `K = B * c * v + B * (2 * p)` the listings.
     (fun a z hz => z.1.signedCallList_bounds (hB a z hz)) hchar
 
 /-- **A signed or payload attestation call of at most `B` blocks rarely wins at oracle hashes.**
@@ -441,35 +441,29 @@ The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit 
 
 Applying it to Ethereum assumes honest keys sign only their own deposits and Ethereum signing roots.
 
-It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair. -/
+It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair.
+
+In the game, the honest signer signs deposit pairs only for its own key.
+
+The game's deposit oracle hashes tagged pairs of key bytes and extra data, not signing roots. -/
 theorem twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantage_of_blockCount_le
     [NeZero n]
-    -- The game draws honest scalars uniformly, zero included.
-    --
-    -- Its honest signer signs deposit pairs only for its own key.
-    --
-    -- Its deposit oracle hashes tagged pairs of key bytes and extra data, not signing roots.
+    -- A forger of the deposit game, which draws honest scalars uniformly, zero included.
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
-    {q qD B : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
-    -- Assume that the shared, left and right runs of each forger output have at most `B` blocks.
-    --
-    -- The replay of a block lists at most `c` aggregate calls of at most `v` keys each.
-    --
-    -- It also lists two header calls of one key for each of at most `p` proposer slashings.
-    --
-    -- It also lists one call of at most `s` keys for each of at most `m` payload attestations.
-    --
-    -- So the list has at most `H = B * (c + 2 * p + m)` calls.
+    {q qD B : ℕ}
+    -- Each run of the forger makes at most `q` message and `qD` deposit hash calls.
+    (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
+    -- The shared, left and right runs of each forger output have at most `B` blocks in all.
     (hB : ∀ a, ∀ z ∈ support (adversary.runAt a),
       z.1.shared.blockCount + z.1.left.blockCount + z.1.right.blockCount ≤ B)
-    -- Assume `2 * (qD + 2 * K) + 1 ≤ r`, with `r` the scalar field order.
-    --
-    -- Here `K = B * c * v + B * (2 * p) + B * m * s` counts each key every time a call lists it.
+    -- `2 * (qD + 2 * K) + 1` is at most the field order, for `K` key listings in `B` blocks.
     (hchar : 2 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
       B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
       B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat * preset.PTC_SIZE.toNat)) + 1 ≤ Fr.modulus) :
+    -- The chance that a listed signed or payload attestation call wins is at most this bound.
     twoRunsAggregateAnyFailProbabilityOn TwoRuns.signedPayloadCalls adversary
         (·.signedPayloadCallList) ≤
+      -- It is `n` times a sum whose first term is `q + H + 1` times the co-CDH advantage.
       n * ((q + B * (preset.largestAggregateCallsPerBlock +
           2 * preset.MAX_PROPOSER_SLASHINGS.toNat + preset.MAX_PAYLOAD_ATTESTATIONS.toNat) +
           1 : ℕ) *
@@ -481,56 +475,50 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedPayloadCalls_le_coCdhAdvantag
             (q + B * (preset.largestAggregateCallsPerBlock +
               2 * preset.MAX_PROPOSER_SLASHINGS.toNat + preset.MAX_PAYLOAD_ATTESTATIONS.toNat) +
               1)) +
+        -- The second term of the sum is `q + H + 1 + 4 * (qD + 2 * K) + 1` over the field order.
         ((q + B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat +
             preset.MAX_PAYLOAD_ATTESTATIONS.toNat) + 1 +
           4 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
             B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
             B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat * preset.PTC_SIZE.toNat)) + 1 : ℕ) : ℝ≥0∞) *
           (Fr.modulus : ℝ≥0∞)⁻¹) :=
+  -- A block lists up to `c` aggregate calls of `v` keys and `m` payload attestations of `s` keys.
   twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage TwoRuns.signedPayloadCalls adversary _
+    -- It also lists two header calls of one key for each of at most `p` proposer slashings.
     (fun _ z _ _ member => z.1.mem_signedPayloadCallList member) hq
+    -- So `H = B * (c + 2 * p + m)` bounds the calls, and `K = B * c * v + B * (2 * p) + B * m * s`.
     (fun a z hz => z.1.signedPayloadCallList_bounds (hB a z hz)) hchar
 
 /-- **A signed, payload attestation or sync aggregate call rarely wins at oracle hashes.**
-
-It assumes that the runs of each forger output hold at most `B` blocks in all.
 
 The bound is the deposit game's at `q + H + 1` message and `qD + 2 * K` deposit hash calls.
 
 Applying it to Ethereum assumes honest keys sign only their own deposits and Ethereum signing roots.
 
-It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair. -/
+It also treats the hash to `G2` of a deposit signing root as the oracle on its tagged pair.
+
+In the game, the honest signer signs deposit pairs only for its own key.
+
+The game's deposit oracle hashes tagged pairs of key bytes and extra data, not signing roots. -/
 theorem twoRunsAggregateAnyFailProbabilityOn_signedSyncCalls_le_coCdhAdvantage_of_blockCount_le
     [NeZero n]
-    -- The game draws honest scalars uniformly, zero included.
-    --
-    -- Its honest signer signs deposit pairs only for its own key.
-    --
-    -- Its deposit oracle hashes tagged pairs of key bytes and extra data, not signing roots.
+    -- A forger of the deposit game, which draws honest scalars uniformly, zero included.
     (adversary : TwoRunsAggregateOnlyAdversary preset n)
-    {q qD B : ℕ} (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
-    -- Assume that the shared, left and right runs of each forger output total at most `B` blocks.
-    --
-    -- The replay of a block lists at most `c` aggregate calls of at most `v` keys each.
-    --
-    -- It also lists two header calls of one key for each of at most `p` proposer slashings.
-    --
-    -- It also lists one call of at most `s` keys for each of at most `m` payload attestations.
-    --
-    -- It also lists at most one sync aggregate call, of at most `y` keys.
-    --
-    -- So the list has at most `H = B * (c + 2 * p + m + 1)` calls.
+    {q qD B : ℕ}
+    -- Each run of the forger makes at most `q` message and `qD` deposit hash calls.
+    (hq : TwoRunsAggregateOnlyHashCallBound adversary q qD)
+    -- The shared, left and right runs of each forger output have at most `B` blocks in all.
     (hB : ∀ a, ∀ z ∈ support (adversary.runAt a),
       z.1.shared.blockCount + z.1.left.blockCount + z.1.right.blockCount ≤ B)
-    -- Assume `2 * (qD + 2 * K) + 1 ≤ r`, with `r` the scalar field order.
-    --
-    -- Here `K = B * c * v + B * (2 * p) + B * m * s + B * y` counts each listing of a key.
+    -- `2 * (qD + 2 * K) + 1` is at most the field order, for `K` key listings in `B` blocks.
     (hchar : 2 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
       B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
       B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat * preset.PTC_SIZE.toNat +
       B * preset.SYNC_COMMITTEE_SIZE.toNat)) + 1 ≤ Fr.modulus) :
+    -- A listed signed, payload attestation or sync call wins with at most this probability.
     twoRunsAggregateAnyFailProbabilityOn TwoRuns.signedSyncCalls adversary
         (·.signedSyncCallList) ≤
+      -- It is `n` times a sum whose first term is `q + H + 1` times the co-CDH advantage.
       n * ((q + B * (preset.largestAggregateCallsPerBlock +
           2 * preset.MAX_PROPOSER_SLASHINGS.toNat + preset.MAX_PAYLOAD_ATTESTATIONS.toNat + 1) +
           1 : ℕ) *
@@ -542,6 +530,7 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedSyncCalls_le_coCdhAdvantage_o
             (q + B * (preset.largestAggregateCallsPerBlock +
               2 * preset.MAX_PROPOSER_SLASHINGS.toNat + preset.MAX_PAYLOAD_ATTESTATIONS.toNat +
               1) + 1)) +
+        -- The second term of the sum is `q + H + 1 + 4 * (qD + 2 * K) + 1` over the field order.
         ((q + B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat +
             preset.MAX_PAYLOAD_ATTESTATIONS.toNat + 1) + 1 +
           4 * (qD + 2 * (B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
@@ -549,8 +538,11 @@ theorem twoRunsAggregateAnyFailProbabilityOn_signedSyncCalls_le_coCdhAdvantage_o
             B * preset.MAX_PAYLOAD_ATTESTATIONS.toNat * preset.PTC_SIZE.toNat +
             B * preset.SYNC_COMMITTEE_SIZE.toNat)) + 1 : ℕ) : ℝ≥0∞) *
           (Fr.modulus : ℝ≥0∞)⁻¹) :=
+  -- A block lists up to `c` aggregate calls of `v` keys and `m` payload attestations of `s` keys.
   twoRunsAggregateAnyFailProbabilityOn_le_coCdhAdvantage TwoRuns.signedSyncCalls adversary _
+    -- It also lists two one-key calls for each of `p` proposer slashings, a sync call of `y` keys.
     (fun _ z _ _ member => z.1.mem_signedSyncCallList member) hq
+    -- So `H = B * (c + 2 * p + m + 1)`, and `K = B * c * v + B * (2 * p) + B * m * s + B * y`.
     (fun a z hz => z.1.signedSyncCallList_bounds (hB a z hz)) hchar
 
 end EthLib.Consensus.DirectSafety
