@@ -92,13 +92,13 @@ theorem libp2p_complete
       -- The initiator's remote has the static public key of the responder.
       remoteR.staticKey = X25519.publicKey sr ∧
       -- The initiator's remote has the identity key of the responder's secret `kr`.
-      remoteR.key = Point.mul kr .generator ∧
+      remoteR.identityKey = Point.mul kr .generator ∧
       -- The initiator's remote has the extensions `x₂` of the responder.
       remoteR.extensions = x₂ ∧
       -- The responder's remote has the static public key of the initiator.
       remoteI.staticKey = X25519.publicKey si ∧
       -- The responder's remote has the identity key of the initiator's secret `ki`.
-      remoteI.key = Point.mul ki .generator ∧
+      remoteI.identityKey = Point.mul ki .generator ∧
       -- The responder's remote has the extensions `x₃` of the initiator.
       remoteI.extensions = x₃ := by
   obtain ⟨I₁, I₂, I₃, R₁, R₂, R₃, m₁, m₂, m₃, c₁, c₂, hw₁, hr₁, hw₂, hr₂, hw₃, hr₃, -, hsI, hsR,
@@ -114,11 +114,11 @@ theorem libp2p_complete
   obtain ⟨-, sI₂, -⟩ := readMessage_ok hr₂
   obtain ⟨-, sI₃, hsI₂, -⟩ := writeMessage_ok hw₃
   obtain ⟨-, sR₃, -⟩ := readMessage_ok hr₃
-  have e₁ : I₁.step = 1 := by rw [sI₁]; rfl
-  have e₂ : I₂.step = 2 := by rw [sI₂, e₁]
-  have f₁ : R₁.step = 1 := by rw [sR₁]; rfl
-  have f₂ : R₂.step = 2 := by rw [sR₂, f₁]
-  have f₃ : R₃.step = 3 := by rw [sR₃, f₂]
+  have e₁ : I₁.messageIndex = 1 := by rw [sI₁]; rfl
+  have e₂ : I₂.messageIndex = 2 := by rw [sI₂, e₁]
+  have f₁ : R₁.messageIndex = 1 := by rw [sR₁]; rfl
+  have f₂ : R₂.messageIndex = 2 := by rw [sR₂, f₁]
+  have f₃ : R₃.messageIndex = 3 := by rw [sR₃, f₂]
   have kR₁ : R₁.staticKey = sr := (keys_of_readMessage hr₁).1
   have kI₂ : I₂.staticKey = si :=
     (keys_of_readMessage hr₂).1.trans (keys_of_writeMessage hw₁).1
@@ -128,7 +128,7 @@ theorem libp2p_complete
   refine ⟨⟨I₁, none⟩, ⟨I₂, some remoteR⟩, ⟨I₃, some remoteR⟩, ⟨R₁, none⟩, ⟨R₂, none⟩,
     ⟨R₃, some remoteI⟩, m₁, m₂, m₃, remoteR, remoteI, c₁, c₂, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · have h0 : (initializeHandshake true si ei ByteArray.empty).step = 0 := rfl
+  · have h0 : (initializeHandshake true si ei ByteArray.empty).messageIndex = 0 := rfl
     simp only [writeLibp2p, initializeLibp2p, hki, h0, ↓reduceIte, Option.isSome_none,
       Bool.false_eq_true, bind, Except.bind, pure, Except.pure, hw₁]
   · simp [readLibp2p, initializeLibp2p, hr₁, f₁, hdec, bind, Except.bind, pure, Except.pure]
@@ -172,7 +172,7 @@ theorem libp2p_transport_initiator {si ei : Key} {k₁ k₃ : Fn} {x₁ x₃ : O
       -- The identity key verifies the signature over `noise-libp2p-static-key:` and the static key.
       Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
       -- The public key encoded from the identity key decodes back to it.
-      Libp2p.decodePublicKey remote.publicKey = .ok remote.key ∧
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey ∧
       -- After message 3, completion returns `remote` and two ciphers, each at nonce 0.
       complete i₃ = .ok (remote,
         -- The initiator sends with the first HKDF output of its final chaining key.
@@ -198,12 +198,12 @@ theorem libp2p_transport_initiator {si ei : Key} {k₁ k₃ : Fn} {x₁ x₃ : O
   rw [← (writeMessage_ok w3).2.2.1, hrs] at hrs'
   obtain rfl := Option.some.inj hrs'
   -- Completion after message 3 succeeds and returns the remote whose signature the read verified.
-  have step : H3.step = 3 := by
+  have hindex : H3.messageIndex = 3 := by
     rw [(writeMessage_ok w3).2.1, (readMessage_ok r₂).2.1, (writeMessage_ok w1).2.1]
     rfl
   cases hc : complete { i₂ with handshake := H3 } with
   | error e =>
-    have := produced.complete_isOk step
+    have := produced.complete_isOk hindex
     rw [hc] at this
     cases this
   | ok result =>
@@ -250,7 +250,7 @@ theorem libp2p_transport_responder {sr er : Key} {k₂ : Fn} {x₂ : Option Byte
       -- The identity key verifies the signature over `noise-libp2p-static-key:` and the static key.
       Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
       -- The public key encoded from the identity key decodes back to it.
-      Libp2p.decodePublicKey remote.publicKey = .ok remote.key ∧
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey ∧
       -- After message 3, completion returns `remote` and two ciphers, each at nonce 0.
       complete r₃ = .ok (remote,
         -- The responder sends with the second HKDF output of its final chaining key.
@@ -272,12 +272,12 @@ theorem libp2p_transport_responder {sr er : Key} {k₂ : Fn} {x₂ : Option Byte
   rw [hrs] at hrs'
   obtain rfl := Option.some.inj hrs'
   -- Completion after message 3 succeeds and returns the remote whose signature the read verified.
-  have step : r₃.handshake.step = 3 := by
+  have hindex : r₃.handshake.messageIndex = 3 := by
     rw [(readMessage_ok r₃').2.1, (writeMessage_ok w2).2.1, (readMessage_ok r₁').2.1]
     rfl
   cases hc : complete r₃ with
   | error e =>
-    have := produced.complete_isOk step
+    have := produced.complete_isOk hindex
     rw [hc] at this
     cases this
   | ok result =>

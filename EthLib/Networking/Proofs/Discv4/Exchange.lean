@@ -64,7 +64,7 @@ decreasing_by simp_all only [List.length_drop, MAX_NEIGHBORS]; omega
 The sender is the key that signed the query, at the IP address that it came from.
 
 The state is any state, so this is one step of the bound along a run. -/
-theorem proven_of_receive {node : Local} {now : Nat} {state : PeerState} {address : Address}
+theorem proven_of_receive {node : LocalNode} {now : Nat} {state : PeerState} {address : Address}
     {received : Received} {reply : Packet}
     (member : reply ∈ (receive node now state address received).2)
     (answer : reply.type = 0x04 ∨ reply.type = 0x06) :
@@ -87,13 +87,13 @@ theorem proven_of_receive {node : Local} {now : Nat} {state : PeerState} {addres
     · cases member
 
 /-- An expired packet changes nothing and gets no answer. -/
-theorem receive_expired {node : Local} {now : Nat} {state : PeerState} {address : Address}
+theorem receive_expired {node : LocalNode} {now : Nat} {state : PeerState} {address : Address}
     {received : Received} (expired : received.packet.expired now = true) :
     receive node now state address received = (state, []) := by
   simp [receive, expired]
 
 /-- A Pong without the hash of the most recent Ping changes nothing and gets no answer. -/
-theorem receive_pong_unsolicited {node : Local} {now : Nat} {state : PeerState}
+theorem receive_pong_unsolicited {node : LocalNode} {now : Nat} {state : PeerState}
     {address : Address} {received : Received} {recipient : Endpoint} {hash : Vector UInt8 32}
     {expiration : Nat} {enrSeq : Option UInt64}
     (pong : received.packet = .pong recipient hash expiration enrSeq)
@@ -106,7 +106,7 @@ theorem receive_pong_unsolicited {node : Local} {now : Nat} {state : PeerState}
     simp [other]
 
 /-- The Pong for a Ping that has not expired carries the hash of the Ping. -/
-theorem receive_ping {node : Local} {now : Nat} {state : PeerState} {address : Address}
+theorem receive_ping {node : LocalNode} {now : Nat} {state : PeerState} {address : Address}
     -- The received packet, and the fields of its Ping.
     {received : Received} {version : Nat} {sender recipient : Endpoint} {expiration : Nat}
     {enrSeq : Option UInt64}
@@ -124,7 +124,7 @@ theorem receive_ping {node : Local} {now : Nat} {state : PeerState} {address : A
   simp [receive, ping, Packet.expired, Packet.expiration?, this]
 
 /-- A Pong with the hash of the node's Ping, received in time, proves its sender for 12 hours. -/
-theorem proven_receive_pong {node : Local} {now later : Nat} {state : PeerState}
+theorem proven_receive_pong {node : LocalNode} {now later : Nat} {state : PeerState}
     -- The address of the packet, the packet, and the fields of its Pong.
     {address : Address} {received : Received} {recipient : Endpoint} {hash : Vector UInt8 32}
     {expiration : Nat} {enrSeq : Option UInt64}
@@ -146,7 +146,7 @@ theorem proven_receive_pong {node : Local} {now later : Nat} {state : PeerState}
     within, from_]
 
 /-- A Ping, then the Pong that its receiver sends, prove the receiver to the sender. -/
-theorem proven_ping_pong {node peer : Local} {now : Nat} {state : PeerState}
+theorem proven_ping_pong {node peer : LocalNode} {now : Nat} {state : PeerState}
     -- The receiver's key and address, the Ping and the Pong as received, and the answer.
     {key : Point} {address : Address} {ping pong : Received} {reply : Packet}
     -- The receiver's state, the address that the Ping came from, and the fields of the Ping.
@@ -174,7 +174,7 @@ theorem proven_ping_pong {node peer : Local} {now : Nat} {state : PeerState}
     (Nat.le_refl _) (Nat.le_add_right _ _)
 
 /-- Receiving a packet changes only what the node remembers of its sender's key and IP address. -/
-theorem receive_other {node : Local} {now : Nat} {state : PeerState} {address : Address}
+theorem receive_other {node : LocalNode} {now : Nat} {state : PeerState} {address : Address}
     {other : Remote} {received : Received} (differ : other ≠ (received.sender, address.ip)) :
     (receive node now state address received).1 other = state other := by
   unfold receive
@@ -188,7 +188,7 @@ theorem receive_other {node : Local} {now : Nat} {state : PeerState} {address : 
     all_goals rfl
 
 /-- A proof comes from a Pong with the hash of the node's Ping to that key and IP address. -/
-theorem lastPongTime_receive {node : Local} {now time : Nat} {state : PeerState}
+theorem lastPongTime_receive {node : LocalNode} {now time : Nat} {state : PeerState}
     -- The address of the packet, a node at an IP address, and the packet.
     {address : Address} {other : Remote} {received : Received}
     -- After the packet, the node keeps the Pong time `time` for `other`.
@@ -245,7 +245,7 @@ The key signed the Pong, and the Pong came from an address with that IP address.
 
 The Pong had not expired, and it carried the hash of the node's last Ping to that key there then.
 -/
-def PongAt (node : Local) (events : List Event) (remote : Remote) (time : Nat) : Prop :=
+def PongAt (node : LocalNode) (events : List Event) (remote : Remote) (time : Nat) : Prop :=
   ∃ before after address packet, events = before ++ .received time address packet :: after ∧
     (packet.sender, address.ip) = remote ∧ packet.packet.expired time = false ∧
     match packet.packet with
@@ -253,12 +253,12 @@ def PongAt (node : Local) (events : List Event) (remote : Remote) (time : Nat) :
     | _ => False
 
 /-- The state after a run and one more event is the state after that event. -/
-theorem run_append_event (node : Local) (events : List Event) (event : Event) :
+theorem run_append_event (node : LocalNode) (events : List Event) (event : Event) :
     run node (events ++ [event]) = (step node (run node events) event).1 := by
   simp [run, List.foldl_append]
 
 /-- A Pong that the node records along a run is a matching Pong of that run. -/
-theorem pongAt_of_run {node : Local} {remote : Remote} {time : Nat} :
+theorem pongAt_of_run {node : LocalNode} {remote : Remote} {time : Nat} :
     (events : List Event) → (run node events remote).lastPongTime = some time →
       PongAt node events remote time := by
   intro events
@@ -291,7 +291,7 @@ The key that signed the query signed that Pong, and both came from the same IP a
 That Pong came at most 12 hours before, and carried the hash of the node's last Ping then.
 
 This bounds the traffic that a forged source address can draw. -/
-theorem pongAt_of_step {node : Local} {events : List Event} {now : Nat} {address : Address}
+theorem pongAt_of_step {node : LocalNode} {events : List Event} {now : Nat} {address : Address}
     {received : Received} {reply : Packet}
     (member : reply ∈ (step node (run node events) (.received now address received)).2)
     (answer : reply.type = 0x04 ∨ reply.type = 0x06) :

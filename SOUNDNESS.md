@@ -1566,7 +1566,7 @@ That name has exactly 32 bytes, so `InitializeSymmetric` of Noise revision 34, �
 That is message 1 for the responder and message 2 for the initiator.
 `chainingKey_mixKey` and `mixKey_cipher` (same file) state what each `MixKey` of §5.2 sets.
 The chaining key is the first HKDF output of the chaining key and the mixed key, and the cipher key is the second, with nonce 0.
-`transport_eq_ok_iff` (same file) states that the transport succeeds exactly at step 3, which an XX run reaches after message 3.
+`transport_eq_ok_iff` (same file) states that the transport succeeds exactly at message index 3, which an XX run reaches after message 3.
 Its ciphers hold the two HKDF outputs of the chaining key and empty input, by `Split` of §5.2, both at nonce 0.
 By §5, the initiator sends with the first and the responder with the second.
 `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` compose these with the chaining-key theorems above.
@@ -3694,7 +3694,7 @@ On the proof-of-stake networks that the session assumes, NewBlockHashes and NewB
 `snapAllowed` says whether the shared capabilities meet the requirement of snap, since [Relation to eth](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#relation-to-eth) makes snap "a dependent satellite of eth".
 
 `receiveEth_beforeStatus`, `receiveEth_status_iff`, `receiveEth_response`, `receiveEth_unsolicited`, `receiveEth_discard`, `receiveEth_secondStatus`, `receiveEth_sentTxs`, `receiveEth_receivedTxs` and `receiveEth_announcedTxs` (`Execution/Proofs/Network/Session.lean`) state the receiving steps.
-`sendEth_beforeStatus`, `sendEth_beforeOwnStatus`, `sendEth_pending`, `sendEth_blob`, `sendEth_announced`, `sendEth_transactions_of_fresh`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` state the sending steps.
+`sendEth_beforeStatus`, `sendEth_beforeOwnStatus`, `sendEth_pendingRequests`, `sendEth_blob`, `sendEth_announced`, `sendEth_transactions_of_fresh`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` state the sending steps.
 `run_sentTxs`, `run_announcedTxs` and `run_no_resend` state that along any run of a session, a Transactions message sends no transaction that went out before, and none that the peer sent or announced before it.
 `run_no_blob` states that along any run, a Transactions message holds no blob transaction.
 `mayBroadcastWire_of_encodeTransaction` (`Execution/Proofs/Network/Pool.lean`) states that the check on the wire agrees with `mayBroadcastWhole` on a decoded transaction.
@@ -4176,7 +4176,7 @@ The theorems state these properties.
   Its RPC changes nothing but the record of its extensions, which it fills when it is the first RPC of the peer.
 - Every event of the score that an RPC names is about its sender (`receiveRpc_events_src`).
 - A peer that an RPC adds to a mesh is named as arriving there, and one that it removes as leaving it (`receiveRpc_graft_event`, `receiveRpc_prune_event`).
-- An RPC that the graylist does not drop names the first delivery of each of its messages on a joined topic whose ID is new (`receiveRpc_first_event`).
+- An RPC that the graylist does not drop names the first delivery of each of its messages on a joined topic whose ID is new (`receiveRpc_firstDelivery_event`).
   The name carries the topic and the validation of the first message of the RPC with that ID.
 - A GRAFT for a joined topic within the backoff of its sender names a behaviour penalty (`receiveRpc_graft_penalty`).
   This holds for a sender that is neither explicit nor graylisted.
@@ -4645,14 +4645,14 @@ The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
 
 - Each event changes the counters of its own peer only (`apply_entry_ne`), and only the counter that the source names.
   A GRAFT records its time for `P₁` (`apply_graft`), and a prune adds `P₃` at its time to `P₃b` and leaves the mesh (`apply_prune`).
-  A first delivery of a valid message counts for `P₂`, and for `P₃` from a mesh peer (`apply_first_accept`).
-  A first delivery that fails validation adds one to `P₄` (`apply_first_reject`), and an ignored one counts nothing (`apply_first_ignore`).
+  A first delivery of a valid message counts for `P₂`, and for `P₃` from a mesh peer (`apply_firstDelivery_accept`).
+  A first delivery that fails validation adds one to `P₄` (`apply_firstDelivery_reject`), and an ignored one counts nothing (`apply_firstDelivery_ignore`).
   A near-first delivery of a mesh peer counts for `P₃` (`apply_duplicate_near`), and another repeated delivery counts nothing (`apply_duplicate_other`).
   A GRAFT within the backoff adds one to the counter of `P₇` (`apply_graftInBackoff`).
 - No event lowers a behaviour penalty (`apply_behaviourPenalty_le`), so a GRAFT within the backoff raises the penalty of its sender by at least one.
   This holds for the events of an RPC (`afterStep_receiveRpc_graft_penalty`), and for the scored router with a sender at or above the graylist threshold (`scored_receiveRpc_graft_penalty`).
 - A step adds a promise for each IWANT that it sends, on an ID that the IWANT asks for, with a lawful choice (`promise_mem`).
-- Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a first delivery of the ID fulfils it (`apply_first_promises`).
+- Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a first delivery of the ID fulfils it (`apply_firstDelivery_promises`).
   The scored heartbeat breaks them after its events (`scored_heartbeat_eq`).
 - `P₆` counts the connected peers of the table on the IP address of the peer (`countersWithColocation_ipColocated`).
 - A peer that reconnects within `RetainScore` of its disconnection gets its counters back (`connect_disconnect`, `connect_retained`), and one after it starts from the default counters (`connect_expired`).

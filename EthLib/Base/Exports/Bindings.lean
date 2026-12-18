@@ -72,8 +72,8 @@ def noiseCipherAlias : PythonAlias := ⟨noiseTypesModule, "CipherState",
 
 /-- The Python type of a Noise XX handshake state, in the field order of its export. -/
 def noiseStateAlias : PythonAlias := ⟨noiseTypesModule, "HandshakeState",
-  "A Noise XX state: role, private keys, remote keys, step, chaining key, hash, cipher key " ++
-    "and nonce.",
+  "A Noise XX state: role, keys, remote keys, message index, chaining key, hash, cipher key, " ++
+    "nonce.",
   "tuple[bool, bytes, bytes, bytes | None, bytes | None, int, bytes, bytes, bytes | None, int]"⟩
 
 /-- The Python type of the authenticated remote that a libp2p Noise state stores. -/
@@ -608,7 +608,7 @@ def gossipRouterStateRecord : PythonRecord := ⟨gossipTypesModule, "RouterState
 def gossipScoreEventAlias : PythonAlias := ⟨gossipTypesModule, "ScoreEvent",
   "A score event: a mesh change, a delivery, an early GRAFT, or a protocol violation.",
   "tuple[Literal['graft', 'prune', 'graft_in_backoff'], str] | " ++
-    "tuple[Literal['first'], str, bytes, ValidationResult] | " ++
+    "tuple[Literal['first_delivery'], str, bytes, ValidationResult] | " ++
     "tuple[Literal['duplicate'], str, bytes] | " ++
     "tuple[Literal['partial_delivery'], str, ValidationResult] | " ++
     "Literal['extensions_after_first', 'unrequested_partial']"⟩

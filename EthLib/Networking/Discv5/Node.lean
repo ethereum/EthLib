@@ -184,7 +184,7 @@ def putChallenge (challenges : Std.TreeMap SessionCacheKey SentChallenge) (key :
     | none => challenges.insert key challenge
 
 /-- What a node knows of itself and of its peers. -/
-structure Local where
+structure LocalNode where
   /-- The static private key of the node. -/
   staticKey : Fn
   /-- The node ID of the node. -/
@@ -233,7 +233,7 @@ def counterNonce (counter : UInt32) (tail : Vector UInt8 8) : Vector UInt8 12 :=
     ++ tail
 
 /-- An ordinary message packet sealed in a session, and the session with its counter raised. -/
-def sealInSession (node : Local) (rand : Randoms) (peer : NodeId) (session : Session)
+def sealInSession (node : LocalNode) (rand : Randoms) (peer : NodeId) (session : Session)
     (plaintext : ByteArray) : Except SessionError (ByteArray × Session) := do
   -- Session Cache: the nonce encodes the count of outgoing messages of the session.
   let nonce := counterNonce session.counter rand.nonceTail
@@ -245,8 +245,9 @@ def sealInSession (node : Local) (rand : Randoms) (peer : NodeId) (session : Ses
 /-- The answer to a plaintext in a session, sealed, and the state with the raised counter.
 
 Nothing is sent when the node does not answer, or when sealing fails. -/
-def answerIn (node : Local) (rand : Randoms) (now : Nat) (state : NodeState) (key : SessionCacheKey)
-    (session : Session) (plaintext : ByteArray) : NodeState × List ByteArray :=
+def answerIn (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeState)
+    (key : SessionCacheKey) (session : Session) (plaintext : ByteArray) :
+    NodeState × List ByteArray :=
   match node.answer plaintext with
   -- A message that the node does not answer sends nothing.
   | none => (state, [])
@@ -259,7 +260,7 @@ def answerIn (node : Local) (rand : Randoms) (now : Nat) (state : NodeState) (ke
     | .error _ => (state, [])
 
 /-- The step for an ordinary message packet from a peer. -/
-def receiveMessage (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
+def receiveMessage (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeState)
     (key : SessionCacheKey) (nonce : Vector UInt8 12) (packet : Packet) :
     NodeState × List ByteArray :=
   -- Step 2: with session keys for the source node ID, node B tries to decrypt the message.
@@ -307,7 +308,7 @@ def receiveMessage (node : Local) (rand : Randoms) (now : Nat) (state : NodeStat
       | .error _ => (state, [])
 
 /-- The step for a WHOAREYOU from an endpoint: a handshake packet for the request it mirrors. -/
-def receiveWhoareyou (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
+def receiveWhoareyou (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeState)
     (endpoint : Endpoint) (bytes : ByteArray) : NodeState × List ByteArray :=
   -- Not in the source: EthLib keeps one pending request per endpoint, the last one sent.
   --
@@ -366,7 +367,7 @@ def recordKey (srcId : NodeId) (record : ByteArray) : Option Point :=
   | .error _ => none
 
 /-- The step for a handshake packet from an endpoint, which answers a pending challenge. -/
-def receiveHandshake (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
+def receiveHandshake (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeState)
     (key : SessionCacheKey) (record bytes : ByteArray) : NodeState × List ByteArray :=
   -- Step 4: node B loads the WHOAREYOU challenge that it stored, and the record of node A.
   --
@@ -398,7 +399,7 @@ def receiveHandshake (node : Local) (rand : Randoms) (now : Nat) (state : NodeSt
 /-- The state of a node after a packet from an endpoint at a time, and the packets it sends back.
 
 The time is in milliseconds. -/
-def receivePacket (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
+def receivePacket (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeState)
     (endpoint : Endpoint)
     (bytes : ByteArray) : NodeState × List ByteArray :=
   -- Protocol Header: the node unmasks the header under `dest-id[:16]`, with its own ID.
@@ -420,7 +421,7 @@ def receivePacket (node : Local) (rand : Randoms) (now : Nat) (state : NodeState
 /-- A request to a peer at a time: in its session if one exists, and otherwise as a sealed packet.
 
 Without a session, the request is sealed under a key that the peer does not have. -/
-def sendRequest (node : Local) (rand : Randoms) (now : Nat) (state : NodeState)
+def sendRequest (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeState)
     (key : SessionCacheKey) (unknownKey : Aes.Key .aes128) (plaintext : ByteArray) :
     NodeState × List ByteArray :=
   match state.session? key with

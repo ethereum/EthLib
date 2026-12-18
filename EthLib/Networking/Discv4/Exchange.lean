@@ -62,7 +62,7 @@ def PeerState.set (state : PeerState) (remote : Remote) (peer : Peer) : PeerStat
   fun r => if r = remote then peer else state r
 
 /-- What a node puts into the packets that it sends. -/
-structure Local where
+structure LocalNode where
   /-- The expiration of each packet that it sends, a UNIX time. -/
   expiration : Nat
   /-- Its record sequence number, which its Pong carries. -/
@@ -131,7 +131,7 @@ def Packet.expired (now : Nat) (p : Packet) : Bool :=
 /-- The state of a node after it receives a packet from an address, and the packets it sends back.
 
 The packet's sender is the key that signed it, at the IP address that it came from. -/
-def receive (node : Local) (now : Nat) (state : PeerState) (address : Address)
+def receive (node : LocalNode) (now : Nat) (state : PeerState) (address : Address)
     (received : Received) :
     PeerState × List Packet :=
   -- Packets containing a time stamp that lies in the past may not be processed.
@@ -199,12 +199,12 @@ inductive Event where
   | received (now : Nat) (address : Address) (packet : Received)
 
 /-- The state of a node after an event, and the packets that it sends back. -/
-def step (node : Local) (state : PeerState) : Event → PeerState × List Packet
+def step (node : LocalNode) (state : PeerState) : Event → PeerState × List Packet
   | .sent remote hash => (sendPing state remote hash, [])
   | .received now address packet => receive node now state address packet
 
 /-- The state of a node after a run of events, from a node that has met no other node. -/
-def run (node : Local) (events : List Event) : PeerState :=
+def run (node : LocalNode) (events : List Event) : PeerState :=
   events.foldl (fun state event => (step node state event).1) PeerState.empty
 
 end EthLib.Networking.Discv4

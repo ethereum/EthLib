@@ -27,7 +27,7 @@ theorem authenticatePayload_ok {staticKey : Key} {bytes : ByteArray} {remote : R
     remote.staticKey = staticKey ∧
       decodePayload bytes = .ok ⟨remote.publicKey, remote.signature, remote.extensions⟩ ∧
       Libp2p.verify remote.publicKey (signedStatic staticKey) remote.signature = true ∧
-      Libp2p.decodePublicKey remote.publicKey = .ok remote.key := by
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey := by
   unfold authenticatePayload at h
   cases hd : decodePayload bytes with
   | error error => simp [hd, bind, Except.bind] at h
@@ -73,8 +73,8 @@ theorem complete_ok {s : Libp2pState} {remote : Remote} {send receive : CipherSt
 theorem readLibp2p_authenticates {s next : Libp2pState} {message : ByteArray}
     -- Reading `message` from the state `s` succeeds with the state `next`.
     (h : readLibp2p s message = .ok next)
-    -- The new state is not at step 1, so the message read is message 2 or 3.
-    (hstep : next.handshake.step ≠ 1) :
+    -- The new state is not at message index 1, so the message read is message 2 or 3.
+    (hindex : next.handshake.messageIndex ≠ 1) :
     -- The read returns a payload, and the new state holds a remote.
     ∃ payload remote,
       -- The XX read of `message` succeeds with the new handshake state and `payload`.
@@ -88,7 +88,7 @@ theorem readLibp2p_authenticates {s next : Libp2pState} {message : ByteArray}
       -- The identity key verifies the signature over the prefixed static key of the remote.
       Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
       -- The encoded identity key decodes back to the identity key of the remote.
-      Libp2p.decodePublicKey remote.publicKey = .ok remote.key := by
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey := by
   unfold readLibp2p at h
   cases hr : readMessage s.handshake message with
   | error error => simp [hr, bind, Except.bind] at h
@@ -105,7 +105,7 @@ theorem readLibp2p_authenticates {s next : Libp2pState} {message : ByteArray}
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         · cases h
-          exact absurd hone hstep
+          exact absurd hone hindex
     · cases hs : handshake.remoteStatic with
       | none => simp [hs, requireKey] at h
       | some staticKey =>
@@ -136,7 +136,7 @@ theorem writeLibp2p_ok {s next : Libp2pState} {identitySecret : Fn}
 theorem readLibp2p_ok {s next : Libp2pState} {message : ByteArray}
     (h : readLibp2p s message = .ok next) :
     (∃ payload, readMessage s.handshake message = .ok (next.handshake, payload)) ∧
-      (next.handshake.step = 1 → next.remote = none) := by
+      (next.handshake.messageIndex = 1 → next.remote = none) := by
   unfold readLibp2p at h
   cases hr : readMessage s.handshake message with
   | error error => simp [hr, bind, Except.bind] at h
@@ -163,7 +163,7 @@ theorem readLibp2p_ok {s next : Libp2pState} {message : ByteArray}
         | ok remote =>
           simp only [ha] at h
           cases h
-          exact ⟨⟨payload, rfl⟩, fun hstep => absurd hstep hone⟩
+          exact ⟨⟨payload, rfl⟩, fun hindex => absurd hindex hone⟩
 
 /-- A state that the libp2p functions produce from an initial state. -/
 inductive Produced : Libp2pState → Prop where
@@ -185,7 +185,7 @@ theorem Produced.remote_ok {s : Libp2pState} {remote : Remote} (hs : Produced s)
     (h : s.remote = some remote) :
     s.handshake.remoteStatic = some remote.staticKey ∧
       Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
-      Libp2p.decodePublicKey remote.publicKey = .ok remote.key := by
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey := by
   induction hs generalizing remote with
   | init => simp [initializeLibp2p] at h
   | write _ hw ih =>
@@ -194,7 +194,7 @@ theorem Produced.remote_ok {s : Libp2pState} {remote : Remote} (hs : Produced s)
     obtain ⟨h1, h2, h3⟩ := ih h
     exact ⟨hstatic.trans h1, h2, h3⟩
   | @read _ next _ _ hr _ =>
-    by_cases hone : next.handshake.step = 1
+    by_cases hone : next.handshake.messageIndex = 1
     · simp [(readLibp2p_ok hr).2 hone] at h
     · obtain ⟨_, r, -, hrem, hstatic, -, hverify, hpoint⟩ := readLibp2p_authenticates hr hone
       rw [hrem] at h
@@ -205,28 +205,29 @@ theorem Produced.remote_ok {s : Libp2pState} {remote : Remote} (hs : Produced s)
 
 The initiator reads it in message 2, and the responder in message 3. -/
 theorem Produced.remote_isSome {s : Libp2pState} (hs : Produced s)
-    (hstep : s.handshake.initiator = true ∧ 2 ≤ s.handshake.step ∨
-      s.handshake.initiator = false ∧ s.handshake.step = 3) :
+    (hindex : s.handshake.initiator = true ∧ 2 ≤ s.handshake.messageIndex ∨
+      s.handshake.initiator = false ∧ s.handshake.messageIndex = 3) :
     s.remote.isSome := by
   induction hs with
-  | init => simp [initializeLibp2p, initializeHandshake] at hstep
+  | init => simp [initializeLibp2p, initializeHandshake] at hindex
   | write _ hw ih =>
     obtain ⟨payload, handshake, hwm, rfl⟩ := writeLibp2p_ok hw
     obtain ⟨hi, hst, -, hphase⟩ := writeMessage_ok hwm
-    simp only [hi, hst] at hstep
+    simp only [hi, hst] at hindex
     apply ih
-    rcases hphase with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp [h1, h2] at hstep ⊢
+    rcases hphase with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp [h1, h2] at hindex ⊢
   | @read _ next _ _ hr _ =>
-    have hone : next.handshake.step ≠ 1 := by omega
+    have hone : next.handshake.messageIndex ≠ 1 := by omega
     obtain ⟨_, r, -, hrem, -⟩ := readLibp2p_authenticates hr hone
     simp [hrem]
 
 /-- Completion of a produced state after message 3 succeeds. -/
-theorem Produced.complete_isOk {s : Libp2pState} (hs : Produced s) (hstep : s.handshake.step = 3) :
+theorem Produced.complete_isOk {s : Libp2pState} (hs : Produced s)
+    (hindex : s.handshake.messageIndex = 3) :
     (complete s).isOk := by
-  have hsome := hs.remote_isSome (by cases s.handshake.initiator <;> simp [hstep])
+  have hsome := hs.remote_isSome (by cases s.handshake.initiator <;> simp [hindex])
   obtain ⟨remote, hr⟩ := Option.isSome_iff_exists.mp hsome
-  simp [complete, transport, hstep, hr, (hs.remote_ok hr).1, bind, Except.bind, pure, Except.pure,
+  simp [complete, transport, hindex, hr, (hs.remote_ok hr).1, bind, Except.bind, pure, Except.pure,
     Except.isOk, Except.toBool]
 
 /-- Completion of a produced state returns the transport ciphers of its handshake.
@@ -240,7 +241,7 @@ theorem Produced.complete_authenticates {s : Libp2pState} {remote : Remote}
     transport s.handshake = .ok (send, receive) ∧
       s.handshake.remoteStatic = some remote.staticKey ∧
       Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
-      Libp2p.decodePublicKey remote.publicKey = .ok remote.key := by
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey := by
   obtain ⟨hrem, -, ht⟩ := complete_ok h
   obtain ⟨h1, h2, h3⟩ := hs.remote_ok hrem
   exact ⟨ht, h1, h2, h3⟩

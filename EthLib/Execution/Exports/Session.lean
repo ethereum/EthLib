@@ -165,15 +165,15 @@ def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × 
       match sendEth session m with
       | some next =>
         session := next
-        outcomes := outcomes.push ("sent", session.pending.length)
-      | none => outcomes := outcomes.push ("refused", session.pending.length)
+        outcomes := outcomes.push ("sent", session.pendingRequests.length)
+      | none => outcomes := outcomes.push ("refused", session.pendingRequests.length)
     else
       let (next, verdict) ← toResult s!"event {index}" (receiveEth s number timestamp session m)
       session := next
       let name := match verdict with
         | .accept => "accept"
         | .discard => "discard"
-      outcomes := outcomes.push (name, session.pending.length)
+      outcomes := outcomes.push (name, session.pendingRequests.length)
   return outcomes.toList
 
 /-- The outcomes of the eth messages that a session sends and receives in turn.

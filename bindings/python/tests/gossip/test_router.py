@@ -214,7 +214,7 @@ def test_idontwant_skips_the_peer_when_relaying() -> None:
     )
     _, out = _receive(C, Rpc(publish=(M,)), state, now=2_000)
     assert out == Out(
-        forward=((B, M),), delivered=(M,), events=((C, ("first", TOPIC, M_ID, "accept")),)
+        forward=((B, M),), delivered=(M,), events=((C, ("first_delivery", TOPIC, M_ID, "accept")),)
     )
 
 
@@ -314,7 +314,7 @@ def test_accepted_message_is_delivered_cached_and_forwarded_to_the_mesh() -> Non
     state, out = _receive(A, Rpc(publish=(M,)), JOINED)
     # gossipsub v1.0: the message is never forwarded back to the peer that forwarded it.
     assert out == Out(
-        forward=((B, M),), delivered=(M,), events=((A, ("first", TOPIC, M_ID, "accept")),)
+        forward=((B, M),), delivered=(M,), events=((A, ("first_delivery", TOPIC, M_ID, "accept")),)
     )
     assert state.seen == ((M_ID, 1_000),)
     assert state.mcache == (((M_ID, M),),)
@@ -345,7 +345,7 @@ def test_message_not_accepted_is_neither_delivered_nor_forwarded(
 ) -> None:
     state, out = _receive(A, Rpc(publish=(M,)), JOINED, validation={M_ID: result})
     # The router names the first delivery with its validation, for the score.
-    assert out == Out(events=((A, ("first", TOPIC, M_ID, result)),))
+    assert out == Out(events=((A, ("first_delivery", TOPIC, M_ID, result)),))
     # Its ID stays in the seen cache, and the message cache stays empty.
     assert state.seen == ((M_ID, 1_000),)
     assert state.mcache == ((),)
@@ -353,7 +353,9 @@ def test_message_not_accepted_is_neither_delivered_nor_forwarded(
 
 def test_message_without_validation_result_is_ignored() -> None:
     state, out = _receive(A, Rpc(publish=(M,)), JOINED, validation={})
-    assert out == Out(events=((A, ("first", TOPIC, M_ID, ("ignore", "no validation result"))),))
+    assert out == Out(
+        events=((A, ("first_delivery", TOPIC, M_ID, ("ignore", "no validation result"))),)
+    )
     assert state.seen == ((M_ID, 1_000),)
 
 
@@ -712,7 +714,10 @@ def test_violation_comes_after_the_other_events_of_the_rpc() -> None:
     state, _ = _receive(A, Rpc(), JOINED)
     rpc = Rpc(publish=(M,), control=Control(extensions=PARTIAL))
     _, out = _receive(A, rpc, state)
-    assert out.events == ((A, ("first", TOPIC, M_ID, "accept")), (A, "extensions_after_first"))
+    assert out.events == (
+        (A, ("first_delivery", TOPIC, M_ID, "accept")),
+        (A, "extensions_after_first"),
+    )
 
 
 def test_later_rpc_without_extensions_changes_none() -> None:

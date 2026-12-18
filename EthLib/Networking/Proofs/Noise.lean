@@ -57,15 +57,15 @@ theorem NoiseError.code_injective (e₁ e₂ : NoiseError) (h : e₁.code = e₂
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective NoiseError.code
 
-/-- Writing keeps the role and the remote static key, and advances the step by one.
+/-- Writing keeps the role and the remote static key, and advances the message index by one.
 
 XX writes only message 1 or 3 as initiator, and message 2 as responder, Noise revision 34, §7.5. -/
 theorem writeMessage_ok {s next : HandshakeState} {payload message : ByteArray}
     (h : writeMessage s payload = .ok (next, message)) :
-    next.initiator = s.initiator ∧ next.step = s.step + 1 ∧
+    next.initiator = s.initiator ∧ next.messageIndex = s.messageIndex + 1 ∧
       next.remoteStatic = s.remoteStatic ∧
-      (s.initiator = true ∧ s.step = 0 ∨ s.initiator = false ∧ s.step = 1 ∨
-        s.initiator = true ∧ s.step = 2) := by
+      (s.initiator = true ∧ s.messageIndex = 0 ∨ s.initiator = false ∧ s.messageIndex = 1 ∨
+        s.initiator = true ∧ s.messageIndex = 2) := by
   dsimp only [writeMessage, Bind.bind, Pure.pure, Except.bind, Except.pure, throw, throwThe,
     MonadExceptOf.throw] at h
   split at h
@@ -81,14 +81,14 @@ theorem writeMessage_ok {s next : HandshakeState} {payload message : ByteArray}
   next _ _ hi hs => exact .inr (.inr ⟨hi, hs⟩)
   next => cases hv
 
-/-- Reading keeps the role and advances the step by one.
+/-- Reading keeps the role and advances the message index by one.
 
 XX reads only message 1 or 3 as responder, and message 2 as initiator, Noise revision 34, §7.5. -/
 theorem readMessage_ok {s next : HandshakeState} {message payload : ByteArray}
     (h : readMessage s message = .ok (next, payload)) :
-    next.initiator = s.initiator ∧ next.step = s.step + 1 ∧
-      (s.initiator = false ∧ s.step = 0 ∨ s.initiator = true ∧ s.step = 1 ∨
-        s.initiator = false ∧ s.step = 2) := by
+    next.initiator = s.initiator ∧ next.messageIndex = s.messageIndex + 1 ∧
+      (s.initiator = false ∧ s.messageIndex = 0 ∨ s.initiator = true ∧ s.messageIndex = 1 ∨
+        s.initiator = false ∧ s.messageIndex = 2) := by
   dsimp only [readMessage, Bind.bind, Pure.pure, Except.bind, Except.pure, throw, throwThe,
     MonadExceptOf.throw] at h
   split at h
@@ -142,10 +142,12 @@ theorem keys_of_readMessage {s next : HandshakeState} {message payload : ByteArr
 
 This is the token `e` of Noise revision 34, §5.3.
 
-The responder reads message 1 at step 0, and the initiator reads message 2 at step 1. -/
+The responder reads message 1 at message index 0.
+
+The initiator reads message 2 at message index 1. -/
 theorem remoteEphemeral_readMessage {s next : HandshakeState}
     {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
-    (hs : s.step = 0 ∨ s.step = 1) :
+    (hs : s.messageIndex = 0 ∨ s.messageIndex = 1) :
     ∃ hm : 32 ≤ message.size, next.remoteEphemeral = some (readBytes message 0 32 hm) := by
   rcases hs with hs | hs <;> simp only [readMessage, hs] at h <;>
     split at h <;> try contradiction
@@ -475,7 +477,7 @@ theorem mixHash_of_encryptAndHash_eq_ok_of_key_eq_some {s next : SymmetricState}
 
 The chaining key starts as the protocol name, and each key mix of Noise revision 34, §5.2 is HKDF.
 
-At step 3, the transport ciphers are the two HKDF outputs of the chaining key.
+At message index 3, the transport ciphers are the two HKDF outputs of the chaining key.
 -/
 
 /-- The first chaining key is the protocol name itself, Noise revision 34, §5.2.
@@ -497,7 +499,7 @@ This is `MixKey` of Noise revision 34, §5.2. -/
 theorem mixKey_cipher (s : SymmetricState) (input : Key) :
     (mixKey s input).cipher = ⟨some (hkdf2 s.chainingKey (bytesOfVector input)).2, 0⟩ := rfl
 
-/-- The transport succeeds exactly at step 3, with the two HKDF outputs at nonce 0.
+/-- The transport succeeds exactly at message index 3, with the two HKDF outputs at nonce 0.
 
 They are the outputs of the chaining key and empty input, by `Split` of §5.2.
 
@@ -505,14 +507,14 @@ By §5, the initiator sends with the first and receives with the second.
 
 The responder does the reverse. -/
 theorem transport_eq_ok_iff {s : HandshakeState} {send receive : CipherState} :
-    transport s = .ok (send, receive) ↔ s.step = 3 ∧
+    transport s = .ok (send, receive) ↔ s.messageIndex = 3 ∧
       (send, receive) = (if s.initiator then
         (⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩,
           ⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩)
       else (⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩,
           ⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩)) := by
   unfold transport split
-  by_cases hs : s.step = 3
+  by_cases hs : s.messageIndex = 3
   · simp only [hs, ↓reduceIte, Except.ok.injEq, true_and]
     cases s.initiator <;> exact eq_comm
   · simp [hs]

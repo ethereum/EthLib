@@ -3520,10 +3520,10 @@ theorem receiveRpc_graft_negative_event (hn : (standing src).negative = true) (q
       fun h => by simpa using partialEvents_events c src _ _ _ h⟩
 
 /-- A message names its first delivery when its ID is new, and seen IDs come from such names. -/
-private theorem message_first (a : RouterState × RouterOutput) (m : Message) :
+private theorem message_firstDelivery (a : RouterState × RouterOutput) (m : Message) :
     -- A message on a joined topic, with an ID not in the seen cache, names its first delivery.
     (m.topic ∈ a.1.topics → a.1.seen.contains now (p.seen_ttl * 1000) (msgId m) = false →
-      (src, .first m.topic (msgId m) (validate m)) ∈
+      (src, .firstDelivery m.topic (msgId m) (validate m)) ∈
         (receiveMessage p c msgId validate now src a m).2.events) ∧
     -- The topics stay.
     (receiveMessage p c msgId validate now src a m).1.topics = a.1.topics ∧
@@ -3531,7 +3531,7 @@ private theorem message_first (a : RouterState × RouterOutput) (m : Message) :
     ∀ id, (receiveMessage p c msgId validate now src a m).1.seen.contains now
         (p.seen_ttl * 1000) id = true →
       a.1.seen.contains now (p.seen_ttl * 1000) id = true ∨
-        (id = msgId m ∧ (src, .first m.topic (msgId m) (validate m)) ∈
+        (id = msgId m ∧ (src, .firstDelivery m.topic (msgId m) (validate m)) ∈
           (receiveMessage p c msgId validate now src a m).2.events) := by
   obtain ⟨s, o⟩ := a
   unfold receiveMessage
@@ -3549,10 +3549,10 @@ private theorem message_first (a : RouterState × RouterOutput) (m : Message) :
 /-- The fold of the messages names the first delivery of each new ID on a joined topic.
 
 The name may come from an earlier message of the list with the same ID. -/
-private theorem message_fold_first (l : List Message) (a : RouterState × RouterOutput) {m : Message}
-    (hm : m ∈ l) (ht : m.topic ∈ a.1.topics)
+private theorem message_fold_firstDelivery (l : List Message) (a : RouterState × RouterOutput)
+    {m : Message} (hm : m ∈ l) (ht : m.topic ∈ a.1.topics)
     (hc : a.1.seen.contains now (p.seen_ttl * 1000) (msgId m) = false) :
-    ∃ m' ∈ l, msgId m' = msgId m ∧ (src, .first m'.topic (msgId m) (validate m')) ∈
+    ∃ m' ∈ l, msgId m' = msgId m ∧ (src, .firstDelivery m'.topic (msgId m) (validate m')) ∈
       (l.foldl (receiveMessage p c msgId validate now src) a).2.events := by
   have keep : ∀ (l' : List Message) (b : RouterState × RouterOutput) x, x ∈ b.2.events →
       x ∈ (l'.foldl (receiveMessage p c msgId validate now src) b).2.events := by
@@ -3565,7 +3565,7 @@ private theorem message_fold_first (l : List Message) (a : RouterState × Router
   | nil => simp at hm
   | cons x l ih =>
     simp only [List.foldl]
-    obtain ⟨F1, F2, F3⟩ := message_first p c msgId validate now src a x
+    obtain ⟨F1, F2, F3⟩ := message_firstDelivery p c msgId validate now src a x
     rcases List.mem_cons.1 hm with rfl | hm
     · exact ⟨m, List.mem_cons_self, rfl, keep _ _ _ (F1 ht hc)⟩
     · cases hc' : (receiveMessage p c msgId validate now src a x).1.seen.contains now
@@ -3585,15 +3585,17 @@ private theorem message_fold_first (l : List Message) (a : RouterState × Router
 The name carries the topic and the validation of the first message of the RPC with that ID.
 
 This needs a sender that the graylist does not drop. -/
-theorem receiveRpc_first_event {m : Message} (hm : m ∈ rpc.publish)
+theorem receiveRpc_firstDelivery_event {m : Message} (hm : m ∈ rpc.publish)
     (hn : ¬((standing src).belowGraylist = true ∧ src ∉ s.explicit)) (ht : m.topic ∈ s.topics)
     (hc : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false) :
-    ∃ m' ∈ rpc.publish, msgId m' = msgId m ∧ (src, .first m'.topic (msgId m) (validate m')) ∈
-      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.events := by
+    ∃ m' ∈ rpc.publish, msgId m' = msgId m ∧
+      (src, .firstDelivery m'.topic (msgId m) (validate m')) ∈
+        (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
+          s).2.events := by
   obtain ⟨pt, pp, s1, a1, a2, s3, tl, _dn, _k, -, -, hs1, ha1, ha2, -, htl, -, hr2⟩ :=
     receiveRpc_eq p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn
   subst hs1
-  obtain ⟨m', hm', e, hin⟩ := message_fold_first p c msgId validate now src rpc.publish
+  obtain ⟨m', hm', e, hin⟩ := message_fold_firstDelivery p c msgId validate now src rpc.publish
     ({ s with peerTopics := pt, peerPartial := pp }, {}) hm ht hc
   rw [← ha1] at hin
   have h2 : About src a1.2.events a2.2.events := by

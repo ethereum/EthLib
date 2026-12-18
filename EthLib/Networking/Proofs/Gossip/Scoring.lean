@@ -75,7 +75,7 @@ theorem apply_entry_ne (ev : ScoreEvent) {q' : PeerId} (h : q' ≠ q) :
   cases ev with
   | graft t => exact entry_modify_ne _ h _
   | prune t => exact entry_modify_ne _ h _
-  | first t id r =>
+  | firstDelivery t id r =>
     cases r with
     | accept => simp only [ScoreState.apply]; rw [entry_modify_ne _ h]; exact hs _ rfl
     | ignore r => exact hs _ rfl
@@ -111,24 +111,24 @@ theorem apply_prune {tp : TopicScoreParams} (h : params.topics.lookup t = some t
   simp [ScoreState.apply, entry_modify, h, TopicScoreParams.prune]
 
 /-- `P₂`, and `P₃` for a mesh peer: a first delivery of a valid message in a configured topic. -/
-theorem apply_first_accept {tp : TopicScoreParams} (h : params.topics.lookup t = some tp)
+theorem apply_firstDelivery_accept {tp : TopicScoreParams} (h : params.topics.lookup t = some tp)
     (id : MessageId) :
-    ((st.apply params now (q, .first t id .accept)).entry q).counters =
+    ((st.apply params now (q, .firstDelivery t id .accept)).entry q).counters =
       (st.entry q).counters.updateTopic t tp.firstDelivery := by
   simp only [ScoreState.apply, entry_modify, ↓reduceIte, onTopic_of_lookup h]
   rfl
 
 /-- `P₄`: a message that fails validation adds one to the invalid messages of its topic. -/
-theorem apply_first_reject (id : MessageId) (reason : String) :
-    ((st.apply params now (q, .first t id (.reject reason))).entry q).counters =
+theorem apply_firstDelivery_reject (id : MessageId) (reason : String) :
+    ((st.apply params now (q, .firstDelivery t id (.reject reason))).entry q).counters =
       (st.entry q).counters.updateTopic t fun tc =>
         { tc with invalidMessageDeliveries := tc.invalidMessageDeliveries + 1 } := by
   simp only [ScoreState.apply, entry_modify, ↓reduceIte]
   simp [ScoreState.entry, TopicCounters.invalidDelivery]
 
 /-- An ignored message changes no counter. -/
-theorem apply_first_ignore (id : MessageId) (reason : String) (q' : PeerId) :
-    (st.apply params now (q, .first t id (.ignore reason))).entry q' = st.entry q' := by
+theorem apply_firstDelivery_ignore (id : MessageId) (reason : String) (q' : PeerId) :
+    (st.apply params now (q, .firstDelivery t id (.ignore reason))).entry q' = st.entry q' := by
   simp [ScoreState.apply, ScoreState.entry]
 
 /-- `P₃`: a near-first delivery by a mesh peer in a configured topic counts once. -/
@@ -174,7 +174,7 @@ theorem apply_unrequestedPartial :
 /-- Accepted parts of a topic change the counters of every peer as a first delivery there does. -/
 theorem apply_partialDelivery_accept (id : MessageId) (q' : PeerId) :
     ((st.apply params now (q, .partialDelivery t .accept)).entry q').counters =
-      ((st.apply params now (q, .first t id .accept)).entry q').counters := by
+      ((st.apply params now (q, .firstDelivery t id .accept)).entry q').counters := by
   by_cases h : q' = q
   · subst h
     simp only [ScoreState.apply, entry_modify, ↓reduceIte]
@@ -208,13 +208,13 @@ theorem apply_behaviourPenalty_le (ev : PeerId × ScoreEvent) (q' : PeerId) :
     | prune t =>
       simp only [ScoreState.apply, entry_modify, ↓reduceIte]
       exact le_refl _
-    | first t id r =>
+    | firstDelivery t id r =>
       cases r with
       | accept =>
         simp only [ScoreState.apply, entry_modify, ↓reduceIte]
         rw [hs _ rfl]; exact le_refl _
-      | ignore r => rw [apply_first_ignore]
-      | reject r => rw [apply_first_reject]; exact le_refl _
+      | ignore r => rw [apply_firstDelivery_ignore]
+      | reject r => rw [apply_firstDelivery_reject]; exact le_refl _
     | duplicate t id =>
       simp only [ScoreState.apply]
       split
@@ -473,9 +473,9 @@ theorem promise_mem (c : ScoringChoices) {pick : PromisePick} (hp : pick.Lawful)
   exact Or.inr ⟨(q, ctl), hc, w, hw, by simp [hid]⟩
 
 /-- A first delivery of an ID fulfils every promise of that ID. -/
-theorem apply_first_promises (params : ScoreParams) (now : Nat) (st : ScoreState) (q : PeerId)
-    (t : String) (id : MessageId) (r : ValidationResult) :
-    ∀ e ∈ (st.apply params now (q, .first t id r)).promises, e.2.1 ≠ id := by
+theorem apply_firstDelivery_promises (params : ScoreParams) (now : Nat) (st : ScoreState)
+    (q : PeerId) (t : String) (id : MessageId) (r : ValidationResult) :
+    ∀ e ∈ (st.apply params now (q, .firstDelivery t id r)).promises, e.2.1 ≠ id := by
   intro e he
   cases r <;> simp [ScoreState.apply, ScoreState.modify, ScoreState.setEntry] at he <;>
     exact fun h => by simp_all

@@ -64,9 +64,9 @@ private theorem receiveEth_active_response (s : ForkSchedule) (number timestamp 
     -- The session receives the message as follows.
     receiveEth s number timestamp session m =
       -- If it answers a pending request, the oldest one goes and the message's hashes are recorded.
-      if session.pending.any (Message.answers · m) = true then
+      if session.pendingRequests.any (Message.answers · m) = true then
         .ok ({ session with
-              pending := session.pending.eraseP (Message.answers · m)
+              pendingRequests := session.pendingRequests.eraseP (Message.answers · m)
               receivedTxs := session.receivedTxs ++ m.transactionHashes
               announcedTxs := session.announcedTxs ++ m.announcedHashes }, .accept)
       -- Otherwise it is rejected as unsolicited.
@@ -77,8 +77,8 @@ private theorem receiveEth_active_response (s : ForkSchedule) (number timestamp 
 theorem receiveEth_response (s : ForkSchedule) (number timestamp : Nat)
     (session next : EthSession) (v : EthVerdict) (m : Message) (hr : m.responseId?.isSome)
     (h : receiveEth s number timestamp session m = .ok (next, v)) :
-    ∃ before q after, session.pending = before ++ q :: after ∧
-      next.pending = before ++ after ∧ Message.answers q m = true ∧
+    ∃ before q after, session.pendingRequests = before ++ q :: after ∧
+      next.pendingRequests = before ++ after ∧ Message.answers q m = true ∧
       ∀ q' ∈ before, Message.answers q' m = false := by
   obtain ⟨st, hs⟩ : ∃ st, session.remoteStatus = some st := by
     cases hs : session.remoteStatus with
@@ -103,7 +103,8 @@ theorem receiveEth_response (s : ForkSchedule) (number timestamp : Nat)
 /-- In an active session, a response that answers no pending request is rejected. -/
 theorem receiveEth_unsolicited (s : ForkSchedule) (number timestamp : Nat) (session : EthSession)
     (st : Status) (m : Message) (i : UInt64) (h : session.remoteStatus = some st)
-    (hr : m.responseId? = some i) (hn : ∀ q ∈ session.pending, Message.answers q m = false) :
+    (hr : m.responseId? = some i)
+    (hn : ∀ q ∈ session.pendingRequests, Message.answers q m = false) :
     receiveEth s number timestamp session m = .error (.unsolicited i) := by
   rw [receiveEth_active_response s number timestamp session st m i h hr]
   split
@@ -173,9 +174,10 @@ theorem receiveEth_announcedTxs (s : ForkSchedule) (number timestamp : Nat)
   (receiveEth_txs s number timestamp session next v m h).2.2
 
 /-- A sent message adds itself to the pending requests exactly when it is a request. -/
-theorem sendEth_pending (session next : EthSession) (m : Message)
+theorem sendEth_pendingRequests (session next : EthSession) (m : Message)
     (h : sendEth session m = some next) :
-    next.pending = if m.isRequest then session.pending ++ [m] else session.pending := by
+    next.pendingRequests =
+      if m.isRequest then session.pendingRequests ++ [m] else session.pendingRequests := by
   cases m <;> cases hb : session.statusSent && session.remoteStatus.isSome <;>
     simp [sendEth, hb, Message.isRequest, Message.transactionHashes] at h ⊢
   all_goals first | (obtain ⟨_, _, _, rfl⟩ := h; rfl) | (subst h; rfl)
