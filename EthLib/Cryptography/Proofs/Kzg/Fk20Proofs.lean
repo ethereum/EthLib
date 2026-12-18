@@ -115,10 +115,14 @@ private theorem monic_poly_eq_of_roots
     {z b xs : Array Fr} {n : Nat}
     -- There are `n` points.
     (hxs : xs.size = n)
-    -- Both polynomials have `n + 1` coefficients.
-    (hz_sz : z.size = n + 1) (hb_sz : b.size = n + 1)
-    -- Both are monic: their top coefficient is 1.
-    (hz_top : z[n]! = 1) (hb_top : b[n]! = 1)
+    -- The polynomial `z` has `n + 1` coefficients.
+    (hz_sz : z.size = n + 1)
+    -- The polynomial `b` has `n + 1` coefficients.
+    (hb_sz : b.size = n + 1)
+    -- The polynomial `z` is monic: its top coefficient is 1.
+    (hz_top : z[n]! = 1)
+    -- The polynomial `b` is monic: its top coefficient is 1.
+    (hb_top : b[n]! = 1)
     -- The points are distinct.
     (hdistinct : ∀ i j, i < xs.size → j < xs.size → i ≠ j → xs[i]! ≠ xs[j]!)
     -- The polynomial `z` vanishes on every point.

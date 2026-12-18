@@ -828,7 +828,9 @@ theorem uniformExtension_bind_simulateQ_permImpl_evalDistEq {α : Type}
       pure (a, π)) =ᵈ
     -- It equals in law the lazy run from the cache, then a draw that agrees with the final cache.
     (do
+      -- The lazy run starts from the cache `c` and returns the output and a final cache `c'`.
       let (a, c') ← (simulateQ lazyPermImpl oa).run c
+      -- The draw is uniform among the permutations that agree with `c'`, the identity if none does.
       let π ← uniformExtension c'
       pure (a, π)) := by
   refine (EvalDistEq.of_eq ?_).trans
@@ -854,7 +856,9 @@ theorem uniformSample_bind_simulateQ_permImpl_joint_evalDistEq {α : Type}
       pure (a, π)) =ᵈ
     -- This joint law is that of the lazy run from the empty cache, with the permutation drawn last.
     (do
+      -- The lazy run starts from the empty cache and returns the output and a final cache `c'`.
       let (a, c') ← (simulateQ lazyPermImpl oa).run []
+      -- The draw is uniform among the permutations that agree with `c'`, the identity if none does.
       let π ← uniformExtension c'
       pure (a, π)) :=
   (uniformSample_evalDistEq_uniformExtension_nil.bind_left _).trans

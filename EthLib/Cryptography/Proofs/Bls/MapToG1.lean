@@ -303,8 +303,10 @@ private theorem isogeny_identity (x : F) :
 private theorem image_equation {x y : F}
     -- The point `(x, y)` lies on `E' : y^2 = x^3 + A' x + B'`.
     (hc : y * y = x * x * x + toF Aprime * x + toF Bprime)
-    -- Neither denominator, `x_den` nor `y_den`, vanishes at `x`.
-    (hxd : eval (toFs K2) x + x ^ 10 ≠ 0) (hyd : eval (toFs K4) x + x ^ 15 ≠ 0) :
+    -- The denominator `x_den` does not vanish at `x`.
+    (hxd : eval (toFs K2) x + x ^ 10 ≠ 0)
+    -- The denominator `y_den` does not vanish at `x`.
+    (hyd : eval (toFs K4) x + x ^ 15 ≠ 0) :
     -- The square of the image y equals the cube of the image x, plus 4.
     (y * eval (toFs K3) x * (eval (toFs K4) x + x ^ 15)⁻¹) *
         (y * eval (toFs K3) x * (eval (toFs K4) x + x ^ 15)⁻¹) =

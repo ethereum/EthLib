@@ -338,6 +338,7 @@ theorem le_prEvent_isSome_contextFork_keyOnlyOutsideRun_uniform [SampleableType 
      acc * (acc / (q + 1 : ℝ≥0∞) - (FinEnum.card A : ℝ≥0∞)⁻¹)) ≤
       -- It is at most the chance that the fork on the same uniform key succeeds.
       Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
+         -- The fork of the run on the key `x g` at its fork index gives `r`.
          let r ← contextFork (keyOnlyOutsideRun scheme adversary (x • scheme.g)) (forkBound q)
            (.inr ()) (forkIndex scheme (x • scheme.g) q)}[r.isSome] := by
   let : MeasurableSpace F := ⊤
@@ -415,6 +416,7 @@ theorem prEvent_verified_and_not_bad_le_forkIndex_add_notMem
       Pr{let tr ← keyOnlyOutsideRun scheme adversary X}[(forkIndex scheme X q tr).isSome] +
         -- The chance that the check passes on a point that is not in the log.
         Pr{let tr ← keyOnlyOutsideRun scheme adversary X}[tr.verified = true ∧
+          -- The forgery's point is not in the log of new forward pairs.
           forgeryPoint scheme X tr.forgery ∉ tr.forward.map Prod.fst] := by
   -- The log has at most `q + 1` pairs, so a point in the log is at a position the fork reads.
   refine (prEvent_mono_of_support _ _ (fun tr => (forkIndex scheme X q tr).isSome ∨
@@ -473,14 +475,18 @@ theorem keyOnlyIndepAdvantage_le_forkIndex_add_notMem
     (hq : ∀ X, IsQueryBoundP (adversary.main X) (·.isRight = true) q) :
     -- Its chance to win with independent answers is at most a sum of two chances, on a uniform key.
     keyOnlyIndepAdvantage scheme adversary ≤
-      -- The chance that the run has a fork index.
+      -- The chance that the run has a fork index, with the key `x` drawn uniformly.
       Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
+         -- The forger runs with the outside oracle on the key `x g`.
          let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
         (forkIndex scheme (x • scheme.g) q tr).isSome] +
-      -- The chance that the check passes on a point that is not in the log.
+      -- The chance that the check passes on a point that is not in the log, on a uniform key `x`.
       Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
+         -- The forger runs with the outside oracle on the key `x g`.
          let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
+        -- The check passes.
         tr.verified = true ∧
+          -- The forgery's point is not in the log of new forward pairs.
           forgeryPoint scheme (x • scheme.g) tr.forgery ∉ tr.forward.map Prod.fst] := by
   -- This is the split of their Game G3, which stops with `0` in line 12 on an inverse pair.
   rw [keyOnlyIndepAdvantage_eq_outside]

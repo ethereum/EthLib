@@ -719,8 +719,10 @@ private theorem wins_toPop_of_wins
       (run adversary (a • scheme.g₁))).run (DummyState.withKey (a • scheme.g₁) t)))
     -- The adversary wins the deposit game in `w`.
     (hwin : wins scheme (a • scheme.g₁) w.2.dep.msg.signed w.1 = true)
-    -- No key scalar and no deposit scalar of the final state is 0.
-    (hzk : ¬ZeroKeyAll w.2) (hzd : ¬ZeroDep w.2) :
+    -- No key in the dummy key table of the final state has the scalar 0.
+    (hzk : ¬ZeroKeyAll w.2)
+    -- No deposit pair of the final state has the scalar 0.
+    (hzd : ¬ZeroDep w.2) :
     -- `out` is the proof-of-possession output and state that `w` determines.
     let out := toPopOutcome scheme.g₂ (w.1, projectDummy scheme.g₂ w.2)
     -- The adversary wins the proof-of-possession game in `out`.

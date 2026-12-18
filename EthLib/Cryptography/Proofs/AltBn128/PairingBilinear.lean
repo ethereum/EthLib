@@ -70,11 +70,19 @@ theorem pairingCheck_generators : pairingCheck [(Point.generator, Point2.generat
   exact pairing_generators_ne_one
 
 /-- Under bilinearity, the product of the pairings is a power of `e(P1, P2)`. -/
-private theorem prod_pairing (h : PairingBilinear) :
-    ∀ (pairs : List (Point × Point2)) (a b : List (ZMod Fr.modulus)) (ha : a.length = pairs.length)
+private theorem prod_pairing
+    -- The pairing is bilinear on the multiples of the generators.
+    (h : PairingBilinear) :
+    -- The claim is for every list of pairs of points and two lists `a` and `b` of scalars.
+    ∀ (pairs : List (Point × Point2)) (a b : List (ZMod Fr.modulus))
+      -- The list `a` has the length of the list of pairs.
+      (ha : a.length = pairs.length)
+      -- The list `b` has the length of the list of pairs.
       (hb : b.length = pairs.length),
+      -- The pair at each position `i` is `(a_i P1, b_i P2)`.
       (∀ i (hi : i < pairs.length),
         (pairs[i]).1.Represents (a[i]'(ha ▸ hi)) ∧ (pairs[i]).2.Represents (b[i]'(hb ▸ hi))) →
+      -- The product of the pairings is `e(P1, P2)` to the power `sum_i a_i b_i`, over the naturals.
       (pairs.map fun pq => pairing pq.1 pq.2).prod =
         pairing Point.generator Point2.generator ^
           (List.zipWith (fun x y => x.val * y.val) a b).sum

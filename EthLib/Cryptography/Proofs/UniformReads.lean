@@ -71,8 +71,11 @@ theorem evalDistEq_uniformSample_vector_two_ranges {R : Type} [Finite R] [Nonemp
         Vector.ofFn fun j : Fin l => v[b + j.val])) <$> ($ᵗ (Vector R m))) =ᵈ
       -- They are two independent uniform vectors of lengths `k` and `l`.
       (do
+        -- The vector `x` of length `k` is drawn uniformly.
         let x ← $ᵗ (Vector R k)
+        -- The vector `y` of length `l` is drawn uniformly, independently of `x`.
         let y ← $ᵗ (Vector R l)
+        -- The result is the pair of the two draws.
         pure (x, y)) := by
   let split := Equiv.sumArrowEquivProdArrow (Fin k) (Fin l) R
   let : SampleableType (Fin k ⊕ Fin l → R) := SampleableType.ofEquiv split.symm

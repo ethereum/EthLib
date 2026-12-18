@@ -226,8 +226,12 @@ theorem verifyCellKzgProofBatch_eq_ok
     {cellIndices : Array CellIndex} {cells : Array Cell} {ps : Array Bytes48} {b : Bool}
     -- The outer check returns the verdict `b`.
     (h : verifyCellKzgProofBatch setup bs cellIndices cells ps = .ok b) :
-    -- The cells, the proofs and the cell indices are as many as the commitments.
-    cells.size = bs.size ∧ ps.size = bs.size ∧ cellIndices.size = bs.size ∧
+    -- The cells are as many as the commitments.
+    cells.size = bs.size ∧
+      -- The proofs are as many as the commitments.
+      ps.size = bs.size ∧
+      -- The cell indices are as many as the commitments.
+      cellIndices.size = bs.size ∧
       -- Each cell index is below 128.
       (∀ k < cellIndices.size, cellIndices[k]! < CELLS_PER_EXT_BLOB) ∧
       -- Each cell decodes to field elements.
@@ -348,8 +352,10 @@ theorem verifyCellKzgProofBatchImpl_ok
     {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof} {G Q : Array G1}
     -- The cell indices are as many as the commitment indices.
     (h₁ : cellIndices.size = commitmentIndices.size)
-    -- The values and the proofs are as many as the commitment indices.
-    (h₂ : cosetsEvals.size = commitmentIndices.size) (h₃ : proofs.size = commitmentIndices.size)
+    -- The values are as many as the commitment indices.
+    (h₂ : cosetsEvals.size = commitmentIndices.size)
+    -- The proofs are as many as the commitment indices.
+    (h₃ : proofs.size = commitmentIndices.size)
     -- Each commitment index names a commitment.
     (h₄ : ∀ i ∈ commitmentIndices, i < commitments.size)
     -- No commitment repeats.
@@ -482,12 +488,18 @@ theorem verifyCellKzgProofBatch_exists_ok
     -- A setup, the commitment bytes of each cell, the cell indices, the cells and the proofs.
     {s : TrustedSetup} {bs : Array Bytes48}
     {cellIndices : Array CellIndex} {cells : Array Cell} {ps : Array Bytes48}
-    -- The cells, the proofs and the cell indices are as many as the commitments.
-    (h₁ : cells.size = bs.size) (h₂ : ps.size = bs.size) (h₃ : cellIndices.size = bs.size)
+    -- The cells are as many as the commitments.
+    (h₁ : cells.size = bs.size)
+    -- The proofs are as many as the commitments.
+    (h₂ : ps.size = bs.size)
+    -- The cell indices are as many as the commitments.
+    (h₃ : cellIndices.size = bs.size)
     -- Each cell index is below 128.
     (hci : ∀ i ∈ cellIndices, i < CELLS_PER_EXT_BLOB)
-    -- Each commitment and each proof passes KZG validation.
-    (hbs : ∀ b ∈ bs, validateKzgG1 b = true) (hps : ∀ p ∈ ps, validateKzgG1 p = true)
+    -- Each commitment passes KZG validation.
+    (hbs : ∀ b ∈ bs, validateKzgG1 b = true)
+    -- Each proof passes KZG validation.
+    (hps : ∀ p ∈ ps, validateKzgG1 p = true)
     -- Each cell decodes to field elements.
     (hcells : ∀ c ∈ cells, ∃ e, cellToCosetEvals c = .ok e) :
     -- The outer check returns a verdict, with no error.
@@ -775,14 +787,18 @@ theorem verifyCellKzgProofBatch_binding
       G1.Represents P (w y.proofs[k]!))
     -- The outer check accepts.
     (h : verifyCellKzgProofBatch s y.commitments y.cellIndices y.cells y.proofs = .ok true)
-    -- Two cells `k` and `k'` of the batch.
-    {k k' : Nat} (hk : k < y.cells.size) (hk' : k' < y.cells.size)
+    -- The index `k` is a cell of the batch.
+    {k k' : Nat} (hk : k < y.cells.size)
+    -- The index `k'` is a cell of the batch.
+    (hk' : k' < y.cells.size)
     -- Their commitments have one scalar.
     (hc : c y.commitments[k]! = c y.commitments[k']!)
     -- They have one cell index, and two points `P` and `P'`.
     (hj : y.cellIndices[k]! = y.cellIndices[k']!) {P P' : G1}
-    -- Their proofs decode to `P` and `P'`.
-    (hPk : uncompressG1 y.proofs[k]! = .ok P) (hPk' : uncompressG1 y.proofs[k']! = .ok P') :
+    -- The proof of cell `k` decodes to `P`.
+    (hPk : uncompressG1 y.proofs[k]! = .ok P)
+    -- The proof of cell `k'` decodes to `P'`.
+    (hPk' : uncompressG1 y.proofs[k']! = .ok P') :
     -- Either the two cells are equal.
     y.cells[k]! = y.cells[k']! ∨
       -- Or the search on the two cells returns a bilinear strong Diffie-Hellman solution for `τ`.

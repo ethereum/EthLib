@@ -161,9 +161,11 @@ private theorem simulateQ_programPermImpl_signFreshQ_succ_run
       -- Draw a nonce `k` and run it.
       (($ᵗ F : ProbComp F) >>= fun k =>
         (simulateQ programPermImpl (signNonceQ scheme x m k)).run s) >>= fun z =>
-        -- A signature stops the search; a failure goes on with `n` nonces from the new state.
+        -- The search branches on the outcome of that nonce.
         match z.1 with
+        -- A signature stops the search, with the new state.
         | some σ => pure (some σ, z.2)
+        -- A failure goes on with `n` nonces from the new state.
         | none => (simulateQ programPermImpl (signFreshQ scheme x m n)).run z.2 := by
   simp only [signFreshQ, simulateQ_bind, StateT.run_bind, simulateQ_passthrough_add_liftM_run,
     bind_map_left, bind_assoc]

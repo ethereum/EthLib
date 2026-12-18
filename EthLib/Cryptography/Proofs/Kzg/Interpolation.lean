@@ -142,8 +142,10 @@ private theorem outer_step_eval (xs ys : Array Fr) (r out : PolynomialCoeff)
 private theorem outer_eval
     -- The nodes `xs`, the values `ys`, and a node position `k`.
     (xs ys : Array Fr) (k : Nat)
-    -- The position `k` is a node, and there are as many values as nodes.
-    (hk : k < xs.size) (hsz : xs.size = ys.size)
+    -- The position `k` is a node.
+    (hk : k < xs.size)
+    -- There are as many values as nodes.
+    (hsz : xs.size = ys.size)
     -- The nodes are distinct.
     (hdistinct : ∀ i j, i < xs.size → j < xs.size → i ≠ j → xs[i]! ≠ xs[j]!)
     -- A list `is` of node positions, a start polynomial `r` and a result `out`.

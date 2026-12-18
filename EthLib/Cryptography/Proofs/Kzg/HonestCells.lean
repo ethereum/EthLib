@@ -346,8 +346,12 @@ theorem verifyCellKzgProofBatch_computeCellsAndKzgProofs
     {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
     -- A batch of commitments, cell indices, cells and proofs.
     {bs : Array Bytes48} {cellIndices : Array CellIndex} {cells : Array Cell} {ps : Array Bytes48}
-    -- The four arrays have the same size.
-    (h₁ : cells.size = bs.size) (h₂ : ps.size = bs.size) (h₃ : cellIndices.size = bs.size)
+    -- The cells are as many as the commitments.
+    (h₁ : cells.size = bs.size)
+    -- The proofs are as many as the commitments.
+    (h₂ : ps.size = bs.size)
+    -- The cell indices are as many as the commitments.
+    (h₃ : cellIndices.size = bs.size)
     -- Each entry `k` comes from a blob, whose cells and proofs are `cs` and `qs`.
     (hblobs : ∀ k < bs.size, ∃ blob cs qs,
       -- The commitment of the entry is the commitment of the blob.

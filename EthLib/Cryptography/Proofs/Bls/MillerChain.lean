@@ -184,8 +184,10 @@ theorem line_chord_eq {X Y X' Y' : Fp12} (h : ambientCurve.Nonsingular X Y)
 
 /-- The same holds at the untwists of a finite `T` and of `Q = (xq, yq)` with different `x`. -/
 theorem line_chord {T : G2} {xq yq : Fp2}
-    -- `T` is a valid triple with a nonzero `z`, so a finite point.
-    (hT : G2.Valid T) (hz : T.z ≠ 0)
+    -- `T` is a valid triple.
+    (hT : G2.Valid T)
+    -- The `z` of `T` is nonzero, so `T` is a finite point.
+    (hz : T.z ≠ 0)
     -- `Q = (xq, yq)` is a valid affine point.
     (hQ : G2.Valid ⟨xq, yq, Fp2.one⟩)
     -- `T` and `Q` have different affine `x`.
@@ -230,8 +232,10 @@ theorem finalExponentiation_millerDouble {T : G2} (hT : G2.Valid T) (hz : T.z �
 
 /-- After the final exponentiation, an addition step multiplies by `g_{T,Q}`. -/
 theorem finalExponentiation_millerAdd {T : G2} {xq yq : Fp2}
-    -- `T` is a valid triple with a nonzero `z`, so a finite point.
-    (hT : G2.Valid T) (hz : T.z ≠ 0)
+    -- `T` is a valid triple.
+    (hT : G2.Valid T)
+    -- The `z` of `T` is nonzero, so `T` is a finite point.
+    (hz : T.z ≠ 0)
     -- `Q = (xq, yq)` is a valid affine point.
     (hQ : G2.Valid ⟨xq, yq, Fp2.one⟩)
     -- `T` and `Q` have different affine `x`.

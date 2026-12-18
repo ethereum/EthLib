@@ -582,19 +582,25 @@ theorem ratioAt_mul_ratioAt_right
     {G : AddSubgroup W.Point} (hGπ : ∀ R ∈ G, mapPoint σ hW R ∈ G)
     -- The map `pi` fixes no point of `G` but `O`.
     (hG : ∀ R ∈ G, mapPoint σ hW R = R → R = 0)
-    -- Two points `Q₁` and `Q₂` of `G`.
-    {Q₁ Q₂ : W.Point} (h₁ : Q₁ ∈ G) (h₂ : Q₂ ∈ G)
-    -- A list of the pairs `(j, c_j)`, and three quotients of products of lines.
+    -- The point `Q₁` is in `G`.
+    {Q₁ Q₂ : W.Point} (h₁ : Q₁ ∈ G)
+    -- The point `Q₂` is in `G`.
+    (h₂ : Q₂ ∈ G)
+    -- The list `L` holds the pairs `(j, c_j)`, and `M₁`, `M₂`, `M₃` are quotients of line products.
     {L : List (ℕ × ℤ)} {M₁ M₂ M₃ : LineRatio W}
-    -- Each line of the three quotients passes through two points of `G`.
-    (hM₁ : LinesIn G M₁) (hM₂ : LinesIn G M₂) (hM₃ : LinesIn G M₃)
+    -- Each line of the first quotient passes through two points of `G`.
+    (hM₁ : LinesIn G M₁)
+    -- Each line of the second quotient passes through two points of `G`.
+    (hM₂ : LinesIn G M₂)
+    -- Each line of the third quotient passes through two points of `G`.
+    (hM₃ : LinesIn G M₃)
     -- The first quotient has the divisor `sum_j c_j ((pi^j Q₁) - (O))`.
     (hd₁ : ratioDivisor M₁ = ateDivisor (mapPoint σ hW) Q₁ L)
     -- The second quotient has the same divisor for `Q₂`.
     (hd₂ : ratioDivisor M₂ = ateDivisor (mapPoint σ hW) Q₂ L)
     -- The third quotient has the same divisor for `Q₁ + Q₂`.
     (hd₃ : ratioDivisor M₃ = ateDivisor (mapPoint σ hW) (Q₁ + Q₂) L)
-    -- A point `P` fixed by `pi`.
+    -- The point `P` is fixed by `pi`.
     {P : W.Point} (hP : mapPoint σ hW P = P) :
     -- At `P`, the first two values multiply to the third times `g_{Q₁,Q₂}(P)^(sum_j c_j q^j)`.
     ratioAt M₁ P * ratioAt M₂ P =
@@ -618,14 +624,18 @@ theorem ratioAt_mul_ratioAt_left
     {q : ℕ} (hσ : ∀ z, σ z = z ^ q)
     -- The map `pi` fixes no point of the group `G` of points but `O`.
     {G : AddSubgroup W.Point} (hG : ∀ R ∈ G, mapPoint σ hW R = R → R = 0)
-    -- A point `Q` of `G`.
+    -- The point `Q` is in `G`.
     {Q : W.Point} (hQ : Q ∈ G)
-    -- A list of the pairs `(j, c_j)`, and a quotient whose lines pass through two points of `G`.
-    {L : List (ℕ × ℤ)} {M : LineRatio W} (hM : LinesIn G M)
+    -- The list `L` holds the pairs `(j, c_j)`, and `M` is a quotient of products of lines.
+    {L : List (ℕ × ℤ)} {M : LineRatio W}
+    -- Each line of the quotient passes through two points of `G`.
+    (hM : LinesIn G M)
     -- The quotient has the divisor `sum_j c_j ((pi^j Q) - (O))`.
     (hd : ratioDivisor M = ateDivisor (mapPoint σ hW) Q L)
-    -- Two points `P₁` and `P₂` fixed by `pi`.
-    {P₁ P₂ : W.Point} (hP₁ : mapPoint σ hW P₁ = P₁) (hP₂ : mapPoint σ hW P₂ = P₂) :
+    -- The point `P₁` is fixed by `pi`.
+    {P₁ P₂ : W.Point} (hP₁ : mapPoint σ hW P₁ = P₁)
+    -- The point `P₂` is fixed by `pi`.
+    (hP₂ : mapPoint σ hW P₂ = P₂) :
     -- The product of the values at `P₁` and `P₂` is the value at `P₁ + P₂`, times two factors.
     ratioAt M P₁ * ratioAt M P₂ =
       -- A sign from the orders at `O` of `M` and `g_{P₁,P₂}`, times the value at `P₁ + P₂`.
@@ -698,19 +708,25 @@ theorem pow_ratioAt_add_right
     {G : AddSubgroup W.Point} (hGπ : ∀ R ∈ G, mapPoint σ hW R ∈ G)
     -- The map `pi` fixes no point of `G` but `O`.
     (hG : ∀ R ∈ G, mapPoint σ hW R = R → R = 0)
-    -- Two points `Q₁` and `Q₂` of `G`.
-    {Q₁ Q₂ : W.Point} (h₁ : Q₁ ∈ G) (h₂ : Q₂ ∈ G)
-    -- A list of the pairs `(j, c_j)`, and three quotients of products of lines.
+    -- The point `Q₁` is in `G`.
+    {Q₁ Q₂ : W.Point} (h₁ : Q₁ ∈ G)
+    -- The point `Q₂` is in `G`.
+    (h₂ : Q₂ ∈ G)
+    -- The list `L` holds the pairs `(j, c_j)`, and `M₁`, `M₂`, `M₃` are quotients of line products.
     {L : List (ℕ × ℤ)} {M₁ M₂ M₃ : LineRatio W}
-    -- Each line of the three quotients passes through two points of `G`.
-    (hM₁ : LinesIn G M₁) (hM₂ : LinesIn G M₂) (hM₃ : LinesIn G M₃)
+    -- Each line of the first quotient passes through two points of `G`.
+    (hM₁ : LinesIn G M₁)
+    -- Each line of the second quotient passes through two points of `G`.
+    (hM₂ : LinesIn G M₂)
+    -- Each line of the third quotient passes through two points of `G`.
+    (hM₃ : LinesIn G M₃)
     -- The first quotient has the divisor `sum_j c_j ((pi^j Q₁) - (O))`.
     (hd₁ : ratioDivisor M₁ = ateDivisor (mapPoint σ hW) Q₁ L)
     -- The second quotient has the same divisor for `Q₂`.
     (hd₂ : ratioDivisor M₂ = ateDivisor (mapPoint σ hW) Q₂ L)
     -- The third quotient has the same divisor for `Q₁ + Q₂`.
     (hd₃ : ratioDivisor M₃ = ateDivisor (mapPoint σ hW) (Q₁ + Q₂) L)
-    -- A point `P` fixed by `pi`.
+    -- The point `P` is fixed by `pi`.
     {P : W.Point} (hP : mapPoint σ hW P = P)
     -- The power `z^(N n)` is 1 for every nonzero `z`, with `n = sum_j c_j q^j`.
     {N : ℕ} (hkill : ∀ z : K, z ≠ 0 → z ^ ((N : ℤ) * ateExponent q L) = 1) :

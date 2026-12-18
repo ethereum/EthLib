@@ -179,12 +179,16 @@ theorem blobToKzgCommitment_binding
     {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
     -- Two blobs, their decoded values, and a commitment.
     {blob blob' : Blob} {poly poly' : Polynomial} {c : KZGCommitment}
-    -- The blobs decode to `poly` and `poly'`, whose interpolants are `p` and `p'`.
-    (hblob : blobToPolynomial blob = .ok poly) (hblob' : blobToPolynomial blob' = .ok poly')
+    -- The blob `blob` decodes to `poly`, whose interpolant is `p`.
+    (hblob : blobToPolynomial blob = .ok poly)
+    -- The blob `blob'` decodes to `poly'`, whose interpolant is `p'`.
+    (hblob' : blobToPolynomial blob' = .ok poly')
     -- The decoded values differ.
     (hne : poly ≠ poly')
-    -- Both blobs commit to `c`.
-    (hc : blobToKzgCommitment s blob = .ok c) (hc' : blobToKzgCommitment s blob' = .ok c) :
+    -- The blob `blob` commits to `c`.
+    (hc : blobToKzgCommitment s blob = .ok c)
+    -- The blob `blob'` commits to `c` too.
+    (hc' : blobToKzgCommitment s blob' = .ok c) :
     -- The difference `p - p'` is not zero.
     interpolant poly - interpolant poly' ≠ 0 ∧
       -- It has degree below 4096.

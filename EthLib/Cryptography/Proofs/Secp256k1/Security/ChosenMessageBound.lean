@@ -143,10 +143,14 @@ theorem forgeAdvantage_le
     {scheme : Scheme F G A M} {inImage : A → Bool}
     -- The test agrees with a search over the nonzero multiples of the base point.
     (hImage : ∀ α, inImage α = encodesPoint scheme α)
-    -- The base point is nonzero, and `2` is nonzero in the scalars.
-    (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0)
-    -- The encoding is semi-injective, and opposite points share their encoding.
-    (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The element `2` is nonzero in the scalars.
+    (h2 : (2 : F) ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- Opposite points share their encoding.
+    (hneg : scheme.EncodeNeg)
     -- The normal form keeps or negates `s`.
     (hnorm : scheme.NormalizeSign)
     -- The signer tries at most `fuel` nonces per message.

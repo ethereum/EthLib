@@ -87,62 +87,50 @@ theorem natDegree_blobOpeningError_le {F : Type*} [Field F] {f g : F[X]} {n : Na
       max_le natDegree_X_le (by rw [natDegree_C]; decide)
     exact le_trans (Nat.add_le_add_left hxz _) (Nat.succ_le_of_lt hg)
 
-/-- **An accepted blob opening binds its blob, or names a root.**
-
-Assume a well-formed setup of the secret `τ`.
-
-Let the blob decode.
-
-Let the commitment and the proof pass the conversions of EIP-4844, which validate their bytes.
-
-Let the converted values decode, as in EIP-4844, to points `C` and `P`.
-
-Let `C` and `P` represent `f(τ)` and `g(τ)`, for `f` and `g` of degree below 4096.
-
-Let the check accept.
-
-Let `p` be the interpolant of the blob's decoded values.
-
-Let `z` be the evaluation challenge of the blob and the commitment.
-
-Then one of three cases holds, with `h = f - p(z) - g (X - z)`:
-
-- `f = p`;
-- or `f ≠ p`, `f - p` has degree below 4096, and `z` is a root of `f - p`;
-- or `h` is nonzero of degree at most 4096, and `τ` is a root of `h`.
-
-The cases can overlap.
-
-They carry meaning only when an algebraic adversary outputs `f` and `g` without `τ`.
-
-For other choices, such as constants, the third case only restates the check.
-
-This theorem gives no bound on the cost of finding such polynomials when `τ` is secret. -/
+/-- **An accepted blob opening binds its blob, or names a root.** -/
 theorem verifyBlobKzgProof_binding {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {blob : Blob} {commitmentBytes proofBytes : Bytes48}
-    {commitment : KZGCommitment} {proof : KZGProof} {poly : Polynomial}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- A blob, the bytes of its commitment and proof, their converted values and decoded points.
+    {blob : Blob} {commitmentBytes proofBytes : Bytes48}
+    {commitment : KZGCommitment} {proof : KZGProof} {poly : Polynomial} {C P : G1}
+    -- The cases carry meaning only when an algebraic adversary outputs `f` and `g` without `τ`.
+    {f g : Fr[X]}
     -- The blob decodes to `poly`.
-    {C P : G1} {f g : Fr[X]} (hblob : blobToPolynomial blob = .ok poly)
+    (hblob : blobToPolynomial blob = .ok poly)
     -- The commitment passes the conversion of EIP-4844, which validates its bytes.
     (hc : bytesToKzgCommitment commitmentBytes = .ok commitment)
-    -- The converted values decode, as in EIP-4844, to points `C` and `P`.
-    --
-    -- `C` and `P` represent `f(τ)` and `g(τ)`, for two polynomials `f` and `g`.
-    (hC : uncompressG1 commitment.bytes = .ok C) (hf : G1.Represents C (f.eval τ))
-    -- The proof passes its conversion.
+    -- The converted commitment decodes, as in EIP-4844, to the point `C`.
+    (hC : uncompressG1 commitment.bytes = .ok C)
+    -- The point `C` represents `f(τ)`.
+    (hf : G1.Represents C (f.eval τ))
+    -- The proof passes the conversion of EIP-4844, which validates its bytes.
     (hp : bytesToKzgProof proofBytes = .ok proof)
-    (hP : uncompressG1 proof.bytes = .ok P) (hg : G1.Represents P (g.eval τ))
-    -- The polynomials `f` and `g` have degree below 4096.
-    (hfdeg : f.natDegree < FIELD_ELEMENTS_PER_BLOB) (hgdeg : g.natDegree < FIELD_ELEMENTS_PER_BLOB)
+    -- The converted proof decodes, as in EIP-4844, to the point `P`.
+    (hP : uncompressG1 proof.bytes = .ok P)
+    -- The point `P` represents `g(τ)`.
+    (hg : G1.Represents P (g.eval τ))
+    -- The polynomial `f` has degree below `FIELD_ELEMENTS_PER_BLOB`, which is 4096.
+    (hfdeg : f.natDegree < FIELD_ELEMENTS_PER_BLOB)
+    -- The polynomial `g` has degree below `FIELD_ELEMENTS_PER_BLOB`.
+    (hgdeg : g.natDegree < FIELD_ELEMENTS_PER_BLOB)
     -- The check accepts.
     (h : verifyBlobKzgProof s blob commitmentBytes proofBytes = .ok true) :
+    -- Either `f` is the interpolant `p` of the decoded blob, in a case that may overlap the others.
     f = interpolant poly ∨
-      f ≠ interpolant poly ∧ (f - interpolant poly).natDegree < FIELD_ELEMENTS_PER_BLOB ∧
+      -- Or `f` differs from `p`; nothing here bounds the cost of either root case for a secret `τ`.
+      f ≠ interpolant poly ∧
+        -- And `f - p` has degree below `FIELD_ELEMENTS_PER_BLOB`.
+        (f - interpolant poly).natDegree < FIELD_ELEMENTS_PER_BLOB ∧
+        -- And the evaluation challenge `z` of the blob and the commitment is a root of `f - p`.
         (f - interpolant poly).eval (computeChallenge blob commitment) = 0 ∨
+      -- Or the error polynomial `h = f - p(z) - g (X - z)` is not zero, the second root case.
       blobOpeningError f g ((interpolant poly).eval (computeChallenge blob commitment))
           (computeChallenge blob commitment) ≠ 0 ∧
+        -- And `h` has degree at most `FIELD_ELEMENTS_PER_BLOB`.
         (blobOpeningError f g ((interpolant poly).eval (computeChallenge blob commitment))
           (computeChallenge blob commitment)).natDegree ≤ FIELD_ELEMENTS_PER_BLOB ∧
+        -- And `τ` is a root of `h`; for other `f`, `g`, as constants, it only restates the check.
         (blobOpeningError f g ((interpolant poly).eval (computeChallenge blob commitment))
           (computeChallenge blob commitment)).eval τ = 0 := by
   have hsubdeg (a b : Fr[X]) (ha : a.natDegree < FIELD_ELEMENTS_PER_BLOB)

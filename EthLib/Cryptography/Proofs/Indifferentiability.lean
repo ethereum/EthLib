@@ -152,14 +152,22 @@ theorem IndifferentiableOn.mono {κ : Type} {P : OracleSpec κ} [DecidableEq Msg
 
 /-- **A random-oracle bound carries over to the real world**, with the bound `ε N` added. -/
 theorem IndifferentiableOn.le_add_of_romProb_le
-    -- A primitive, the real chance of a game, which games are within a cost, and a bound `ε`.
-    {κ : Type} {P : OracleSpec κ} [DecidableEq Msg]
-    [SampleableType Dg] {real : OracleComp (PrimGameSpec P Msg Dg) Bool → ℝ≥0∞}
-    {Within : OracleComp (PrimGameSpec P Msg Dg) Bool → ℕ → Prop} {ε : ℕ → ℝ≥0∞}
-    -- The real world is indifferentiable from a random oracle with bound `ε`, and a game.
-    (h : IndifferentiableOn P real Within ε) {game : OracleComp (PrimGameSpec P Msg Dg) Bool}
-    -- The game is within `N`, and a bound `δ`.
-    {N : ℕ} (hN : Within game N) {δ : ℝ≥0∞}
+    -- The primitive `P` has its queries indexed by `κ`.
+    {κ : Type} {P : OracleSpec κ} [DecidableEq Msg] [SampleableType Dg]
+    -- The value `real` gives the chance that a game wins in the real world.
+    {real : OracleComp (PrimGameSpec P Msg Dg) Bool → ℝ≥0∞}
+    -- The relation `Within` says which games are within which cost.
+    {Within : OracleComp (PrimGameSpec P Msg Dg) Bool → ℕ → Prop}
+    -- The bound `ε` is a function of the cost.
+    {ε : ℕ → ℝ≥0∞}
+    -- The real world is indifferentiable from a random oracle with bound `ε`.
+    (h : IndifferentiableOn P real Within ε)
+    -- The game `game` may ask the coins, the primitive and the hash.
+    {game : OracleComp (PrimGameSpec P Msg Dg) Bool}
+    -- The game is within the cost `N`.
+    {N : ℕ} (hN : Within game N)
+    -- The value `δ` is a bound on a chance.
+    {δ : ℝ≥0∞}
     -- Against every simulator that asks the random oracle at most once a call, it wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ) (S : QueryImpl P (StateT σ (OracleComp (RomSpec Msg Dg)))),
       AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
@@ -379,8 +387,8 @@ Ristenpart et al., §4, show that composition fails for games with stages that s
 -- The other part of Theorem 3.1, the bound on the calls of the image, is the theorem above.
 /-- **Composition for single-stage games**, the advantage part of Ristenpart et al., Theorem 3.1. -/
 theorem realProb_le_romProb_add
-    -- A hash `H` on a permutation, the cost of each message, and a bound `ε`.
     [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
+    -- A hash `H` on a permutation, the cost of each message, and a bound `ε`.
     {H : (A → A) → Msg → Dg} {hashCost : Msg → ℕ} {ε : ℕ → ℝ≥0∞}
     -- The hash `H` is indifferentiable from a random oracle with bound `ε`.
     (h : Indifferentiable H hashCost ε) :
@@ -397,13 +405,17 @@ theorem realProb_le_romProb_add
 
 /-- **A random-oracle bound carries over to the real world**, with the bound `ε N` added. -/
 theorem realProb_le_of_romProb_le
-    -- A hash `H` on a permutation, the cost of each message, and a bound `ε`.
     [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
+    -- A hash `H` on a permutation, the cost of each message, and a bound `ε`.
     {H : (A → A) → Msg → Dg} {hashCost : Msg → ℕ} {ε : ℕ → ℝ≥0∞}
-    -- The hash `H` is indifferentiable from a random oracle with bound `ε`, and a game.
-    (h : Indifferentiable H hashCost ε) {game : OracleComp (GameSpec A Msg Dg) Bool} {N : ℕ}
-    -- The game costs at most `N`, and a bound `δ`.
-    (hN : WithinCost hashCost game N) {δ : ℝ≥0∞}
+    -- The hash `H` is indifferentiable from a random oracle with bound `ε`.
+    (h : Indifferentiable H hashCost ε)
+    -- The game `game` may ask the coins, the permutation and the hash, and `N` is a cost.
+    {game : OracleComp (GameSpec A Msg Dg) Bool} {N : ℕ}
+    -- The game costs at most `N`.
+    (hN : WithinCost hashCost game N)
+    -- The value `δ` is a bound on a chance.
+    {δ : ℝ≥0∞}
     -- Against every simulator that asks the random oracle at most once a call, it wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ)
       (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))),
@@ -451,11 +463,13 @@ private theorem romGame_liftComp
 
 /-- **Indifferentiability for a computation of the hash alone.** -/
 theorem Indifferentiable.prEvent_le_add
-    -- A hash `H` on a permutation, the cost of each message, and a bound `ε`.
     [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
+    -- A hash `H` on a permutation, the cost of each message, and a bound `ε`.
     {H : (A → A) → Msg → Dg} {hashCost : Msg → ℕ} {ε : ℕ → ℝ≥0∞}
-    -- The hash `H` is indifferentiable with bound `ε`, and a computation of the hash alone.
-    (h : Indifferentiable H hashCost ε) {α : Type} {oa : OracleComp (Msg →ₒ Dg) α} {N : ℕ}
+    -- The hash `H` is indifferentiable with bound `ε`.
+    (h : Indifferentiable H hashCost ε)
+    -- The computation `oa` asks the hash alone, and `N` is a cost.
+    {α : Type} {oa : OracleComp (Msg →ₒ Dg) α} {N : ℕ}
     -- The computation costs at most `N`.
     (hN : IsQueryBound oa N (fun m n => hashCost m ≤ n) fun m n => n - hashCost m)
     -- An event on its output.

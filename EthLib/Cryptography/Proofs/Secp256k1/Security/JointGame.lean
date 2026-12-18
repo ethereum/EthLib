@@ -238,8 +238,10 @@ theorem dominatedUntilBad_jointImpl
     {σ₁ σ₂ : Type}
     {perm₁ : QueryImpl (PermSpec A) (StateT σ₁ ProbComp)}
     {perm₂ : QueryImpl (PermSpec A) (StateT σ₂ ProbComp)} {fresh₁ : FreshSigner F M σ₁}
-    -- The second signer, a map `f` of the first state to the second, an invariant and a bad event.
-    {fresh₂ : FreshSigner F M σ₂} {f : σ₁ → σ₂} {inv bad : σ₁ → Prop}
+    -- The second signer, and a map `f` of the first state to the second.
+    {fresh₂ : FreshSigner F M σ₂} {f : σ₁ → σ₂}
+    -- An invariant and a bad event, both on the first state.
+    {inv bad : σ₁ → Prop}
     -- Each query of `Π` is dominated until the bad event, through `f`.
     (hperm : QueryImpl.DominatedUntilBad perm₁ perm₂ f inv bad)
     -- Each call of the signer, from a state with the invariant and no bad event, is dominated too.

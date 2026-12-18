@@ -209,12 +209,18 @@ private theorem ys_succ (B X : List UInt8) (i : Nat) :
 
 /-- The loop of the code collects the blocks at even and odd positions, each in order. -/
 private theorem blockMixLoop_toList (input : ByteArray) :
-    ∀ (count i : Nat) (whole : 64 * i + 64 * count ≤ input.size) (previous : State)
+    -- The claim is for every count, start block `i`, previous block and pair of collected outputs.
+    ∀ (count i : Nat)
+      -- The `count` blocks of 64 bytes from block `i` on lie within the input.
+      (whole : 64 * i + 64 * count ≤ input.size) (previous : State)
       (even odd : ByteArray),
+      -- The loop returns the bytes below.
       (blockMixLoop input count i whole previous even odd).data.toList =
+        -- They are `even`, then the blocks `Y[j]` for `j < count` with `i + j` even, in order.
         even.data.toList ++
           ((List.range count).filter fun j => (i + j) % 2 == 0).flatMap
             (ys input.data.toList previous.bytes.data.toList i) ++
+          -- They go on with `odd`, then the blocks `Y[j]` for `j < count` with `i + j` odd.
           (odd.data.toList ++
             ((List.range count).filter fun j => (i + j) % 2 == 1).flatMap
               (ys input.data.toList previous.bytes.data.toList i))

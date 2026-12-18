@@ -71,8 +71,9 @@ theorem findCollision_cons [DecidableEq α]
     (p : Position) (a b u v : α) (s t : List α) :
     -- In the identity monad, one level of the search is the step below.
     findCollision hash p a b (u :: s) (v :: t) =
-      -- Each climb orders its node with its next sibling, left child first.
+      -- The first climb orders its node `a` with its next sibling `u`, left child first.
       (let x := ordered p a u
+       -- The second climb orders its node `b` with its next sibling `v`, left child first.
        let y := ordered p b v
        -- Each climb hashes its pair into the parent, at the position of the parent.
        let parentA := (hash p.parent x.1 x.2).run

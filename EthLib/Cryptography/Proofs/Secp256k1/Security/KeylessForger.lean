@@ -68,20 +68,30 @@ private def NonceOrigin (scheme : Scheme F G A M) (X : G) (m : M) (σ : Option (
 private theorem mem_keyCandidates [DecidableEq F] [DecidableEq M]
     -- The scheme.
     {scheme : Scheme F G A M}
-    -- The base point is nonzero, and the encoding is semi-injective.
-    (hg : scheme.g ≠ 0) (hsemi : scheme.SemiInjective)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
     -- The normal form keeps or negates `s`.
     (hnorm : scheme.NormalizeSign)
-    -- The key `x`, the forgery `(m, t, s)`, a message `m'`, the signing cache, and `t` is nonzero.
-    {x t s : F} {m m' : M} {cache : Cache F M} {σ' : Option (F × F)} {β : A} (ht : t ≠ 0)
-    -- The scalar `s` is nonzero, and so is `U = H(m) g + t x g`.
-    (hs : s ≠ 0) (hU : scheme.hash m • scheme.g + t • x • scheme.g ≠ 0)
-    -- The map `ψ` takes `β` to `t`, and the signing cache answered `σ'` on `m'`.
-    (hβ : scheme.reduce β = t) (hm' : cache.lookup m' = some σ')
+    -- The key `x`, the forgery `(m, t, s)`, a message `m'`, the signing cache, `σ'` and `β`.
+    {x t s : F} {m m' : M} {cache : Cache F M} {σ' : Option (F × F)} {β : A}
+    -- The scalar `t` is nonzero.
+    (ht : t ≠ 0)
+    -- The scalar `s` is nonzero.
+    (hs : s ≠ 0)
+    -- The point `U = H(m) g + t x g` is nonzero.
+    (hU : scheme.hash m • scheme.g + t • x • scheme.g ≠ 0)
+    -- The map `ψ` takes `β` to `t`.
+    (hβ : scheme.reduce β = t)
+    -- The signing cache answered `σ'` on `m'`.
+    (hm' : cache.lookup m' = some σ')
     -- The pair of the forgery's point and `β` has its origin in a nonce on `m'`.
     (ho : NonceOrigin scheme (x • scheme.g) m' σ' (forgeryPoint scheme (x • scheme.g) (m, t, s)) β)
-    -- The forged message has no signature, and no other signed message shares its hash.
-    (hsig : signed cache m = false) (hcol : collisionOf scheme cache m = none) :
+    -- The signing oracle returned no signature on the forged message.
+    (hsig : signed cache m = false)
+    -- No other signed message shares the hash of the forged message.
+    (hcol : collisionOf scheme cache m = none) :
     -- The key is among the candidates from the forgery and the cache.
     x ∈ keyCandidates scheme m t s cache := by
   have hmem : (m', σ') ∈ cache := by
@@ -410,8 +420,10 @@ private theorem preservesInv_keylessOrigin (scheme : Scheme F G A M) (X : G) (fu
 private theorem prEvent_win_le_of_key
     -- The scheme, and its base point is nonzero.
     {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
-    -- The encoding is semi-injective, and the normal form keeps or negates `s`.
-    (hsemi : scheme.SemiInjective) (hnorm : scheme.NormalizeSign)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- The normal form keeps or negates `s`.
+    (hnorm : scheme.NormalizeSign)
     -- The signer tries at most `fuel` nonces per message.
     (fuel : ℕ)
     -- The forger, and the key `x`.

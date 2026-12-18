@@ -265,20 +265,34 @@ theorem valid_equation {P : G1 F} (h : Valid e b P) :
 private theorem add_components
     -- The coordinates of the two triples, and the intermediate values of the formulas.
     (x1 y1 z1 x2 y2 z2 z11 z22 u1 u2 s1 s2 h i j r v xp : K)
-    -- `z11` and `z22` are the squares of `z1` and `z2`.
-    (hz11 : z11 = z1 * z1) (hz22 : z22 = z2 * z2)
-    -- `u1 = x1 z22` and `u2 = x2 z11`, the x coordinates at a common scale.
-    (hu1 : u1 = x1 * z22) (hu2 : u2 = x2 * z11)
-    -- `s1 = y1 z2 z22` and `s2 = y2 z1 z11`, the y coordinates at a common scale.
-    (hs1 : s1 = y1 * z2 * z22) (hs2 : s2 = y2 * z1 * z11)
-    -- `h = u2 - u1`, `i = (2 h)^2` and `j = h i`.
-    (hh : h = u2 - u1) (hi : i = (h + h) * (h + h)) (hj : j = h * i)
-    -- `r = 2 (s2 - s1)` and `v = u1 i`.
-    (hr : r = s2 - s1 + (s2 - s1)) (hv : v = u1 * i)
+    -- `z11` is the square of `z1`.
+    (hz11 : z11 = z1 * z1)
+    -- `z22` is the square of `z2`.
+    (hz22 : z22 = z2 * z2)
+    -- `u1 = x1 z22` is the first x coordinate at the common scale.
+    (hu1 : u1 = x1 * z22)
+    -- `u2 = x2 z11` is the second x coordinate at the common scale.
+    (hu2 : u2 = x2 * z11)
+    -- `s1 = y1 z2 z22` is the first y coordinate at the common scale.
+    (hs1 : s1 = y1 * z2 * z22)
+    -- `s2 = y2 z1 z11` is the second y coordinate at the common scale.
+    (hs2 : s2 = y2 * z1 * z11)
+    -- `h = u2 - u1`.
+    (hh : h = u2 - u1)
+    -- `i = (2 h)^2`.
+    (hi : i = (h + h) * (h + h))
+    -- `j = h i`.
+    (hj : j = h * i)
+    -- `r = 2 (s2 - s1)`.
+    (hr : r = s2 - s1 + (s2 - s1))
+    -- `v = u1 i`.
+    (hv : v = u1 * i)
     -- `xp = r^2 - j - 2 v` is the x coordinate that the formulas output.
     (hxp : xp = r * r - j - (v + v))
-    -- Both triples satisfy the curve equation `y^2 = x^3 + b z^6`.
-    (hP : y1 ^ 2 = x1 ^ 3 + b * z1 ^ 6) (hQ : y2 ^ 2 = x2 ^ 3 + b * z2 ^ 6) :
+    -- The first triple satisfies the curve equation `y^2 = x^3 + b z^6`.
+    (hP : y1 ^ 2 = x1 ^ 3 + b * z1 ^ 6)
+    -- The second triple satisfies the curve equation `y^2 = x^3 + b z^6`.
+    (hQ : y2 ^ 2 = x2 ^ 3 + b * z2 ^ 6) :
     -- The output x is the x of the sum, scaled by `u^2` where `u = -(2 z1 z2)`.
     xp = (-(2 * (z1 * z2))) ^ 2 * (curveOf b).addX ![x1, y1, z1] ![x2, y2, z2] ∧
       -- The output y is the y of the sum, scaled by `u^3`.

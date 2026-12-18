@@ -42,8 +42,14 @@ theorem extractForward_eq
     (hsemi : scheme.SemiInjective)
     -- The key is `x g`, and two forgeries `(m, t, s)` and `(m', t', s')`.
     {x : F} {z z' : M × F × F}
-    -- The scalars `t`, `s`, `t'` and `s'` are nonzero.
-    (ht : z.2.1 ≠ 0) (hs : z.2.2 ≠ 0) (ht' : z'.2.1 ≠ 0) (hs' : z'.2.2 ≠ 0)
+    -- The scalar `t` is nonzero.
+    (ht : z.2.1 ≠ 0)
+    -- The scalar `s` is nonzero.
+    (hs : z.2.2 ≠ 0)
+    -- The scalar `t'` is nonzero.
+    (ht' : z'.2.1 ≠ 0)
+    -- The scalar `s'` is nonzero.
+    (hs' : z'.2.2 ≠ 0)
     -- The point `U = H(m) g + t x g` is nonzero.
     (hU : scheme.hash z.1 • scheme.g + z.2.1 • x • scheme.g ≠ 0)
     -- The point `U' = H(m') g + t' x g` is nonzero.
