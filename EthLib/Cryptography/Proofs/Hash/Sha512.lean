@@ -68,7 +68,7 @@ def step (s : State) (constant word : Word) : State :=
   let majority := (s.a &&& s.b) ^^^ (s.a &&& s.c) ^^^ (s.b &&& s.c)
   let t1 := s.h + large1 s.e + choose + constant + word
   let t2 := large0 s.a + majority
-  ⟨t1 + t2, s.a, s.b, s.c, s.d + t1, s.e, s.f, s.g⟩
+  { a := t1 + t2, b := s.a, c := s.b, d := s.c, e := s.d + t1, f := s.e, g := s.f, h := s.g }
 
 /-- The message schedule of FIPS 180-4 §6.4.2, step 1, as a recurrence. -/
 def messageWord (input : Vector Word 16) (t : Nat) : Word :=
@@ -101,13 +101,25 @@ def rounds (input : Vector Word 16) (initial : State) : Nat → State
 /-- One block: 80 rounds, then the intermediate hash value added in, FIPS 180-4 §6.4.2, step 4. -/
 def compression (input : Vector Word 16) (initial : State) : State :=
   let w := rounds input initial 80
-  ⟨w.a + initial.a, w.b + initial.b, w.c + initial.c, w.d + initial.d,
-    w.e + initial.e, w.f + initial.f, w.g + initial.g, w.h + initial.h⟩
+  { a := w.a + initial.a
+    b := w.b + initial.b
+    c := w.c + initial.c
+    d := w.d + initial.d
+    e := w.e + initial.e
+    f := w.f + initial.f
+    g := w.g + initial.g
+    h := w.h + initial.h }
 
 /-- The initial hash value, FIPS 180-4 §5.3.5. -/
 def initial : State :=
-  ⟨0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
-    0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179⟩
+  { a := 0x6a09e667f3bcc908
+    b := 0xbb67ae8584caa73b
+    c := 0x3c6ef372fe94f82b
+    d := 0xa54ff53a5f1d36f1
+    e := 0x510e527fade682d1
+    f := 0x9b05688c2b3e6c1f
+    g := 0x1f83d9abfb41bd6b
+    h := 0x5be0cd19137e2179 }
 
 /-- The number of zero bytes after the `0b10000000` byte, FIPS 180-4 §5.1.2. -/
 def zeroCount (size : Nat) : Nat := (239 - size % 128) % 128
@@ -297,8 +309,14 @@ theorem message_schedule_eq_spec (block : ByteArray) (start : Nat)
 
 /-- A state read as the model's working variables. -/
 def interpret (s : State) : Spec.State :=
-  ⟨s.a.toBitVec, s.b.toBitVec, s.c.toBitVec, s.d.toBitVec,
-    s.e.toBitVec, s.f.toBitVec, s.g.toBitVec, s.h.toBitVec⟩
+  { a := s.a.toBitVec
+    b := s.b.toBitVec
+    c := s.c.toBitVec
+    d := s.d.toBitVec
+    e := s.e.toBitVec
+    f := s.f.toBitVec
+    g := s.g.toBitVec
+    h := s.h.toBitVec }
 
 /-- One round is one round of the model. -/
 theorem round_toState (s : State) (constant word : UInt64) :

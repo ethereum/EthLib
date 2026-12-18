@@ -42,7 +42,7 @@ By Theorem 9.4, the low `t` bits of `f` and `g` fix the next `t` divsteps. -/
 @[noinline] def jump : Nat → UInt64 → UInt64 → UInt64 →
     UInt64 → UInt64 → UInt64 → UInt64 → Transition
   -- No step left: return `delta` and the matrix.
-  | 0, delta, _, _, aa, ab, ba, bb => ⟨delta, aa, ab, ba, bb⟩
+  | 0, delta, _, _, aa, ab, ba, bb => { delta, aa, ab, ba, bb }
   | fuel + 1, delta, f, g, aa, ab, ba, bb =>
     -- §8: the second case of `divstep` is split by parity.
     --
@@ -96,7 +96,7 @@ def jumpTable : Vector Nat 1024 := Vector.ofFn fun i =>
 @[noinline] def jumpBlocks : Nat → UInt64 → UInt64 → UInt64 →
     UInt64 → UInt64 → UInt64 → UInt64 → Transition
   -- No block left: return `delta` and the matrix.
-  | 0, delta, _, _, aa, ab, ba, bb => ⟨delta, aa, ab, ba, bb⟩
+  | 0, delta, _, _, aa, ab, ba, bb => { delta, aa, ab, ba, bb }
   | fuel + 1, delta, f, g, aa, ab, ba, bb =>
     -- Since f is odd, its square is one modulo eight.
     --
@@ -148,7 +148,7 @@ def jumpTable : Vector Nat 1024 := Vector.ofFn fun i =>
   -- Add `y b` to the low word.
   let u := mac y b t.lo 0
   -- With `|a|, |b| <= 2^60`, the sum is below `2^126`, so the high word does not overflow.
-  ⟨u.lo, t.hi + u.hi⟩
+  { lo := u.lo, hi := t.hi + u.hi }
 
 /-- Signed integers of a fixed number of words in two's complement, with the operations of a jump.
 

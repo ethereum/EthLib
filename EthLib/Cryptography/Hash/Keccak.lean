@@ -757,7 +757,7 @@ end Internal
 
 /-- The 16 bytes at an offset of a buffer, as two lanes; bytes past its end read as zero. -/
 def Lanes2.read (bytes : ByteArray) (offset : Nat) : Lanes2 :=
-  ⟨Internal.laneAt bytes offset, Internal.laneAt bytes (offset + 8)⟩
+  { lo := Internal.laneAt bytes offset, hi := Internal.laneAt bytes (offset + 8) }
 
 /-- The 32 bytes at an offset of a buffer, as four lanes; bytes past its end read as zero. -/
 def Lanes4.read (bytes : ByteArray) (offset : Nat) : Lanes4 :=
@@ -940,7 +940,7 @@ structure Hasher256 where
 namespace Hasher256
 
 /-- The hasher of the empty message. -/
-def empty : Hasher256 := ⟨State.zero, .empty⟩
+def empty : Hasher256 := { state := State.zero, pending := .empty }
 
 /-- Absorb more bytes: FIPS 202 §4, Algorithm 8, step 6, on every block they complete.
 
@@ -953,10 +953,10 @@ def absorb (h : Hasher256) (data : ByteArray) : Hasher256 :=
   -- The number of whole blocks of r = 136 bytes among them.
   let count := bytes.size / RATE_256
   -- Step 6 on each whole block: S = f(S ^ (P_i || 0^c)).
-  ⟨Id.run (Internal.absorbBlocks (fun S => pure (keccakF S)) RATE_256 (Internal.laneAt bytes)
-      count 0 h.state),
+  { state := Id.run (Internal.absorbBlocks (fun S => pure (keccakF S)) RATE_256
+      (Internal.laneAt bytes) count 0 h.state)
     -- The rest, fewer than r bytes, waits.
-    bytes.extract (RATE_256 * count) bytes.size⟩
+    pending := bytes.extract (RATE_256 * count) bytes.size }
 
 /-- The Keccak-256 digest of every byte absorbed so far, FIPS 202 §4, Algorithm 8.
 

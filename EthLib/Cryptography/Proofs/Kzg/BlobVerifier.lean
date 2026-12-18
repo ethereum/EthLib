@@ -254,7 +254,7 @@ private theorem blobLoop_eq_ok
     -- Every proof passes validation, to the points `psG1`.
     {psG1 : Array G1} (hpsG1 : proofsBytes.mapM validateKzgG1Point = .ok psG1) :
     -- The input `y` of the blobs, commitments and proofs.
-    let y : BlobBatchInput := ⟨blobs, commitmentsBytes, proofsBytes⟩
+    let y : BlobBatchInput := { blobs, commitments := commitmentsBytes, proofs := proofsBytes }
     -- The loop runs over the triples with their indices, from six empty arrays.
     (blobs.zip (commitmentsBytes.zip proofsBytes)).zipIdx.foldlM
       (init := ((#[] : Array KZGCommitment), (#[] : Array G1), (#[] : Array Fr),
@@ -355,7 +355,7 @@ theorem verifyBlobKzgProofBatch_eq_ok
     -- The batch check of blobs returns the verdict `b`.
     (h : verifyBlobKzgProofBatch s blobs commitmentsBytes proofsBytes = .ok b) :
     -- The input `y` of the blobs, commitments and proofs.
-    let y : BlobBatchInput := ⟨blobs, commitmentsBytes, proofsBytes⟩
+    let y : BlobBatchInput := { blobs, commitments := commitmentsBytes, proofs := proofsBytes }
     -- The commitments and the proofs are as many as the blobs.
     commitmentsBytes.size = blobs.size ∧ proofsBytes.size = blobs.size ∧
       -- Every blob decodes to a polynomial.

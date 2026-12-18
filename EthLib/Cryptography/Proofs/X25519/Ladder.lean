@@ -123,7 +123,8 @@ private theorem inv_ladderStep (hW : W = twist 486662 B) (hB : B ≠ 0) {P : W.P
 
 /-- The initial state holds the pairs of `0` and `1`. -/
 private theorem inv_init (hB : B ≠ 0) {P : W.Point} {u : Fp} (hu : toZMod u = twistUCoord B P)
-    (hP : twistUCoord B P ≠ 0) : Inv B P ⟨1, 0, u, 1, false⟩ 0 := by
+    (hP : twistUCoord B P ≠ 0) :
+    Inv B P { x2 := 1, z2 := 0, x3 := u, z3 := 1, swap := false } 0 := by
   refine ⟨⟨1, one_ne_zero, ?_, ?_⟩, ?_⟩
   · simp [conditionalSwap]
   · simp [conditionalSwap]
@@ -143,7 +144,7 @@ private theorem inv_foldl (hW : W = twist 486662 B) (hB : B ≠ 0) {P : W.Point}
     (hu : toZMod u = twistUCoord B P) (hP : twistUCoord B P ≠ 0) {k : Nat} (hk : k < 2 ^ 255) :
     ∀ j ≤ 255,
     Inv B P ((List.range j).foldl (fun s i => ladderStep u (k.testBit (254 - i)) s)
-      ⟨1, 0, u, 1, false⟩) (k / 2 ^ (255 - j))
+      { x2 := 1, z2 := 0, x3 := u, z3 := 1, swap := false }) (k / 2 ^ (255 - j))
   | 0, _ => by
     rw [Nat.sub_zero, Nat.div_eq_of_lt hk]
     exact inv_init hB hu hP

@@ -183,7 +183,7 @@ end Coords
 /-! ## The formulas on `Fin m` -/
 
 /-- The point at infinity is `(1, 1, 0)`. -/
-theorem infinity_eq [NeZero m] : (infinity : Jacobian m) = ⟨1, 1, 0⟩ := rfl
+theorem infinity_eq [NeZero m] : (infinity : Jacobian m) = { x := 1, y := 1, z := 0 } := rfl
 
 /-- The affine point of a form, by the one inverse of `Z`. -/
 theorem toAffine_eq [NeZero m] (p : Jacobian m) :
@@ -259,7 +259,7 @@ theorem double_eq_formula
     let l := 3 * xx + a * zz * zz
     let t := l * l - 2 * s
     -- The result is `(T, L (S - T) - 8 Y^4, 2 Y Z)`.
-    ⟨t, l * (s - t) - 8 * yy * yy, 2 * p.y * p.z⟩ := by
+    { x := t, y := l * (s - t) - 8 * yy * yy, z := 2 * p.y * p.z } := by
   have hl : (if a = 0 then p.x * p.x + p.x * p.x + p.x * p.x else
       p.x * p.x + p.x * p.x + p.x * p.x + a * (p.z * p.z) * (p.z * p.z)) =
       3 * (p.x * p.x) + a * (p.z * p.z) * (p.z * p.z) := by
@@ -306,7 +306,7 @@ theorem add_eq_formula
         -- `X3 = R^2 - H^3 - 2 V`.
         let x3 := r * r - hhh - 2 * v
         -- The result is `(X3, R (V - X3) - S1 H^3, Z1 Z2 H)`.
-        ⟨x3, r * (v - x3) - s1 * hhh, p.z * q.z * h⟩ := by
+        { x := x3, y := r * (v - x3) - s1 * hhh, z := p.z * q.z * h } := by
   have hmixed : (if q.z = 1 then (p.x, p.y, p.z) else
       let z2z2 := q.z * q.z
       (p.x * z2z2, p.y * q.z * z2z2, p.z * q.z)) =

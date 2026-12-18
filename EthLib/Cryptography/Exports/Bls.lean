@@ -180,7 +180,8 @@ def batchVerifyExport (pks msgs sigs scalars : Array ByteArray) : Result UInt8 :
     -- A scalar is a big-endian integer below `r`.
     let scalars ← toResult none (scalars.mapM Fr.fromBytesBE)
     if pks.size = msgs.size ∧ sigs.size = msgs.size then
-      let sets := (pks.zip (msgs.zip sigs)).map fun (pk, m, s) => ⟨⟨pk⟩, m, s⟩
+      let sets := (pks.zip (msgs.zip sigs)).map fun (pk, m, s) =>
+        { pubkey := ⟨pk⟩, message := m, signature := s }
       return ofBool (batchVerify sets scalars)
     else return 0
   | _, _, _ => return 0

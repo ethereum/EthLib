@@ -71,6 +71,6 @@ def hashimotoLight (datasetSize : Nat) (cache : Array Item) (headerHash nonce : 
   -- The mix digest is the compressed mix, 4 bytes per word, the least significant first.
   let mixDigest := bytesOfWords (compress mix)
   -- The result is the Keccak-256 digest of `s` and the mix digest.
-  ⟨mixDigest, ⟨(keccak256 (bytesOfWords s ++ mixDigest)).toArray⟩⟩
+  { mixDigest, result := ⟨(keccak256 (bytesOfWords s ++ mixDigest)).toArray⟩ }
 
 end EthLib.Cryptography.Ethash

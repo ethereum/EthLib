@@ -463,7 +463,7 @@ theorem keccak256Lanes_lanesBytes (a : Array UInt64) :
 /-- Two lanes are two 64-bit words. -/
 def lanes2Equiv : Lanes2 ≃ UInt64 × UInt64 where
   toFun w := (w.lo, w.hi)
-  invFun p := ⟨p.1, p.2⟩
+  invFun p := { lo := p.1, hi := p.2 }
   left_inv _ := rfl
   right_inv _ := rfl
 
