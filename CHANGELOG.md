@@ -5206,6 +5206,7 @@ Not yet released.
   A caller reads their fields by name instead of `.1`, `.2.1` and `.2.2`.
   `chooseHeaviest_some` and `exists_perm_chooseHeaviest_eq_some_iff` (`Consensus/Proofs/ForkChoice/Head.lean`) give a weight and a tiebreaker in place of one pair; the other restated theorems keep their meaning.
   The Python exports keep their tuples.
+
 - In Lean, the roots of a block, the results of its transactions and the losses of its system calls get names that say what they hold ([#6736](https://github.com/ethereum/EthLib/pull/6736)).
   The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `OutputRoots.transactions`, `state`, `receipts` and `withdrawals` → `transactionsRoot`, `stateRoot`, `receiptRoot` and `withdrawalsRoot` (`Execution/Blocks/Transition.lean`), the names of the header fields that they are checked against.
