@@ -4014,9 +4014,11 @@ An `ip4` value is written in dotted decimal and read only in that form: four num
 An `ip6` value is written in the form of [RFC 5952, section 4](https://www.rfc-editor.org/rfc/rfc5952#section-4), lowercase with the first longest run of zero groups as `::`.
 `zeroRun_longest` (`Networking/Proofs/Encoding/IpAddress.lean`) proves that the run written as `::` is the longest run of zero groups, and the first among runs of equal length, as section 4.2.3 requires.
 A single zero group is never written as `::`, as section 4.2.2 requires.
-An `ip6` value is read in the forms of [RFC 4291, section 2.2](https://www.rfc-editor.org/rfc/rfc4291#section-2.2), with an IPv4 tail in dotted decimal.
-No theorem states that the reader accepts every such form.
-The Python tests check one example of each.
+An `ip6` value is read in the forms of [RFC 4291, section 2.2](https://www.rfc-editor.org/rfc/rfc4291#section-2.2), with an IPv4 tail in dotted decimal without leading zeros.
+`parseIpv6_intercalate` and `parseIpv6_intercalate_doubleColon` (`Networking/Proofs/Encoding/IpAddressForms.lean`) show that the reader accepts every such form, as the groups that its fields read as.
+The Python tests check one example of each form.
+`parseHexGroup_isSome` shows that a field of one to four hexadecimal digits reads as a group, in either case and with leading zeros.
+`parseHexGroup_map_toUpper` and `parseHexGroup_zero_cons` show that uppercase and a leading zero keep the group that a field reads as.
 [RFC 5952, section 5](https://www.rfc-editor.org/rfc/rfc5952#section-5) recommends the mixed notation when a well-known prefix marks an embedded IPv4 address.
 The multiaddr writer uses it for exactly one prefix: the IPv4-mapped prefix `::ffff:0:0/96` of RFC 4291, section 2.5.5.2, written `::ffff:` and then dotted decimal.
 Every other address is written in hexadecimal groups only.
