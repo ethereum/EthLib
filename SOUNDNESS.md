@@ -225,7 +225,9 @@ From Gloas the beacon state and the beacon block body hold such lists, so their 
 The bound on the root holds for every value, also one that does not fit the type.
 `extract_queryBound` then bounds the calls of the extraction by four times the count.
 `prEvent_wins_le_of_adversary` states the bound with `Q = q + 4 * n` and `N = 2^256`, for a type of count `n` and an adversary of `q` queries.
-For the Electra beacon state on the mainnet preset, `n` is 10516278374516, about `2^43.3`, so `4 * n` is about `2^45.3`; no theorem states this value.
+For the Electra beacon state on the mainnet preset, `n` is 10516278374516, about `2^43.3`, so `4 * n` is about `2^45.3`.
+At Fulu the proposer lookahead adds 15, so `n` is 10516278374531, the largest count of a fork before Gloas.
+`prEvent_wins_beaconState_le_mainnet` (`Consensus/Proofs/StateRandomOracle.lean`) states the bound with this value, at every fork before Gloas.
 With `Q` about `2^45.3`, the bound is about `2^-165.5`.
 The count is loose in two ways: the rehash repeats the inputs of the root, and a nested type counts at every position up to the limit, also an empty one.
 So the figure at `Q = 2^42` above needs a smaller bound on the calls of the experiment, which no theorem gives.
@@ -13806,6 +13808,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Consensus/Proofs/Gossip/`
 - `EthLib/Consensus/Proofs/LightClient/`
 - `EthLib/Consensus/Proofs/SigningRandomOracle.lean`
+- `EthLib/Consensus/Proofs/StateRandomOracle.lean`
 - `EthLib/Cryptography/Proofs/AdmissibleEncoding.lean`
 - `EthLib/Cryptography/Proofs/AdmissibleHash.lean`
 - `EthLib/Cryptography/Proofs/Aes/`
