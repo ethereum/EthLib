@@ -38,6 +38,7 @@ theorem mem_of_balanceWeightedSearch {indices : Array ValidatorIndex} {balances 
       {result : Vector ValidatorIndex size},
       -- The validators that the search starts from are candidates.
       (∀ index ∈ selected, index ∈ indices) →
+      -- The search succeeds with `result`.
       balanceWeightedSearch preset fork indices balances order seed size selected bound i random =
         .ok result →
       -- Each validator that it returns is a candidate.
@@ -124,7 +125,9 @@ theorem mem_of_ptcAttesters {committee : PayloadTimelinessCommittee preset}
 
 /-- The indexed form of a vote lists the members of its committee whose bit is set, sorted. -/
 theorem getIndexedPayloadAttestation_spec {config : Config} {state : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {attestation : PayloadAttestation preset}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {attestation : PayloadAttestation preset}
     {indexed : IndexedPayloadAttestation preset}
     -- The indexed form of the vote is `indexed`.
     (computed : getIndexedPayloadAttestation config state gloas attestation = .ok indexed) :
@@ -368,7 +371,9 @@ theorem computeEpochAtSlot_ptcWindowSlot {epoch : Epoch} {position : Nat} {slot 
   exact UInt64.add_zero epoch
 
 /-- Moving the window computes each new committee as the committee of its slot. -/
-theorem processPtcWindow_eq (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) :
+theorem processPtcWindow_eq (state : BeaconState preset fork)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) :
     -- Moving the window gives the result or the error of these steps.
     processPtcWindow state gloas = (do
       -- The new epoch is the epoch after the seed lookahead, or the step fails on overflow.
@@ -402,8 +407,10 @@ theorem processPtcWindow_eq (state : BeaconState preset fork) (gloas : .glamster
 
 /-- Moving the window shifts each committee back by one epoch and computes the new last epoch. -/
 theorem processPtcWindow_spec {state after : BeaconState preset fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- Moving the window takes `state` to `after`.
-    {gloas : .glamsterdam ≤ fork} (computed : processPtcWindow state gloas = .ok after) :
+    (computed : processPtcWindow state gloas = .ok after) :
     -- Each position before the last epoch holds what the old window held one epoch later.
     (∀ (position : Nat) (kept : position + preset.SLOTS_PER_EPOCH.toNat <
         (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat),
@@ -692,7 +699,9 @@ theorem ptcWindowPosition_ok_of_epoch {config : Config} {post : Base.Fork}
 
 /-- A committee that the window gives a slot sits at the position of the slot in the window. -/
 theorem getPtc_ok {config : Config} {state : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {slot : Slot}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {slot : Slot}
     {committee : PayloadTimelinessCommittee preset}
     -- The window gives the committee `committee` for the slot.
     (computed : getPtc config state gloas slot = .ok committee) :
@@ -730,8 +739,12 @@ theorem getPtc_ok_of_window {config : Config} {post : Base.Fork} {state : Beacon
 /-- Across the shift of the window, a slot that both windows cover keeps its committee. -/
 theorem getPtc_ok_of_processPtcWindow {config : Config} {post : Base.Fork}
     {state moved : BeaconState preset fork}
-    {other : BeaconState preset post} {gloas : .glamsterdam ≤ fork}
-    {gloas' : .glamsterdam ≤ post} {slot : Slot} {committee : PayloadTimelinessCommittee preset}
+    {other : BeaconState preset post}
+    -- The fork of `state` is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The fork of `other` is Gloas or later.
+    {gloas' : .glamsterdam ≤ post}
+    {slot : Slot} {committee : PayloadTimelinessCommittee preset}
     -- Moving the window takes `state` to `moved`.
     (move : processPtcWindow state gloas = .ok moved)
     -- The state `other` has the shifted window.
@@ -835,7 +848,9 @@ theorem initializePtcWindow_eq (state : BeaconState preset fork) :
 
 /-- After the window is initialized, the state reads the computed committee of a slot. -/
 theorem getPtc_initializePtcWindow {config : Config} {state : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {window : PayloadTimelinessCommitteeWindow preset}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {window : PayloadTimelinessCommitteeWindow preset}
     -- The initialized window is `window`.
     (initialized : initializePtcWindow state = .ok window) {slot : Slot}
     -- An epoch has a slot at least.

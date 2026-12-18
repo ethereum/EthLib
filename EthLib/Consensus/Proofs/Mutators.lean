@@ -1221,6 +1221,7 @@ theorem QueueExcessActiveBalanceRun.getElem?_balances_result {state : BeaconStat
 
 /-- The balance above the activation balance moves to the end of the pending deposits. -/
 theorem queueExcessActiveBalance_balance {state after : BeaconState preset fork}
+    -- The fork is Electra or later.
     {electra : .pectra ≤ fork} {index : ValidatorIndex} {balance : Gwei}
     -- The balance at the index is `balance`.
     (found : getBalance state index = .ok balance)
@@ -1447,21 +1448,22 @@ theorem SlashValidatorRun.proposerShare_ok {config : Config} {state : BeaconStat
   rw [whistleblowerReward, ← effective]
   exact run.rewardOk
 
-/-- The balances after a slashing, read from the values of its run.
-
-The slashed validator is read in the state before the slashing. -/
+/-- The balances after a slashing, read from the values of its run. -/
 theorem SlashValidatorRun.balance_result {config : Config} {state : BeaconState preset fork}
     {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
     {validator : Validator} {j : Nat} {balance : Gwei}
     (run : SlashValidatorRun config state slashedIndex whistleblowerIndex)
+    -- The slashed validator is `validator`, read in the state before the slashing.
     (found : getValidator state slashedIndex = .ok validator)
+    -- The balance at position `j` before the slashing is `balance`.
     (held : state.balances.data[j]? = some balance) :
+    -- The balance at position `j` after the run is some `paid`.
     ∃ paid, run.result.balances.data[j]? = some paid ∧
+      -- The amount `paid` is the sum of the three terms below.
       paid.toNat =
-        -- The validator first loses its effective balance over the slashing penalty quotient.
-        --
-        -- Its balance stops at zero.
+        -- The slashed validator first loses a penalty, and its balance stops at zero.
         (if slashedIndex.toNat = j then balance.toNat -
+          -- The penalty is its effective balance over the slashing penalty quotient.
           (validator.effectiveBalance /
             (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT).toNat
         -- Every other balance stays.
@@ -1498,30 +1500,31 @@ theorem SlashValidatorRun.balance_result {config : Config} {state : BeaconState 
   rw [paidValue, rewardedValue, penalizedValue, whistleblowerReward,
     UInt64.toNat_sub_of_le _ _ bound]
 
-/-- The balances after a slashing, with a whistleblower that is by default the proposer.
-
-From Fulu the index that gains the proposer's share is the proposer of the slot.
-
-That proposer is read in the state before the slashing.
-
-Before Fulu this theorem does not say which index it is. -/
+/-- The balances after a slashing, with a whistleblower that is by default the proposer. -/
 theorem balance_slashValidator {config : Config} {state after : BeaconState preset fork}
     {slashedIndex : ValidatorIndex} {whistleblowerIndex : Option ValidatorIndex}
+    -- The slashed validator is `validator`, read in the state before the slashing.
     {validator : Validator} (found : getValidator state slashedIndex = .ok validator)
+    -- Slashing that validator, with the given whistleblower, takes `state` to `after`.
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
+    -- An index `proposer` gains a share `share`; before Fulu, nothing here says which index.
     ∃ proposer share,
+      -- From Fulu, `proposer` is the proposer of the slot, read in the state before the slashing.
       (.fusaka ≤ fork → getBeaconProposerIndex state = .ok proposer) ∧
-      -- The reward is the validator's effective balance over the whistleblower reward quotient.
+      -- The proposer's share of the reward is `share`.
       proposerShare preset fork
+        -- The reward is the validator's effective balance over the whistleblower reward quotient.
         (validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT) =
           .ok share ∧
+      -- Take any position `j` with a balance `balance` before the slashing.
       ∀ j balance, state.balances.data[j]? = some balance →
+        -- The balance at position `j` after the slashing is some `paid`.
         ∃ paid, after.balances.data[j]? = some paid ∧
+          -- The amount `paid` is the sum of the three terms below.
           paid.toNat =
-            -- The validator first loses its effective balance over the slashing penalty quotient.
-            --
-            -- Its balance stops at zero.
+            -- The slashed validator first loses a penalty, and its balance stops at zero.
             (if slashedIndex.toNat = j then balance.toNat -
+              -- The penalty is its effective balance over the slashing penalty quotient.
               (validator.effectiveBalance /
                 (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT).toNat
             -- Every other balance stays.

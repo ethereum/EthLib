@@ -94,6 +94,7 @@ private theorem mem_keysAt {fork : Fork} {s : BeaconState preset fork}
 private theorem slashed_effective_le_cap {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The caps of the preset are in order.
     (caps : CapOrder preset)
@@ -101,8 +102,10 @@ private theorem slashed_effective_le_cap {g x w : ForkedBeaconState preset}
     (regime : .pectra ≤ x.fork ∨ w.fork < .pectra)
     -- The delay before a withdrawal is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) {i : Nat} {vx vw : Validator}
-    -- The validator at position `i` is `vx` at `x` and `vw` at `w`.
-    (fx : x.state.validators.data[i]? = some vx) (fw : w.state.validators.data[i]? = some vw)
+    -- The validator at position `i` is `vx` at `x`.
+    (fx : x.state.validators.data[i]? = some vx)
+    -- The validator at position `i` is `vw` at `w`.
+    (fw : w.state.validators.data[i]? = some vw)
     -- The validator is slashed at `x`.
     (slashed : vx.slashed = true) :
     -- Its effective balance at `w` is at most its cap at `x`.
@@ -297,6 +300,7 @@ private theorem unslashedKeys_le {g x : ForkedBeaconState preset}
 theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     {honest : Finset ValidatorIndex}
     -- Each honest validator is active at `w`.
@@ -377,6 +381,7 @@ theorem stake_le_add_referenceLoss {g x w : ForkedBeaconState preset}
 theorem activeStake_le_add_referenceGain_any_fork {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`, at any fork.
     (shared : Run config checks g x) (tail : Run config checks x w)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The caps of the preset are in order.
     (caps : CapOrder preset)
@@ -474,6 +479,7 @@ theorem activeStake_le_add_referenceGain_any_fork {g x w : ForkedBeaconState pre
 theorem activeStake_le_add_referenceGain {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`, before Gloas.
     (shared : Run config checks g x) (tail : Run config checks x w)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The caps of the preset are in order.
     (caps : CapOrder preset)
@@ -497,12 +503,11 @@ theorem activeStake_le_add_referenceGain {g x w : ForkedBeaconState preset}
         referenceGain x w + slashedHeadroom x :=
   activeStake_le_add_referenceGain_any_fork shared tail genesis caps delay regime noSlashing
 
-/-- Honest validators with two thirds of the active stake and the margin keep two thirds later.
-
-The margin and the guard take the Gloas flag; with the flag off, `w` must be before Gloas. -/
+/-- Honest validators with two thirds of the active stake and the margin keep two thirds later. -/
 theorem quorum_of_stakeMarginWith {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The preset meets the parameters of the a priori drift.
     (parameters : DirectSafety.Parameters preset)
@@ -512,18 +517,21 @@ theorem quorum_of_stakeMarginWith {g x w : ForkedBeaconState preset}
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- With the Gloas flag off, `w` is before Gloas.
-    (gloas : Bool) (flag : gloas = false → w.fork < .glamsterdam)
-    -- Assume that from Gloas the registry at `w` has at most `2^40` keys.
-    --
-    -- Then no index carries the flag of a builder index.
+    -- The flag `gloas` selects whether the margin and the guard take the churns of Gloas.
+    (gloas : Bool)
+    -- With the flag off, `w` is before Gloas.
+    (flag : gloas = false → w.fork < .glamsterdam)
+    -- From Gloas, `w` has at most `2^40` validators, so no index carries the builder index flag.
     (room : .glamsterdam ≤ w.fork → w.state.validators.data.size ≤ 2 ^ 40) {high : ℕ}
-    -- The epoch of `w` is at most `high + 1`, and the guard with the flag holds at `x` and `high`.
+    -- The epoch of `w` is at most `high + 1`.
     (window : (getCurrentEpoch w.state).toNat ≤ high + 1)
+    -- The guard of the drift, with the flag `gloas`, holds at `x` and `high`.
     (guard : aprioriGuardAtWith config gloas x high) {honest : Finset ValidatorIndex}
-    -- Each honest validator is active at `x`, and active and unslashed at `w`.
+    -- Each honest validator is active at `w`.
     (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state))
+    -- Each honest validator is unslashed at `w`.
     (unslashed : ∀ i ∈ honest, (w.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    -- Each honest validator is active at `x`.
     (activeBefore : ∀ i ∈ honest, i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state))
     -- Every validator active and slashed at `w` was slashed at `x`.
     (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
@@ -559,6 +567,7 @@ theorem quorum_of_stakeMarginWith {g x w : ForkedBeaconState preset}
 theorem quorum_of_stakeMargin {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The preset meets the parameters of the a priori drift.
     (parameters : DirectSafety.Parameters preset)
@@ -597,12 +606,11 @@ theorem quorum_of_stakeMargin {g x w : ForkedBeaconState preset}
     (fun _ => early) (fun gloas => absurd gloas (Nat.not_le_of_lt early)) window guard active
     unslashed activeBefore noSlashing margin
 
-/-- Honest validators with two thirds of the active stake and the margin keep two thirds later.
-
-This holds at every fork; the window sets the Gloas flag of the margin and the guard. -/
+/-- Honest validators with two thirds of the active stake and the margin keep two thirds later. -/
 theorem quorum_of_forkStakeMargin {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The preset meets the parameters of the a priori drift.
     (parameters : DirectSafety.Parameters preset)
@@ -612,16 +620,17 @@ theorem quorum_of_forkStakeMargin {g x w : ForkedBeaconState preset}
     (aligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- Assume that from Gloas the registry at `w` has at most `2^40` keys.
-    --
-    -- Then no index carries the flag of a builder index.
+    -- From Gloas, `w` has at most `2^40` validators, so no index carries the builder index flag.
     (room : .glamsterdam ≤ w.fork → w.state.validators.data.size ≤ 2 ^ 40) {high : ℕ}
-    -- The epoch of `w` is at most `high + 1`, and the guard of the window holds at `x` and `high`.
+    -- The epoch of `w` is at most `high + 1`.
     (window : (getCurrentEpoch w.state).toNat ≤ high + 1)
+    -- The guard of the drift, with the Gloas flag that the window sets, holds at `x` and `high`.
     (guard : forkGuardAt config x high) {honest : Finset ValidatorIndex}
-    -- Each honest validator is active at `x`, and active and unslashed at `w`.
+    -- Each honest validator is active at `w`.
     (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state))
+    -- Each honest validator is unslashed at `w`.
     (unslashed : ∀ i ∈ honest, (w.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    -- Each honest validator is active at `x`.
     (activeBefore : ∀ i ∈ honest, i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state))
     -- Every validator active and slashed at `w` was slashed at `x`.
     (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
@@ -632,7 +641,7 @@ theorem quorum_of_forkStakeMargin {g x w : ForkedBeaconState preset}
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
         forkStakeMargin config x high ≤
       3 * stake (fun i => balanceAt x.state i.toNat) honest) :
-    -- Then at `w`, three times the honest stake is at least twice the active stake.
+    -- Then at `w`, at any fork, three times the honest stake is at least twice the active stake.
     2 * stake (fun i => balanceAt w.state i.toNat)
         (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset ≤
       3 * stake (fun i => balanceAt w.state i.toNat) honest :=
