@@ -102,8 +102,10 @@ theorem EligibilityGranted.refl (ready : BeaconState preset fork) :
 theorem EligibilityGranted.setValidatorAt {ready a b : BeaconState preset fork} {index : Nat}
     -- From `ready` to `a`, effective balances stay, and eligibility needs the activation balance.
     {old new : Validator} (held : EligibilityGranted ready a)
-    -- The registry of `a` holds `old` at `index`, and the write of `new` there gives `b`.
-    (found : getValidatorAt a index = .ok old) (set : a.setValidatorAt index new = .ok b)
+    -- The registry of `a` holds `old` at `index`.
+    (found : getValidatorAt a index = .ok old)
+    -- The write of `new` at `index` takes `a` to `b`.
+    (set : a.setValidatorAt index new = .ok b)
     -- The write keeps the effective balance.
     (effective : new.effectiveBalance = old.effectiveBalance)
     -- If only `new` is eligible, the effective balance of `old` is at least the activation balance.

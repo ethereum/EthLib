@@ -1389,23 +1389,26 @@ theorem balanceDrift_upgrades_active {s t : ForkedBeaconState preset}
       (balanceDrift_upgrade_active nextOk i v found activated)
   | case2 s notDue => cases ok; rfl
 
-/-- An effective balance stays at or above a reference while the balance does, at every fork.
-
-The balance path holds every state where an update of the effective balances reads the balance. -/
+/-- An effective balance stays at or above a reference while the balance does, at every fork. -/
 theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
     {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (caps : CapOrder preset)
+    -- A run goes from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The registry of `x` holds `v` at position `i`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (reference : Gwei)
     -- The reference is a whole number of increments.
     (aligned : reference.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
-    -- The balance is at least the reference at every state of the balance path of the run.
+    -- On the balance path, read by updates, the balance is at least the reference.
     (floor : ∀ p ∈ tail.balancePath, reference.toNat ≤ actualBalanceAt p i)
     -- The reference is at most the effective balance at `x`.
     (previous : reference.toNat ≤ effectiveAt x i)
     -- The reference is also at most the cap of the validator at `x`.
     (cap : reference ≤ maxEffectiveBalanceAtFork preset x.fork v) :
+    -- The effective balance at `y` is at least the reference.
     reference.toNat ≤ effectiveAt y i := by
   induction tail with
   | nil => exact previous
@@ -1438,21 +1441,29 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
         (by rwa [life.activationEpoch assigned])
       rwa [kept]
 
-/-- An effective-balance loss is at most a drop less the initial headroom, and one increment.
-
-The drop bounds how far the balance falls below its value at `x`, at every state of the path.
-
-The headroom is the actual balance above the effective balance. -/
+/-- An effective balance loses at most a drop less its initial headroom, plus under an increment. -/
 theorem effective_loss_from_floor {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- A run goes from `g` to `x`.
+    (shared : Run config checks g x)
+    -- A run goes from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The increment of effective balance is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The registry of `x` holds `v` at position `i`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (drop : Nat)
     -- Where an update of effective balances reads it, the balance is at least `x`'s less the drop.
     (floor : ∀ p ∈ tail.balancePath, actualBalanceAt x i ≤ actualBalanceAt p i + drop) :
+    -- The effective balance falls from `x` to `y` by at most the sum of two terms.
     effectiveAt x i - effectiveAt y i ≤
+      -- The first term is the drop less the headroom, the balance minus the effective one at `x`.
       (effectiveAt x i + drop - actualBalanceAt x i) +
+        -- The second term is one increment less one Gwei.
         (preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) := by
   let amount := min (effectiveAt x i) (actualBalanceAt x i - drop)
   let rounded := amount - amount % preset.EFFECTIVE_BALANCE_INCREMENT.toNat
@@ -1540,21 +1551,22 @@ private theorem balanceDrift_band_slot {f : Fork} {s t : BeaconState preset f}
   · rw [AdvanceSlotRun.result, same]
     rfl
 
-/-- An effective balance stays at its value at `x` while the balance stays in its bands.
-
-The bands reach the downward threshold below that value and the upward threshold above it.
-
-The balance path holds every state where an update of the effective balances reads the balance. -/
+/-- An effective balance stays at its value at `x` while the balance stays in its bands. -/
 theorem _root_.EthLib.Consensus.Run.effectiveAt_eq_of_balanceBand
     {x y : ForkedBeaconState preset}
+    -- A run goes from `x` to `y`.
     (tail : Run config checks x y)
+    -- The registry of `x` holds `v` at position `i`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
-    -- At every state of the balance path, the balance lies within the bands around `x`'s value.
+    -- On the balance path, read by updates, the balance stays in the bands around `x`'s value.
     (band : ∀ p ∈ tail.balancePath,
+      -- The balance is at least the effective balance at `x` less the downward band.
       effectiveAt x i ≤ actualBalanceAt p i + preset.downwardBand ∧
+        -- The balance is at most the effective balance at `x` plus the upward band.
         actualBalanceAt p i ≤ effectiveAt x i + preset.upwardBand) :
+    -- The effective balance at `y` equals the effective balance at `x`.
     effectiveAt y i = effectiveAt x i := by
   induction tail with
   | nil => rfl
@@ -1796,30 +1808,33 @@ private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
         exact ⟨p, List.mem_append_left _ member, rest⟩
       · exact ⟨_, List.mem_append_right _ inPath, peak, capped⟩
 
-/-- An effective balance keeps at least its value at `x`, at every fork, unless it falls.
-
-It falls only past the downward threshold, or after a rise above the upward threshold.
-
-The balance path holds every state where an update of the effective balances reads the balance. -/
+/-- An effective balance keeps at least its value at `x`, at every fork, while it cannot fall. -/
 theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_noEscape
     {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (caps : CapOrder preset)
+    -- A run goes from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The registry of `x` holds `v` at position `i`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
-    -- The effective balance at `x` is a whole number of increments, at most the cap at `x`.
+    -- The effective balance at `x` is a whole number of increments.
     (aligned : effectiveAt x i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The effective balance at `x` is at most the cap of `v` at the fork of `x`.
     (cap : effectiveAt x i ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
-    -- At every state of the balance path, the balance is within the downward band.
+    -- On the balance path, read by updates, the balance is within the downward band of `x`'s value.
     (low : ∀ p ∈ tail.balancePath, effectiveAt x i ≤ actualBalanceAt p i + preset.downwardBand)
-    -- Take a state with a balance above the upward threshold and a cap above the value at `x`.
-    --
-    -- At every later state of the path, the balance stays at or above that value.
+    -- The conditions below apply to each state `p` and each later state `q` of the balance path.
     (escape : ∀ p q, [p, q].Sublist tail.balancePath →
+      -- Assume the balance at `p` is more than the upward band above the effective balance at `x`.
       effectiveAt x i + preset.upwardBand < actualBalanceAt p i →
+      -- Assume also that the validator at `i` in `p` has a cap above the effective balance at `x`.
       (∃ w, p.state.validators.data[i]? = some w ∧
         effectiveAt x i < (maxEffectiveBalanceAtFork preset p.fork w).toNat) →
+      -- Then the balance at `q` is at least the effective balance at `x`.
       effectiveAt x i ≤ actualBalanceAt q i) :
+    -- The effective balance at `y` is at least the effective balance at `x`.
     effectiveAt x i ≤ effectiveAt y i :=
   (balanceDrift_escape_run tail caps i v found activated aligned cap low escape).1
 
@@ -2503,24 +2518,28 @@ theorem getBeaconProposerIndex_of_kept {r w : BeaconState preset fork}
   rw [Array.getElem?_eq_getElem inside, Array.getElem?_eq_getElem inside', Option.map_some,
     Option.map_some, UInt64.toNat_inj.mp same]
 
-/-- The proposer read after the first steps of a slashing equals that of an earlier state.
-
-The two reads are equal whether they succeed or fail. -/
+/-- The proposer read after the first steps of a slashing equals that of an earlier state. -/
 theorem getBeaconProposerIndex_slashDebit
     {r u exited marked lowered : BeaconState preset fork} {index : ValidatorIndex}
     {current : Validator} {withdrawableEpoch : Epoch}
     {slashings : Serialization.Ssz.RootedVector Gwei preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat}
     {penalty : Gwei}
-    -- The state before the slashing keeps the slot, payload inputs and activity of the earlier one.
-    --
-    -- It also keeps the effective balances of the earlier state.
-    (keeps : StepKeeps r u) (inputs : PayloadInputs r u) (effective : EffectiveKept r u)
-    -- The first steps of the slashing are its exit, slashed mark, slashings write and debit.
+    -- From `r` to `u` the registry does not shrink, and the slot and activity stay.
+    (keeps : StepKeeps r u)
+    -- The states `r` and `u` agree on what the checks of a payload and of a bid read.
+    (inputs : PayloadInputs r u)
+    -- Each validator of `r` keeps its effective balance in `u`.
+    (effective : EffectiveKept r u)
+    -- The first step of the slashing, the exit of the validator at `index`, takes `u` to `exited`.
     (exitOk : initiateValidatorExit config u index = .ok exited)
+    -- The validator at `index` in `exited` is `current`.
     (currentOk : getValidator exited index = .ok current)
+    -- Writing `current` as slashed with `withdrawableEpoch` at `index` takes `exited` to `marked`.
     (markedOk : exited.setValidator index { current with slashed := true, withdrawableEpoch } =
       .ok marked)
+    -- The slashings write and the debit of `penalty` at `index` take `marked` to `lowered`.
     (lowerOk : decreaseBalance { marked with slashings } index penalty = .ok lowered) :
+    -- The proposer reads of `lowered` and `r` are equal, whether they succeed or fail.
     getBeaconProposerIndex lowered = getBeaconProposerIndex r := by
   have exitGrows := (frame_initiateValidatorExit exitOk).registryGrows
   have markedSize := (sameSizes_setValidator markedOk).1

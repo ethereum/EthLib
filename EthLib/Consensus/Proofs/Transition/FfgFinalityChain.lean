@@ -56,19 +56,22 @@ structure SlackFinalityInvariant (V U : Models.Ffg.Checkpoint β → Finset Vali
   finalized : SlackFinalized V U W genesis (ffgVotes block attested)
     (forked.state.finalizedCheckpoint.toFfg block)
 
-/-- One step of a chain keeps the properties of its states, with finality.
-
-An epoch must have at least one slot, and the buffer of roots must cover three epochs.
-
-The seed lookahead must leave room in the buffer of RANDAO mixes. -/
-theorem SlackFinalityInvariant.of_chainStep (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+/-- One step of a chain keeps the properties of its states, with finality. -/
+theorem SlackFinalityInvariant.of_chainStep
+    -- An epoch must have at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover three epochs, as both presets do.
     (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {forked after : ForkedBeaconState preset}
+    -- The state `forked` has the properties of the states of a chain, with finality.
     (holds : SlackFinalityInvariant V U W genesis attested block forked)
+    -- The step from `forked` to `after` meets its hypotheses.
     (hypotheses : SlackStepHypotheses config checks V U W attested block forked after)
+    -- One step of the chain goes from `forked` to `after`.
     (step : ChainStep config checks forked after) :
+    -- The state `after` has those properties too.
     SlackFinalityInvariant V U W genesis attested block after := by
   have base := holds.toSlackChainInvariant.of_chainStep positive (by omega) apart hypotheses step
   cases step with
@@ -134,12 +137,11 @@ theorem initializeBeaconStateFromEth1_slackFinalityInvariant {fork : Fork}
   · rw [finalizedEq]
     exact .inl rfl
 
-/-- Along a run of steps of a chain from genesis, the finalized checkpoint is slack-finalized.
-
-Each step must meet its hypotheses when a run from genesis reaches it and it reaches the last state.
-
-An epoch must have at least one slot, and the buffer of roots must cover three epochs. -/
-theorem slackFinalized_of_chainSteps (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+/-- Along a run of steps of a chain from genesis, the finalized checkpoint is slack-finalized. -/
+theorem slackFinalized_of_chainSteps
+    -- An epoch must have at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots must cover three epochs.
     (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -147,19 +149,29 @@ theorem slackFinalized_of_chainSteps (positive : 0 < preset.SLOTS_PER_EPOCH.toNa
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
     -- The genesis state built from deposits exists only at Phase 0.
     {phase0 : fork = .phase0}
+    -- Genesis from those inputs gives `state`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state)
     {last : ForkedBeaconState preset}
+    -- A run of steps of the chain goes from the genesis state to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
-    -- The step asks the sets and weights to match for both recent epochs at each end of an epoch.
+    -- Each step must meet its hypotheses when a run from genesis reaches it and it reaches `last`.
     (meets : ∀ forked after,
+      -- A run of steps goes from the genesis state to `forked`.
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ forked →
+      -- One step goes from `forked` to `after`.
       ChainStep config checks forked after →
+      -- A run of steps goes from `after` to `last`.
       Relation.ReflTransGen (ChainStep config checks) after last →
+      -- The step meets its bounds and casts votes in `attested`; `V`, `U`, `W` match at epoch ends.
       SlackStepHypotheses config checks V U W attested block forked after) :
-    -- The genesis block of the model is the block of the zero root.
-    SlackFinalized V U W (block (Vector.replicate 32 0)) (ffgVotes block attested)
+    -- The finalized checkpoint of `last` is slack-finalized for the sets and weights `V`, `U`, `W`.
+    SlackFinalized V U W
+      -- The genesis block of the model is the block of the zero root.
+      (block (Vector.replicate 32 0))
+      -- The votes are those that `attested` casts.
+      (ffgVotes block attested)
       (last.state.finalizedCheckpoint.toFfg block) := by
   have chain := chainSteps_and steps meets
   clear steps meets
@@ -169,12 +181,11 @@ theorem slackFinalized_of_chainSteps (positive : 0 < preset.SLOTS_PER_EPOCH.toNa
   | refl => exact initializeBeaconStateFromEth1_slackFinalityInvariant computed
   | tail _ step ih => exact ih.of_chainStep positive window apart step.2 step.1
 
-/-- Along a run of steps of a chain from genesis, the finalized checkpoint is slack-finalized.
-
-The votes are those that the block steps between genesis and the last state cast. -/
+/-- Along a run of steps of a chain from genesis, the finalized checkpoint is slack-finalized. -/
 theorem slackFinalized_activeSetAt_of_chainSteps
-    -- An epoch must have at least one slot, and the buffer of roots must cover three epochs.
+    -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots must cover three epochs.
     (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -182,42 +193,45 @@ theorem slackFinalized_activeSetAt_of_chainSteps
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
     -- The genesis state built from deposits exists only at Phase 0.
     {phase0 : fork = .phase0}
+    -- Genesis from those inputs gives `state`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state)
     {last : ForkedBeaconState preset}
+    -- A run of steps of the chain goes from the genesis state to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
     -- Each step on any run between them must meet the bounds on the stake and the blocks.
     (meets : ∀ forked after,
+      -- A run of steps goes from the genesis state to `forked`.
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ forked →
+      -- One step goes from `forked` to `after`.
       ChainStep config checks forked after →
+      -- A run of steps goes from `after` to `last`.
       Relation.ReflTransGen (ChainStep config checks) after last →
+      -- The step meets the bound on the stake, and `block` orders the root links of `after`.
       SlackStepBounds block forked after) :
     -- The sets, weights and votes are those of the theorem on justified checkpoints.
-    --
-    -- The validator set of a checkpoint is the active set of its epoch in the last state.
-    SlackFinalized (fun c => activeSetAt last.state c.epoch)
-      -- Its second set is the active set of the next epoch in the last state.
+    SlackFinalized
+      -- The validator set of a checkpoint is the active set of its epoch in the last state.
+      (fun c => activeSetAt last.state c.epoch)
+      -- The later set of a checkpoint is the active set of its next epoch in the last state.
       (fun c => activeSetAt last.state (c.epoch + 1))
-      -- Its weights are the effective balances of each state at the end of its epoch or the next.
-      --
-      -- That state must record its root for its epoch.
-      --
+      -- Its weights are effective balances of run states ending its epoch or the next at its root.
+      (justifyingBalances config checks block ⟨fork, state⟩ last)
       -- The genesis block of the model is the block of the zero root.
-      (justifyingBalances config checks block ⟨fork, state⟩ last) (block (Vector.replicate 32 0))
+      (block (Vector.replicate 32 0))
+      -- The votes are those that the block steps between genesis and the last state cast.
       (ffgVotes block (runVotes config checks ⟨fork, state⟩ last))
+      -- The finalized checkpoint of the last state is slack-finalized.
       (last.state.finalizedCheckpoint.toFfg block) :=
   slackFinalized_of_chainSteps positive window apart computed steps
     (SlackStepHypotheses.of_activeSetAt_of_chainSteps meets)
 
-/-- Along a run of steps of a chain from genesis, the finalized checkpoint is slack-finalized.
-
-The blocks of the model are the roots, ordered by the links of the states that genesis reaches.
-
-The sets are the active sets, the weights the effective balances, and the votes those of the run. -/
+/-- Along a run of steps of a chain from genesis, the finalized checkpoint is slack-finalized. -/
 theorem slackFinalized_chainRoot_of_chainSteps
-    -- An epoch must have at least one slot, and the buffer of roots must cover three epochs.
+    -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots must cover three epochs.
     (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -225,29 +239,44 @@ theorem slackFinalized_chainRoot_of_chainSteps
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
     -- The genesis state built from deposits exists only at Phase 0.
     {phase0 : fork = .phase0}
+    -- Genesis from those inputs gives `state`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state)
     {last : ForkedBeaconState preset}
+    -- A run of steps of the chain goes from the genesis state to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
-    -- Each step on any run between them must meet the bound on the stake.
+    -- Each step on a run between them that ends an epoch must meet the bound on the stake.
     (large : ∀ forked after,
+      -- A run of steps goes from the genesis state to `forked`.
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ forked →
+      -- One step goes from `forked` to `after`.
       ChainStep config checks forked after →
+      -- A run of steps goes from `after` to `last`.
       Relation.ReflTransGen (ChainStep config checks) after last →
+      -- The step moves the slot.
       after.state.slot ≠ forked.state.slot →
+      -- The slot of `forked` is the last of its epoch.
       (forked.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 →
+      -- The current active stake of `forked` is more than one and a half increments.
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * stake (fun index => balanceAt forked.state index.toNat)
           (getActiveValidatorIndices forked.state (getCurrentEpoch forked.state)).toFinset) :
-    SlackFinalized (fun c => activeSetAt last.state c.epoch)
+    -- The finalized checkpoint of the last state is slack-finalized.
+    SlackFinalized
+      -- The validator set of a checkpoint is the active set of its epoch in the last state.
+      (fun c => activeSetAt last.state c.epoch)
+      -- The later set of a checkpoint is the active set of its next epoch in the last state.
       (fun c => activeSetAt last.state (c.epoch + 1))
+      -- Its weights are effective balances of run states ending its epoch or the next at its root.
       (justifyingBalances config checks (toChainRoot config checks ⟨fork, state⟩)
         ⟨fork, state⟩ last)
       -- The genesis block of the model is the zero root.
       (toChainRoot config checks ⟨fork, state⟩ (Vector.replicate 32 0))
+      -- The votes are those that the block steps between genesis and the last state cast.
       (ffgVotes (toChainRoot config checks ⟨fork, state⟩)
         (runVotes config checks ⟨fork, state⟩ last))
+      -- The finalized checkpoint of `last` is read with roots as blocks, in the order of the run.
       (last.state.finalizedCheckpoint.toFfg (toChainRoot config checks ⟨fork, state⟩)) :=
   slackFinalized_activeSetAt_of_chainSteps positive window apart computed steps
     (SlackStepBounds.of_toChainRoot large)

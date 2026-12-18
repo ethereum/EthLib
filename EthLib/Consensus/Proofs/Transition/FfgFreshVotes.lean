@@ -36,17 +36,11 @@ def SlashableIn (votes : Set (ValidatorIndex × AttestationData)) (validator : V
     -- That pair is a double vote, two different data for one target epoch, or a surround vote.
     isSlashableAttestationData data1 data2 = true
 
-/-- New votes add no slashable pair to old ones.
-
-The old votes hold no slashable pair of the validator.
-
-Each new vote has a source at least, and a target after, those of each old vote.
-
-The new votes have at most one data for each target epoch.
-
-Among them, a later target never has an earlier source. -/
+/-- New votes add no slashable pair to old ones. -/
 theorem not_slashableIn_union {old new : Set (ValidatorIndex × AttestationData)}
-    {validator : ValidatorIndex} (safe : ¬SlashableIn old validator)
+    {validator : ValidatorIndex}
+    -- The old votes hold no slashable pair of the validator.
+    (safe : ¬SlashableIn old validator)
     -- Each new vote has a source at least, and a target after, those of each old vote.
     (later : ∀ oldData newData, (validator, oldData) ∈ old → (validator, newData) ∈ new →
       oldData.source.epoch ≤ newData.source.epoch ∧ oldData.target.epoch < newData.target.epoch)
@@ -56,6 +50,7 @@ theorem not_slashableIn_union {old new : Set (ValidatorIndex × AttestationData)
     -- Among them, a later target never has an earlier source.
     (ordered : ∀ data1 data2, (validator, data1) ∈ new → (validator, data2) ∈ new →
       data1.target.epoch < data2.target.epoch → data1.source.epoch ≤ data2.source.epoch) :
+    -- The old and new votes together hold no slashable pair of the validator.
     ¬SlashableIn (old ∪ new) validator := by
   rintro ⟨data1, data2, member1 | member1, member2 | member2, slashable⟩
   · exact safe ⟨data1, data2, member1, member2, slashable⟩
@@ -71,29 +66,18 @@ theorem not_slashableIn_union {old new : Set (ValidatorIndex × AttestationData)
     · exact distinct (single data1 data2 member1 member2 targets)
     · exact UInt64.not_lt.mpr (ordered data2 data1 member2 member1 targets) sources
 
-/-- New votes with a fresh source add no slashable pair to old ones that hold none.
-
-The bounds are a source epoch and a target epoch.
-
-They may be the highest justified epoch, and an epoch after every earlier target.
-
-Each old vote of the validator has a source at most the first bound and a target below the second.
-
-That is an assumption of honesty: an honest validator votes only from a justified source.
-
-Each new vote has a source at least the first bound and a target at least the second. -/
+/-- New votes with a fresh source add no slashable pair to old ones that hold none. -/
 theorem not_slashableIn_union_of_fresh {old new : Set (ValidatorIndex × AttestationData)}
-    {validator : ValidatorIndex} {source target : Epoch} (safe : ¬SlashableIn old validator)
-    -- The bounds may be the highest justified epoch, and an epoch after every earlier target.
-    --
-    -- Each old vote of the validator has a source at most the first bound.
-    --
-    -- Its target is below the second bound.
-    --
-    -- That is an assumption of honesty: an honest validator votes only from a justified source.
+    {validator : ValidatorIndex}
+    -- `source` may be the highest justified epoch, and `target` an epoch after every old target.
+    {source target : Epoch}
+    -- The old votes hold no slashable pair of the validator.
+    (safe : ¬SlashableIn old validator)
+    -- Assume honesty: an honest validator votes only from a justified source.
     (oldVotes : ∀ data, (validator, data) ∈ old →
+      -- Each old vote has a source at most `source` and a target before `target`.
       data.source.epoch ≤ source ∧ data.target.epoch < target)
-    -- Each new vote has a source at least the first bound and a target at least the second.
+    -- Each new vote has a source at least `source` and a target at least `target`.
     (newVotes : ∀ data, (validator, data) ∈ new →
       source ≤ data.source.epoch ∧ target ≤ data.target.epoch)
     -- The new votes have at most one data for each target epoch.
@@ -102,6 +86,7 @@ theorem not_slashableIn_union_of_fresh {old new : Set (ValidatorIndex × Attesta
     -- Among them, a later target never has an earlier source.
     (ordered : ∀ data1 data2, (validator, data1) ∈ new → (validator, data2) ∈ new →
       data1.target.epoch < data2.target.epoch → data1.source.epoch ≤ data2.source.epoch) :
+    -- The old and new votes together hold no slashable pair of the validator.
     ¬SlashableIn (old ∪ new) validator :=
   not_slashableIn_union safe (fun oldData newData oldMember newMember =>
     ⟨UInt64.le_trans (oldVotes oldData oldMember).1 (newVotes newData newMember).1,

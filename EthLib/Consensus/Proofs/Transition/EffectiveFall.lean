@@ -121,8 +121,10 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f}
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The registry holds the validator `old` at position `i`.
     {i : ℕ} {old : Validator} (found : c.validators.data[i]? = some old)
-    -- It is active in the epoch of `c` and not slashed.
-    (active : isActiveAt c (getCurrentEpoch c) i = true) (unslashed : old.slashed = false)
+    -- It is active in the epoch of `c`.
+    (active : isActiveAt c (getCurrentEpoch c) i = true)
+    -- It is not slashed.
+    (unslashed : old.slashed = false)
     -- Its effective balance is at most its largest effective balance.
     (capped : old.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f old) :
     -- The transition passes through three states.
@@ -354,14 +356,18 @@ private theorem epoch_fall {f : Fork} {c t : BeaconState preset f}
 
 /-- A slot that ends an epoch lowers an active voter's effective balance by at most one fall. -/
 private theorem crossing_fall {z z' : ForkedBeaconState preset}
-    -- One slot, with its upgrades, takes `z` to `z'`, from a registry within its limit.
-    (ok : advanceSlotAcross config checks z = .ok z') (within : z.state.RegistryWithinLimit)
+    -- One slot, with its upgrades, takes `z` to `z'`.
+    (ok : advanceSlotAcross config checks z = .ok z')
+    -- The registry of `z` is within its limit.
+    (within : z.state.RegistryWithinLimit)
     -- The slot ends the epoch of `z`.
     (next : (getCurrentEpoch z'.state).toNat = (getCurrentEpoch z.state).toNat + 1)
     -- The increment is positive and at most the upward band.
     (bands : preset.IncrementWithinUpwardBand)
-    -- The pending consolidations meet their invariant, and the balances match the registry.
-    (holds : PendingConsolidationInvariant config z.state) (matched : BalancesMatch z.state)
+    -- The pending consolidations of `z` meet their invariant.
+    (holds : PendingConsolidationInvariant config z.state)
+    -- The registry and the balances of `z` have one entry for each validator.
+    (matched : BalancesMatch z.state)
     -- The withdrawability delay is not zero.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The registry holds the validator `old` at position `i`.
@@ -472,7 +478,9 @@ private def queuePaidOf {f : Fork} (s : BeaconState preset f) (v : ValidatorInde
   if electra : .pectra ≤ f then queuePaidAt s electra v else 0
 
 /-- Queued partial withdrawals pay a validator only above the activation balance. -/
-private theorem partials_floor {f : Fork} {s : BeaconState preset f} {electra : .pectra ≤ f}
+private theorem partials_floor {f : Fork} {s : BeaconState preset f}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ f}
     {start : WithdrawalIndex} {prior partials : Array Withdrawal} {next : WithdrawalIndex}
     {count : ℕ}
     -- From Electra, the pass over the queue after the withdrawals `prior` pays `partials`.
@@ -551,21 +559,25 @@ private theorem builders_unflagged_zero {f : Fork} {s : BeaconState preset f}
     rw [← named, same, unflagged] at flag
     exact Bool.false_ne_true flag
 
-/-- Take a validator that cannot withdraw in full, in a registry within its limit.
-
-The withdrawals of a payload leave it at least the smaller of its balance and its effective balance.
-
-From that, subtract what the queued partial withdrawals pay it. -/
+/-- The withdrawals of a payload leave a validator that cannot withdraw in full above a floor. -/
 private theorem withdrawals_floor {f : Fork} {s t : BeaconState preset f}
+    -- The fork is Capella or later, and `payload` is an execution payload before Gloas.
     {capella : .shapella ≤ f} {payload : Until .glamsterdam f (ExecutionPayload preset f)}
+    -- The registry of `s` is within its limit.
     (within : s.RegistryWithinLimit)
+    -- The withdrawals of the payload take `s` to `t`.
     (computed : processWithdrawals s capella payload = .ok t)
+    -- The registry holds `val` at the index of the validator `v`.
     {v : ValidatorIndex} {val : Validator} (found : s.validators.data[v.toNat]? = some val)
+    -- The epoch of `s` is before the withdrawable epoch of `val`.
     (later : getCurrentEpoch s < val.withdrawableEpoch) :
+    -- The lesser of the balance and the effective balance of `v` in `s` is at most a bound.
     min (actualBalanceAt ⟨f, s⟩ v.toNat) val.effectiveBalance.toNat ≤
+      -- The bound is the balance of `v` in `t`, plus a payout.
       actualBalanceAt ⟨f, t⟩ v.toNat +
+        -- The payout is the lesser of what the queued partial withdrawals of `s` pay `v` and a cap.
         min (queuePaidOf s v)
-          -- That amount is capped at its effective balance above the activation balance.
+          -- The cap is the effective balance of `val` above the activation balance.
           (val.effectiveBalance.toNat - preset.MIN_ACTIVATION_BALANCE.toNat) := by
   -- From Gloas an empty parent pays no withdrawals.
   by_cases skipped : ∃ gloas : .glamsterdam ≤ f, isParentBlockFull s gloas = false
@@ -686,8 +698,10 @@ private theorem withdrawals_floor {f : Fork} {s t : BeaconState preset f}
 /-- The execution part of a block keeps the withdrawals' floor. -/
 private theorem execution_floor {f : Fork} {s t : BeaconState preset f}
     {engine : ExecutionEngine preset f} {body : BeaconBlockBody preset f}
-    -- The fork is Bellatrix or later, and the registry of `s` is within its limit.
-    {bellatrix : .bellatrix ≤ f} (within : s.RegistryWithinLimit)
+    -- The fork is Bellatrix or later.
+    {bellatrix : .bellatrix ≤ f}
+    -- The registry of `s` is within its limit.
+    (within : s.RegistryWithinLimit)
     -- The execution part of the block takes `s` to `t`.
     (computed : processBlockExecution config checks engine s body bellatrix = .ok t)
     -- The registry holds `val` at the index of the validator `v`.
@@ -784,6 +798,7 @@ private theorem syncFold_floor {j : Nat} {reward proposerReward : Nat} {chosen :
 
 /-- From Altair, the sync aggregate lowers the balance of a validator by a bounded amount. -/
 private theorem syncAggregate_floor {f : Fork} {s t : BeaconState preset f}
+    -- The fork is Altair or later, and `aggregate` is a sync aggregate.
     {altair : .altair ≤ f} {aggregate : SyncAggregate preset}
     -- From Altair, the sync aggregate takes `s` to `t`.
     (computed : processSyncAggregate config checks s altair aggregate = .ok t)
@@ -838,21 +853,27 @@ private theorem le_farFuture (epoch : Epoch) : epoch ≤ FAR_FUTURE_EPOCH := by
   have small := epoch.toNat_lt
   exact UInt64.le_iff_toNat_le.mpr (by omega)
 
-/-- From Gloas, take a validator within its largest effective balance that cannot withdraw in full.
-
-The payload of the parent leaves it at least the smaller of its balance and its effective balance.
--/
+/-- From Gloas, the parent payload leaves a validator that cannot withdraw in full above a floor. -/
 private theorem parent_floor {f : Fork} {s parented t : BeaconState preset f}
+    -- The fork is Gloas or later, and `body` is a block body.
     {gloas : .glamsterdam ≤ f} {body : BeaconBlockBody preset f}
     -- The activation balance must be at most the largest effective balance of Electra.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- Each validator of `s` becomes withdrawable no earlier than it exits.
     (ordered : ExitsOrdered s)
+    -- The payload of the parent block, read from `body`, takes `s` to `parented`.
     (computed : processParentExecutionPayload config checks s gloas body = .ok parented)
+    -- Each validator of `parented` stays at its index in `t`, with its assigned epochs.
     (life : RegistryLifecycle parented t)
+    -- The registry holds `val` at the index of the validator `v`.
     {v : ValidatorIndex} {val : Validator} (found : s.validators.data[v.toNat]? = some val)
+    -- The epoch of `s` is before the withdrawable epoch of `val`.
     (later : getCurrentEpoch s < val.withdrawableEpoch)
+    -- The effective balance of `val` is at most its largest effective balance.
     (capped : val.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f val)
+    -- In `t`, the validator `v` exits after the epoch of `s`.
     (exiting : ∀ w, t.validators.data[v.toNat]? = some w → getCurrentEpoch s < w.exitEpoch) :
+    -- The registry of `parented` holds a record `wp` at the index of `v`.
     ∃ wp, parented.validators.data[v.toNat]? = some wp ∧
       -- Its record keeps its effective balance.
       wp.effectiveBalance = val.effectiveBalance ∧
@@ -860,6 +881,7 @@ private theorem parent_floor {f : Fork} {s parented t : BeaconState preset f}
       getCurrentEpoch s < wp.withdrawableEpoch ∧
       -- Its record stays within its own largest effective balance.
       wp.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f wp ∧
+      -- Its balance in `parented` is at least the lesser of its old balance and effective balance.
       min (actualBalanceAt ⟨f, s⟩ v.toNat) val.effectiveBalance.toNat ≤
         actualBalanceAt ⟨f, parented⟩ v.toNat := by
   have electra : .pectra ≤ f := Nat.le_trans (by decide) gloas
@@ -1002,10 +1024,7 @@ private theorem operations_floor_of_lt_electra {fork : Fork} {s t : BeaconState 
     computed
   exact (trans first last).2 inside unslashed
 
-/-- Take a validator that cannot withdraw in full.
-
-A block leaves it at least the smaller of its balance and its effective balance, less two amounts.
--/
+/-- A block leaves a validator that cannot withdraw in full above a floor, less two amounts. -/
 private theorem block_floor {f : Fork}
     {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
     {block : BeaconBlock preset f}
@@ -1013,22 +1032,30 @@ private theorem block_floor {f : Fork}
     (compounding : .glamsterdam ≤ f →
       preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The registry after the block must be within its limit.
-    (within : t.RegistryWithinLimit) (matched : BalancesMatch s) (ordered : ExitsOrdered s)
+    (within : t.RegistryWithinLimit)
+    -- The registry and the balances of `s` have one entry for each validator.
+    (matched : BalancesMatch s)
+    -- Each validator of `s` becomes withdrawable no earlier than it exits.
+    (ordered : ExitsOrdered s)
+    -- The block takes `s` to `t`.
     (computed : processBlock config checks engine s block = .ok t)
+    -- The registry holds `val` at the index of the validator `v`.
     {v : ValidatorIndex} {val : Validator} (found : s.validators.data[v.toNat]? = some val)
+    -- The epoch of `s` is before the withdrawable epoch of `val`.
     (later : getCurrentEpoch s < val.withdrawableEpoch)
     -- Its effective balance is within its largest.
     (capped : val.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f val)
-    -- It exits after the epoch.
+    -- In `t`, it exits after the epoch of `s`.
     (exiting : ∀ w, t.validators.data[v.toNat]? = some w → getCurrentEpoch s < w.exitEpoch)
-    -- It stays unslashed.
+    -- In `t`, it is not slashed.
     (unslashed : ∀ w, t.validators.data[v.toNat]? = some w → w.slashed = false) :
+    -- The lesser of the balance and the effective balance of `v` in `s` is at most a bound.
     min (actualBalanceAt ⟨f, s⟩ v.toNat) val.effectiveBalance.toNat ≤
+      -- The bound is the balance of `v` in `t`, plus two amounts.
       actualBalanceAt ⟨f, t⟩ v.toNat +
         -- From Altair, the first amount is its seats times the sync participant reward.
-        --
-        -- That reward is read after the block.
         (if altair : .altair ≤ f then syncSeats t altair v.toNat *
+          -- That reward is read after the block.
           ((syncParticipantReward t).toOption.getD 0).toNat else 0) +
         -- The second is what the queued partial withdrawals pay it.
         min (blockQueuePaid (config := config) (checks := checks) s block v)
@@ -1342,7 +1369,9 @@ private theorem getPendingPartialWithdrawals_loop_ledger {fork : Fork}
         rw [sums v, Finset.sum_range_succ']
         simp
 
+/-- The pass over the queue of partial withdrawals pays from its first entries. -/
 private theorem getPendingPartialWithdrawals_ledger {fork : Fork}
+    -- The fork of `state` is Electra or later, and `start` is a withdrawal index.
     {state : BeaconState preset fork} {electra : .pectra ≤ fork} {start : WithdrawalIndex}
     {prior partials : Array Withdrawal} {next : WithdrawalIndex} {count : ℕ}
     -- From Electra, the pass over the queue after the withdrawals `prior` pays `partials`.
@@ -1673,6 +1702,7 @@ private theorem block_partialLedger {fork : Fork} {s t : BeaconState preset fork
 
 /-- The read of the queue pays from its first entries. -/
 private theorem queueRead_ledger {fork : Fork} {state : BeaconState preset fork}
+    -- The fork of `state` is Electra or later.
     {electra : .pectra ≤ fork} {partials : Array Withdrawal} {count : ℕ}
     -- From Electra, the read of the queue pays `partials` and reads `count` entries.
     (computed : queueRead state electra = .ok (partials, count)) :
@@ -1735,26 +1765,33 @@ private def runQueuePaid {x : ForkedBeaconState preset} :
   | _, .nil, _ => 0
   | _, .snoc pre step, v => runQueuePaid pre v + stepQueuePaid step v
 
-/-- Inside one epoch from Electra, take a run.
-
-The queue of its last state is the queue of its first state, less a prefix. -/
+/-- Inside one epoch from Electra, the queue at the end of a run is a ledger less a prefix. -/
 private theorem run_partialLedger {x y : ForkedBeaconState preset}
+    -- The run `tail` goes from `x` to `y`.
     (tail : Run config checks x y)
-    (same : getCurrentEpoch y.state = getCurrentEpoch x.state) (electra : .pectra ≤ x.fork) :
+    -- The run stays in the epoch of `x`.
+    (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
+    -- The state `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork) :
+    -- The rest holds whenever `y` is at Electra or later.
     ∀ electra' : .pectra ≤ y.fork,
+    -- Some entries `appended`, a count `consumed` and payments `paid` per position exist.
     ∃ (appended : List PendingPartialWithdrawal) (consumed : ℕ) (paid : ℕ → ℕ),
+      -- The ledger is the queue of `x`, then the appended entries.
       let ledger := (x.state.pendingPartialWithdrawals electra).data.toList ++ appended
+      -- The run consumes at most the length of the ledger.
       consumed ≤ ledger.length ∧
+      -- The queue of `y` is the ledger less its first `consumed` entries.
       (y.state.pendingPartialWithdrawals electra').data.toList = ledger.drop consumed ∧
-      -- Entries that are not yet withdrawable may be appended to it.
+      -- Each appended entry is not yet withdrawable in the epoch of `x`.
       (∀ a ∈ appended, getCurrentEpoch x.state < a.withdrawableEpoch) ∧
       -- The run pays each validator only from the consumed prefix.
       (∀ j, consumed ≤ j → paid j = 0) ∧
-      -- The run pays at most the amount of each entry.
-      --
-      -- It pays only from entries withdrawable by the epoch.
+      -- Each consumed position holds an entry, and the run pays at most its amount.
       (∀ j < consumed, ∃ w, ledger[j]? = some w ∧ paid j ≤ w.amount.toNat ∧
+        -- The run pays an entry something only if it is withdrawable at or before the epoch of `x`.
         (0 < paid j → w.withdrawableEpoch ≤ getCurrentEpoch x.state)) ∧
+      -- Each validator gets what the run pays its entries among those consumed.
       ∀ v, runQueuePaid tail v = ∑ j ∈ (Finset.range consumed).filter
         (fun j => ledger[j]?.map (·.validatorIndex) = some v), paid j := by
   refine Run.induction_of_same_epoch
@@ -1879,10 +1916,12 @@ private theorem run_partialLedger {x y : ForkedBeaconState preset}
 
 /-- Inside one epoch from Electra, a run pays a validator from the queue at most its entries. -/
 private theorem runQueuePaid_le {x y : ForkedBeaconState preset}
-    -- A run from `x` to `y`.
+    -- The run `tail` goes from `x` to `y`.
     (tail : Run config checks x y)
-    -- The run stays in the epoch of `x`, and `x` is at Electra or later.
-    (same : getCurrentEpoch y.state = getCurrentEpoch x.state) (electra : .pectra ≤ x.fork)
+    -- The run stays in the epoch of `x`.
+    (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
+    -- The state `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork)
     -- The state `y` is at Electra or later, and `v` is a validator index.
     (electra' : .pectra ≤ y.fork) (v : ValidatorIndex) :
     -- The queue pays `v` along the run at most a sum over the first queue of the run.
@@ -2018,33 +2057,42 @@ private theorem owed_card {x y : ForkedBeaconState preset} (run : Run config che
 
 /-! ## The floor of a balance over the blocks of one epoch -/
 
-/-- Take a run inside one epoch, to a registry within its limit.
-
-Each of its blocks keeps the floor of a validator with a sync amount `S`.
-
-Then the balance falls below the smaller of its start and a reference by at most a sum. -/
+/-- Inside one epoch, a run lowers a balance below a floor by at most a sum. -/
 private theorem run_floor {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    -- The registry of `y` is within its limit.
     (within : y.state.RegistryWithinLimit)
+    -- The run stays in the epoch of `x`.
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
+    -- The validator index is `v`, the reference is `EB` and the sync amount is `S`.
     {v : ValidatorIndex} {EB S : ℕ}
+    -- In `y`, the validator `v` is not slashed.
     (unslashed : ∀ w, y.state.validators.data[v.toNat]? = some w → w.slashed = false)
+    -- Assume each block of the run keeps the floor of `v`, with the sync amount `S`.
     (step : ∀ {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
       {signed : SignedBeaconBlock preset f},
+      -- The block `signed` takes `s` to `t`.
       applySignedBlock config checks engine s signed true = .ok t →
+      -- Runs reach `s` and `t` from `x`, and the registry of `t` is within its limit.
       Run config checks x ⟨f, s⟩ → Run config checks x ⟨f, t⟩ → t.RegistryWithinLimit →
+      -- The state `s` is in the epoch of `x`.
       getCurrentEpoch s = getCurrentEpoch x.state →
+      -- In `t`, the validator `v` is not slashed.
       (∀ w, t.validators.data[v.toNat]? = some w → w.slashed = false) →
+      -- The lesser of its balance in `s` and `EB` is at most its balance in `t`, plus `S`.
       min (actualBalanceAt ⟨f, s⟩ v.toNat) EB ≤ actualBalanceAt ⟨f, t⟩ v.toNat + S +
+        -- The bound also adds the queued payments of the block, up to a cap.
         min (blockQueuePaid (config := config) (checks := checks) s signed.message v)
+          -- The cap is `EB` above the activation balance.
           (EB - preset.MIN_ACTIVATION_BALANCE.toNat)) :
-    -- The sum adds those sync amounts and the queued payments.
+    -- The lesser of the balance of `v` in `x` and `EB` is at most its balance in `y` plus a sum.
     ∃ extra : ℕ, min (actualBalanceAt x v.toNat) EB ≤
+        -- The sum adds `S` for each block and an amount `extra` of queued payments.
         actualBalanceAt y v.toNat + tail.blockCount * S + extra ∧
+      -- The amount `extra` is at most what the queue pays `v` along the run.
       extra ≤ runQueuePaid tail v ∧
-      -- With one block, the queued payments count only up to a cap.
-      --
-      -- That cap is the reference above the activation balance.
+      -- With at most one block, the queued payments count only up to a cap.
       (tail.blockCount ≤ 1 →
+        -- That cap is the reference `EB` above the activation balance.
         extra ≤ min (runQueuePaid tail v) (EB - preset.MIN_ACTIVATION_BALANCE.toNat)) := by
   refine Run.induction_of_same_epoch
     (motive := fun w r => w.state.RegistryWithinLimit →
@@ -2180,8 +2228,10 @@ private theorem runQueuePaid_of_lt_electra {x y : ForkedBeaconState preset}
 
 /-- Before Altair, the rewards pass lowers a balance by at most three base rewards and a charge. -/
 private theorem rewards_fall_of_lt_altair {f : Fork} {s after : BeaconState preset f}
-    -- The fork is before Altair, and the registry of `s` is within its limit.
-    (before : f < .altair) (within : s.RegistryWithinLimit)
+    -- The fork is before Altair.
+    (before : f < .altair)
+    -- The registry of `s` is within its limit.
+    (within : s.RegistryWithinLimit)
     -- The rewards pass takes `s` to `after`.
     (computed : processRewardsAndPenalties config s = .ok after)
     -- A position `j` of the registry.
@@ -2295,107 +2345,140 @@ private theorem fall_credit_arith {EB after gRewarded gTrue gSub gLow c credit q
 
 /-! ## The fall of a voter -/
 
-/-- The fall of the effective balance of a voter that is never slashed, over the end of an epoch.
-
-Such a voter falls by at most a computed bound, plus a term when it was credited more. -/
+/-- The fall of the effective balance of a voter that is never slashed, over the end of an epoch. -/
 theorem effectiveFall_le
-    -- The epoch starts at `R`, right after its epoch transition.
-    --
-    -- A boundary run of at most one block leads to `T`, the block state of the target.
-    --
-    -- One branch leads from `T` to the call's state `P`, inside the epoch.
-    --
-    -- Another branch leads from `T` to `y` in the next epoch.
+    -- The runs below pass through the states `g`, `R`, `T`, `P` and `y`.
     {g R T P y : ForkedBeaconState preset}
-    (genesis : Genesis (config := config) (checks := checks) g) (history : Run config checks g R)
-    (boundary : Run config checks R T) (tailP : Run config checks T P)
-    (tailS : Run config checks T y) (caps : CapOrder preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run reaches `R` from `g`, and the epoch starts at `R`, right after its epoch transition.
+    (history : Run config checks g R)
+    -- A boundary run leads from `R` to `T`, the block state of the target.
+    (boundary : Run config checks R T)
+    -- One branch leads from `T` to the call's state `P`.
+    (tailP : Run config checks T P)
+    -- Another branch leads from `T` to `y`.
+    (tailS : Run config checks T y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The increment is positive and at most the upward band.
     (bands : preset.IncrementWithinUpwardBand)
+    -- The withdrawability delay is at least one epoch.
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The hysteresis holds at `R`.
-    --
+    (hysteresis : Hysteresis R.state)
     -- The registry at `y` is within its limit.
-    (hysteresis : Hysteresis R.state) (within : y.state.RegistryWithinLimit)
+    (within : y.state.RegistryWithinLimit)
+    -- The state `T` is in the epoch of `R`.
     (boundaryEpoch : getCurrentEpoch T.state = getCurrentEpoch R.state)
+    -- The state `P` is in the epoch of `R`, so the call is inside the epoch.
     (callEpoch : getCurrentEpoch P.state = getCurrentEpoch R.state)
+    -- The state `y` is in the epoch after that of `R`.
     (next : (getCurrentEpoch y.state).toNat = (getCurrentEpoch R.state).toNat + 1)
-    (single : boundary.blockCount ≤ 1) {m n : ℕ} (counted : boundary.blockCount + m ≤ n)
+    -- The boundary run has at most one block.
+    (single : boundary.blockCount ≤ 1)
+    -- The block count of the boundary run plus `m` is at most `n`.
+    {m n : ℕ} (counted : boundary.blockCount + m ≤ n)
+    -- The function `credit` gives each validator a credit.
     (credit : ValidatorIndex → ℕ) :
     -- Every read is at `P`, except the queue of partial withdrawals, which is read at `T`.
     let state := P.state
+    -- The epoch is the current epoch of `P`.
     let epoch := getCurrentEpoch state
+    -- The increment is `EFFECTIVE_BALANCE_INCREMENT`.
     let inc := preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+    -- An epoch has `SLOTS_PER_EPOCH` slots.
     let slots := preset.SLOTS_PER_EPOCH.toNat
+    -- The fork parameters are those of the fork of `P`.
     let p := parameters preset P.fork
+    -- A position of the registry may hold a validator.
     let validator (i : ℕ) := state.validators.data[i]?
+    -- The effective balance at a position is that of its validator, or zero past the registry.
     let effective (i : ℕ) := balanceAt state i
+    -- The balance at a position is its entry of the balances, or zero past them.
     let actual (i : ℕ) := ((state.balances.data[i]?).map (·.toNat)).getD 0
+    -- A position is current when its validator is active in the epoch.
     let current (i : ℕ) := isActiveAt state epoch i
+    -- The total active balance is read at `P`, or is zero if its read fails.
     let totalGwei := (getTotalActiveBalance state).toOption.getD 0
+    -- The base reward at a position is read at `P`, or is zero if its read fails.
     let base (i : ℕ) := ((getBaseReward state totalGwei (UInt64.ofNat i)).toOption.getD 0).toNat
+    -- From Altair, the seat reward is the sync participant reward, or zero if its read fails.
     let seatReward := if .altair ≤ P.fork then ((syncParticipantReward state).toOption.getD 0).toNat
+      -- Before Altair, the seat reward is zero.
       else 0
+    -- From Altair, the seats at a position count its key in the current sync committee.
     let seats (i : ℕ) := if altair : .altair ≤ P.fork then
         ((state.currentSyncCommittee altair).value.pubkeys.toList.filter fun key =>
           (validator i).any (·.pubkey == key)).length
+      -- Before Altair, a position has no seats.
       else 0
+    -- The sync amount at a position is its seats times the participant reward.
     let sync (i : ℕ) := seats i * seatReward
+    -- From Altair, the score at a position is its inactivity score, or zero; before, it is zero.
     let score (i : ℕ) := if altair : .altair ≤ P.fork then
         (((state.inactivityScores altair).data[i]?).map (·.toNat)).getD 0 else 0
+    -- The finality delay is read at `P`, or is zero if its read fails.
     let delay := ((getFinalityDelay state).toOption.getD 0).toNat
+    -- The inactivity penalty at a position follows its score from Altair, or a leak before.
     let inactivity (i : ℕ) := if .altair ≤ P.fork then
         effective i * (score i + config.INACTIVITY_SCORE_BIAS.toNat) /
           (config.INACTIVITY_SCORE_BIAS.toNat * p.INACTIVITY_PENALTY_QUOTIENT.toNat)
       else if preset.MIN_EPOCHS_TO_INACTIVITY_PENALTY.toNat < delay then
         4 * base i + effective i * delay / p.INACTIVITY_PENALTY_QUOTIENT.toNat
       else 0
+    -- A position's penalty adds base rewards, the inactivity penalty and a sync amount per slot.
     let penalty (i : ℕ) :=
       (if .altair ≤ P.fork then base i else 3 * base i) + inactivity i + slots * sync i
+    -- The sync penalties at a position are `n` sync amounts.
     let syncP (i : ℕ) := n * sync i
+    -- From Electra, a position's partials sum its amounts queued at `T` due at or before the epoch.
     let partials (i : ℕ) := if electra : .pectra ≤ T.fork then
         (((T.state.pendingPartialWithdrawals electra).data.toList.filter fun w =>
           w.validatorIndex.toNat = i ∧ w.withdrawableEpoch ≤ epoch).map (·.amount.toNat)).sum
+      -- Before Electra, the partials are zero.
       else 0
     -- The update of an effective balance lowers it only when it crosses the downward band.
-    --
-    -- That update reads the balance after the rewards pass.
     let fall (i : ℕ) :=
-      -- From the call's state to that pass, the balance falls by at most the sum of three amounts.
-      --
-      -- The first two are the sync penalties and the queued partial withdrawals that are due.
-      --
-      -- The third is the penalties of that pass.
-      --
-      -- The withdrawal sweep pays only the excess above the largest effective balance.
-      --
-      -- So the bound reads the smaller of the balance and the effective balance.
-      let low := min (actual i - syncP i) (effective i) - (partials i + penalty i)
+      -- From the call's state to the rewards pass, the balance falls by at most three amounts.
+      let low :=
+        -- The first amount is the sync penalties, taken from the balance.
+        min (actual i - syncP i)
+          -- The sweep pays only above the largest effective balance, so the smaller one counts.
+          (effective i) -
+          -- The others are the queued partial withdrawals that are due, and the pass penalties.
+          (partials i + penalty i)
+      -- That update reads the balance after the rewards pass.
       if effective i ≤ low + preset.downwardBand then 0 else effective i - (low - low % inc)
+    -- From Electra, the cap is what one sweep can pay below the largest effective balance.
     let maskCap := if .pectra ≤ P.fork then
+        -- It counts `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` partial withdrawals of the sweep.
         preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat *
+          -- Each counts `MAX_EFFECTIVE_BALANCE_ELECTRA` less `MIN_ACTIVATION_BALANCE`.
           (preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat - preset.MIN_ACTIVATION_BALANCE.toNat)
+      -- Before Electra, the cap is zero.
       else 0
+    -- Assume each balance at `P` is at most that at `T`, plus `m` sync amounts and its credit.
     (∀ v : ValidatorIndex,
       actualBalanceAt P v.toNat ≤ actualBalanceAt T v.toNat + m * sync v.toNat + credit v) →
     -- A queued amount is what the boundary block's queued payments took from a voter.
-    --
-    -- It is capped at its effective balance above the activation balance.
     ∃ (below : ValidatorIndex → ℕ) (owed : Finset ValidatorIndex),
+      -- Each queued amount is zero outside the set `owed`.
+      (∀ v, v ∉ owed → below v = 0) ∧
       -- Those amounts add up to at most what one sweep can pay below the largest effective balance.
-      (∀ v, v ∉ owed → below v = 0) ∧ ∑ v ∈ owed, below v ≤ maskCap ∧
+      ∑ v ∈ owed, below v ≤ maskCap ∧
+      -- The rest holds for each voter `v` that is active in the epoch.
       ∀ v : ValidatorIndex, current v.toNat = true →
+        -- It is not slashed at `y`, or has no record there.
         ((y.state.validators.data[v.toNat]?).map (·.slashed)).getD false = false →
-        -- Take a voter whose balance on the branch of `P` rose by at most its sync rewards.
-        --
-        -- That voter falls by at most the computed fall.
+        -- Its effective balance falls by at most the computed fall plus a term.
         effective v.toNat - effectiveAt y v.toNat ≤ fall v.toNat +
-          -- Take a voter credited more on that branch.
-          --
-          -- It falls by at most one increment, two downward bands, its sync amount and a term.
-          --
-          -- That term is the smaller of its credit and a queued amount.
+          -- A voter whose balance on the branch of `P` rose by at most its sync rewards adds 0.
           (if credit v = 0 then 0
-           else inc + 2 * preset.downwardBand + syncP v.toNat + min (credit v) (below v)) := by
+           -- A voter credited more adds one increment, two downward bands and its sync penalties.
+           else inc + 2 * preset.downwardBand + syncP v.toNat +
+             -- It also adds the smaller of its credit and its queued amount.
+             min (credit v) (below v)) := by
   intro state epoch inc slots p validator effective actual current totalGwei
     base seatReward seats sync score delay inactivity penalty syncP partials fall
     maskCap creditBound
@@ -2446,6 +2529,7 @@ theorem effectiveFall_le
     totalAt (boundary.append tailP) callEpoch
   -- The validators that the boundary block pays from the queue.
   obtain ⟨⟨owed, owedCard, covers⟩, -⟩ := owed_card boundary boundaryEpoch single
+  -- Each queued amount is capped at its effective balance above the activation balance.
   refine ⟨fun v => min (runQueuePaid boundary v)
     (effective v.toNat - preset.MIN_ACTIVATION_BALANCE.toNat), owed, ?_, ?_, ?_⟩
   · intro v absent

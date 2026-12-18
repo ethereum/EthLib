@@ -159,7 +159,9 @@ theorem exists_exitEpoch_eq_of_mem_sdiff_active (within : state.RegistryWithinLi
 theorem mem_participating_sdiff_active_iff
     -- The registry is within the limit of the preset.
     (within : state.RegistryWithinLimit)
-    {altair : .altair ≤ fork} {flagIndex : UInt64} {indices : List ValidatorIndex}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    {flagIndex : UInt64} {indices : List ValidatorIndex}
     {index : ValidatorIndex}
     -- From Altair, the unslashed participants with the flag in the previous epoch are `indices`.
     (listed : getUnslashedParticipatingIndices state altair flagIndex
@@ -189,7 +191,9 @@ theorem mem_participating_sdiff_active_iff
 theorem getTotalBalance_le_active_add_exiting
     -- The registry is within the limit of the preset.
     (within : state.RegistryWithinLimit)
-    {altair : .altair ≤ fork} {flagIndex : UInt64} {indices : List ValidatorIndex}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    {flagIndex : UInt64} {indices : List ValidatorIndex}
     {participating total : Gwei}
     -- From Altair, the unslashed participants with the flag in the previous epoch are `indices`.
     (listed : getUnslashedParticipatingIndices state altair flagIndex
@@ -218,24 +222,29 @@ theorem getTotalBalance_le_active_add_exiting
     rw [mem_participating_sdiff_active_iff within listed, Finset.mem_filter, List.mem_toFinset]
   rwa [exiting] at bound
 
-/-- A passing test of justification bounds the stake of a target set by the stake of a vote set.
-
-The test divides by the active stake of the current epoch, so the bound adds a term. -/
+/-- A passing test of justification bounds the stake of a target set by the stake of a vote set. -/
 private theorem stake_le_of_justificationTest {attesting : List ValidatorIndex}
     {total balance threshold weight : Gwei} {target voters : Finset ValidatorIndex}
+    -- The total active balance of the current epoch, which the test divides by, is `total`.
     (totalOk : getTotalActiveBalance state = .ok total)
+    -- The total balance of the attesters `attesting` is `balance`.
     (balanceOk : getTotalBalance state attesting = .ok balance)
+    -- The threshold is twice `total`, with no overflow.
     (thresholdOk : mulChecked total 2 = .ok threshold)
-    (weightOk : mulChecked balance 3 = .ok weight) (passed : threshold ≤ weight)
+    -- The weight is three times `balance`, with no overflow.
+    (weightOk : mulChecked balance 3 = .ok weight)
+    -- The test passes: the threshold is at most the weight.
+    (passed : threshold ≤ weight)
     -- The active stake must be more than one and a half increments.
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
     -- The attesters must lie in the vote set.
     (subset : attesting.toFinset ⊆ voters) :
+    -- Twice the stake of `target` is at most three times the stake of `voters`, plus a term.
     2 * stake (fun index => balanceAt state index.toNat) target ≤
       3 * stake (fun index => balanceAt state index.toNat) voters +
-        -- The term: twice the stake of the target set outside the active set of the current epoch.
+        -- The term is twice the stake of the target outside the active set of the current epoch.
         2 * stake (fun index => balanceAt state index.toNat)
           (target \ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) := by
   have test := (justificationTest_iff_stake (getTotalActiveBalance_ok totalOk) balanceOk
@@ -245,24 +254,27 @@ private theorem stake_le_of_justificationTest {attesting : List ValidatorIndex}
     (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset target
   omega
 
-/-- From Altair, each attester that justification counts for an epoch cast a vote of the set.
-
-That vote is for the link of the epoch.
-
-Justification must run, so the current epoch must be past the first two. -/
-theorem TargetFlagsVoted.attester (altair : .altair ≤ fork)
+/-- From Altair, each attester that justification counts for an epoch cast a vote of the set. -/
+theorem TargetFlagsVoted.attester
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- From Altair each target flag must come from a vote of `attested` for the link of its epoch.
     (holds : TargetFlagsVoted attested state)
-    (late : ¬getCurrentEpoch state ≤ GENESIS_EPOCH + 1) (current : Bool)
+    -- Justification must run, so the current epoch must be past the first two.
+    (late : ¬getCurrentEpoch state ≤ GENESIS_EPOCH + 1)
+    -- The epoch is the current one when `current` holds, and the previous one otherwise.
+    (current : Bool)
     {indices : List ValidatorIndex}
-    -- The epoch is the current one when asked, and the previous one otherwise.
-    --
     -- The attesters are the unslashed validators with the timely target flag for that epoch.
     (counted : getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
       (if current then getCurrentEpoch state else getPreviousEpoch state) = .ok indices)
-    {index : ValidatorIndex} (member : index ∈ indices) :
-    -- Each of them is active in that epoch.
+    {index : ValidatorIndex}
+    -- The validator `index` is one of those attesters.
+    (member : index ∈ indices) :
+    -- It is active in that epoch.
     index ∈ getActiveValidatorIndices state
         (if current then getCurrentEpoch state else getPreviousEpoch state) ∧
+      -- It cast a vote of `attested` for the link of that epoch.
       ∃ vote, LinkVote state current index.toNat vote ∧ vote ∈ attested := by
   -- After the first two epochs, the previous epoch is not the current one.
   have distinct : getPreviousEpoch state ≠ getCurrentEpoch state := by
@@ -278,38 +290,45 @@ theorem TargetFlagsVoted.attester (altair : .altair ≤ fork)
     · simpa [recentParticipation, distinct] using read
     · simpa [recentParticipation] using read
 
-/-- A passing test of justification for an epoch gives the stake bound of its link, with churn.
-
-The epoch is the current one when asked, and the previous one otherwise.
-
-The active stake of the current epoch must be more than one and a half increments. -/
-theorem linkWithChurn_of_test (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
+/-- A passing test of justification for an epoch gives the stake bound of its link, with churn. -/
+theorem linkWithChurn_of_test
+    -- The active stake of the current epoch must be more than one and a half increments.
+    (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
+    -- The map `block` sends each root to a block of the model; `votes` is a set of model votes.
     (block : Root → β) {votes : Set (Vote ValidatorIndex β)}
     -- The votes of the model must hold those of the data the state signs, with blocks for roots.
     (contains : ffgVotes block attested ⊆ votes)
-    {current : Bool} {attesting : List ValidatorIndex} {total balance threshold weight : Gwei}
-    {root : Root} (totalOk : getTotalActiveBalance state = .ok total)
+    -- The epoch is the current one when `current` holds, and the previous one otherwise.
+    {current : Bool}
+    {attesting : List ValidatorIndex} {total balance threshold weight : Gwei} {root : Root}
+    -- The total active balance is `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
     -- The target balance is the total balance of a list of attesters.
     (balanceOk : getTotalBalance state attesting = .ok balance)
-    -- The test passes when twice the total active balance is at most three times that balance.
+    -- The threshold is twice `total`, with no overflow.
     (thresholdOk : mulChecked total 2 = .ok threshold)
-    (weightOk : mulChecked balance 3 = .ok weight) (passed : threshold ≤ weight)
+    -- The weight is three times `balance`, with no overflow.
+    (weightOk : mulChecked balance 3 = .ok weight)
+    -- The test passes: the threshold is at most the weight.
+    (passed : threshold ≤ weight)
+    -- The block root that the state records for the first slot of that epoch is `root`.
     (rootOk : getBlockRoot state
       (if current then getCurrentEpoch state else getPreviousEpoch state) = .ok root)
-    -- Each attester must be active in that epoch, and have cast a vote of the set for its link.
+    -- Each attester must be active in that epoch.
     (counted : ∀ index ∈ attesting,
       index ∈ getActiveValidatorIndices state
           (if current then getCurrentEpoch state else getPreviousEpoch state) ∧
+        -- Each attester must also have cast a vote of `attested` for the link of that epoch.
         ∃ vote, LinkVote state current index.toNat vote ∧ vote ∈ attested) :
-    -- The link goes from the justified checkpoint of the epoch to the checkpoint of the epoch.
-    --
-    -- The root of that checkpoint is the block root that the state records for its first slot.
+    -- For the link of that epoch, `votes` meet the supermajority stake bound, up to churn.
     LinkWithChurn state votes
       (if current then getCurrentEpoch state else getPreviousEpoch state)
+      -- The link goes from the justified checkpoint that the state holds for that epoch.
       ((if current then state.currentJustifiedCheckpoint
         else state.previousJustifiedCheckpoint).toFfg block)
+      -- The link goes to the checkpoint of that epoch and `root`.
       (Checkpoint.toFfg block
         ⟨if current then getCurrentEpoch state else getPreviousEpoch state, root⟩) := by
   unfold LinkWithChurn
@@ -324,7 +343,7 @@ private theorem linkWithChurn_of_weigh
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- A map `block` from roots to blocks of the model, and a set `votes` of votes of the model.
+    -- The map `block` sends each root to a block of the model; `votes` is a set of model votes.
     (block : Root → β) {votes : Set (Vote ValidatorIndex β)}
     -- The votes of the model that `attested` casts are in `votes`.
     (contains : ffgVotes block attested ⊆ votes)
@@ -352,7 +371,7 @@ private theorem linkWithChurn_of_weigh
     -- The block root of the chosen epoch is `root`.
     (rootOk : getBlockRoot state
       (if recent then getCurrentEpoch state else getPreviousEpoch state) = .ok root) :
-    -- The votes make a link, up to churn, at the chosen epoch.
+    -- For the link of the chosen epoch, `votes` meet the supermajority stake bound, up to churn.
     LinkWithChurn state votes
       (if recent then getCurrentEpoch state else getPreviousEpoch state)
       -- The link goes from the justified checkpoint that the state holds for that epoch.
@@ -369,47 +388,48 @@ private theorem linkWithChurn_of_weigh
   exact linkWithChurn_of_test large block contains totalOk balanceOk thresholdOk weightOk passed
     rootOk (counted recent)
 
-/-- Justification changes nothing, or weighs target balances that bound the links of passing tests.
-
-From Altair each target flag must come from a vote of a set for the link of its epoch.
-
-Before Altair each pending attestation of the two epochs must be a vote of the set for its link.
--/
+/-- Justification changes nothing, or weighs balances that bound the links of passing tests. -/
 theorem processJustificationAndFinalization_weighed
+    -- From Altair each target flag must come from a vote of `attested` for the link of its epoch.
     (flagsVoted : TargetFlagsVoted attested state)
+    -- Before Altair each recent pending attestation must be a vote of `attested` for its link.
     (pendingVoted : PendingVoted attested state)
     -- The active stake of the current epoch must be more than one and a half increments.
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
+    -- The map `block` sends each root to a block of the model; `votes` is a set of model votes.
     (block : Root → β) {votes : Set (Vote ValidatorIndex β)}
     -- The votes of the model must hold those of the data the state signs, with blocks for roots.
     (contains : ffgVotes block attested ⊆ votes)
+    -- Justification and finalization succeed on `state` with the state `after`.
     (computed : processJustificationAndFinalization state = .ok after) :
     -- In the first two epochs the step leaves the state as it is.
     (getCurrentEpoch state ≤ GENESIS_EPOCH + 1 ∧ after = state) ∨
-      -- Otherwise it weighs the total active balance and two target balances.
+      -- Otherwise the current epoch is past the first two, with a total and two target balances.
       GENESIS_EPOCH + 1 < getCurrentEpoch state ∧ ∃ total previousBalance currentBalance : Gwei,
+        -- The total active balance is `total`.
         getTotalActiveBalance state = .ok total ∧
+        -- The step weighs `total` and the two target balances, and returns `after`.
         weighJustificationAndFinalization state total previousBalance currentBalance = .ok after ∧
           -- Each recent epoch whose test passes then gives the stake bound of its link, with churn.
-          --
-          -- A test passes when twice the total balance is at most three times the target balance.
           ∀ (recent : Bool) (threshold weight : Gwei) (root : Root),
+            -- The threshold is twice `total`, with no overflow.
             mulChecked total 2 = .ok threshold →
+            -- The weight is three times the target balance of that epoch, with no overflow.
             mulChecked (if recent then currentBalance else previousBalance) 3 = .ok weight →
+            -- The test passes: the threshold is at most the weight.
             threshold ≤ weight →
+            -- The block root that the state records for the first slot of that epoch is `root`.
             getBlockRoot state
                 (if recent then getCurrentEpoch state else getPreviousEpoch state) = .ok root →
-              -- The source of the link is the justified checkpoint of the epoch.
-              --
-              -- Its target is the checkpoint of the epoch.
-              --
-              -- Its root is the one that the state records for the first slot of the epoch.
+              -- For the link of that epoch, `votes` meet the supermajority bound, up to churn.
               LinkWithChurn state votes
                 (if recent then getCurrentEpoch state else getPreviousEpoch state)
+                -- The source of the link is the justified checkpoint of the epoch.
                 ((if recent then state.currentJustifiedCheckpoint
                   else state.previousJustifiedCheckpoint).toFfg block)
+                -- Its target is the checkpoint of the epoch and `root`.
                 (Checkpoint.toFfg block
                   ⟨if recent then getCurrentEpoch state else getPreviousEpoch state, root⟩) := by
   rcases processJustificationAndFinalization_reads computed with early | ⟨late, previous, current,
@@ -436,58 +456,46 @@ theorem processJustificationAndFinalization_weighed
       pendingVoted early recent pendingOk indicesOk member
     exact ⟨active, (index, data), link, signed⟩
 
-/-- Justification in the beacon chain gives the stake bound of a supermajority link of Casper FFG.
-
-From Altair each target flag must come from a vote of a set for the link of its epoch.
-
-Before Altair each pending attestation of the two epochs must be a vote of the set for its link.
-
-When both epochs pass, this says nothing of the previous one. -/
+/-- Justification gives the stake bound of a supermajority link of Casper FFG, with churn. -/
 theorem processJustificationAndFinalization_linkWithChurn
+    -- From Altair each target flag must come from a vote of `attested` for the link of its epoch.
     (flagsVoted : TargetFlagsVoted attested state)
+    -- Before Altair each recent pending attestation must be a vote of `attested` for its link.
     (pendingVoted : PendingVoted attested state)
     -- The active stake of the current epoch must be more than one and a half increments.
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
+    -- The map `block` sends each root to a block of the model; `votes` is a set of model votes.
     (block : Root → β) {votes : Set (Vote ValidatorIndex β)}
     -- The votes of the model must hold those of the data the state signs, with blocks for roots.
-    --
-    -- The meaningful set holds the votes that the attestations of applied blocks cast.
-    --
-    -- A block accepts an attestation only when the signature checks accept its aggregate signature.
-    --
-    -- Reading such a vote as signed by its validator assumes BLS checks and unforgeable aggregates.
-    (contains : ffgVotes block attested ⊆ votes)
+    (contains :
+      -- The meaningful `attested` holds the votes of applied blocks, whose signature checks passed.
+      ffgVotes block attested ⊆
+        -- They lie in `votes`, read as signed, which assumes BLS checks and unforgeable aggregates.
+        votes)
+    -- Justification and finalization succeed on `state` with the state `after`.
     (computed : processJustificationAndFinalization state = .ok after) :
     -- Then the step keeps the current justified checkpoint.
     after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint ∨
       -- Or it replaces it by the checkpoint of the previous or current epoch, whose test passes.
-      --
-      -- Take then the active set of that epoch as the validator set of the target.
       ∃ current : Bool,
+        -- Its epoch is the current one if `current`, else the previous; the other gets no claim.
         after.currentJustifiedCheckpoint.epoch =
             (if current then getCurrentEpoch state else getPreviousEpoch state) ∧
+          -- Its root is the block root that the state records for the first slot of that epoch.
           getBlockRoot state after.currentJustifiedCheckpoint.epoch =
             .ok after.currentJustifiedCheckpoint.root ∧
-          -- The source is the justified checkpoint of that epoch.
-          --
-          -- The target is the new checkpoint.
-          --
-          -- Twice the target set's stake is at most three times that of the voters of the link.
-          --
-          -- A term of churn adds twice the stake of the target set outside the current active set.
-          --
-          -- Each validator weighs its effective balance in the state before the step.
-          --
-          -- The step drops slashed attesters.
-          --
-          -- So the attesters it counts are a subset of the voters of the model.
+          -- Twice the target stake is at most three times its voters' stake, plus a churn term.
           LinkWithChurn state votes
+            -- The target set is the active set of that epoch, weighed in the state before the step.
             (if current then getCurrentEpoch state else getPreviousEpoch state)
+            -- The source is the justified checkpoint of that epoch.
             ((if current then state.currentJustifiedCheckpoint
               else state.previousJustifiedCheckpoint).toFfg block)
+            -- The target is the new checkpoint.
             (after.currentJustifiedCheckpoint.toFfg block) := by
+  -- The step drops slashed attesters, so the attesters it counts are voters of the model.
   rcases processJustificationAndFinalization_weighed (votes := votes) flagsVoted pendingVoted
     large block contains computed with ⟨-, same⟩ | ⟨-, _, _, _, -, weighed, link⟩
   · exact .inl (same ▸ rfl)
@@ -536,23 +544,27 @@ theorem TargetFlagsVoted.earlier {votes : Set (ValidatorIndex × AttestationData
     obtain ⟨epoch, slot, source, -⟩ := pending before current attestation member
     exact ⟨epoch, slot, source, fun _ _ _ _ => show _ ≤ _ from epoch ▸ recent current⟩
 
-/-- Each attester that justification counts for a recent epoch is a quorum voter with a vote.
-
-It is active in that epoch, the current or the previous one, and not slashed.
-
-Justification must run, so the current epoch must be past the first two. -/
+/-- Each attester that justification counts for a recent epoch is a quorum voter with a vote. -/
 private theorem counted_quorumVoter {attested : Set (ValidatorIndex × AttestationData)}
     {state : BeaconState preset fork}
-    (flagsVoted : TargetFlagsVoted attested state) (pendingVoted : PendingVoted attested state)
-    (late : GENESIS_EPOCH + 1 < getCurrentEpoch state) (current : Bool)
+    -- From Altair each target flag must come from a vote of `attested` for the link of its epoch.
+    (flagsVoted : TargetFlagsVoted attested state)
+    -- Before Altair each recent pending attestation must be a vote of `attested` for its link.
+    (pendingVoted : PendingVoted attested state)
+    -- Justification must run, so the current epoch must be past the first two.
+    (late : GENESIS_EPOCH + 1 < getCurrentEpoch state)
+    -- The epoch is the current one when `current` holds, and the previous one otherwise.
+    (current : Bool)
     {indices : List ValidatorIndex}
+    -- The attesters that justification counts for the target of that epoch are `indices`.
     (counted : targetIndices state
       (if current then getCurrentEpoch state else getPreviousEpoch state) = .ok indices)
-    {index : ValidatorIndex} (member : index ∈ indices) :
+    {index : ValidatorIndex}
+    -- The validator `index` is one of those attesters.
+    (member : index ∈ indices) :
+    -- It is a quorum voter: active in the current or the previous epoch, and not slashed.
     index ∈ quorumVoters state ∧
-      -- It cast a vote of the set for the link of that epoch.
-      --
-      -- From Altair the target flags give the vote, and before Altair the pending attestations do.
+      -- It cast a vote of `attested` for the link of that epoch.
       ∃ vote ∈ attested, LinkVote state current index.toNat vote := by
   -- An active validator of a recent epoch that is not slashed is a quorum voter.
   have voter : index ∈ getActiveValidatorIndices state
@@ -566,6 +578,7 @@ private theorem counted_quorumVoter {attested : Set (ValidatorIndex × Attestati
     cases current
     · exact .inr active
     · exact .inl active
+  -- From Altair the target flags give the vote, and before Altair the pending attestations do.
   rcases targetIndices_ok counted with ⟨altair, counted⟩ |
     ⟨before, pending, pendingOk, indicesOk⟩
   · -- From Altair the counted attesters are unslashed and hold the target flag of the epoch.
@@ -585,30 +598,32 @@ private theorem counted_quorumVoter {attested : Set (ValidatorIndex × Attestati
     obtain ⟨validator, found, fresh⟩ := passes
     exact ⟨voter active ⟨validator, found, by simpa using fresh⟩, (index, data), cast, link⟩
 
-/-- When justification moves the current justified checkpoint, a voter with a property voted for it.
-
-The property must leave out too little stake to justify alone.
-
-It follows Gasper §4.4, Definition 4.5, a supermajority link to the checkpoint.
-
-The paper is [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3). -/
+/-- When justification moves the current justified checkpoint, a voter with `p` voted for it. -/
 theorem processJustificationAndFinalization_exists_voter
     {attested : Set (ValidatorIndex × AttestationData)} {state after : BeaconState preset fork}
+    -- A decidable property `p` of validators is given.
     (p : ValidatorIndex → Prop) [DecidablePred p]
-    (flagsVoted : TargetFlagsVoted attested state) (pendingVoted : PendingVoted attested state)
+    -- From Altair each target flag must come from a vote of `attested` for the link of its epoch.
+    (flagsVoted : TargetFlagsVoted attested state)
+    -- Before Altair each recent pending attestation must be a vote of `attested` for its link.
+    (pendingVoted : PendingVoted attested state)
     -- The active stake of the current epoch must be more than one and a half increments.
-    --
-    -- Then the test compares stakes, without the floor of one increment on each balance.
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
-    -- Three times the stake of the quorum voters without the property is below twice the total.
+    -- Three times the stake of the quorum voters without `p` is below twice the total.
     (few : ∀ total, getTotalActiveBalance state = .ok total →
       3 * stake (fun index => balanceAt state index.toNat) {v ∈ quorumVoters state | ¬p v} <
         2 * total.toNat)
+    -- Justification and finalization succeed on `state` with the state `after`.
     (computed : processJustificationAndFinalization state = .ok after)
+    -- The step moves the current justified checkpoint.
     (changed : after.currentJustifiedCheckpoint ≠ state.currentJustifiedCheckpoint) :
-    ∃ current : Bool, ∃ vote ∈ attested, p vote.1 ∧
+    -- For some recent epoch, per Gasper §4.4 (https://arxiv.org/abs/2003.03052v3), the rest holds.
+    ∃ current : Bool,
+      -- As in a supermajority link (Definition 4.5), some vote of `attested` has a voter with `p`.
+      ∃ vote ∈ attested, p vote.1 ∧
+      -- It is a vote for the link of the current epoch if `current`, else of the previous one.
       LinkVote state current vote.1.toNat vote ∧
       -- The target of that vote is the new checkpoint.
       vote.2.target = after.currentJustifiedCheckpoint := by
@@ -675,7 +690,7 @@ theorem processJustificationAndFinalization_exists_voter
       exact Finset.mem_filter.mpr
         ⟨(counted_quorumVoter flagsVoted pendingVoted late recent counted listed).1,
           fun holds => found ⟨index, listed, holds⟩⟩
-    -- Above one and a half increments, the passing test bounds the active stake.
+    -- Above one and a half increments, the passing test bounds the active stake without floors.
     have test := (justificationTest_iff_stake (getTotalActiveBalance_ok totalOk) balanceOk
       thresholdOk weightOk large).mp passed
     have attesters := stake_mono (w := fun index => balanceAt state index.toNat) subset
