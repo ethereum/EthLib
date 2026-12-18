@@ -633,8 +633,10 @@ theorem stepTotal_le_ceilingOn {g x y : ForkedBeaconState preset}
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
-    -- A step from `u` to `v` belongs to the branch.
-    {u v : ForkedBeaconState preset} (step : Step config checks u v) (member : tail.Contains step)
+    -- A step leads from `u` to `v`.
+    {u v : ForkedBeaconState preset} (step : Step config checks u v)
+    -- It belongs to the branch.
+    (member : tail.Contains step)
     -- The total active balance at `u` is `total`.
     {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
     -- That total fits the ceiling `T_plus` at the epoch of `u`.
@@ -686,8 +688,10 @@ theorem stepTotal_le_ceiling {g x y : ForkedBeaconState preset}
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
-    -- A step from `u` to `v` belongs to the branch.
-    {u v : ForkedBeaconState preset} (step : Step config checks u v) (member : tail.Contains step)
+    -- A step leads from `u` to `v`.
+    {u v : ForkedBeaconState preset} (step : Step config checks u v)
+    -- It belongs to the branch.
+    (member : tail.Contains step)
     -- The total active balance at `u` is `total`.
     {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
     -- That total fits the ceiling `T_plus` at the epoch of `u`.
