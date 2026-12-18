@@ -45,7 +45,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 private theorem run_boundaryEpoch {g : ForkedBeaconState preset}
     -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
-    -- The increment must be positive and at most the upward band, as on mainnet.
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
@@ -110,7 +110,7 @@ private theorem run_boundaryEpoch {g : ForkedBeaconState preset}
 private theorem run_boundaryState {g : ForkedBeaconState preset}
     -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
-    -- The increment must be positive and at most the upward band, as on mainnet.
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
@@ -381,7 +381,7 @@ private theorem lookahead_runsTo
 private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
     -- The state `g` is a genesis state, and a run leads from it to the anchor state.
     (genesis : Genesis config checks g) (history : Run config checks g ⟨fork, anchorState⟩)
-    -- The increment must be positive and at most the upward band, as on mainnet.
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
@@ -648,9 +648,9 @@ private theorem runs_of_call
     {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
       genesisTimeMs) J}
     {limit : ℕ} {anchor : Store preset fork} {horizon : Epoch}
-    -- The anchor store comes from a successful read of the fork-choice store of the anchor.
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Every honest participant starts at the anchor store.
+    -- The honest stores start from the anchor store.
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -662,16 +662,16 @@ private theorem runs_of_call
     {g : ForkedBeaconState preset} (genesis : Genesis config .bls g)
     -- A run leads from genesis to the anchor state.
     (history : Run config .bls g ⟨fork, anchorState⟩)
-    -- The horizon is before the epoch of the next fork.
+    -- The horizon is before the first epoch of the next fork, if there is one.
     (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
-    -- Through `limit`, honest stores have current epochs within the horizon.
+    -- Up to `limit`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     -- Through `limit`, a root that two honest stores hold names the same block in both.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
-    -- The increment must be positive and at most the upward band, as on mainnet.
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
@@ -963,9 +963,9 @@ theorem Execution.quorumDriftWithin
     {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
       genesisTimeMs) J}
     {anchor : Store preset fork} {g : ForkedBeaconState preset} {horizon : Epoch} {limit : ℕ}
-    -- The anchor store comes from a successful read of the fork-choice store of the anchor.
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Every honest participant starts at the anchor store.
+    -- The honest stores start from the anchor store.
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -983,15 +983,14 @@ theorem Execution.quorumDriftWithin
       AnchorRegistryRoom preset anchorState horizon)
     -- The least inclusion delay is positive, as on mainnet and minimal.
     (delay : preset.InclusionDelayPositive)
-    -- An assumption on the run: the stores stay before the next fork through the horizon.
+    -- An assumption: the horizon is before the next fork, so every run stays inside one fork.
     (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
-      -- This keeps every run inside one fork, and says nothing about a run that crosses a fork.
       horizon.toNat < next.2.toNat)
-    -- An assumption on the run: by the time bound, honest store epochs stay within the horizon.
+    -- An assumption: up to `limit`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     -- The seed lookahead is at least one epoch, so next-epoch activity is fixed in the current one.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The increment must be positive and at most the upward band, as on mainnet.
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
     -- The withdrawal delay is at least one epoch.
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
@@ -1025,9 +1024,9 @@ theorem Execution.quorumDriftWithin
 
 /-- A block at or above a call's parent reads the call's source block, or honest stores collide. -/
 theorem Execution.getCheckpointBlock_of_aboveParent {anchor : Store preset fork}
-    -- The anchor store comes from a successful read of the fork-choice store of the anchor.
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Every honest participant starts at the anchor store.
+    -- The honest stores start from the anchor store.
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -1081,9 +1080,9 @@ theorem Execution.getCheckpointBlock_of_aboveParent {anchor : Store preset fork}
 
 /-- A call's current target reads its source block in a receiver, or honest stores collide. -/
 theorem Execution.getCheckpointBlock_of_currentTarget {anchor : Store preset fork}
-    -- The anchor store comes from a successful read of the fork-choice store of the anchor.
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Every honest participant starts at the anchor store.
+    -- The honest stores start from the anchor store.
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -1101,11 +1100,11 @@ theorem Execution.getCheckpointBlock_of_currentTarget {anchor : Store preset for
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
     -- The caller holds the parent.
     (callerParent : ((e.world n).state u).blocks[parentRoot]? = some parent)
-    -- The call's head descends from the parent, whose chain reads the source's block.
+    -- The call's head descends from the parent in the caller's store.
     (descends : ((e.world n).state u).isAncestor ⟨head, .pending⟩ ⟨parentRoot, .pending⟩ =
       .ok true)
     {target : Checkpoint}
-    -- The call's current target is the head's block at the current epoch.
+    -- The call's current target is the checkpoint of the current epoch on the head's chain.
     (targetOk : ((e.world n).state u).getCurrentTarget config head = .ok target)
     -- The current target's epoch is at or after the source's epoch.
     (ordered : checkpoint.epoch ≤ target.epoch)
@@ -1145,9 +1144,9 @@ theorem Execution.getCheckpointBlock_of_currentTarget {anchor : Store preset for
 
 /-- A near receiver's justified state follows a call's source, or two honest stores collide. -/
 theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset fork}
-    -- The anchor store comes from a successful read of the fork-choice store of the anchor.
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Every honest participant starts at the anchor store.
+    -- The honest stores start from the anchor store.
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -1157,7 +1156,7 @@ theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset for
     (slots : 0 < config.SLOT_DURATION_MS)
     -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The buffer of block roots covers two epochs.
+    -- The buffer of block roots covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- Through `last`, honest stores hold only blocks with nonzero state roots.
     {last : ℕ} (nonzero : HeldBlockStateRootsNonzero (e := e) last)
@@ -1179,9 +1178,8 @@ theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset for
     -- The receiver's state of its justified checkpoint is `state`.
     (stateOk : ((e.world k).state w).checkpointState
       ((e.world k).state w).justifiedCheckpoint = .ok state)
-    -- An assumption on the receiver's store: its justified block's chain reads the source's block.
+    -- Assume the receiver's justified chain reads the source's block, not one of another branch.
     (justifiedRead : ((e.world k).state w).getCheckpointBlock
-      -- Without it, an earlier ancestor justified on another branch has no run from the source.
       ((e.world k).state w).justifiedCheckpoint.root checkpoint.epoch = .ok checkpoint.root)
     -- The receiver's justified epoch is at or after the source's epoch.
     (ordered : checkpoint.epoch ≤ ((e.world k).state w).justifiedCheckpoint.epoch)

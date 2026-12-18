@@ -939,10 +939,8 @@ theorem getHead_exists_of_gloas
     (within : state.RegistryWithinLimit)
     -- Each held state must have its registry within the limit too.
     (held : HeldRegistriesWithinLimit store)
-    -- Each set of active or known equivocating validators of that state weighs at most the cap.
-    (heads :
-      -- That bounds its active stake too.
-      store.HeadWeightAtMost (2 * 10 ^ 17) state)
+    -- Any set of that state's active or known equivocators weighs at most the cap, its actives too.
+    (heads : store.HeadWeightAtMost (2 * 10 ^ 17) state)
     -- An equivocator active in a held block's state, at its epoch, is in the justified registry.
     (registered : ActiveEquivocatorsRegistered store state) :
     -- The head of the store can be computed.

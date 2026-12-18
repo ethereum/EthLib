@@ -89,7 +89,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
         anchorState.validators.data.size +
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat *
             (horizon.toNat + 1 - (getCurrentEpoch anchorState).toNat) ≤
-        -- From Gloas the registry has no limit in its type, so the type alone does not imply it.
+        -- The sum is at most the registry limit, which from Gloas the type alone does not enforce.
         preset.VALIDATOR_REGISTRY_LIMIT.toNat)
     -- From Gloas the head weights of the configuration fit, as they do on mainnet and minimal.
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
@@ -140,7 +140,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
     -- An assumption on the run from Altair: the pin, or the guard and the preset facts.
     (pinOrGuard : .altair ≤ fork →
       JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch 0 0 limit ∨
-        -- The pin then follows from the guard, the preset facts and the other premises.
+        -- Or the guard holds; with the preset facts and other premises, the pin may follow from it.
         (PinGuarded (e := e) limit ∧
           -- The preset facts hold on mainnet and minimal.
           PinPresetFacts preset))
@@ -158,7 +158,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
     (caller : u ∈ J) {events : List ℕ} {firstSlot : Slot}
     -- An assumption on the run: the first slot's epoch is at least two.
     (confirmationEpoch : 2 ≤ computeEpochAtSlot preset firstSlot)
-    -- It is also after the epoch of the anchor state.
+    -- The first slot's epoch is after the epoch of the anchor state.
     (anchorEpochBefore : getCurrentEpoch anchorState < computeEpochAtSlot preset firstSlot)
     -- The caller's store is up to date at each call.
     (upToDate : ∀ n ∈ events, Ready n u)
@@ -167,11 +167,11 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
       (S n u).getCurrentSlot config = .ok slot ∧ slot.toNat = firstSlot.toNat + i ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧ T n = begin.toNat)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    -- The call at index `i` of the list, at the world `n`, takes the store `fcr` to `after`.
+    -- The call at index `i` of the list, at event `n`, takes the store `fcr` to `after`.
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     -- Each call assumes its obligations, which no theorem derives.
     (obligations : ∀ j m input out,
-      -- Only the calls up to this one are read, so the run may end at this call.
+      -- The call at index `j`, at event `m`, takes `input` to `out`; the list may end at call `i`.
       CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) j m input out →
       CallObligations (e := e) 0 limit u optimistic m input out)
     {slot next : Slot} {following : UInt64}
@@ -332,7 +332,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom [DecidablePre
     -- An assumption on the run from Altair: the pin, or the guard and the preset facts.
     (pinOrGuard : .altair ≤ fork →
       JustifiedPinned (e := e) anchor.justifiedCheckpoint.epoch 0 0 limit ∨
-        -- The pin then follows from the guard, the preset facts and the other premises.
+        -- Or the guard holds; with the preset facts and other premises, the pin may follow from it.
         (PinGuarded (e := e) limit ∧
           -- The preset facts hold on mainnet and minimal.
           PinPresetFacts preset))
@@ -350,7 +350,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom [DecidablePre
     (caller : u ∈ J) {events : List ℕ} {firstSlot : Slot}
     -- An assumption on the run: the first slot's epoch is at least two.
     (confirmationEpoch : 2 ≤ computeEpochAtSlot preset firstSlot)
-    -- It is also after the epoch of the anchor state.
+    -- The first slot's epoch is after the epoch of the anchor state.
     (anchorEpochBefore : getCurrentEpoch anchorState < computeEpochAtSlot preset firstSlot)
     -- The caller's store is up to date at each call.
     (upToDate : ∀ n ∈ events, Ready n u)
@@ -359,11 +359,11 @@ theorem Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom [DecidablePre
       (S n u).getCurrentSlot config = .ok slot ∧ slot.toNat = firstSlot.toNat + i ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧ T n = begin.toNat)
     {i n : ℕ} {fcr after : FastConfirmationStore}
-    -- The call at index `i` of the list, at the world `n`, takes the store `fcr` to `after`.
+    -- The call at index `i` of the list, at event `n`, takes the store `fcr` to `after`.
     (calls : CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) i n fcr after)
     -- Each call assumes its obligations, which no theorem derives.
     (obligations : ∀ j m input out,
-      -- Only the calls up to this one are read, so the run may end at this call.
+      -- The call at index `j`, at event `m`, takes `input` to `out`; the list may end at call `i`.
       CallAt (e := e) u optimistic events (getFastConfirmationStore anchor) j m input out →
       CallObligations (e := e) 0 limit u optimistic m input out)
     {slot next : Slot} {following : UInt64}

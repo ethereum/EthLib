@@ -281,7 +281,7 @@ theorem Execution.receiverWindowExitsNear_of_sourceOnParentChain
     (parentOk : ((e.world n).state u).block block.parentRoot = .ok parent)
     -- The slot after the parent is `first`, without overflow.
     (firstOk : addChecked parent.slot 1 = .ok first)
-    -- The checkpoint is on the parent's chain, at most two epochs before the parent's epoch.
+    -- The checkpoint is on the parent's chain, in the parent's epoch or up to two epochs before.
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint block.parentRoot parent)
     -- Each up-to-date honest head descends from the parent, from the call's time through `time`.
     (parentCovers : HonestHeadsCover (e := e) block.parentRoot (e.world n).time (time + 1)) :
@@ -365,7 +365,7 @@ theorem Execution.sourceWindowReadsAbove_of_sourceOnParentChain
     (within : source.RegistryWithinLimit)
     -- At the call, the caller's store holds `parent` at `parentRoot`.
     (parentOk : ((e.world n).state u).block parentRoot = .ok parent)
-    -- The checkpoint is on the parent's chain, at most two epochs before the parent's epoch.
+    -- The checkpoint is on the parent's chain, in the parent's epoch or up to two epochs before.
     (onChain : SourceOnParentChain ((e.world n).state u) checkpoint parentRoot parent)
     -- Each honest checkpoint state read by `time` has active stake at most `2 * 10 ^ 17`.
     (ceiling : CheckpointStakeCeiling (e := e) (2 * 10 ^ 17) time)

@@ -1000,7 +1000,7 @@ theorem checkpointState_justified_of_getHead
       store.getCurrentSlot config = .ok current ∧
       store.blocks[store.justifiedCheckpoint.root]? = some justifiedBlock ∧
       justifiedBlock.slot.toNat + 1 < current.toNat) :
-    -- The state of the justified checkpoint reads, so a receiver need not assume that read.
+    -- The store reads the state of the justified checkpoint, so a receiver need not assume it.
     ∃ state, store.checkpointState store.justifiedCheckpoint = .ok state := by
   have walk : store.filterNodeTree config ⟨store.justifiedCheckpoint.root, .pending⟩ =
       .ok nodes := tree

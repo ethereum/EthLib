@@ -93,9 +93,9 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The preset orders its caps.
     (caps : CapOrder preset)
-    -- `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` is positive.
+    -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- `MIN_SLASHING_PENALTY_QUOTIENT` at the fork of `m` is positive.
+    -- The slashing penalty quotient at the fork of `m` is positive.
     (positive :
       0 < (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat)
     -- The run starts at `m`, reached from genesis, and ends at `n`.

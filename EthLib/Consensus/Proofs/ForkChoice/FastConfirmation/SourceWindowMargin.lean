@@ -1040,7 +1040,7 @@ private theorem pending_mem_of_mem_filtered {store : Store preset fork}
 
 /-- The caller's finalized checkpoints from any earlier event fit a block below its head. -/
 private theorem caller_fits_below_head
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -1052,7 +1052,7 @@ private theorem caller_fits_below_head
     (slots : 0 < config.SLOT_DURATION_MS)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The time through which the run assumptions hold.
+    -- Let `last` be the time through which the run assumptions hold.
     {last : ℕ}
     -- Through `last`, an honest justified chain has each earlier finalized root at its epoch.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ last →
@@ -1069,7 +1069,7 @@ private theorem caller_fits_below_head
     (bounded : (e.world n).time ≤ last)
     -- The caller's store has the head `head`.
     {head : ForkChoiceNode} (headOk : ((e.world n).state u).getHead config = .ok head)
-    -- A root and its block.
+    -- Let `below` be a root and `belowBlock` its block.
     {below : Root} {belowBlock : BeaconBlock preset fork}
     -- The caller's store holds `belowBlock` at `below`.
     (belowFound : ((e.world n).state u).blocks[below]? = some belowBlock)
@@ -1191,7 +1191,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- An honest signature delivered by a time comes from the signer's validated duty vote. -/
 private theorem exists_dutyVote_of_signed
-    -- The delay bound and a time.
+    -- Let `Δ` be the delay bound and `time` a time.
     {Δ time : ℕ}
     -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
@@ -1252,13 +1252,13 @@ private theorem exists_dutyVote_of_signed
 
 /-- A sent honest vote reaches the receiver with at least its rank, or a fallback holds. -/
 private theorem latest_rank_of_signed
-    -- The delay bound and the time through which the run assumptions hold.
+    -- Let `Δ` be the delay bound and `time` the time through which the run assumptions hold.
     {Δ time : ℕ}
     -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
-    -- Synchrony with the delay bound `Δ`, the slot timing, and two assumptions up to `time`.
+    -- Synchrony with delay bound `Δ`, the slot timing and two assumptions up to `time` hold.
     (dutyCtx : DutyCtx (e := e) Δ time)
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
@@ -1271,7 +1271,7 @@ private theorem latest_rank_of_signed
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (r : Root) (b : BeaconBlock preset fork),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
-    -- The signer `v`, the receiver `w` and the holder `a`.
+    -- Let `v` be the signer, `w` the receiver and `a` the holder.
     {v w a : ValidatorIndex}
     -- The signer `v` is honest.
     (honest : v ∈ J)
@@ -1279,13 +1279,13 @@ private theorem latest_rank_of_signed
     (receiver : w ∈ J)
     -- The holder `a` is honest.
     (holder : a ∈ J)
-    -- The events `j` and `i`, a message and an attestation.
+    -- Let `j` and `i` be events, `message` a message and `attestation` an attestation.
     {j i : ℕ} {message : Message preset fork} {attestation : Attestation preset fork}
     -- The message was sent by event `j`.
     (sent : message ∈ (e.world j).sent)
     -- The message signs, for `v`, the data of the attestation.
     (signed : (v, attestation.data) ∈ statements config checks anchorState anchorBlock message)
-    -- The slot after the vote and its start time.
+    -- Let `next` be the slot after the vote and `nextTime` its start time.
     {next : Slot} {nextTime : UInt64}
     -- The slot `next` follows the slot of the attestation.
     (nextOk : addChecked attestation.data.slot 1 = .ok next)
@@ -1312,7 +1312,7 @@ private theorem latest_rank_of_signed
     (rootFinal : ∀ k' ≤ k,
       UpToDate config checks sources (e.world k').time ((e.world k').view w)
         ((e.world k').state w) →
-      -- Its epoch starts at most at the root's slot, and the root reaches its root there.
+      -- Its epoch starts by the root's slot, where the root's chain reads the finalized root.
       ((∃ boundary,
         computeStartSlotAtEpoch preset ((e.world k').state w).finalizedCheckpoint.epoch =
           .ok boundary ∧ boundary ≤ rootBlock.slot ∧
@@ -1435,13 +1435,13 @@ private theorem active_of_mem_supportersOf {store : Store preset fork}
 
 /-- A receiver's later honest vote has only origins from the caller's slot on, or stores collide. -/
 private theorem receiver_origins_fresh
-    -- The delay bound and the time through which the run assumptions hold.
+    -- Let `Δ` be the delay bound and `time` the time through which the run assumptions hold.
     {Δ time : ℕ}
     -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
-    -- Synchrony with the delay bound `Δ`, the slot timing, and two assumptions up to `time`.
+    -- Synchrony with delay bound `Δ`, the slot timing and two assumptions up to `time` hold.
     (dutyCtx : DutyCtx (e := e) Δ time)
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
@@ -1458,7 +1458,7 @@ private theorem receiver_origins_fresh
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     -- Through `time`, no honest store holds the parent of the anchor block.
     (absent : AnchorParentAbsent (e := e) time)
-    -- The caller `u`, the receiver `w` and the voter `v`.
+    -- Let `u` be the caller, `w` the receiver and `v` the voter.
     {u w v : ValidatorIndex}
     -- The caller `u` is honest.
     (caller : u ∈ J)
@@ -1469,7 +1469,7 @@ private theorem receiver_origins_fresh
     -- The caller's store is up to date at event `n`.
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
-    -- The caller's slot and its start time.
+    -- Let `slot` be the caller's slot and `begin` its start time.
     {slot : Slot} {begin : UInt64}
     -- The slot `slot` starts at `begin`.
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
@@ -1477,19 +1477,19 @@ private theorem receiver_origins_fresh
     (timeEq : (e.world n).time = begin.toNat)
     -- The caller's store has the head `head`.
     {head : ForkChoiceNode} (headOk : ((e.world n).state u).getHead config = .ok head)
-    -- A historical root and its block.
+    -- Let `historical` be a historical root and `historicalBlock` its block.
     {historical : Root} {historicalBlock : BeaconBlock preset fork}
     -- The caller's store holds `historicalBlock` at `historical`.
     (historicalFound : ((e.world n).state u).blocks[historical]? = some historicalBlock)
     -- The pending node of `historical` is an ancestor of the caller's head.
     (headHistorical : ((e.world n).state u).isAncestor head ⟨historical, .pending⟩ = .ok true)
-    -- The caller's epoch.
+    -- Let `callerEpoch` be the caller's epoch.
     {callerEpoch : Epoch}
     -- The current epoch of the caller's store is `callerEpoch`.
     (callerEpochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok callerEpoch)
     -- The caller's epoch is at most one after the epoch of the historical block.
     (near : callerEpoch.toNat ≤ (computeEpochAtSlot preset historicalBlock.slot).toNat + 1)
-    -- The first slot of the caller's epoch and its start time.
+    -- Let `epochStart` be the first slot of the caller's epoch and `epochStartTime` its start.
     {epochStart : Slot} {epochStartTime : UInt64}
     -- The caller's epoch starts at slot `epochStart`.
     (epochStartOk : computeStartSlotAtEpoch preset callerEpoch = .ok epochStart)
@@ -1509,7 +1509,7 @@ private theorem receiver_origins_fresh
     {received : LatestMessage fork}
     -- The receiver's vote outranks the caller's latest vote.
     (greater : (LatestMessage.ofAttestation (fork := fork) attestation).rank < received.rank) :
-    -- For each attestation `later` whose vote is `received`, a message and a time.
+    -- Let `later` be an attestation whose vote is `received`, with a message and a time.
     (∀ (later : Attestation preset fork) (laterIn : Message preset fork)
       (laterTime : UInt64), received = LatestMessage.ofAttestation later →
       -- The message is in the receiver's view at event `k`.
@@ -1522,7 +1522,6 @@ private theorem receiver_origins_fresh
       (e.world n).time ≤ laterTime.toNat) ∨
     -- Or two honest stores collide on one root by `time`.
     HonestCollision (e := e) time := by
-  -- The caller holds the finalized prefix of the historical block.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   rcases Store.blocks_agree_or_collision
@@ -1641,6 +1640,7 @@ private theorem receiver_origins_fresh
   have absentBefore : ∀ a ∈ J, ∀ i, (e.world i).time ≤ (e.world n).time →
       ((e.world i).state a).blocks[anchorBlock.parentRoot]? = none :=
     fun a ha i bounded => absent a ha i (bounded.trans upToTime)
+  -- The caller holds the finalized prefix of the historical block.
   have fitsHistorical := caller_fits_below_head anchored start sound slots anchorSlot
     chainBefore absentBefore caller (le_refl _) headOk historicalFound headHistorical
     callerEpochOk near
@@ -1661,7 +1661,7 @@ private theorem receiver_origins_fresh
   · exact .inr ⟨a, ha, b, hb, i, j, hi.trans upToTime, hj.trans upToTime, r, ev, s⟩
 
 private theorem historical_stores_or_collision
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -1686,7 +1686,7 @@ private theorem historical_stores_or_collision
     exact .inr ⟨a, ha, b, hb, i, j, hi, hj, r, evidence, searched⟩
 
 private theorem signed_origin_before_slot
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -1737,13 +1737,13 @@ private theorem successor_time_of_past {vote slot : Slot} {begin : UInt64}
 
 /-- A caller's honest supporter supports the root at the receiver, or one of two fallbacks holds. -/
 private theorem caller_supporter_reaches
-    -- The delay bound and the time through which the run assumptions hold.
+    -- Let `Δ` be the delay bound and `time` the time through which the run assumptions hold.
     {Δ time : ℕ}
     -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
-    -- Synchrony with the delay bound `Δ`, the slot timing, and two assumptions up to `time`.
+    -- Synchrony with delay bound `Δ`, the slot timing and two assumptions up to `time` hold.
     (dutyCtx : DutyCtx (e := e) Δ time)
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
@@ -1760,7 +1760,7 @@ private theorem caller_supporter_reaches
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     -- Through `time`, no honest store holds the parent of the anchor block.
     (absent : AnchorParentAbsent (e := e) time)
-    -- The caller `u`, the receiver `w` and the supporter `v`.
+    -- Let `u` be the caller, `w` the receiver and `v` the supporter.
     {u w v : ValidatorIndex}
     -- The caller `u` is honest.
     (caller : u ∈ J)
@@ -1773,7 +1773,7 @@ private theorem caller_supporter_reaches
     -- The caller's store is up to date at event `n`.
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
-    -- The caller's slot and its start time.
+    -- Let `slot` be the caller's slot and `begin` its start time.
     {slot : Slot} {begin : UInt64}
     -- The current slot of the caller's store is `slot`.
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
@@ -1783,7 +1783,7 @@ private theorem caller_supporter_reaches
     (timeEq : (e.world n).time = begin.toNat)
     -- The caller's store has the head `head`.
     {head : ForkChoiceNode} (headOk : ((e.world n).state u).getHead config = .ok head)
-    -- A root, its block and the parent block.
+    -- Let `root` be a root, `block` its block and `parent` the parent block.
     {root : Root} {block parent : BeaconBlock preset fork}
     -- The caller's store holds `block` at `root`.
     (found : ((e.world n).state u).blocks[root]? = some block)
@@ -1791,20 +1791,20 @@ private theorem caller_supporter_reaches
     (parentFound : ((e.world n).state u).blocks[block.parentRoot]? = some parent)
     -- The pending node of `root` is an ancestor of the caller's head.
     (headDescends : ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
-    -- A historical root and its block.
+    -- Let `historical` be a historical root and `historicalBlock` its block.
     {historical : Root} {historicalBlock : BeaconBlock preset fork}
     -- The caller's store holds `historicalBlock` at `historical`.
     (historicalFound : ((e.world n).state u).blocks[historical]? = some historicalBlock)
     -- The historical block is an ancestor of the parent, as pending nodes.
     (historicalBelow : ((e.world n).state u).isAncestor ⟨block.parentRoot, .pending⟩
       ⟨historical, .pending⟩ = .ok true)
-    -- The caller's epoch.
+    -- Let `callerEpoch` be the caller's epoch.
     {callerEpoch : Epoch}
     -- The current epoch of the caller's store is `callerEpoch`.
     (callerEpochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok callerEpoch)
     -- The caller's epoch is at most one after the epoch of the historical block.
     (near : callerEpoch.toNat ≤ (computeEpochAtSlot preset historicalBlock.slot).toNat + 1)
-    -- The first slot of the caller's epoch and its start time.
+    -- Let `epochStart` be the first slot of the caller's epoch and `epochStartTime` its start.
     {epochStart : Slot} {epochStartTime : UInt64}
     -- The caller's epoch starts at slot `epochStart`.
     (epochStartOk : computeStartSlotAtEpoch preset callerEpoch = .ok epochStart)
@@ -1823,7 +1823,7 @@ private theorem caller_supporter_reaches
     (known : ((e.world k).state w).blocks[root]? = some block)
     -- The receiver can relate the root to each earlier finalized checkpoint in its store.
     (finality : ReceiverFinalityCovers (e := e) w k root block)
-    -- A source of balances.
+    -- Let `source` be a source of balances.
     {source : BeaconState preset fork}
     -- The validator `v` supports the pending node of `root` at the caller.
     (supporter : v ∈ ((e.world n).state u).supportersOf source ⟨root, .pending⟩) :
@@ -1835,7 +1835,6 @@ private theorem caller_supporter_reaches
         ⟨root, .pending⟩ = .ok true) ∨
     -- Or two honest stores collide on one root by `time`.
     HonestCollision (e := e) time := by
-  -- The caller holds the finalized prefix of the historical block.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   rcases historical_stores_or_collision anchored start time with ⟨reached, agree⟩ | collision
@@ -1939,6 +1938,7 @@ private theorem caller_supporter_reaches
         (Store.isAncestor_pending_parent_of_slot_lt (node := ⟨root, .pending⟩) found parentFound
           parentBelow))
       historicalBelow
+  -- The inner theorem derives that the caller holds the finalized prefix of the historical block.
   rcases receiver_origins_fresh votes dutyCtx anchorCtx
       sound chain nonzero absent caller honest callerTime
       callerUpToDate beginOk timeEq headOk historicalFound headHistorical callerEpochOk near
@@ -1959,7 +1959,7 @@ private theorem honest_unslashedActive_of_checkpointState
     {time : ℕ}
     -- Through `time`, no honest validator is slashed in a state that an honest store counts.
     (counted : HonestCountedStatesUnslashed (e := e) time)
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -1993,15 +1993,15 @@ private theorem caller_parent_voter_reaches
     {Δ : ℕ}
     -- The ring of mixes is longer than the minimum lookahead plus three epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The time through which the run assumptions hold.
+    -- Let `time` be the time through which the run assumptions hold.
     {time : ℕ}
     -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
-    -- Synchrony with the delay bound `Δ`, the slot timing, and two assumptions up to `time`.
+    -- Synchrony with delay bound `Δ`, the slot timing and two assumptions up to `time` hold.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest assignment duties agree with the committee windows read from each eligible head.
     (windows : AssignmentWindowAgreement (e := e) time)
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
@@ -2018,7 +2018,7 @@ private theorem caller_parent_voter_reaches
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
     -- Through `time`, no honest store holds the parent of the anchor block.
     (absent : AnchorParentAbsent (e := e) time)
-    -- The caller `u`, the receiver `w` and the voter `v`.
+    -- Let `u` be the caller, `w` the receiver and `v` the voter.
     {u w v : ValidatorIndex}
     -- The caller `u` is honest.
     (caller : u ∈ J)
@@ -2043,7 +2043,7 @@ private theorem caller_parent_voter_reaches
     (timeEq : (e.world n).time = begin.toNat)
     -- The caller's store has the head `head`.
     {head : ForkChoiceNode} (headOk : ((e.world n).state u).getHead config = .ok head)
-    -- A root, its block and the parent block.
+    -- Let `root` be a root, `block` its block and `parent` the parent block.
     {root : Root} {block parent : BeaconBlock preset fork}
     -- The caller's store holds `block` at `root`.
     (found : ((e.world n).state u).blocks[root]? = some block)
@@ -2051,20 +2051,20 @@ private theorem caller_parent_voter_reaches
     (parentFound : ((e.world n).state u).blocks[block.parentRoot]? = some parent)
     -- The pending node of `root` is an ancestor of the caller's head.
     (headDescends : ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
-    -- A historical root and its block.
+    -- Let `historical` be a historical root and `historicalBlock` its block.
     {historical : Root} {historicalBlock : BeaconBlock preset fork}
     -- The caller's store holds `historicalBlock` at `historical`.
     (historicalFound : ((e.world n).state u).blocks[historical]? = some historicalBlock)
     -- The historical block is an ancestor of the parent, as pending nodes.
     (historicalBelow : ((e.world n).state u).isAncestor ⟨block.parentRoot, .pending⟩
       ⟨historical, .pending⟩ = .ok true)
-    -- The caller's epoch.
+    -- Let `callerEpoch` be the caller's epoch.
     {callerEpoch : Epoch}
     -- The current epoch of the caller's store is `callerEpoch`.
     (callerEpochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok callerEpoch)
     -- The caller's epoch is at most one after the epoch of the historical block.
     (near : callerEpoch.toNat ≤ (computeEpochAtSlot preset historicalBlock.slot).toNat + 1)
-    -- The first slot of the caller's epoch and its start time.
+    -- Let `epochStart` be the first slot of the caller's epoch and `epochStartTime` its start.
     {epochStart : Slot} {epochStartTime : UInt64}
     -- The caller's epoch starts at slot `epochStart`.
     (epochStartOk : computeStartSlotAtEpoch preset callerEpoch = .ok epochStart)
@@ -2113,7 +2113,7 @@ private theorem caller_parent_voter_reaches
     -- The receiver's head reads them as `participants`.
     (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots receiverHead.root first
       beforeBlock = .ok participants)
-    -- A source of balances.
+    -- Let `source` be a source of balances.
     {source : BeaconState preset fork}
     -- The validator `v` is a parent voter of the block at the caller.
     (voter : v ∈ ((e.world n).state u).parentVotersOf source parentParticipants block parent) :
@@ -2332,6 +2332,7 @@ private theorem caller_parent_voter_reaches
         (Store.isAncestor_pending_parent_of_slot_lt (node := ⟨root, .pending⟩) found parentFound
           parentBelow))
       historicalBelow
+  -- The inner theorem derives that the caller holds the finalized prefix of the historical block.
   rcases receiver_origins_fresh votes dutyCtx anchorCtx
       sound chain nonzero absent caller honest callerTime
       callerUpToDate beginOk timeEq headOk historicalFound headHistorical callerEpochOk near
@@ -2381,15 +2382,15 @@ public theorem ValidatedDutyVotes.votesInSlots {Δ last : ℕ}
 
 /-- An honest member of the receiver's window from the caller's slot supports the root there. -/
 private theorem receiver_window_member_reaches
-    -- The delay bound and the time through which the run assumptions hold.
+    -- Let `Δ` be the delay bound and `time` the time through which the run assumptions hold.
     {Δ time : ℕ}
     -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
-    -- Synchrony with the delay bound `Δ`, the slot timing, and two assumptions up to `time`.
+    -- Synchrony with delay bound `Δ`, the slot timing and two assumptions up to `time` hold.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Honest assignment duties agree with the committee windows read from each eligible head.
     (windows : AssignmentWindowAgreement (e := e) time)
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
@@ -2402,19 +2403,19 @@ private theorem receiver_window_member_reaches
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (r : Root) (b : BeaconBlock preset fork),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
-    -- The receiver `w`, the member `v` and the events `n` and `k`.
+    -- Let `w` be the receiver, `v` the member, and `n` and `k` events.
     {w v : ValidatorIndex}
     -- The receiver `w` is honest.
     (receiver : w ∈ J)
     -- The member `v` is honest.
     (honest : v ∈ J) {n k : ℕ}
-    -- The caller's slot and its start time.
+    -- Let `slot` be the caller's slot and `begin` its start time.
     {slot : Slot} {begin : UInt64}
     -- The slot `slot` starts at `begin`.
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
     -- Event `n` is at the start of that slot.
     (timeEq : (e.world n).time = begin.toNat)
-    -- A root and its block.
+    -- Let `root` be a root and `block` its block.
     {root : Root} {block : BeaconBlock preset fork}
     -- Up-to-date honest heads descend from `root` from event `n` until before `time`.
     (rootCovers : HonestHeadsCover (e := e) root (e.world n).time time)
@@ -2448,7 +2449,7 @@ private theorem receiver_window_member_reaches
     -- The receiver's head reads the committees of slots `slot` to `finish` as `window`.
     (windowOk : ((e.world k).state w).getCommitteesBetweenSlots receiverHead.root slot finish =
       .ok window)
-    -- A source of balances.
+    -- Let `source` be a source of balances.
     {source : BeaconState preset fork}
     -- The validator `v` is active and not slashed in `source`.
     (active : v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset)
@@ -2502,7 +2503,7 @@ private theorem committee_reads_agree
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The ring of mixes is longer than the minimum lookahead plus three epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -2510,7 +2511,7 @@ private theorem committee_reads_agree
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The honest stores start from the anchor store.
     (start : ∀ w ∈ J, e.start w = anchor)
-    -- The caller `u` at event `n` and the receiver `w` at event `k`.
+    -- Let `u` be the caller at event `n` and `w` the receiver at event `k`.
     {u w : ValidatorIndex}
     -- The caller `u` is honest.
     (caller : u ∈ J)
@@ -2592,19 +2593,19 @@ private theorem committee_reads_agree
 
 /-- Honest stores follow the model's time of genesis once a caller holds an honest latest vote. -/
 private theorem genesis_of_honest_latest
-    -- The delay bound and the time through which the run assumptions hold.
+    -- Let `Δ` be the delay bound and `time` the time through which the run assumptions hold.
     {Δ time : ℕ}
     -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
     -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot.
     (fits : DelayFits fork config genesisTimeMs Δ)
-    -- The anchor store.
+    -- Let `anchor` be the anchor store.
     {anchor : Store preset fork}
     -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- The honest stores start from the anchor store.
     (start : ∀ w ∈ J, e.start w = anchor)
-    -- The caller `u`, the receiver `w` and the voter `v`.
+    -- Let `u` be the caller, `w` the receiver and `v` the voter.
     {u w v : ValidatorIndex}
     -- The caller `u` is honest.
     (caller : u ∈ J)

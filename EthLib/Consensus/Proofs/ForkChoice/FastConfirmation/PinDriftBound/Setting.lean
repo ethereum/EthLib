@@ -2749,7 +2749,7 @@ private theorem step_deposit_keys {g : ForkedBeaconState preset}
 theorem credited_piece {g : ForkedBeaconState preset}
     -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
-    -- `MIN_SEED_LOOKAHEAD` plus two is less than `EPOCHS_PER_HISTORICAL_VECTOR`.
+    -- The mixes span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {x y : ForkedBeaconState preset}
     -- A run `shared` leads from `g` to `x`, and the run `r` from `x` to `y`.
@@ -2969,7 +2969,7 @@ private theorem seat_positions {g : ForkedBeaconState preset}
 theorem credited_pieces_seated {g : ForkedBeaconState preset}
     -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
-    -- `MIN_SEED_LOOKAHEAD` plus two is less than `EPOCHS_PER_HISTORICAL_VECTOR`.
+    -- The mixes span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {y : ForkedBeaconState preset}
     -- The count of deposit keys reads a positive withdrawal delay.
@@ -3212,7 +3212,7 @@ theorem credited_pieces_seated {g : ForkedBeaconState preset}
 theorem credited_pieces {g : ForkedBeaconState preset}
     -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
-    -- `MIN_SEED_LOOKAHEAD` plus two is less than `EPOCHS_PER_HISTORICAL_VECTOR`.
+    -- The mixes span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {y : ForkedBeaconState preset}
     -- The count of deposit keys reads a positive withdrawal delay.
@@ -3535,7 +3535,7 @@ private theorem banded_keys_le
       (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i high tail) +
         -- One is its deposit credits in blocks, which apply the deposits before Electra.
         Internal.topUpScan tail high i +
-        -- One is its sync debits; a key with sync debits holds a seat in its period's committee.
+        -- One is its sync debits in the replay `events`.
         (events.map (Internal.syncDebit i)).sum) :
     -- They are at most the run's proposers, its seat holders and its deposit recipients.
     keys.card ≤

@@ -1540,7 +1540,7 @@ theorem ancestor_getHead_of_majority_withBoost {nodes : List ForkChoiceNode}
     rootValue inView belowJustified majority
   rwa [getHead_eq_ghost_withBoost lower before justifiedState tree found] at model
 
-/-- Before Gloas, the head descends from a viable block that outweighs half of all stake. -/
+/-- Before Gloas, the head descends from a viable block with over half the stake plus the boost. -/
 theorem isAncestor_getHead_of_majority_withBoost {nodes : List ForkChoiceNode}
     {node head : ForkChoiceNode} {score : Gwei}
     -- Each known block whose parent is known sits at a later slot than its parent.

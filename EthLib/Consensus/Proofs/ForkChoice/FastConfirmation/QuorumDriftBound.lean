@@ -80,11 +80,11 @@ theorem quorumDrift_le_quorumReserve
     -- The call's state and the later state both follow the middle state.
     (tailP : Run config checks ⟨fork, middle⟩ ⟨fork, pulled⟩)
     (tailS : Run config checks ⟨fork, middle⟩ ⟨fork, state⟩)
-    -- The later state's registry is within the limit, which from Gloas its type does not give.
+    -- The later state's registry is within the limit, which its type does not ensure from Gloas.
     (within : state.RegistryWithinLimit)
     -- The least inclusion delay is positive, as on mainnet and minimal.
     (inclusionDelay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
-    -- The increment must be positive and at most the upward band, as on mainnet.
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
     -- The withdrawal delay is at least one epoch.
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
@@ -104,7 +104,7 @@ theorem quorumDrift_le_quorumReserve
       middle.pendingPartialWithdrawals electra = anc.pendingPartialWithdrawals electra)
     -- The middle state is in the epoch of the boundary state.
     (middleEpoch : getCurrentEpoch middle = getCurrentEpoch boundary)
-    -- The call's state is in the epoch of the boundary state, right after its epoch transition.
+    -- The call's state is in the epoch of the boundary state.
     (callEpoch : getCurrentEpoch pulled = getCurrentEpoch boundary)
     -- The later state is in the call's epoch or after it.
     (later : getCurrentEpoch pulled ≤ getCurrentEpoch state)

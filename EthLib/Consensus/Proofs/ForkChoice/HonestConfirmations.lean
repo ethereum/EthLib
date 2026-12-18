@@ -137,7 +137,7 @@ theorem Execution.confirmingInduction {J : Set ValidatorIndex}
       IsSlotStart config genesisTimeMs slot time → (∀ last, s.lastSlot = some last → last < slot) →
       s.store.genesisTimeMs = genesisTimeMs → UpToDate config checks sources time view s.store →
       s.store.getCurrentSlot config = .ok slot →
-      -- This case gives the result of the run, which another theorem splits into four cases.
+      -- If the run returns `fcr`, split in four cases elsewhere, the property holds after it.
       s.store.onFastConfirmation config optimistic s.fcr = .ok fcr → I v ⟨s.store, fcr, some slot⟩)
     (n : ℕ) :
     -- At every event, the property holds of the state of each honest validator.

@@ -40,8 +40,7 @@ variable {sources : BlockSources preset fork} {anchorState : BeaconState preset 
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- The finalized checkpoint of the call's target state is on the justified chain of another store.
--/
+/-- The call target's finalized checkpoint is on the justified chain of another store. -/
 private theorem pin_finRead {A B : Store preset fork}
     -- The caller's store is reachable from the anchor.
     (reachedA : Store.Reachable config anchorState anchorBlock A)
@@ -193,9 +192,9 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
     (absent : AnchorParentAbsent (e := e) last)
     -- Through `last`, honest stores have current epochs within the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
-    -- Every run to a held state meets direct safety's stake floor at the horizon.
+    -- Through `last`, every run to an honest held state meets the stake floor at the horizon.
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
-    -- Eligible held terminal states have more than three halves of an increment in stake.
+    -- Through `last`, honest held states of epochs 2 to `horizon + 1` stake over 3/2 increments.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
     -- Through `last`, no honest validator is slashed in a counted state.
     (unslashed : HonestCountedStatesUnslashed (e := e) last)
@@ -217,19 +216,19 @@ theorem justifiedPinned_of_setting [DecidablePred (· ∈ J)] {anchor : Store pr
         preset.VALIDATOR_REGISTRY_LIMIT.toNat)
     -- The horizon is before the epoch of the next fork.
     (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
-    -- The increment must be positive and at most the upward band, as on mainnet.
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
-    -- Activity is fixed at least three epochs ahead.
+    -- The seed lookahead is at least three epochs, so activity is fixed three epochs ahead.
     (exitWindow : preset.SeedLookaheadAtLeastThree)
     -- Each largest effective balance of the preset is a whole number of increments.
     (maxAligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has more than one slot.
     (long : 1 < preset.SLOTS_PER_EPOCH)
-    -- The preset facts that the pin and its drift bound need hold.
+    -- The preset meets each preset fact that the pin and its drift bound read.
     (facts : PinPresetFacts preset) :
-    -- Honest voters with enough stake pin the justified checkpoints, or two honest stores collide.
+    -- Voters over a third of total, margin and reserve sign later checkpoints, or stores collide.
     JustifiedPinned (e := e) anchorEpoch margin first last := by
   subst bls
   obtain ⟨sound, -, -⟩ := DirectSafety.run_justified_separated pre genesis
@@ -520,23 +519,23 @@ theorem Execution.justified_eq_currentTarget_of_noConflictingCheckpoint_of_setti
         preset.VALIDATOR_REGISTRY_LIMIT.toNat)
     -- The horizon is before the epoch of the next fork.
     (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
-    -- The increment must be positive and at most the upward band, as on mainnet.
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
     -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
-    -- Activity is fixed at least three epochs ahead.
+    -- The seed lookahead is at least three epochs, so activity is fixed three epochs ahead.
     (exitWindow : preset.SeedLookaheadAtLeastThree)
     -- Each largest effective balance of the preset is a whole number of increments.
     (maxAligned : MaxEffectiveBalancesAligned preset)
     -- An epoch has more than one slot.
     (long : 1 < preset.SLOTS_PER_EPOCH)
-    -- The preset facts that the pin and its drift bound need hold.
+    -- The preset meets each preset fact that the pin and its drift bound read.
     (facts : PinPresetFacts preset) :
     -- With the main theorem's other premises, the receiver's justified checkpoint is the target.
     ((e.world k).state w).justifiedCheckpoint = target ∨
       -- Or two honest stores collide on one root by the limit.
       HonestCollision (e := e) time ∨
-      -- Or two honest stores hold different justified checkpoints of one epoch, with evidence.
+      -- Or two honest stores hold different (unrealized) justified checkpoints of one epoch.
       CrossStoreJustifiedEvidence (e := e) pre time := by
   -- The call reads a slot, so the slot duration is positive.
   have slots := Store.slotDuration_pos callOk

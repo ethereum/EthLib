@@ -446,7 +446,7 @@ theorem TargetCountBounds.of_remaining [DecidablePred (· ∈ J)] {margin : ℕ}
           (stake (fun v => balanceAt state v.toNat)
               {v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset |
                 v ∉ participants} +
-            -- It adds the total's excess over the active stake, zero from one increment on.
+            -- It adds the total's excess over active stake, zero once it is at least an increment.
             (total.toNat - stake (fun v => balanceAt state v.toNat)
               (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)) +
           -- They hold a third of the margin on top of it.
@@ -476,7 +476,7 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The caller `u` is honest.
     (caller : u ∈ J)
-    -- The committee windows must fit.
+    -- The parameter bounds of the configuration let every committee window read.
     (fit : config.CommitteeWindowsFit preset)
     -- From Gloas, the registries of the held states stay within the limit.
     (registries : .glamsterdam ≤ fork → HeldRegistriesWithinLimit ((e.world n).state u))
@@ -511,7 +511,7 @@ theorem TargetCountBounds.of_committees_to_come [DecidablePred (· ∈ J)]
       ByzantineStakeAtMost (fun v => balanceAt state v.toNat)
         (Store.activeMembers state participants) J
         config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100)
-    -- An assumption; past `MIN_SEED_LOOKAHEAD`, the head's committees may not be those that attest.
+    -- Assume a bound on the head's committees to come; past the least lookahead others may attest.
     (toCome : ∀ (state : BeaconState preset fork) (total : Gwei)
       (slot epochStart epochEnd : Slot) (later : Std.TreeSet ValidatorIndex),
       -- The state is the pulled-up state of the head, which gives the balances and the actives.
@@ -658,16 +658,16 @@ private theorem Execution.mem_window_of_target {anchor : Store preset fork}
       .ok attestation.data.target)
     -- The attestation is the origin of a vote of `v` in the store of `w`.
     (origin : ((e.world k).state w).VoteOrigin config v attestation)
-    -- The target state and the head state agree on the committees of the vote's epoch in two cases.
+    -- One of two cases holds, in each of which the target and head states agree on the committees.
     (inReach : (∀ rootBlock : BeaconBlock preset fork,
-      -- In the first case, the block of the target is at most one epoch before the current epoch.
+      -- In the first case, the store holds `rootBlock` at the target root.
       ((e.world k).state w).blocks[attestation.data.target.root]? = some rootBlock →
-      -- Then the vote and the head descend from that block, so the committee agreement applies.
+      -- Its epoch is at most one before the current one, so the vote and the head descend from it.
       (computeEpochAtSlot preset slot).toNat ≤
         (computeEpochAtSlot preset rootBlock.slot).toNat + 1) ∨
       -- Or the block of the head is in the current epoch.
       ∀ headBlock : BeaconBlock preset fork,
-        -- Then the state of the target checkpoint runs on to the state of the head.
+        -- The held head block's slot is at or after `first`, so the target state runs on to it.
         ((e.world k).state w).blocks[head.root]? = some headBlock → first ≤ headBlock.slot) :
     -- The voter is in those committees.
     v ∈ participants := by
@@ -839,7 +839,7 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The slot of the anchor block is at most the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- With aligned maximum balances, the anchor's invariant aligns the pulled-up head's balances.
+    -- The anchor state keeps the invariant, which with aligned maxima aligns the head's balances.
     (sound : Invariant anchorState)
     -- The preset's maximum balances are aligned, a preset fact proved for mainnet and minimal.
     (maxAligned : MaxEffectiveBalancesAligned preset)
@@ -863,9 +863,9 @@ theorem Execution.honestTargetVotes_of_byzantineStakeAtMost [DecidablePred (· �
     {head : Root}
     -- At event `n`, the store of `u` has a head whose root is `head`.
     (headOk : ∃ node, ((e.world n).state u).getHead config = .ok node ∧ node.root = head)
-    -- The count's Byzantine and honest-to-come bounds hold, read in the pulled-up head state.
+    -- The count's bounds hold: Byzantine stake so far, and the honest share to come plus margin.
     (bounds : TargetCountBounds (e := e) margin u n head) :
-    -- The honest validators hold the count that the rule makes for the target, plus the margin.
+    -- Three times the honest voters' stake covers three times the rule's count, plus the margin.
     HonestTargetVotes e margin u n head := by
   classical
   intro state support target slot epochStart lastSlot participants stateOk supportOk targetOk

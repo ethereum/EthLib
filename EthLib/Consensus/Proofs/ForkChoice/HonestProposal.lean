@@ -1602,7 +1602,7 @@ theorem exists_proposes_execution {anchorState : BeaconState preset fork}
     (fresh : root ≠ signed.message.parentRoot) {post : BeaconState preset fork}
     -- The state transition accepts the block on the anchor state, with its state root.
     (transition :
-      -- The facts on roots and on this transition are assumed: the kernel cannot compute them.
+      -- The facts on roots and on this transition are assumed, being too large for the kernel.
       stateTransition config .acceptAll sources.engine anchorState signed = .ok post)
     -- The block carries no vote.
     (noAttestations : signed.message.body.attestations.data = #[])

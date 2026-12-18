@@ -793,7 +793,9 @@ theorem Run.syncDebits_le {x y : ForkedBeaconState preset} (tail : Run config ch
       -- No selected block's post-state proposer is a moving key.
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
         tail.Contains step → (match step with
+          -- A slot step is never selected.
           | .slot _ => False
+          -- A block is selected when the replay keeps it.
           | .block .. => (getCurrentEpoch u.state).toNat ≤ high + 1) →
         PinDrift.Internal.stepApart moving step) →
       -- Then each block moves them at most one participant reward per seat.
