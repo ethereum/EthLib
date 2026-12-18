@@ -506,7 +506,7 @@ private theorem getHeadFrom_eq_ghost_of_gloas_of_weights {ν : Type} {V : Finset
     split at walk
     swap
     · cases walk
-    obtain ⟨childKey, chosen, largest⟩ := chooseHeaviest_some choice
+    obtain ⟨_, _, chosen, largest⟩ := chooseHeaviest_some choice
     obtain ⟨source, sourceMem, sourceOk⟩ := mapM_ok_mem weightedOk _ chosen
     obtain ⟨same, -, -⟩ := weighNode_ok_iff.mp sourceOk
     replace same : source = child := same.symm
@@ -517,7 +517,7 @@ private theorem getHeadFrom_eq_ghost_of_gloas_of_weights {ν : Type} {V : Finset
     -- A weighed child is known, weighs its model weight, and breaks ties by its status number.
     have weighed : ∀ c ∈ children.filter (· ∈ nodes), ∀ {y : WeightedNode},
         store.weighNode config tally c = .ok y →
-        toLex (y.2.1.toNat, toLex (rootValue (some y.1.root), y.2.2.toNat)) =
+        toLex (y.weight.toNat, toLex (rootValue (some y.node.root), y.tiebreaker.toNat)) =
           toLex (weight V w G c.toModel, nodeOrder c.toModel) := by
       intro c cMem y yOk
       obtain ⟨-, inNodes⟩ := List.mem_filter.mp cMem
@@ -1202,7 +1202,7 @@ private theorem ancestor_getHeadFrom (lower : store.ParentsBelow) (gloas : .glam
         split at walk
         · rename_i lowerRank
           obtain ⟨children, weighted, hc, hw, choice⟩ := heaviestChild_eq chosen
-          obtain ⟨key, mem, -⟩ := chooseHeaviest_some choice
+          obtain ⟨_, _, mem, -⟩ := chooseHeaviest_some choice
           obtain ⟨source, member, pair⟩ := mapM_ok_mem hw _ mem
           have same : source = child := (weighNode_ok_iff.mp pair).1.symm
           subst same
@@ -1243,7 +1243,7 @@ theorem getHeadFrom_of_visited (lower : store.ParentsBelow) (gloas : .glamsterda
   · cases walk'
   rename_i lowerRank
   obtain ⟨children, weighted, childrenOk, weightedOk, choice⟩ := heaviestChild_eq chosen
-  obtain ⟨key, mem, -⟩ := chooseHeaviest_some choice
+  obtain ⟨_, _, mem, -⟩ := chooseHeaviest_some choice
   obtain ⟨source, member, pair⟩ := mapM_ok_mem weightedOk _ mem
   have sameChild : source = child := (weighNode_ok_iff.mp pair).1.symm
   subst sameChild
@@ -1259,8 +1259,8 @@ theorem getHeadFrom_of_visited (lower : store.ParentsBelow) (gloas : .glamsterda
 
 /-- A weighted node below another by weight, root and tiebreaker compares below it. -/
 theorem compareWeighted_eq_lt {x y : WeightedNode}
-    (lt : toLex (y.2.1.toNat, toLex (rootValue (some y.1.root), y.2.2.toNat)) <
-      toLex (x.2.1.toNat, toLex (rootValue (some x.1.root), x.2.2.toNat))) :
+    (lt : toLex (y.weight.toNat, toLex (rootValue (some y.node.root), y.tiebreaker.toNat)) <
+      toLex (x.weight.toNat, toLex (rootValue (some x.node.root), x.tiebreaker.toNat))) :
     compareWeighted y x = .lt := by
   cases h : compareWeighted y x with
   | lt => rfl
@@ -1341,7 +1341,7 @@ theorem isAncestor_getHeadFrom_of_beats
   split at walk
   swap
   · cases walk
-  obtain ⟨key, chosenMem, largest⟩ := chooseHeaviest_some choice
+  obtain ⟨_, _, chosenMem, largest⟩ := chooseHeaviest_some choice
   obtain ⟨source, sourceMem, sourceOk⟩ := mapM_ok_mem weightedOk _ chosenMem
   have same : source = chosen := (weighNode_ok_iff.mp sourceOk).1.symm
   subst same

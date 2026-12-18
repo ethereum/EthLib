@@ -113,7 +113,8 @@ private theorem heaviestChild_full
   -- Both nodes weigh nothing in that slot, so a tiebreaker decides between them.
   --
   -- The tiebreaker favours the full node when the payload should be extended.
-  have fullWeighed : store.weighNode config tally ⟨root, .full⟩ = .ok (⟨root, .full⟩, 0, 2) :=
+  have fullWeighed : store.weighNode config tally ⟨root, .full⟩ =
+      .ok { node := ⟨root, .full⟩, weight := 0, tiebreaker := 2 } :=
     weighNode_ok_iff.mpr ⟨rfl, getWeight_of_payloadDecision gloas fullDecision, by
       simp [tiebreaker, gloas, getPayloadStatusTiebreaker, fullDecision, extend, bind,
         Except.bind, pure, Except.pure]⟩
@@ -145,7 +146,8 @@ private theorem heaviestChild_empty
   -- Otherwise the empty node is the only child left to weigh.
   have emptyDecision := isPreviousSlotPayloadDecision_of_previous (status := .empty) found nextOk
     current (by decide)
-  have emptyWeighed : store.weighNode config tally ⟨root, .empty⟩ = .ok (⟨root, .empty⟩, 0, 1) :=
+  have emptyWeighed : store.weighNode config tally ⟨root, .empty⟩ =
+      .ok { node := ⟨root, .empty⟩, weight := 0, tiebreaker := 1 } :=
     weighNode_ok_iff.mpr ⟨rfl, getWeight_of_payloadDecision gloas emptyDecision, by
       simp [tiebreaker, gloas, getPayloadStatusTiebreaker, emptyDecision, bind, Except.bind,
         pure, Except.pure]⟩

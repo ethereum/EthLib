@@ -264,6 +264,14 @@ end DepositMerkleTree
 
 /-! ## The snapshot -/
 
+/-- The execution block at which the deposit tree was last finalized: its hash and its height. -/
+structure FinalizedExecutionBlock where
+  /-- The hash of the execution block. -/
+  hash : Hash32
+  /-- The height of the execution block. -/
+  height : UInt64
+  deriving DecidableEq, Repr
+
 /--
 A snapshot of a finalized deposit tree.
 
@@ -347,7 +355,7 @@ def calculateRoot (snapshot : DepositTreeSnapshot) : Except DepositTreeError Roo
 /--
 The snapshot of finalized roots, their count and an execution block, with its computed root.
 -/
-def fromTreeParts (finalized : List Root) (count : Nat) (block : Hash32 × UInt64) :
+def fromTreeParts (finalized : List Root) (count : Nat) (block : FinalizedExecutionBlock) :
     Except DepositTreeError DepositTreeSnapshot := do
   let depositRoot ← calculateRootOf finalized count
   -- The root check above leaves one root per set bit of the count, so at most one per level.
@@ -356,8 +364,8 @@ def fromTreeParts (finalized : List Root) (count : Nat) (block : Hash32 × UInt6
       finalized := ⟨finalized.toArray, bound⟩
       depositRoot
       depositCount := count.toUInt64
-      executionBlockHash := block.1
-      executionBlockHeight := block.2 }
+      executionBlockHash := block.hash
+      executionBlockHeight := block.height }
   -- No root is left over here, so the error counts the roots past the depth of the tree.
   else throw (.extraFinalized (finalized.length - DEPOSIT_CONTRACT_TREE_DEPTH.toNat))
 
@@ -371,8 +379,8 @@ structure DepositTree where
   tree : DepositMerkleTree
   /-- The number of deposits in the tree, finalized or not, which the root mixes in. -/
   mixInLength : Nat
-  /-- The hash and the height of the execution block of the last finalization, if any. -/
-  finalizedExecutionBlock : Option (Hash32 × UInt64)
+  /-- The execution block of the last finalization, if any. -/
+  finalizedExecutionBlock : Option FinalizedExecutionBlock
   deriving DecidableEq, Repr
 
 /-- The most deposits that the deposit contract takes: one fewer than the leaves of its tree. -/
@@ -437,7 +445,9 @@ def finalize (tree : DepositTree) (eth1Data : Eth1Data) (executionBlockHeight : 
   if computed ≠ eth1Data.depositRoot then throw (.rootMismatch eth1Data.depositRoot computed)
   return { tree with
     tree := sparse
-    finalizedExecutionBlock := some (eth1Data.blockHash, executionBlockHeight) }
+    finalizedExecutionBlock := some {
+      hash := eth1Data.blockHash
+      height := executionBlockHeight } }
 
 /-- The snapshot of a finalized tree. -/
 def getSnapshot (tree : DepositTree) : Except DepositTreeError DepositTreeSnapshot :=
@@ -459,7 +469,12 @@ def fromSnapshot (snapshot : DepositTreeSnapshot) : Except DepositTreeError Depo
   let finalized := snapshot.finalized.data.toList
   match fromSnapshotParts finalized count DEPOSIT_CONTRACT_TREE_DEPTH.toNat with
   | some sparse =>
-    return ⟨sparse, count, some (snapshot.executionBlockHash, snapshot.executionBlockHeight)⟩
+    return {
+      tree := sparse
+      mixInLength := count
+      finalizedExecutionBlock := some {
+        hash := snapshot.executionBlockHash
+        height := snapshot.executionBlockHeight } }
   -- The root check has bounded the count by the capacity of the tree.
   | none => throw (.countBeyondCapacity count)
 

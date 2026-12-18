@@ -1177,7 +1177,7 @@ theorem finalize_ok {tree finalized : DepositTree} {eth1Data : Eth1Data} {height
       -- The tree keeps its count, takes the pruned tree and records the block hash and height.
       ∧ finalized = { tree with
           tree := sparse
-          finalizedExecutionBlock := some (eth1Data.blockHash, height) } := by
+          finalizedExecutionBlock := some { hash := eth1Data.blockHash, height } } := by
   simp only [DepositTree.finalize, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
     pure, Except.pure] at done
   split at done

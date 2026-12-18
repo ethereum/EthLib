@@ -937,12 +937,12 @@ private theorem _root_.UInt64.compare_eq_compare_toNat (a b : UInt64) :
 /-- A weighted node at least as large as another is as large by weight, root and tiebreaker. -/
 theorem toLex_le_of_compareWeighted_tiebreaker {x y : WeightedNode}
     (ge : (compareWeighted x y).isGE) :
-    toLex (y.2.1.toNat, toLex (rootValue (some y.1.root), y.2.2.toNat)) ≤
-      toLex (x.2.1.toNat, toLex (rootValue (some x.1.root), x.2.2.toNat)) := by
+    toLex (y.weight.toNat, toLex (rootValue (some y.node.root), y.tiebreaker.toNat)) ≤
+      toLex (x.weight.toNat, toLex (rootValue (some x.node.root), x.tiebreaker.toNat)) := by
   simp only [compareWeighted, compareLex, compareOn, UInt64.compare_eq_compare_toNat,
     UInt8.compare_eq_compare_toNat, compare_eq_compare_rootValue] at ge
-  generalize x.2.1.toNat = a, y.2.1.toNat = b, rootValue (some x.1.root) = c,
-    rootValue (some y.1.root) = d, x.2.2.toNat = e, y.2.2.toNat = f at ge ⊢
+  generalize x.weight.toNat = a, y.weight.toNat = b, rootValue (some x.node.root) = c,
+    rootValue (some y.node.root) = d, x.tiebreaker.toNat = e, y.tiebreaker.toNat = f at ge ⊢
   rw [Prod.Lex.toLex_le_toLex, Prod.Lex.toLex_le_toLex]
   rcases Nat.lt_trichotomy a b with lt | rfl | gt
   · rw [Nat.compare_eq_lt.mpr lt] at ge
@@ -965,8 +965,8 @@ theorem toLex_le_of_compareWeighted_tiebreaker {x y : WeightedNode}
 /-- A weighted node at least as large as another is at least as large in the order of the model. -/
 theorem toLex_le_of_compareWeighted {x y : WeightedNode}
     (ge : (compareWeighted x y).isGE) :
-    toLex (y.2.1.toNat, rootValue (some y.1.root)) ≤
-      toLex (x.2.1.toNat, rootValue (some x.1.root)) := by
+    toLex (y.weight.toNat, rootValue (some y.node.root)) ≤
+      toLex (x.weight.toNat, rootValue (some x.node.root)) := by
   have le := toLex_le_of_compareWeighted_tiebreaker ge
   rw [Prod.Lex.toLex_le_toLex] at le ⊢
   rcases le with lt | ⟨same, le⟩
@@ -1189,7 +1189,7 @@ private theorem getHeadFrom_eq_ghost_of_weights {ν : Type} {V : Finset ν} {w :
     split at walk
     swap
     · cases walk
-    obtain ⟨childKey, chosen, largest⟩ := chooseHeaviest_some choice
+    obtain ⟨_, _, chosen, largest⟩ := chooseHeaviest_some choice
     obtain ⟨source, sourceMem, sourceOk⟩ := mapM_ok_mem weightedOk _ chosen
     obtain ⟨same, childOk, -⟩ := weighNode_ok_iff.mp sourceOk
     replace same : source = child := same.symm
@@ -1330,7 +1330,7 @@ theorem getHeadFrom_descends {nodes : List ForkChoiceNode} {ancestor : ForkChoic
     · cases walk
     rename_i lowerRank
     obtain ⟨children, weighted, childrenOk, weightedOk, choice⟩ := heaviestChild_eq found
-    obtain ⟨_, chosen, -⟩ := chooseHeaviest_some choice
+    obtain ⟨_, _, chosen, -⟩ := chooseHeaviest_some choice
     obtain ⟨source, sourceMem, sourceOk⟩ := mapM_ok_mem weightedOk _ chosen
     have same : source = child := (weighNode_ok_iff.mp sourceOk).1.symm
     subst same
