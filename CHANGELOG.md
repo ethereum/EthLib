@@ -5214,6 +5214,7 @@ Not yet released.
   `File.ForkEntry` (new, `Base/ChainConfig/File.lean`) holds the `time` and the `blobSchedule` that `File.readFork` returns.
   A caller reads their fields by name instead of `.1`, `.2.1` and `.2.2`.
   `File.Writable`, `blobScheduleAt_eq_none_iff`, `mem_of_blobScheduleAt_eq_some`, `blobScheduleAt_append_of_reached` (`Base/Proofs/ChainConfig/Basic.lean`) and `blobScheduleAt_read` (`Base/Proofs/ChainConfig/File.lean`) state them over entries; their meaning does not change.
+
 - In Lean, the state after a block gets one name, `postState`, in the body result, the block record of JSON-RPC and the built payload of the Engine API ([#6743](https://github.com/ethereum/EthLib/pull/6743)).
   The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `BodyResult.post` → `BodyResult.postState` (`Execution/Blocks/Transition.lean`).
