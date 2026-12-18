@@ -99,8 +99,9 @@ def chainOf (tree : PayloadTree) (hash : Hash32) : List Hash32 :=
 /-- The first answer of `test` on the chain of a block, from the block down, within `fuel` blocks.
 
 It stops at that answer, so it reads no block below it. -/
-def findOnChain {β : Type} (tree : PayloadTree) (test : Hash32 → KnownPayload → Option β) :
-    Nat → Hash32 → Option β
+def findOnChain {β : Type} (tree : PayloadTree)
+    (test : (block : Hash32) → (payload : KnownPayload) → Option β) :
+    (fuel : Nat) → (hash : Hash32) → Option β
   | 0, _ => none
   | fuel + 1, hash =>
     match tree[hash]? with
@@ -114,14 +115,15 @@ def findOnChain {β : Type} (tree : PayloadTree) (test : Hash32 → KnownPayload
 
 /-- Whether a block is on the chain of another: that block or one of its known ancestors. -/
 def onChainOf (tree : PayloadTree) (top hash : Hash32) : Bool :=
-  (findOnChain tree (fun h _ => if h = hash then some () else none) tree.size top).isSome
+  (findOnChain tree (fun block _payload => if block = hash then some () else none)
+    tree.size top).isSome
 
 /-- The most recent valid block on the chain of a block, if any. -/
 def latestValidOnChain (tree : PayloadTree) (hash : Hash32) : Option Hash32 :=
   -- Payload validation, step 3: the ancestor that is `VALID`, below ancestors that are `INVALID`.
   --
   -- The chain runs from the block down, so its first valid block is that ancestor.
-  findOnChain tree (fun h p => if p.valid then some h else none) tree.size hash
+  findOnChain tree (fun block payload => if payload.valid then some block else none) tree.size hash
 
 /-- The latest valid hash of an invalid block: the latest valid block of its chain.
 
@@ -144,7 +146,7 @@ def latestPow (tree : PayloadTree) (hash : Hash32) : Option (Nat × Nat) :=
   -- Payload validation, step 2, reads the most recent PoW block among the ancestors of a payload.
   --
   -- Step 3 reads the head when it is a PoW block, so the block itself counts here.
-  findOnChain tree (fun _ p => p.powTotalDifficulty) tree.size hash
+  findOnChain tree (fun _block payload => payload.powTotalDifficulty) tree.size hash
 
 /-- Whether the chain of a block passes the terminal block check.
 

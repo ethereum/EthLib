@@ -24,7 +24,7 @@ A climb with no hash call is not covered: an empty path, or a tree of height 0.
 
 namespace EthLib.Cryptography.Merkle
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-- A climb with a sibling ends with the hash of its last pair, `t.length` levels above `p`. -/
 theorem climb_eq_hash_getLast :

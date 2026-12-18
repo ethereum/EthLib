@@ -14,10 +14,11 @@ Every collision the search returns is a pair that the rebuild records.
 
 namespace EthLib.Cryptography.Merkle
 
-variable {α β : Type} (hash : Position → α → α → Id α) (message : Position → α → α → β)
+variable {α β : Type} (hash : (position : Position) → (left right : α) → Id α)
+  (message : (position : Position) → (left right : α) → β)
 
 /-- The node hash that also appends a message for each pair it hashes. -/
-def recordingHash : Position → α → α → StateM (List β) α :=
+def recordingHash : (position : Position) → (left right : α) → StateM (List β) α :=
   fun p a b => do
     modify (· ++ [message p a b])
     pure (hash p a b).run

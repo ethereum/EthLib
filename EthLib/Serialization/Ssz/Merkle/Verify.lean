@@ -78,7 +78,8 @@ def verifyMerkleProof (leaf : Bytes) (proof : List Bytes) (index : Nat) (root : 
   return rebuilt == root
 
 /-- The node hash of SSZ trees: SHA-256 of the two children, the same at every position. -/
-abbrev sszNodeHash : Cryptography.Merkle.Position → Bytes → Bytes → Id Bytes :=
+abbrev sszNodeHash :
+    (position : Cryptography.Merkle.Position) → (left right : Bytes) → Id Bytes :=
   fun _ => combineM Cryptography.Hash.Sha256.hash
 
 /--

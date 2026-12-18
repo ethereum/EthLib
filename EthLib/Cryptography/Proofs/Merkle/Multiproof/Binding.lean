@@ -15,7 +15,7 @@ The search walks both rebuilds down from the root to two different pairs hashed 
 
 namespace EthLib.Cryptography.Merkle
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-- Walk two rebuilds down in lockstep from level `level` and index `j`, and return a collision.
 

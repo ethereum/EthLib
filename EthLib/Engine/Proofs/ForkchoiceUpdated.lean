@@ -58,7 +58,8 @@ theorem chainOf_head {h : Hash32} {p : KnownPayload} (hp : tree[h]? = some p) :
   simp [chainOf, hn, ancestors, hp]
 
 /-- A walk on the chain of a block gives the first answer of its test on the ancestors. -/
-theorem findOnChain_eq {β : Type} (test : Hash32 → KnownPayload → Option β) (fuel : Nat)
+theorem findOnChain_eq {β : Type}
+    (test : (block : Hash32) → (payload : KnownPayload) → Option β) (fuel : Nat)
     (hash : Hash32) :
     findOnChain tree test fuel hash =
       (ancestors tree fuel hash).findSome? fun h => (tree[h]?).bind (test h) := by

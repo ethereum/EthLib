@@ -251,7 +251,8 @@ omit [DecidableEq D] in
 /-- Replaying a successful search of any node hash from a cache exposes a collision in the cache. -/
 theorem collision_of_replay_findCollision [DecidableEq R]
     -- A node hash that calls the oracle, and the oracle input of each node and its children.
-    {hash : Position → R → R → OracleComp (D →ₒ R) R} {input : Position → R → R → D}
+    {hash : (position : Position) → (left right : R) → OracleComp (D →ₒ R) R}
+    {input : (position : Position) → (left right : R) → D}
     -- A cache of oracle answers.
     {c : (D →ₒ R).QueryCache}
     -- Each replayed node hash returns the cached answer of the input of its children.

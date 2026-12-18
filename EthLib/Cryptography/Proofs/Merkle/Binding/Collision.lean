@@ -18,7 +18,7 @@ So two trees of height `h` with one root agree on every leaf below `2^h`, or exp
 
 namespace EthLib.Cryptography.Merkle
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-! ## Any two climbs -/
 
@@ -47,7 +47,7 @@ The search runs in any monad, so a random oracle can answer its hashes.
 
 It makes two hash calls per level, the first climb's first. -/
 def findCollision {m : Type → Type} [Monad m] [DecidableEq α]
-    (hash : Position → α → α → m α) :
+    (hash : (position : Position) → (left right : α) → m α) :
     (p : Position) → (a b : α) → (s t : List α) → m (Option (Collision α))
   | p, a, b, u :: s, v :: t => do
     -- Each climb orders its node with its next sibling, left child first.

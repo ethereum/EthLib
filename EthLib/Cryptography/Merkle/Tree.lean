@@ -85,7 +85,8 @@ def isLeft (p : Position) : Bool :=
 end Position
 
 -- The tree never hashes on its own: the node hash is an argument.
-variable {m : Type → Type} [Monad m] {α : Type} (hash : Position → α → α → m α)
+variable {m : Type → Type} [Monad m] {α : Type}
+  (hash : (position : Position) → (left right : α) → m α)
 
 /-! ## Nodes
 

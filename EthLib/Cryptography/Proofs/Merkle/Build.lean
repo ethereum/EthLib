@@ -22,7 +22,8 @@ namespace EthLib.Cryptography.Merkle
 
 section Monad
 
-variable {m : Type → Type} [Monad m] {α : Type} (hash : Position → α → α → m α)
+variable {m : Type → Type} [Monad m] {α : Type}
+  (hash : (position : Position) → (left right : α) → m α)
 
 /-- A build on level 0 is a leaf. -/
 theorem build_zero (leaves : Nat → m α) (j : Nat) :
@@ -75,7 +76,7 @@ end Monad
 
 section Run
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-- The top value of a build is the node at its position. -/
 theorem value_build_run (leaves : Nat → Id α) (p : Position) :
