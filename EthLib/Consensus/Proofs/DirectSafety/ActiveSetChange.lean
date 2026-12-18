@@ -219,7 +219,7 @@ private theorem activeSetChange_le_exitingBy {x y : ForkedBeaconState preset}
 
 /-- **Before Gloas, the change of the active set along a run is bounded by four terms.** -/
 theorem _root_.EthLib.Consensus.Run.activeSetChange_le {x y : ForkedBeaconState preset}
-    -- A run from `x` to `y`.
+    -- A run leads from `x` to `y`.
     (tail : Run config checks x y)
     -- The run ends before Gloas.
     (early : y.fork < .glamsterdam) {e : Epoch}
@@ -259,7 +259,7 @@ theorem accountable_safety_of_activeSetRuns {β : Type*} [Preorder β]
     (h₂ : Finalized V (fun i => balanceAt x.state i.toNat) genesis votes c₂)
     -- The blocks of the two checkpoints conflict.
     (hc : Conflicting c₁.block c₂.block) {E : Epoch}
-    -- The last epoch `E` of the sets is before the far future.
+    -- The bound `E` on the epochs of the sets is before the far future.
     (notFar : E < FAR_FUTURE_EPOCH)
     {charges drop : ℕ}
     -- Each justified checkpoint between them has a run from `x` as below.

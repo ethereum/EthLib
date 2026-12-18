@@ -67,8 +67,9 @@ theorem verifyBlobSidecarInclusionProof_binding {preset : Preset} {fork : Fork}
     (firstValid : verifyBlobSidecarInclusionProof preset fork first = true)
     -- The inclusion check accepts the second sidecar.
     (secondValid : verifyBlobSidecarInclusionProof preset fork second = true) :
-    -- The commitments have the roots `leaf` and `other`, and both climbs follow `index`.
+    -- Both climbs follow one `index`, and the commitment of the first sidecar has the root `leaf`.
     ∃ leaf other index, SszType.hashTreeRoot first.kzgCommitment = .ok leaf ∧
+      -- That of the second sidecar has the root `other`.
       SszType.hashTreeRoot second.kzgCommitment = .ok other ∧
       -- The two commitment roots are equal.
       (leaf = other ∨

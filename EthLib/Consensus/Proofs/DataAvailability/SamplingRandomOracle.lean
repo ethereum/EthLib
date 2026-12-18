@@ -624,9 +624,9 @@ theorem prEvent_queryCustodyGroups_served_le_mainnet (nodeId : NodeID) (count : 
     -- The node asks the random oracle, from an empty cache, for `count` groups.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryCustodyGroups Config.mainnet nodeId count fuel)).run' ∅}[
-        -- It accepts when the search succeeds.
+        -- The search succeeds.
         ∃ groups, z = .ok groups ∧
-          -- The network also serves every column of each group that the search returns.
+          -- The network serves every column of each group that the search returns.
           ∀ group ∈ groups, groupServed Config.mainnet Preset.mainnet served group] ≤
       -- With `k` the count of groups, it accepts with probability at most `C(63, k) / C(128, k)`.
       ((Nat.choose 63 count.toNat : Nat) : ℝ≥0∞) / (Nat.choose 128 count.toNat : Nat) := by

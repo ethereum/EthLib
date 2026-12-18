@@ -1161,14 +1161,16 @@ theorem hashTreeRoot_eq_getRoot_pushLeaves (deposits : Array DepositData)
 theorem finalize_ok {tree finalized : DepositTree} {eth1Data : Eth1Data} {height : UInt64}
     -- Finalizing the tree with the deposit data at block `height` succeeds with `finalized`.
     (done : tree.finalize eth1Data height = .ok finalized) :
-    -- The count of deposits that the data finalizes.
+    -- Let `count` be the number of deposits that the data finalizes.
     let count := eth1Data.depositCount.toNat
-    -- The sparse tree after the pruning.
+    -- Let `sparse` be the tree after the pruning.
     let sparse :=
       -- A zero count prunes nothing, and another count prunes the deposits that it counts.
       if count = 0 then tree.tree else tree.tree.finalize count DEPOSIT_CONTRACT_TREE_DEPTH.toNat
-    -- The data counts at most the deposits of the tree, and at least those finalized before.
-    count ≤ tree.mixInLength ∧ tree.tree.getFinalized.2 ≤ count
+    -- The data counts at most the deposits of the tree.
+    count ≤ tree.mixInLength ∧
+      -- It counts at least those finalized before.
+      tree.tree.getFinalized.2 ≤ count
       -- The finalized roots of the pruned tree and their count compute the root of the data.
       ∧ DepositTreeSnapshot.calculateRootOf sparse.getFinalized.1 sparse.getFinalized.2
         = .ok eth1Data.depositRoot

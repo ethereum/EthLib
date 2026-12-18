@@ -154,7 +154,7 @@ private theorem epochSuffix_effective {fork : Fork} {consolidated z : BeaconStat
   exact ⟨_, resultOk, late.1,
     late.2.trans ((processEffectiveBalanceUpdates_balances updatedOk).trans balances)⟩
 
-/-- The whole-epoch reserved replay, followed by the lowering at its end state `z`. -/
+/-- The whole-epoch reserved replay on the same hypotheses, then the lowering at its end `z`. -/
 theorem reservedReplay_epochNext_lowered {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
@@ -181,7 +181,7 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩))
     -- Each token of `owned` was issued before the event and the payment the replay starts at.
     (prior : OwnershipBefore eventPosition paymentPosition owned)
-    -- Each retired source of `owned` has an assigned activation at `s`.
+    -- Each retired source of `owned` has an assigned activation epoch at `s`.
     (retired : RetiredActivated s owned.retired)
     -- The endpoint cover holds at `s` for `owned`.
     (startCover : EndpointCoverAll x ⟨fork, s⟩ owned)
@@ -193,9 +193,9 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
     (startFinite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
     -- The current epoch of `x` is at most that of `s`.
     (startCurrent : getCurrentEpoch x.state ≤ getCurrentEpoch s)
-    -- The queue of `s` is well formed and in exit order, and no source can withdraw yet.
+    -- The consolidation queue of `s` is ordered, and no source can withdraw by its current epoch.
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
-    -- Each validator of `s` withdraws no earlier than it exits.
+    -- Each validator of `s` can withdraw no earlier than it exits.
     (exits : ExitsOrdered s)
     -- The current epoch of `s` is before the far future.
     (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
@@ -219,7 +219,7 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
     -- Each queued source differs from its target.
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
-    -- Each queued source is in the registry of `s`, with an assigned activation.
+    -- Each queued source is in the registry of `s`, with an assigned activation epoch.
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH)
     -- The source of each initial tag has no original stake in `owned`.
@@ -234,18 +234,18 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
           v.withdrawableEpoch ≤ w.withdrawableEpoch)
     -- The next epoch is within the window.
     (horizon : next.toNat ≤ horizonEnd x high)
-    -- The queue of `x` is well formed and in exit order, and no source can withdraw yet.
+    -- The consolidation queue of `x` is ordered, and no source can withdraw by its current epoch.
     (orderedX : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state)
     -- Each slashed key of `x` has an assigned exit.
     (slashedExit : ∀ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v →
       v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    -- Each queued entry was queued at `x`, or its source had no assigned exit at `x`.
+    -- Each queued entry was queued at `x`, or its source is absent or has no exit at `x`.
     (provenance : ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH)) :
         -- The tagged pass at `next` takes `deposited` to `u` and leaves the queue `suffix`.
         ∃ u suffix consumed payments allocations final,
           TaggedPass next deposited queue u suffix consumed payments ∧
-          -- The pending consolidations leave the registry and the balances of `u`.
+          -- After the pending consolidations, the registry and the balances are those of `u`.
           consolidated.validators = u.validators ∧ consolidated.balances = u.balances ∧
           -- The reserved replay runs from `s` to `z`, from `owned` to the lowered `final`.
           ReservedReplay (config := config) (checks := checks) x high rounding
@@ -270,7 +270,7 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
           -- Each token of the lowered `final` was issued before the event and payment it ends at.
           OwnershipBefore (eventPosition + (epoch.recorded.length + 3))
             (paymentPosition + payments.length) (lowerOriginal final ⟨fork, z⟩) ∧
-          -- Each retired source of the lowered `final` has an assigned activation at `z`.
+          -- Each retired source of the lowered `final` has an assigned activation epoch at `z`.
           RetiredActivated z (lowerOriginal final ⟨fork, z⟩).retired ∧
           -- The endpoint cover holds at `z` for the lowered `final`.
           EndpointCoverAll x ⟨fork, z⟩ (lowerOriginal final ⟨fork, z⟩) ∧
@@ -287,11 +287,7 @@ theorem reservedReplay_epochNext_lowered {fork : Fork}
               -- One increment is added when `down` holds or the effective balance dropped.
               (if down i ∨ effectiveAt ⟨fork, z⟩ i < effectiveAt ⟨fork, s⟩ i then
                 preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
-  -- It takes the same hypotheses as the whole-epoch reserved replay.
-  --
-  -- Without a drop, the lowered value is at most the old one.
-  --
-  -- A drop rounds the balance down, so the lowered value is below the new one plus an increment.
+  -- A lowered value is at most the old one, or after a drop below the new one plus an increment.
   obtain ⟨u, suffix, consumed, payments, allocations, final, pass, validators, balances, history,
       frame, counted, retiredZ, coverZ, futureZ⟩ :=
     reservedReplay_epochNext (callPosition := callPosition) electra indexable matched epoch

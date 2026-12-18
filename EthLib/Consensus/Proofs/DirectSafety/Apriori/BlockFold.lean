@@ -626,7 +626,7 @@ private theorem guardedReplay_consolidationRequest {x : ForkedBeaconState preset
     (lifeSA : RegistryLifecycle S a)
     -- Each validator of `S` keeps its effective balance at `a`.
     (keptSA : EffectiveKept S a)
-    -- It then goes through the lifecycle from the request to the block output.
+    -- The registry then goes through the lifecycle from the request output to the block output.
     (lifeBT : RegistryLifecycle b T)
     -- The registry at `x` has at most as many entries as the registry at `S`.
     (sizeX : x.state.validators.data.size ≤ S.validators.data.size)
@@ -638,7 +638,9 @@ private theorem guardedReplay_consolidationRequest {x : ForkedBeaconState preset
       rounding electra a b
       [⟨.excess, ⟨fork, a⟩, ⟨fork, b⟩, 0,
         match findValidatorByPubkey a request.sourcePubkey with
+        -- With no source in the registry, the debit limit is zero.
         | none => 0
+        -- Otherwise it is the balance of the source above the activation balance.
         | some i => actualBalanceAt ⟨fork, a⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat⟩]
       wide := by
   intro queue owned eventPosition paymentPosition callPosition held reserve assignment erasure

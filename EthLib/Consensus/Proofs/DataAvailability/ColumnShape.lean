@@ -31,8 +31,9 @@ theorem verifyDataColumnSidecar_eq_true_iff {preset : Preset} {config : Config} 
           (sidecar.commitments bidCommitments).data.size ≤
             (config.getBlobParameters (computeEpochAtSlot preset
               (sidecar.signedBlockHeader beforeGloas).message.slot)).maxBlobsPerBlock.toNat) ∧
-        -- It has one cell and one proof for each commitment.
+        -- It has one cell for each commitment.
         sidecar.column.data.size = (sidecar.commitments bidCommitments).data.size ∧
+        -- It has one proof for each commitment.
         sidecar.kzgProofs.data.size = (sidecar.commitments bidCommitments).data.size := by
   by_cases beforeGloas : fork < .glamsterdam
   · simp only [verifyDataColumnSidecar, dite_eq_left beforeGloas, Bool.and_eq_true,

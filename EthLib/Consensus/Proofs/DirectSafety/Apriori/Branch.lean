@@ -71,14 +71,14 @@ private theorem epochReplay_events_core {f : Fork}
     -- The fork is Altair or later.
     (altair : .altair ≤ f)
     {cached : BeaconState preset f} {post : BalanceReplay preset f}
-    -- The stages before the builder payments replay from `cached`, with no event, to `post`.
+    -- Starting from no event, the stages before the builder payments lead from `cached` to `post`.
     (trace : EpochTrace (epochReplayAction (config := config) (checks := checks))
       EpochStage.prefixStages (cached, []) post) :
     -- The justification stage leads from `cached` to a state `just`.
     ∃ just pass rewarded later, EpochStage.Edge config checks .justification cached just ∧
       -- The inactivity stage leads from `just` to a state `pass`.
       EpochStage.Edge config checks .inactivity just pass ∧
-      -- The rewards pass replays from `pass`, with no event, to `rewarded`.
+      -- The rewards pass replays from `pass`, starting from no event, to `rewarded`.
       replayRewards (config := config) (pass, []) = .ok rewarded ∧
       -- Its events are those of the rewards pass, replayed from the state after the score update.
       post.2 = rewarded.2 ++ later ∧
@@ -439,7 +439,7 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The replay of the step records the balance events `events`.
     {events : List (BalanceEvent preset)} (ok : step.balanceEvents = .ok events) :
-    -- Assume each event's balance changes are within its limits.
+    -- Assume each event credits and debits at most its limits.
     (EventsBounded events →
       -- Then each deposit event has no withdrawn consolidation credit.
       ∀ e ∈ events, e.source = .deposits → withdrawnConsolidationCredit e = 0) ∧
@@ -450,7 +450,7 @@ private theorem stepBalanceEvents_deposits {checks : SignatureChecks}
         ∃ (electra : .pectra ≤ x.fork) (u v : BeaconState preset x.fork),
           -- The state `u` has matching sizes.
           BalancesMatch u ∧
-          -- Its exits are ordered.
+          -- No validator of `u` becomes withdrawable before its exit epoch.
           ExitsOrdered u ∧
           -- The registry of that state keeps its assigned epochs to the end of the slot.
           RegistryLifecycle u y.state ∧

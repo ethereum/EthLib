@@ -76,22 +76,25 @@ theorem verifyKzgCommitmentsInclusionProof_binding {preset : Preset} {fork : For
     (firstValid : verifyKzgCommitmentsInclusionProof preset first firstBranch bodyRoot = true)
     -- The second branch climbs from the second list to the same body root.
     (secondValid : verifyKzgCommitmentsInclusionProof preset second secondBranch bodyRoot = true) :
-    -- Both lists have a root, `leaf` and `other`, and both climbs start at one position `index`.
+    -- Both climbs start at one position `index`, and the first list has the root `leaf`.
     ∃ leaf other index, SszType.hashTreeRoot first = .ok leaf ∧
+      -- The second list has the root `other`.
       SszType.hashTreeRoot second = .ok other ∧
       -- The two roots are equal.
       (leaf = other ∨
-        -- Otherwise the two climbs hash two different messages to one SHA-256 output.
+        -- Otherwise the first climb hashes some message `a`.
         ∃ a ∈ branchMessages index 0 ⟨leaf.toArray⟩
           (firstBranch.toList.map fun node => ⟨node.toArray⟩),
+        -- And the second climb hashes some message `b`.
         ∃ b ∈ branchMessages index 0 ⟨other.toArray⟩
           (secondBranch.toList.map fun node => ⟨node.toArray⟩),
           -- The first message is a pair of 32-byte nodes.
           a.size = 64 ∧
           -- The second message is a pair of 32-byte nodes.
           b.size = 64 ∧
-          -- The two messages differ, and their SHA-256 hashes are equal.
+          -- The two messages differ.
           a ≠ b ∧
+          -- They have one SHA-256 output.
           Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   unfold verifyKzgCommitmentsInclusionProof at firstValid secondValid
   cases gindex : blobKzgCommitmentsGindex preset fork with
@@ -121,15 +124,17 @@ theorem verifyDataColumnSidecarInclusionProof_binding {preset : Preset} {fork : 
     (firstValid : verifyDataColumnSidecarInclusionProof preset beforeGloas first = true)
     -- The branch of the second sidecar climbs from its commitments to its body root.
     (secondValid : verifyDataColumnSidecarInclusionProof preset beforeGloas second = true) :
-    -- Both lists of commitments have a root, and both climbs start at one position `index`.
+    -- Both climbs start at one position `index`, and the first list has the root `leaf`.
     ∃ leaf other index, SszType.hashTreeRoot (first.kzgCommitments beforeGloas) = .ok leaf ∧
+      -- The second list has the root `other`.
       SszType.hashTreeRoot (second.kzgCommitments beforeGloas) = .ok other ∧
       -- The two roots are equal.
       (leaf = other ∨
-        -- Otherwise the two climbs hash two different messages to one SHA-256 output.
+        -- Otherwise the first climb hashes some message `a`.
         ∃ a ∈ branchMessages index 0 ⟨leaf.toArray⟩
           ((first.kzgCommitmentsInclusionProof beforeGloas).toList.map
             fun node => ⟨node.toArray⟩),
+        -- And the second climb hashes some message `b`.
         ∃ b ∈ branchMessages index 0 ⟨other.toArray⟩
           ((second.kzgCommitmentsInclusionProof beforeGloas).toList.map
             fun node => ⟨node.toArray⟩),
@@ -137,8 +142,9 @@ theorem verifyDataColumnSidecarInclusionProof_binding {preset : Preset} {fork : 
           a.size = 64 ∧
           -- The second message is a pair of 32-byte nodes.
           b.size = 64 ∧
-          -- The two messages differ, and their SHA-256 hashes are equal.
+          -- The two messages differ.
           a ≠ b ∧
+          -- They have one SHA-256 output.
           Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   unfold verifyDataColumnSidecarInclusionProof at firstValid secondValid
   rw [sameRoot] at firstValid
@@ -155,22 +161,25 @@ theorem verifyPartialDataColumnHeaderInclusionProof_binding {preset : Preset} {f
     (firstValid : verifyPartialDataColumnHeaderInclusionProof preset first = true)
     -- The branch of the second header climbs from its commitments to its body root.
     (secondValid : verifyPartialDataColumnHeaderInclusionProof preset second = true) :
-    -- Both lists of commitments have a root, and both climbs start at one position `index`.
+    -- Both climbs start at one position `index`, and the first list has the root `leaf`.
     ∃ leaf other index, SszType.hashTreeRoot first.kzgCommitments = .ok leaf ∧
+      -- The second list has the root `other`.
       SszType.hashTreeRoot second.kzgCommitments = .ok other ∧
       -- The two roots are equal.
       (leaf = other ∨
-        -- Otherwise the two climbs hash two different messages to one SHA-256 output.
+        -- Otherwise the first climb hashes some message `a`.
         ∃ a ∈ branchMessages index 0 ⟨leaf.toArray⟩
           (first.kzgCommitmentsInclusionProof.toList.map fun node => ⟨node.toArray⟩),
+        -- And the second climb hashes some message `b`.
         ∃ b ∈ branchMessages index 0 ⟨other.toArray⟩
           (second.kzgCommitmentsInclusionProof.toList.map fun node => ⟨node.toArray⟩),
           -- The first message is a pair of 32-byte nodes.
           a.size = 64 ∧
           -- The second message is a pair of 32-byte nodes.
           b.size = 64 ∧
-          -- The two messages differ, and their SHA-256 hashes are equal.
+          -- The two messages differ.
           a ≠ b ∧
+          -- They have one SHA-256 output.
           Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   unfold verifyPartialDataColumnHeaderInclusionProof at firstValid secondValid
   rw [sameRoot] at firstValid
@@ -819,8 +828,9 @@ theorem blobKzgCommitmentsInclusionProof_valid
     {branch : Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat}
     -- The branch `branch` is built for the list of commitments of that body.
     (built : blobKzgCommitmentsInclusionProof body = .ok branch) :
-    -- The list has a root `leaf`, and the body has a root `root`.
+    -- The list has a root `leaf`.
     ∃ leaf root, SszType.hashTreeRoot (body.blobKzgCommitments deneb) = .ok leaf ∧
+      -- The body has a root `root`.
       SszType.hashTreeRoot body = .ok root ∧
       -- The list is node 27 of the tree of the body, so the branch has the depth of that node.
       Nat.log2 27 = preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat ∧
@@ -885,9 +895,10 @@ theorem verifyDataColumnSidecarInclusionProof_body
     {branch : Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat}
     -- The full node builds that branch for the body, as it does at both presets.
     (built : blobKzgCommitmentsInclusionProof body = .ok branch) :
-    -- The list of the sidecar has a root `leaf`, and the list of the body a root `other`.
+    -- The list of the sidecar has a root `leaf`.
     ∃ (leaf other : Bytes32),
       SszType.hashTreeRoot (sidecar.kzgCommitments beforeGloas) = .ok leaf ∧
+      -- The list of the body has a root `other`.
       SszType.hashTreeRoot (body.blobKzgCommitments ⟨Nat.le_trans (by decide) fulu,
         beforeGloas⟩) = .ok other ∧
       -- That list has the root of the sidecar's list.
@@ -897,11 +908,13 @@ theorem verifyDataColumnSidecarInclusionProof_body
           ((sidecar.kzgCommitmentsInclusionProof beforeGloas).toList.map
             fun node => ⟨node.toArray⟩)
           (branch.toList.map fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        -- Both messages have 64 bytes.
+        -- The first message has 64 bytes.
         a.size = 64 ∧
+        -- The second message has 64 bytes.
         b.size = 64 ∧
-        -- The two messages differ, and their SHA-256 hashes are equal.
+        -- The two messages differ.
         a ≠ b ∧
+        -- They have one SHA-256 output.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   have deneb : .dencun ≤ fork ∧ fork < .glamsterdam := ⟨Nat.le_trans (by decide) fulu, beforeGloas⟩
   obtain ⟨other, root, otherRooted, bodyRoot, depth, honest⟩ :=

@@ -239,9 +239,9 @@ theorem experimentWith_extractColumnHeaders_queryBound (preset : Preset) {fork :
     IsQueryBoundP (experimentWith (extractColumnHeaders queryHash preset fork) adversary)
       -- Only the calls to the oracle count, not the private sampling.
       (fun t => t.isRight = true)
-      -- The adversary makes `q` calls, each list root one per commitment, at most the block limit.
+      -- The adversary makes `q` calls; two list roots each make one per commitment a block allows.
       (q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
-        -- Each list root adds up to the least power of two at least the limit, for nodes and count.
+        -- Each list root also makes one call per leaf of its padded tree, for its nodes and count.
         2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
         -- Then each of the two climbs makes at most `depth` calls, the depth of the proof.
         2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat) :=
@@ -382,7 +382,7 @@ theorem extractColumnHeaders_sha256 (preset : Preset) (fork : Fork)
 theorem columnWins_sha256_iff {preset : Preset} {fork : Fork}
     -- The two headers of the adversary, for any preset and fork.
     {claim : PartialDataColumnHeader preset fork × PartialDataColumnHeader preset fork} :
-    -- The extraction run with SHA-256, not the oracle, wins exactly when the facts below hold.
+    -- With SHA-256 as the idealised oracle, the extraction wins exactly when the facts below hold.
     ColumnWins (extractColumnHeaders (m := Id) Cryptography.Hash.Sha256.hash preset fork
         claim).run ↔
       -- The two headers have one body root.
@@ -397,7 +397,6 @@ theorem columnWins_sha256_iff {preset : Preset} {fork : Fork}
         verifyKzgCommitmentsInclusionProof preset claim.2.kzgCommitments
           claim.2.kzgCommitmentsInclusionProof
           claim.2.signedBlockHeader.message.bodyRoot = true := by
-  -- Taking SHA-256 for the oracle is the idealisation of the model, not a theorem.
   rw [extractColumnHeaders_sha256]
   simp only [ColumnWins]
   refine and_congr_right fun sameRoot => and_congr_right fun _ => ?_

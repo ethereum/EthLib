@@ -1188,11 +1188,10 @@ theorem exitChurnLimitAtFork_le_of_total {config : Config} {s : BeaconState pres
     -- The rate is at most the exit churn of EIP-8061 at `wide`, first raised to the least churn.
     rate.toNat ≤ max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
         (wide / config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat) -
-      -- Less its remainder modulo the increment, so it stays at most the Gloas envelope at `wide`.
+      -- The bound is that churn less its remainder modulo the increment, so within the envelope.
       max config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat
         (wide / config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat) %
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
-  -- The pin needs that tighter form, less the remainder modulo the increment.
   simp only [exitChurnLimitAtFork, gloas, ↓reduceIte] at computed
   obtain ⟨total, read, -, rfl⟩ := getExitChurnLimit_ok_iff.mp computed
   rw [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div]

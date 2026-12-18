@@ -98,7 +98,7 @@ theorem notProposer_mem_of_lookahead {config : Config} {checks : SignatureChecks
     {state : BeaconState preset fork}
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
-    -- The keys, the header and the request.
+    -- Take the keys, the header, the request, the validator index and the failures.
     {pubkey key : BLSPubkey}
     {versionHeader : Option String} {request : BuilderPreferencesRequest} {index : ValidatorIndex}
     {failures : List AuthFailure}
