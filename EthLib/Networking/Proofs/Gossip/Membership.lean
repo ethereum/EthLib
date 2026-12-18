@@ -20,7 +20,7 @@ open EthLib.Networking.Gossip
 /-- A topic that is filtered out of a map has no peers. -/
 private theorem peersOf_filter (m : List (String × List PeerId)) (t : String) :
     peersOf (m.filter (·.1 != t)) t = [] := by
-  simp [peersOf, List.lookup_filter_bne_self]
+  simp only [peersOf, List.lookup_filter_bne_self, Option.getD_none]
 
 /-- Publishing to peers keeps the seen cache and the explicit peers. -/
 private theorem publishPeers_keep (p : GossipsubParameters) (c : ClientChoices) (sel : Select)

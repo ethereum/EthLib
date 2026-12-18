@@ -31,20 +31,7 @@ theorem foldl_inv {α β : Type} (l : List α) (P : β → Prop) (f : β → α 
 theorem peersOf_filter_ne (m : List (String × List PeerId)) {t t' : String} (hne : t' ≠ t) :
     peersOf (m.filter (·.1 != t)) t' = peersOf m t' := by
   unfold peersOf
-  congr 1
-  induction m with
-  | nil => rfl
-  | cons x m ih =>
-    obtain ⟨a, b⟩ := x
-    by_cases ha : a = t
-    · subst ha
-      have : (t' == a) = false := by simpa using hne
-      simp [List.lookup, List.filter, ih, this]
-    · have : (a != t) = true := by simpa using ha
-      by_cases hta : t' = a
-      · subst hta; simp [List.lookup, List.filter, this]
-      · have : (t' == a) = false := by simpa using hta
-        simp [List.lookup, List.filter, *]
+  rw [List.lookup_filter_bne_of_ne m hne]
 
 /-- Looking a topic up after its peers are replaced. -/
 theorem peersOf_setPeers (m : List (String × List PeerId)) (t t' : String)
