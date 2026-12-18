@@ -652,11 +652,11 @@ theorem applyTransactions_receipts {fork : Fork} {env : Evm.BlockEnvironment for
   have step : ∀ {index : Nat} {before after : BodyOutput fork} {tx : Transaction},
       applyTransaction env index before tx = .ok after →
       (((∀ p ∈ before.receipts, p.2.bloom = logsBloom p.2.logs) ∧
-        (before.receipts.map (fun p : UInt8 × Receipt fork => p.2.cumulativeGasUsed)).Pairwise
+        (before.receipts.map (fun p : TxType × Receipt fork => p.2.cumulativeGasUsed)).Pairwise
           (· ≤ ·) ∧
         ∀ p ∈ before.receipts, p.2.cumulativeGasUsed ≤ before.cumulativeGasUsed) →
       ((∀ p ∈ after.receipts, p.2.bloom = logsBloom p.2.logs) ∧
-        (after.receipts.map (fun p : UInt8 × Receipt fork => p.2.cumulativeGasUsed)).Pairwise
+        (after.receipts.map (fun p : TxType × Receipt fork => p.2.cumulativeGasUsed)).Pairwise
           (· ≤ ·) ∧
         ∀ p ∈ after.receipts, p.2.cumulativeGasUsed ≤ after.cumulativeGasUsed)) := by
     intro index before after tx hstep hinv
@@ -687,33 +687,15 @@ theorem applyTransactions_receipts {fork : Fork} {env : Evm.BlockEnvironment for
   obtain ⟨hR, -⟩ := applyTransactions_steps
     (fun a b : BodyOutput fork =>
       ((∀ p ∈ a.receipts, p.2.bloom = logsBloom p.2.logs) ∧
-        (a.receipts.map (fun p : UInt8 × Receipt fork => p.2.cumulativeGasUsed)).Pairwise
+        (a.receipts.map (fun p : TxType × Receipt fork => p.2.cumulativeGasUsed)).Pairwise
           (· ≤ ·) ∧
         ∀ p ∈ a.receipts, p.2.cumulativeGasUsed ≤ a.cumulativeGasUsed) →
       ((∀ p ∈ b.receipts, p.2.bloom = logsBloom p.2.logs) ∧
-        (b.receipts.map (fun p : UInt8 × Receipt fork => p.2.cumulativeGasUsed)).Pairwise
+        (b.receipts.map (fun p : TxType × Receipt fork => p.2.cumulativeGasUsed)).Pairwise
           (· ≤ ·) ∧
         ∀ p ∈ b.receipts, p.2.cumulativeGasUsed ≤ b.cumulativeGasUsed))
     (fun _ => id) (fun h₁ h₂ x => h₂ (h₁ x)) step h
   exact hR (by simp)
-
-/-- The transactions of a body that runs give receipts whose types are below `0xc0`. -/
-theorem applyTransactions_receipts_type_lt {env : BlockEnvironment fork} {body : BodyState}
-    {transactions : List Transaction} {output : BodyOutput fork}
-    (h : applyTransactions env body transactions = .ok output) :
-    ∀ p ∈ output.receipts, p.1 < 0xc0 :=
-  applyTransactions_steps
-    (fun a b : BodyOutput fork => (∀ p ∈ a.receipts, p.1 < 0xc0) → ∀ p ∈ b.receipts, p.1 < 0xc0)
-    (fun _ => id) (fun h₁ h₂ x => h₂ (h₁ x))
-    (fun {_ before after tx} hstep hb => by
-      obtain ⟨_, _, hr⟩ := applyTransaction_receipts hstep
-      intro p hp
-      rw [hr] at hp
-      rcases List.mem_append.mp hp with hp | hp
-      · exact hb p hp
-      · cases List.mem_singleton.mp hp
-        -- The type of a transaction is at most 4.
-        exact UInt8.lt_of_le_of_lt (Transaction.type_le tx) (by decide)) h |>.1 (by simp)
 
 /-! ## The body -/
 

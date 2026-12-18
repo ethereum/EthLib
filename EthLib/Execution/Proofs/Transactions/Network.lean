@@ -88,11 +88,12 @@ theorem decodeNetwork_encodeNetwork {fork : Fork} {w : NetworkBlobTransaction} {
   · exact nomatch h
   rename_i payload hPayload
   cases h
-  have hList : (typedBytes 3 payload).data.toList = 3 :: payload.data.toList := by
-    simp [typedBytes]
+  have hList : (typedBytes .blob payload).data.toList = 3 :: payload.data.toList := by
+    simp [typedBytes, TxType.toByte]
   unfold decodeNetwork
   rw [hList]
-  simp only [hFork, and_self, ↓reduceIte, Array.toArray_toList]
+  simp only [show (3 : UInt8) = TxType.blob.toByte from rfl, hFork, and_self, ↓reduceIte,
+    Array.toArray_toList]
   rw [show (⟨payload.data⟩ : ByteArray) = payload from rfl,
     Serialization.Rlp.decode_encode _ _ hPayload]
   exact NetworkBlobTransaction.ofItem_toItem fork w
@@ -117,7 +118,7 @@ theorem encodeNetwork_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
       Except.map, Except.ok.injEq]
     apply ByteArray.ext
     rw [← Array.toList_inj, hbytes]
-    simp [typedBytes]
+    simp [typedBytes, TxType.toByte]
   · exact nomatch h
 
 /-- Bytes decode to a network form exactly when they encode it and the fork is Dencun or later. -/

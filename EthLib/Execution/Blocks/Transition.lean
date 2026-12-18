@@ -142,7 +142,7 @@ structure BodyOutput (fork : Fork) where
   /-- The gas that the transactions used, after their refunds, which the receipts add up. -/
   cumulativeGasUsed : Nat
   /-- The receipt of each transaction, with the type of the transaction. -/
-  receipts : List (UInt8 × Receipt fork)
+  receipts : List (TxType × Receipt fork)
   /-- The logs of the transactions, oldest first. -/
   logs : List Log
   /-- The result of each transaction, oldest first, which no rule of the block reads. -/

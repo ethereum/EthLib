@@ -348,13 +348,9 @@ theorem withdrawalsRoot_binding {withdrawals₁ withdrawals₂ : List Withdrawal
   withdrawalsRootM_binding keccak256 hroot₁ hroot₂
 
 /-- Binding of the receipts root: two lists of receipts with one root are equal. -/
-theorem receiptsRoot_binding {fork : Fork} {receipts₁ receipts₂ : List (UInt8 × Receipt fork)}
+theorem receiptsRoot_binding {fork : Fork} {receipts₁ receipts₂ : List (TxType × Receipt fork)}
     -- A root.
     {root' : Hash32}
-    -- Each type of the first list is below `0xc0`, so no typed receipt starts like a legacy one.
-    (htypes₁ : ∀ entry ∈ receipts₁, entry.1 < 0xc0)
-    -- Each type of the second list is below `0xc0`, as type 0 and every type a fork adds are.
-    (htypes₂ : ∀ entry ∈ receipts₂, entry.1 < 0xc0)
     -- The first list of receipts has the root.
     (hroot₁ : receiptsRoot receipts₁ = .ok root')
     -- The second list of receipts has the same root.
@@ -377,7 +373,7 @@ theorem receiptsRoot_binding {fork : Fork} {receipts₁ receipts₂ : List (UInt
   · -- Two receipts with the same bytes have the same type and are equal.
     refine .inl (mapM_ok_injective (fun ⟨tx, rx⟩ hx ⟨ty, ry⟩ hy bytes hxb hyb => ?_) hvalues₁
       hvalues₂)
-    obtain ⟨rfl, rfl⟩ := encodeReceipt_injective (htypes₁ _ hx) (htypes₂ _ hy) hxb hyb
+    obtain ⟨rfl, rfl⟩ := encodeReceipt_injective hxb hyb
     rfl
   · exact .inr ⟨values₁, values₂, pair, hvalues₁, hvalues₂, hfound, hvalid⟩
 

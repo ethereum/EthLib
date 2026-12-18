@@ -5198,6 +5198,30 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the EIP-2718 transaction type is a type of its own instead of a raw byte ([#6697](https://github.com/ethereum/EthLib/pull/6697), closes [#6680](https://github.com/ethereum/EthLib/issues/6680)).
+  `TxType` (new, `Execution/Transactions/Types.lean`) has a constructor for the legacy type and for each of the types 1 to 4.
+  `TxType.toByte` gives the byte of a type, `TxType.ofByte?` reads a byte back, and `TxType.since` gives the fork that adds a type.
+  `Transaction.type` returns a `TxType`, and `typeFork` and `Transaction.typeAddedAt` are removed: `tx.type.since` replaces `tx.typeAddedAt`.
+  `typedBytes`, `decodePayload`, `encodeReceipt`, `hashTypedItems`, `mayBroadcastType`, `typedFields` and `ReceiptInfo.type` take a `TxType`.
+  `decodeReceipt`, `consensusOfItem`, `receiptsRoot` and the receipts of a block carry `TxType × Receipt fork`.
+  `WireReceipt.toConsensus` returns an `Except ReceiptError`, and rejects with `unsupportedType` a byte that names no type, which it used to encode.
+  The receipts that a block executes have the types 0 to 4, so their root never came from such a list.
+  `authorizationHash` hashes its byte `0x05` itself, as that byte is no transaction type.
+  The errors keep the raw byte.
+  `decodeReceipt_encodeReceipt` assumes `type.since ≤ fork`, where it assumed `type = 0 ∨ ∃ since, typeFork type = some since ∧ since ≤ fork`.
+  `encodeReceipt_injective`, `receiptsRoot_binding`, `receiveReceiptsPart_binding_of_stateTransitionWith`, `hashTypedItems_eq_hashItems_collision` and `hashTypedItems_eq_keccak256_signedData_collision` drop their hypotheses on the type byte, which every type meets.
+  `peerAction_eq_disconnect_iff` states its condition on the byte as `type = 0 ∨ TxType.ofByte? type = none`.
+  `not_le_of_typeFork`, `ne_zero_of_typeFork`, `Transaction.type_le` and `applyTransactions_receipts_type_lt` are removed; `inferredKind_since_le_iff` replaces `getD_typeFork_kind_le_iff`, with no hypothesis.
+  `GenericTransaction.kind` returns an `Option TxType`, none for a type byte that names no type, and `GenericTransaction.inferredKind` gives the kind that the fields of a request imply.
+  `GenericTransaction.simulateKind`, a `TxType`, replaces `simulateType`; the field `type` of a request stays the byte as the request names it.
+  `exists_toTransaction_eq_ok_iff` states its checks on a kind `kind` with `tx.kind = some kind`, and `type_of_toTransaction_eq_ok` gives `tx.kind = some t.type`.
+  `maxFeePerGas_of_toTransaction_eq_ok`, `effectiveGasPrice_of_toTransaction_eq_ok` and `chainId_of_toTransaction_eq_ok` state their conditions on `t.type`.
+  The theorems named `_typeAddedAt_le` are now named `_type_since_le`, and `typeAddedAt_le_iff_of_toTransaction_eq_ok` is now `type_since_le_iff_of_toTransaction_eq_ok`.
+  `type_eq_three_iff_of_encodeTransaction` is now `type_eq_blob_iff_of_encodeTransaction`, `WireReceipt.ofConsensus_toConsensus` is now `ofConsensus_of_toConsensus_eq_ok`, and the two theorems named `map_toConsensus_` now start with `mapM_toConsensus_`.
+  `Execution/Proofs/Transactions/Types.lean` adds `ofByte?_eq_some_iff`, `ofByte?_toByte`, `toByte_injective`, `toByte_lt_0x80` and `ofByte?_eq_none_of_le`.
+  The doc comment of each codec of a transaction and a receipt, of the transactions root and the receipts root, and of the functions of `TxType`, is one line, with its sources in comments in the body.
+  The Python bindings still exchange bytes; `make_receipts` rejects a type byte that names no type with the code 0, as it does a type of 256 or more.
+
 - In Lean, from Gloas, the move of the window of payload timeliness committees fails with an overflow when the slot after its new epoch is `2^64`, as the consensus specification does ([#6662](https://github.com/ethereum/EthLib/pull/6662)).
   The source draws the slots of that epoch from a range whose exclusive end is its first slot plus `SLOTS_PER_EPOCH`, a 64-bit sum.
   Before, Lean checked only each slot of the epoch, so it drew every committee when the last slot was `2^64 - 1`.

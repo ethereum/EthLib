@@ -3519,7 +3519,7 @@ The path searches return nothing there, since the trie is not secured.
 `indexedRoot_binding` concludes that the two lists are equal, or `findIndexedCollision` returns a collision in the proofs of one index.
 It is the Keccak-256 case of `indexedRootM_binding`, which states the same for any plain hash.
 Two transactions, or two withdrawals, with the same bytes are equal, so `transactionsRoot_binding` and `withdrawalsRoot_binding` conclude the same for the lists themselves.
-`receiptsRoot_binding` does so for receipts whose types are below `0xc0`, which holds for type 0 and for every type that a fork adds.
+`receiptsRoot_binding` does so for receipts, since the byte of every transaction type is below `0x80` and a list starts at `0xc0`.
 `prEvent_indexedWins_le` (`Execution/Proofs/Blocks/RootsRandomOracle.lean`) bounds by `Q^2 / 2^256` the probability that an adversary outputs two different lists with one root, with the hash a random oracle.
 The root of a list takes its hash in any monad, so the experiment runs it with a hash that queries the oracle.
 It then queries the inputs of the binding search at the key of every index below the longer length.
@@ -4776,7 +4776,7 @@ The eth capability lists the checks on a transaction that a peer sends: a known 
 `admitToPool` (`Execution/Network/Pool.lean`) runs them, and keeps a transaction exactly when they pass (`admitToPool_eq_ok_iff`, `Execution/Proofs/Network/Pool.lean`).
 A transaction that the next block could include is kept (`admitToPool_of_checkInclusion`).
 A kept transaction whose nonce is ahead of its sender's can enter no block at that state (`admitToPool_future_nonce`).
-A node disconnects a peer only for a transaction of a type that no fork defines (`peerAction_eq_disconnect_iff`).
+A node disconnects a peer only for a type byte that no fork defines: 0, or a byte of no type (`peerAction_eq_disconnect_iff`).
 The transactions that it may send whole hold no blob transaction, as [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking) requires (`transactions_no_blob`).
 
 EthLib takes three readings:
@@ -4844,7 +4844,7 @@ For the transactions and the withdrawals, the search of the trie binding returns
 It reuses `indexedRootM_binding` and `withdrawalsRootM_binding` for the roots, and `encode_injective` for the ommers.
 `checkBody_gasLimit_le` proves that each transaction of a body that passes decodes at the fork, with a gas limit at most that of the header.
 The step loses no valid block: `checkBody_complete` covers it.
-The proof of `checkBody_complete` uses `stateTransition_typeAddedAt_le` and `stateTransition_txGas_le` (`Execution/Proofs/Blocks/BodyGas.lean`).
+The proof of `checkBody_complete` uses `stateTransition_type_since_le` and `stateTransition_txGas_le` (`Execution/Proofs/Blocks/BodyGas.lean`).
 They show that each transaction of a block that passes has a type of its fork, and a gas limit at most the block's.
 `checkBody_tooManyOmmers` and `checkBody_tooManyOmmers_shapella` show that a body with three ommers is rejected once the earlier checks pass.
 `prEvent_bodyWins_le` (`Execution/Proofs/Network/BodiesRandomOracle.lean`) bounds by `Q^2 / 2^256` the probability that an adversary outputs a header and two different bodies that keep their encodings and pass for it, with the hash a random oracle.
@@ -4873,10 +4873,10 @@ The trie root of the list must be the root of the header.
 Each receipt reads as a receipt in consensus form, the one at its position in the list.
 The receipts root of those forms, in the order of the list, is the root that the caller gives.
 `consensusOfItem_eth68_eq_ok_iff` states how a receipt reads on eth/68.
-A list reads as a legacy receipt, of type 0, and a byte string as a receipt whose type is not 0.
+A list reads as a legacy receipt, and a byte string as a receipt whose type is not legacy.
 So a legacy receipt sent as a byte string does not read.
 `consensusOfItem_eq_ok_iff` states that from eth/69 on a receipt reads as the list of [EIP-7642](https://eips.ethereum.org/EIPS/eip-7642#receipts-message-changes), with the Bloom filter of its logs computed again.
-From eth/69 on, the reader does not check the type of a receipt against the fork; only the root comparison rejects a wrong type.
+From eth/69 on, the reader rejects a byte of no type, but does not check the type against the fork; only the root comparison rejects a type that the fork lacks.
 
 The caller gives the receipts root, the fork of the block and the eth version, and the check trusts them.
 
@@ -4884,11 +4884,8 @@ The caller gives the receipts root, the fork of the block and the eth version, a
 From eth/69, the wire forms of the receipts that the block executes complete against the root of its header.
 Before eth/70 they arrive whole; from eth/70 the last part, with the flag clear, continues what the node holds.
 `receiveReceiptsPart_binding_of_stateTransitionWith` states the converse: a list that completes is those wire forms and reads as those receipts, or a search over the bytes finds a Keccak-256 collision.
-It asks that each type the list reads be below `0xc0`, as `receiptsRoot_binding` does.
-The reader from eth/69 takes any byte as a type, so a list with a larger type is outside that statement.
 `receiveReceiptsPart_bytes_of_stateTransitionWith` covers every completed list, at every version and type.
 The list reads as receipts whose bytes are those of the block's receipts, or a search finds a Keccak-256 collision.
-Only reading those bytes back as the same receipts needs the bound on the types.
 The first two statements do not cover eth/68.
 `receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith` takes, from eth/70, those wire forms in parts cut short, each asked from the index after the held receipts, then a last part with the flag clear.
 It states that they complete exactly when there is no part before the last, or the list held before the last part passes.
@@ -9972,7 +9969,7 @@ Such a request, from a sender that holds its value, never fails with code 809 (`
 Since it pays no fee, that is how EthLib meets the rule of the source.
 A sender that holds less than the value of its request gets no data (`ethCall_ne_ok_of_balance_lt_value`).
 A request makes a transaction exactly when it passes the checks of its kind (`exists_toTransaction_eq_ok_iff`).
-Its kind is at most 4, and a request of type 3 or 4 names a recipient.
+Its kind is a transaction type, and a request of type 3 or 4 names a recipient.
 A gas price, a fee cap, a priority fee, an access list, blob hashes, a blob fee cap or authorizations appear only in the kinds that carry them.
 The schema ties none of its fields to the kind, so these checks are choices of EthLib.
 The call drops the field `type` before these checks, as the [text of the three methods](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml#L11-L24) requires, so the kind comes from the other fields.
@@ -10010,7 +10007,7 @@ The Python tests include an empty access list before Berlin and a zero fee cap w
 
 After dropping `type`, the call infers the kind from the latest fork that any of these fields requires.
 If the request supplies none of them, the kind is legacy.
-If conversion succeeds, that kind is active exactly when each of these supplied fields is active (`typeAddedAt_le_iff_of_toTransaction_eq_ok`).
+If conversion succeeds, that kind is active exactly when each of these supplied fields is active (`type_since_le_iff_of_toTransaction_eq_ok`).
 Successful preparation requires these conditions at the fork of the call (`fields_active_of_prepareCallIn_eq_ok`).
 If the call is prepared, the conditions hold at the fork of the environment the node chose for the resolved block (`fields_active_of_prepareCall_eq_ok`).
 So they hold when `eth_call` returns data (`fields_active_of_ethCall_eq_ok`), and also when the call reverts (with `ethCall_eq_revertError_iff`).

@@ -66,7 +66,7 @@ theorem KeepsNonces.trans {a b c : BlockState} (hab : KeepsNonces fork a b)
 Its type must exist at the fork of the block. -/
 theorem processTransaction_nonceAbove {env : BlockEnvironment fork} {block : BlockState}
     {tx : Transaction} {included : Included} {out : TransactionOutput} {address : Address}
-    {n : Nat} (hfork : tx.typeAddedAt ≤ fork)
+    {n : Nat} (hfork : tx.type.since ≤ fork)
     (h : processTransaction env block included tx = .ok out)
     (above : NonceAbove fork n ((TransactionState.ofBlock block).getAccount address)) :
     NonceAbove fork n (out.state.getAccount address) :=
@@ -88,7 +88,7 @@ theorem processTransaction_sender_nonceAbove {env : BlockEnvironment fork} {bloc
     NonceAbove fork tx.nonce.toNat (out.state.getAccount included.sender) := by
   refine ⟨processTransaction_nonce_lt hcheck h, fun hd => ?_⟩
   obtain ⟨run, rfl⟩ := checkInclusion_steps hcheck
-  refine processTransaction_codeHash_of_lt_dencun hd (checkInclusion_typeAddedAt_le hcheck) h
+  refine processTransaction_codeHash_of_lt_dencun hd (checkInclusion_type_since_le hcheck) h
     (.inr rfl) ?_
   rcases run.eoaOk with hempty | ⟨hp, -⟩
   · exact hempty
@@ -103,7 +103,7 @@ theorem applyTransaction_keepsNonces {env : BlockEnvironment fork} {index : Nat}
   intro address n above
   show NonceAbove fork n ((TransactionState.ofBlock txRun.body.block).getAccount address)
   rw [BodyState.getAccount_join txRun.bodyOk]
-  exact processTransaction_nonceAbove (checkInclusion_typeAddedAt_le txRun.includedOk) txRun.outOk
+  exact processTransaction_nonceAbove (checkInclusion_type_since_le txRun.includedOk) txRun.outOk
     above
 
 /-! ## The transactions of a block -/

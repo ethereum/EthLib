@@ -25,7 +25,7 @@ namespace EthLib.Execution.Rpc
 open EthLib.Base
 open EthLib.Execution.Blocks
 open EthLib.Execution.State (State stateRoot)
-open EthLib.Execution.Transactions (Transaction)
+open EthLib.Execution.Transactions (Transaction TxType)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 open EthLib.Serialization.JsonRpc (RpcError)
 
@@ -40,7 +40,7 @@ structure BlockRecord where
   /-- The state after the block. -/
   state : State
   /-- The receipts of its transactions, in order, each with the type of its transaction. -/
-  receipts : List (UInt8 × Receipt fork)
+  receipts : List (TxType × Receipt fork)
   /-- The logs of its transactions, in order. -/
   logs : List Log
   /-- The retained block access list, or none when it is unavailable or pruned. -/

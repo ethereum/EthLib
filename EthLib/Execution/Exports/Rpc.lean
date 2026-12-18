@@ -173,7 +173,7 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-- The record of a block, with its hash, from the state after it and the body that it ran. -/
 def recordOf {fork : Fork} (block : Block fork Execution.Transactions.Transaction)
-    (state : Execution.State.State) (receipts : List (UInt8 × Receipt fork))
+    (state : Execution.State.State) (receipts : List (Execution.Transactions.TxType × Receipt fork))
     (logs : List Log) (accessList : Option Blocks.BlockAccessList := none) :
     Result BlockRecord := do
   let hash ← toResult none

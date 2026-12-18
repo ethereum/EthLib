@@ -33,6 +33,7 @@ namespace EthLib.Execution.Network
 open EthLib.Base
 open EthLib.Serialization.Rlp
 open EthLib.Execution.Blocks
+open EthLib.Execution.Transactions (TxType)
 
 variable {fork : Fork}
 
@@ -55,68 +56,74 @@ instance : LawfulCodec (WireReceipt fork) where
 namespace WireReceipt
 
 /-- A receipt of eth/69 comes back from its consensus form. -/
-theorem ofConsensus_toConsensus (r : WireReceipt fork) : ofConsensus r.toConsensus = r := by
-  cases r
-  rfl
+theorem ofConsensus_of_toConsensus_eq_ok {r : WireReceipt fork} {c : TxType × Receipt fork}
+    (h : r.toConsensus = .ok c) : ofConsensus c = r := by
+  obtain ⟨t, o, g, l⟩ := r
+  unfold toConsensus at h
+  split at h
+  · rename_i type hType
+    cases h
+    simp only [ofConsensus, makeReceipt, TxType.ofByte?_eq_some_iff.mp hType]
+  · cases h
 
 /-- A receipt in consensus form can come back through eth/69.
 
 It does so exactly when its Bloom filter is the filter of its logs. -/
-theorem toConsensus_ofConsensus (t : UInt8) (r : Receipt fork) :
-    (ofConsensus (t, r)).toConsensus = (t, r) ↔ r.bloom = logsBloom r.logs := by
+theorem toConsensus_ofConsensus (t : TxType) (r : Receipt fork) :
+    (ofConsensus (t, r)).toConsensus = .ok (t, r) ↔ r.bloom = logsBloom r.logs := by
   cases r
-  simp [ofConsensus, toConsensus, makeReceipt, eq_comm]
+  simp [ofConsensus, toConsensus, TxType.ofByte?_toByte, makeReceipt, eq_comm]
 
 /-- Receipts are, in order, the consensus forms of their eth/69 wire forms.
 
 That holds when each has the Bloom filter of its logs. -/
-theorem map_toConsensus_map_ofConsensus {receipts : List (UInt8 × Receipt fork)}
+theorem mapM_toConsensus_map_ofConsensus {receipts : List (TxType × Receipt fork)}
     (h : ∀ entry ∈ receipts, entry.2.bloom = logsBloom entry.2.logs) :
-    (receipts.map ofConsensus).map toConsensus = receipts := by
+    (receipts.map ofConsensus).mapM toConsensus = .ok receipts := by
   induction receipts with
   | nil => rfl
   | cons entry rest ih =>
     obtain ⟨t, r⟩ := entry
     have back := (toConsensus_ofConsensus t r).mpr (h _ List.mem_cons_self)
     have rest' := ih fun e he => h e (List.mem_cons_of_mem _ he)
-    simp only [List.map_cons, back, rest']
+    simp [List.mapM_cons, back, rest', bind, Except.bind, pure, Except.pure]
 
 end WireReceipt
 
 /-- From eth/69 on, a receipt reads as its consensus form, with the filter of its logs. -/
 theorem consensusOfItem_toItem {version : EthVersion} (hv : version ≠ .eth68)
     (r : WireReceipt fork) :
-    consensusOfItem version fork (Codec.toItem r) = .ok r.toConsensus := by
-  simp [consensusOfItem, hv, LawfulCodec.ofItem_toItem, Functor.map, Except.map,
-    Except.mapError]
+    consensusOfItem version fork (Codec.toItem r) = r.toConsensus := by
+  simp [consensusOfItem, hv, LawfulCodec.ofItem_toItem, Except.mapError, bind, Except.bind]
 
 /-- From eth/69 on, an item reads in consensus form exactly when it holds a receipt of eth/69.
 
 The consensus form is the type, and the receipt with the Bloom filter of its logs. -/
 theorem consensusOfItem_eq_ok_iff {version : EthVersion} (hv : version ≠ .eth68) {item : Item}
-    {c : UInt8 × Receipt fork} :
+    {c : TxType × Receipt fork} :
     consensusOfItem version fork item = .ok c ↔
-      ∃ w : WireReceipt fork, Codec.ofItem item = .ok w ∧ c = w.toConsensus := by
+      ∃ w : WireReceipt fork, Codec.ofItem item = .ok w ∧ w.toConsensus = .ok c := by
   cases hd : (Codec.ofItem item : Except RlpError (WireReceipt fork)) <;>
-    simp [consensusOfItem, hv, hd, Functor.map, Except.map, Except.mapError, eq_comm]
+    simp [consensusOfItem, hv, hd, Except.mapError, bind, Except.bind]
 
 /-- From eth/69 on, two items that read as one consensus form are the same item. -/
 theorem eq_of_consensusOfItem_eq_ok {version : EthVersion} (hv : version ≠ .eth68) {a b : Item}
-    {c : UInt8 × Receipt fork} (ha : consensusOfItem version fork a = .ok c)
+    {c : TxType × Receipt fork} (ha : consensusOfItem version fork a = .ok c)
     (hb : consensusOfItem version fork b = .ok c) : a = b := by
-  obtain ⟨wa, hwa, rfl⟩ := (consensusOfItem_eq_ok_iff hv).mp ha
-  obtain ⟨wb, hwb, hc⟩ := (consensusOfItem_eq_ok_iff hv).mp hb
+  obtain ⟨wa, hwa, hca⟩ := (consensusOfItem_eq_ok_iff hv).mp ha
+  obtain ⟨wb, hwb, hcb⟩ := (consensusOfItem_eq_ok_iff hv).mp hb
   -- A wire receipt comes back from its consensus form, so the two receipts are one.
   obtain rfl : wa = wb := by
-    rw [← WireReceipt.ofConsensus_toConsensus wa, ← WireReceipt.ofConsensus_toConsensus wb, hc]
+    rw [← WireReceipt.ofConsensus_of_toConsensus_eq_ok hca,
+      ← WireReceipt.ofConsensus_of_toConsensus_eq_ok hcb]
   rw [← LawfulCodec.toItem_of_ofItem hwa, ← LawfulCodec.toItem_of_ofItem hwb]
 
 /-- When bytes hold a receipt, they are not empty.
 
-Its type is 0 exactly when the first byte is at least `0xc0`. -/
-private theorem type_eq_zero_iff_of_decodeReceipt {bytes : ByteArray} {type : UInt8}
+Its type is legacy exactly when the first byte is at least `0xc0`. -/
+private theorem type_eq_legacy_iff_of_decodeReceipt {bytes : ByteArray} {type : TxType}
     {r : Receipt fork} (h : decodeReceipt fork bytes = .ok (type, r)) :
-    ∃ h0 : 0 < bytes.size, (type = 0 ↔ (0xc0 : UInt8) ≤ bytes[0]) := by
+    ∃ h0 : 0 < bytes.size, (type = .legacy ↔ (0xc0 : UInt8) ≤ bytes[0]) := by
   unfold decodeReceipt at h
   split at h
   · rename_i h0
@@ -133,16 +140,17 @@ private theorem type_eq_zero_iff_of_decodeReceipt {bytes : ByteArray} {type : UI
         simp [hHigh]
     · rename_i hLow
       split at h
-      · rename_i since hSince
+      · rename_i type' hType
         split at h
-        · cases hd : (Codec.decode (bytes.extract 1 bytes.size) : Except RlpError (Receipt fork))
+        · rename_i hLe
+          cases hd : (Codec.decode (bytes.extract 1 bytes.size) : Except RlpError (Receipt fork))
             with
           | error e => simp [hd, Functor.map, Except.map, Except.mapError] at h
           | ok r' =>
             simp only [hd, Functor.map, Except.map, Except.mapError, Except.ok.injEq,
               Prod.mk.injEq] at h
             obtain ⟨rfl, rfl⟩ := h
-            simp [hLow, ne_zero_of_typeFork hSince]
+            simp [hLow, hLe.1]
         · cases h
       · cases h
   · cases h
@@ -157,15 +165,16 @@ private theorem head?_toList {bytes : ByteArray} (h0 : 0 < bytes.size) :
 
 /-- On eth/68, an item reads as a receipt in consensus form in exactly one of two ways.
 
-A list reads as the receipt of a legacy transaction, whose type is 0.
+A list reads as the receipt of a legacy transaction.
 
-A byte string reads as the bytes of a receipt whose type is not 0.
+A byte string reads as the bytes of a receipt whose type is not legacy.
 
 So a legacy receipt sent as a byte string does not read. -/
-theorem consensusOfItem_eth68_eq_ok_iff {item : Item} {type : UInt8} {r : Receipt fork} :
+theorem consensusOfItem_eth68_eq_ok_iff {item : Item} {type : TxType} {r : Receipt fork} :
     consensusOfItem .eth68 fork item = .ok (type, r) ↔
-      (∃ items, item = .list items ∧ type = 0 ∧ Codec.ofItem item = .ok r) ∨
-        ∃ bytes, item = .bytes bytes ∧ type ≠ 0 ∧ decodeReceipt fork bytes = .ok (type, r) := by
+      (∃ items, item = .list items ∧ type = .legacy ∧ Codec.ofItem item = .ok r) ∨
+        ∃ bytes, item = .bytes bytes ∧ type ≠ .legacy ∧
+          decodeReceipt fork bytes = .ok (type, r) := by
   cases item with
   | list items =>
     cases hd : (Codec.ofItem (.list items) : Except RlpError (Receipt fork)) <;>
@@ -177,13 +186,13 @@ theorem consensusOfItem_eth68_eq_ok_iff {item : Item} {type : UInt8} {r : Receip
     · intro h
       split at h
       · rename_i hLow
-        obtain ⟨h0, hiff⟩ := type_eq_zero_iff_of_decodeReceipt h
+        obtain ⟨h0, hiff⟩ := type_eq_legacy_iff_of_decodeReceipt h
         rw [head?_toList h0] at hLow
         simp only [Option.all_some, decide_eq_true_eq] at hLow
         exact ⟨fun hz => absurd (hiff.mp hz) (UInt8.not_le.mpr hLow), h⟩
       · cases h
     · rintro ⟨hne, h⟩
-      obtain ⟨h0, hiff⟩ := type_eq_zero_iff_of_decodeReceipt h
+      obtain ⟨h0, hiff⟩ := type_eq_legacy_iff_of_decodeReceipt h
       have hLow : b.data.toList.head?.all (· < 0xc0) = true := by
         rw [head?_toList h0]
         simpa using UInt8.not_le.mp (mt hiff.mpr hne)
@@ -196,7 +205,7 @@ Each receipt reads as a receipt in consensus form, the one at its own position.
 The receipts root of those consensus forms, in the order of the list, is that root. -/
 theorem receiptsMatch_eq_true_iff {version : EthVersion} {root : Hash32} {receipts : List Item} :
     receiptsMatch version fork root receipts = true ↔
-      ∃ cs : List (UInt8 × Receipt fork), cs.length = receipts.length ∧
+      ∃ cs : List (TxType × Receipt fork), cs.length = receipts.length ∧
         (∀ (k : Nat) (hc : k < cs.length) (hr : k < receipts.length),
           consensusOfItem version fork receipts[k] = .ok cs[k]) ∧
           receiptsRoot cs = .ok root := by
@@ -218,7 +227,7 @@ theorem receiptsMatch_eq_true_iff {version : EthVersion} {root : Hash32} {receip
 
 /-- Receipts that read in consensus form match a root exactly when those forms have that root. -/
 theorem receiptsMatch_eq_true_iff_of_mapM {version : EthVersion} {root : Hash32}
-    {receipts : List Item} {cs : List (UInt8 × Receipt fork)}
+    {receipts : List Item} {cs : List (TxType × Receipt fork)}
     (h : receipts.mapM (consensusOfItem version fork) = .ok cs) :
     receiptsMatch version fork root receipts = true ↔ receiptsRoot cs = .ok root := by
   unfold receiptsMatch

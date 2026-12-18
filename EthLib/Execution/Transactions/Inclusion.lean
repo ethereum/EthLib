@@ -253,7 +253,7 @@ def checkInclusion {fork : Fork} (chainId : UInt64) (env : BlockEnvironment fork
   --
   -- A legacy transaction with a given sender has no signature, so it names no chain.
   let checkChain : Except InclusionError Unit :=
-    if knownSender.isSome && tx.type == 0 then pure ()
+    if knownSender.isSome && tx.type == .legacy then pure ()
     else (checkChainId fork chainId tx).mapError .transaction
   let (sender, intrinsic) ←
     if fork ≥ .glamsterdam then do

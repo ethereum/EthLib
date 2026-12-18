@@ -37,7 +37,7 @@ theorem toNat_ofNat_timestamp (t : UInt64) : (BitVec.ofNat 256 t.toNat).toNat = 
 /-- Decoded transactions encode back to their bytes, and the fork has their kinds. -/
 theorem encode_of_decodeTransactions {index : Nat} {bytes : List ByteArray}
     {txs : List Transaction} (h : decodeTransactions fork index bytes = .ok txs) :
-    txs.mapM encodeTransaction = .ok bytes ∧ ∀ tx ∈ txs, tx.typeAddedAt ≤ fork := by
+    txs.mapM encodeTransaction = .ok bytes ∧ ∀ tx ∈ txs, tx.type.since ≤ fork := by
   induction bytes generalizing index txs with
   | nil =>
     simp only [decodeTransactions, pure, Except.pure, Except.ok.injEq] at h
@@ -68,7 +68,7 @@ theorem encode_of_decodeTransactions {index : Nat} {bytes : List ByteArray}
 /-- Transactions of the fork's kinds decode from their bytes. -/
 theorem decodeTransactions_of_encode {index : Nat} {bytes : List ByteArray}
     {txs : List Transaction} (h : txs.mapM encodeTransaction = .ok bytes)
-    (hFork : ∀ tx ∈ txs, tx.typeAddedAt ≤ fork) :
+    (hFork : ∀ tx ∈ txs, tx.type.since ≤ fork) :
     decodeTransactions fork index bytes = .ok txs := by
   induction txs generalizing index bytes with
   | nil =>
@@ -161,7 +161,7 @@ theorem toBlock_ofBlock
     -- Its nonce is eight zero bytes, as EIP-3675 sets it.
     (hNonce : b.header.nonce = Vector.replicate 8 0)
     -- The fork has the kind of each transaction.
-    (hForks : ∀ tx ∈ b.transactions, tx.typeAddedAt ≤ fork)
+    (hForks : ∀ tx ∈ b.transactions, tx.type.since ≤ fork)
     -- Its transactions root is that of its transactions.
     (hTransactionsRoot : transactionsRoot b.transactions = .ok b.header.transactionsRoot)
     -- From Shapella, its withdrawals root is that of its withdrawals.

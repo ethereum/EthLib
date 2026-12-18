@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.Secp256k1.Recovery
+public import EthLib.Execution.Proofs.Transactions.Types
 public import EthLib.Execution.Transactions.Signature
 public import EthLib.Execution.Transactions.Validity
 public import EthLib.Serialization.Proofs.Rlp.Scalar
@@ -603,10 +604,10 @@ theorem hashItems_eq_ok_iff {items : List Item} {hash : Hash32} :
   exact ⟨fun h => (Except.ok.inj h).symm, fun h => h ▸ rfl⟩
 
 /-- A typed hash is the Keccak-256 hash of the type byte, then the bytes that decode to the list. -/
-theorem hashTypedItems_eq_ok_iff {type : UInt8} {items : List Item} {hash : Hash32} :
+theorem hashTypedItems_eq_ok_iff {type : TxType} {items : List Item} {hash : Hash32} :
     hashTypedItems type items = .ok hash ↔
       ∃ payload, decode payload = .ok (.list items) ∧
-        hash = keccak256 (ByteArray.mk #[type] ++ payload) := by
+        hash = keccak256 (ByteArray.mk #[type.toByte] ++ payload) := by
   simp only [hashTypedItems, typedBytes, decode_eq_ok_iff]
   cases encode (.list items) <;> simp [bind, Except.bind, pure, Except.pure]
   exact ⟨fun h => (Except.ok.inj h).symm, fun h => h ▸ rfl⟩
@@ -623,26 +624,26 @@ private theorem hashItems_collision {items items' : List Item} {hash : Hash32}
   rw [hb] at hb'
   exact hne (by injection hb' with hb'; injection hb')
 
-/-- A typed hash with a type below `0xc0` equal to the hash of a list names a Keccak-256 collision.
+/-- A typed hash equal to the hash of a list names a Keccak-256 collision.
 
-The inputs differ, since an encoded list starts at `0xc0`.
+The inputs differ, since the byte of a type is below `0x80` and an encoded list starts at `0xc0`.
 
 So a typed hash and a legacy hash differ, unless Keccak-256 collides. -/
-theorem hashTypedItems_eq_hashItems_collision {type : UInt8} (ht : type < 0xc0)
+theorem hashTypedItems_eq_hashItems_collision {type : TxType}
     {items items' : List Item} {hash : Hash32} (h : hashTypedItems type items = .ok hash)
     (h' : hashItems items' = .ok hash) :
     ∃ payload bytes, decode payload = .ok (.list items) ∧ decode bytes = .ok (.list items') ∧
-      ByteArray.mk #[type] ++ payload ≠ bytes ∧
-      keccak256 (ByteArray.mk #[type] ++ payload) = keccak256 bytes := by
+      ByteArray.mk #[type.toByte] ++ payload ≠ bytes ∧
+      keccak256 (ByteArray.mk #[type.toByte] ++ payload) = keccak256 bytes := by
   obtain ⟨payload, hp, rfl⟩ := hashTypedItems_eq_ok_iff.mp h
   obtain ⟨bytes, hb, hh⟩ := hashItems_eq_ok_iff.mp h'
   refine ⟨payload, bytes, hp, hb, ?_, hh⟩
   rintro rfl
   obtain ⟨first, rest, hl, hf⟩ := encode_list_head items' _ ((decode_eq_ok_iff _ _).mp hb)
   simp only [ByteArray.toList_data_append, List.cons_append, List.nil_append] at hl
-  have : type = first := (List.cons.inj hl).1
+  have : type.toByte = first := (List.cons.inj hl).1
   subst this
-  exact absurd hf (UInt8.not_le.mpr ht)
+  exact absurd hf (UInt8.not_le.mpr (UInt8.lt_trans (TxType.toByte_lt_0x80 type) (by decide)))
 
 /-- Equal hashes of two legacy transactions for different chains name a collision of Keccak-256.
 

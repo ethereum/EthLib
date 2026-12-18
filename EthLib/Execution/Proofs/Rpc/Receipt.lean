@@ -490,7 +490,7 @@ theorem blockReceipts_of_resolve {v : ChainView} {p : BlockParam} {r : BlockReco
 Each of its receipts has the Bloom filter of its logs. -/
 theorem Valid.bloom_receipts {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) {i : Nat}
     (hi : i + 1 < v.canonical.length) :
-    ∀ p : UInt8 × Receipt v.canonical[i + 1].fork, p ∈ v.canonical[i + 1].receipts →
+    ∀ p : TxType × Receipt v.canonical[i + 1].fork, p ∈ v.canonical[i + 1].receipts →
       p.2.bloom = logsBloom p.2.logs := by
   obtain ⟨env, body, txs, htxs, hr⟩ := hv.receipts_run hi
   rw [← hr]

@@ -58,31 +58,15 @@ def indexedRootM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
 def indexedRoot (values : List ByteArray) : Except TrieError Hash32 :=
   (indexedRootM (m := Id) keccak256 values).run
 
-/-- `H_t` of the [Yellow Paper][yp], equation (35): the transactions root of [EIP-2718][eip-2718].
-
-It is the root of the list of the bytes of each transaction.
-
-[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
-[eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#transactions -/
+/-- `H_t`, the transactions root: the trie root of each transaction's bytes, keyed by its index. -/
 def transactionsRoot (transactions : List Transaction) : Except TrieError Hash32 := do
-  -- Yellow Paper (35): `H_t = TRIE({p_T(i, B_T[i])})`, with `p_T` of (37).
-  --
-  -- The value of `p_T` is `RLP(L_T(T))` for `T_x = 0`, and `(T_x) · RLP(L_T(T))` otherwise.
+  -- Yellow Paper (35), (37), EIP-2718: `TRIE({p_T(i, B_T[i])})`, each with its type `T_x`.
   indexedRoot (← (transactions.mapM encodeTransaction).mapError .rlp)
 
-/-- `H_e` of the [Yellow Paper][yp], equation (35): the receipts root of [EIP-2718][eip-2718].
-
-It is the root of the list of the bytes of each receipt.
-
-Each receipt comes with the type of its transaction.
-
-[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
-[eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#receipts -/
-def receiptsRoot {fork : Fork} (receipts : List (UInt8 × Receipt fork)) :
+/-- `H_e`, the receipts root: the trie root of the bytes of each receipt, keyed by its index. -/
+def receiptsRoot {fork : Fork} (receipts : List (TxType × Receipt fork)) :
     Except TrieError Hash32 := do
-  -- Yellow Paper (35): `H_e = TRIE({p_R(i, B_R[i])})`, with `p_R` of (38).
-  --
-  -- The value of `p_R` is `RLP(L_R(R))` for `R_x = 0`, and `(R_x) · RLP(L_R(R))` otherwise.
+  -- Yellow Paper (35), (38), EIP-2718: `TRIE({p_R(i, B_R[i])})`, each receipt with its type `R_x`.
   indexedRoot (← (receipts.mapM fun (type, r) => encodeReceipt (fork := fork) type r).mapError .rlp)
 
 /-- The root of the list of the RLP encoding of each withdrawal, with any hash.

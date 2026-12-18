@@ -69,9 +69,7 @@ theorem hashItems_eq_keccak256_signedData_collision {items : List Item} {hash : 
   exact ⟨bytes, hb, ne_signedData_of_decode_eq_ok hb version versionData data, hd.symm⟩
 
 /-- A typed hash equal to the Keccak-256 hash of signed data names a Keccak-256 collision. -/
-theorem hashTypedItems_eq_keccak256_signedData_collision {type : UInt8}
-    -- The type is not `0x19`.
-    (ht : type ≠ 0x19)
+theorem hashTypedItems_eq_keccak256_signedData_collision {type : TxType}
     -- Take the items of the list and a hash.
     {items : List Item} {hash : Hash32}
     -- The type, then the encoding of the list, hashes to `hash`.
@@ -83,11 +81,13 @@ theorem hashTypedItems_eq_keccak256_signedData_collision {type : UInt8}
     -- Some `payload` decodes as the list of the items.
     ∃ payload, decode payload = .ok (.list items) ∧
       -- The type, then `payload`, differs from the signed data in its first byte.
-      ByteArray.mk #[type] ++ payload ≠ signedData version versionData data ∧
+      ByteArray.mk #[type.toByte] ++ payload ≠ signedData version versionData data ∧
       -- The two inputs have the same Keccak-256 hash.
-      keccak256 (ByteArray.mk #[type] ++ payload) =
+      keccak256 (ByteArray.mk #[type.toByte] ++ payload) =
         keccak256 (signedData version versionData data) := by
   obtain ⟨payload, hp, rfl⟩ := hashTypedItems_eq_ok_iff.mp h
+  -- The byte of a type is at most 4, so it is not `0x19`.
+  have ht : type.toByte ≠ 0x19 := by cases type <;> decide
   exact ⟨payload, hp, typed_ne_signedData ht payload version versionData data, hd.symm⟩
 
 /-- The hash that a legacy transaction signs is the hash of a list of items. -/
@@ -119,11 +119,13 @@ theorem signingInput_eq_keccak256_signedData_collision {fork : Fork} {tx : Trans
       -- The two inputs have the same Keccak-256 hash.
       keccak256 bytes = keccak256 (signedData version versionData data) ∧
       -- Either the transaction is legacy, its items hash to `hash`, and `bytes` decodes to them.
-      ∃ items, (tx.type = 0 ∧ hashItems items = .ok hash ∧ decode bytes = .ok (.list items)) ∨
+      ∃ items, (tx.type = .legacy ∧ hashItems items = .ok hash ∧
+          decode bytes = .ok (.list items)) ∨
         -- Or the type, then the encoding of the list, hashes to `hash`.
         (hashTypedItems tx.type items = .ok hash ∧ ∃ payload,
           -- Then `bytes` is the type, then a `payload` that decodes as the list.
-          decode payload = .ok (.list items) ∧ bytes = ByteArray.mk #[tx.type] ++ payload) := by
+          decode payload = .ok (.list items) ∧
+            bytes = ByteArray.mk #[tx.type.toByte] ++ payload) := by
   cases tx with
   | legacy tx =>
     -- A legacy transaction signs the hash of a list.
@@ -131,26 +133,26 @@ theorem signingInput_eq_keccak256_signedData_collision {fork : Fork} {tx : Trans
     obtain ⟨bytes, hb, hne, hk⟩ :=
       hashItems_eq_keccak256_signedData_collision hh version versionData data hd
     exact ⟨bytes, hne, hk, items, .inl ⟨rfl, hh, hb⟩⟩
-  -- A typed transaction signs a typed hash, whose type is 1 to 4, never `0x19`.
+  -- A typed transaction signs a typed hash.
   | accessList tx =>
     have hh := (signingInput_accessList_eq_ok_iff.mp h).1
     obtain ⟨payload, hp, hne, hk⟩ :=
-      hashTypedItems_eq_keccak256_signedData_collision (by decide) hh version versionData data hd
+      hashTypedItems_eq_keccak256_signedData_collision hh version versionData data hd
     exact ⟨_, hne, hk, _, .inr ⟨hh, payload, hp, rfl⟩⟩
   | feeMarket tx =>
     have hh := (signingInput_feeMarket_eq_ok_iff.mp h).1
     obtain ⟨payload, hp, hne, hk⟩ :=
-      hashTypedItems_eq_keccak256_signedData_collision (by decide) hh version versionData data hd
+      hashTypedItems_eq_keccak256_signedData_collision hh version versionData data hd
     exact ⟨_, hne, hk, _, .inr ⟨hh, payload, hp, rfl⟩⟩
   | blob tx =>
     have hh := (signingInput_blob_eq_ok_iff.mp h).1
     obtain ⟨payload, hp, hne, hk⟩ :=
-      hashTypedItems_eq_keccak256_signedData_collision (by decide) hh version versionData data hd
+      hashTypedItems_eq_keccak256_signedData_collision hh version versionData data hd
     exact ⟨_, hne, hk, _, .inr ⟨hh, payload, hp, rfl⟩⟩
   | setCode tx =>
     have hh := (signingInput_setCode_eq_ok_iff.mp h).1
     obtain ⟨payload, hp, hne, hk⟩ :=
-      hashTypedItems_eq_keccak256_signedData_collision (by decide) hh version versionData data hd
+      hashTypedItems_eq_keccak256_signedData_collision hh version versionData data hd
     exact ⟨_, hne, hk, _, .inr ⟨hh, payload, hp, rfl⟩⟩
 
 /-! ## The personal message -/

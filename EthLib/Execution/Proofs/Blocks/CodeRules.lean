@@ -212,7 +212,7 @@ private theorem keepsCodeOrigin_runTransaction
 The type of the transaction must exist at the fork. -/
 private theorem keeps_processTransaction {env : BlockEnvironment fork} {block : BlockState}
     {included : Transactions.Included} {tx : Transaction}
-    {output : Transactions.TransactionOutput} (hfork : tx.typeAddedAt ≤ fork)
+    {output : Transactions.TransactionOutput} (hfork : tx.type.since ≤ fork)
     (h : Transactions.processTransaction env block included tx = .ok output) :
     Keeps fork (TransactionState.ofBlock block) output.state := by
   refine ⟨?_, fun codeHash code hc =>
@@ -376,7 +376,7 @@ private theorem Carried.applyTransaction {pre : State} {env : BlockEnvironment f
     (h : applyTransaction env index before tx = .ok after) : Carried pre fork after.block := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
   exact Carried.join (body := before.body.beginIndex (index + 1)) carried
-    (keeps_processTransaction (Transactions.checkInclusion_typeAddedAt_le txRun.includedOk)
+    (keeps_processTransaction (Transactions.checkInclusion_type_since_le txRun.includedOk)
       txRun.outOk)
     txRun.bodyOk
 

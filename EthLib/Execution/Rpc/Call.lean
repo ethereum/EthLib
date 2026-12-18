@@ -144,9 +144,10 @@ So the kind of a request does not limit its blobs.
 -/
 def GenericTransaction.toTransaction (tx : GenericTransaction) (chainId : UInt64)
     (nonce gas maxFee : Nat) : Except RpcError Transaction := do
-  -- The type of the request, else the kind its fields imply, EthLib's reading; above 4 is invalid.
-  let kind := tx.kind
-  ensure (kind ≤ 4) (callParamError "type: not a transaction type")
+  -- The type of the request, else the kind its fields imply; a byte of no type is invalid.
+  let some kind := tx.kind | throw (callParamError "type: not a transaction type")
+  -- Types 0 and 1 pay a gas price, and types 2, 3 and 4 a fee cap.
+  let priced := kind == .legacy || kind == .accessList
   -- The schema of the request ties none of its fields to its kind.
   --
   -- So the checks of kind are EthLib's.
@@ -154,14 +155,15 @@ def GenericTransaction.toTransaction (tx : GenericTransaction) (chainId : UInt64
   -- Each field that the kind lacks is an invalid parameter.
   --
   -- These fields are a fee, an access list, blob hashes, a blob fee cap and authorizations.
-  ensure (¬(kind ≤ 1 && (tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome)))
+  ensure (¬(priced && (tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome)))
     (callParamError "a fee cap needs type 2, 3 or 4")
-  ensure (¬(2 ≤ kind && tx.gasPrice.isSome)) (callParamError "a gas price needs type 0 or 1")
-  ensure (¬(kind = 0 && tx.accessList.isSome))
+  ensure (¬(!priced && tx.gasPrice.isSome)) (callParamError "a gas price needs type 0 or 1")
+  ensure (¬(kind == .legacy && tx.accessList.isSome))
     (callParamError "an access list needs type 1 or more")
-  ensure (¬(kind ≠ 3 && (tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome)))
+  ensure (¬(kind != .blob && (tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome)))
     (callParamError "blobs need type 3")
-  ensure (¬(kind ≠ 4 && tx.authorizationList.isSome)) (callParamError "authorizations need type 4")
+  ensure (¬(kind != .setCode && tx.authorizationList.isSome))
+    (callParamError "authorizations need type 4")
   -- The chain ID passed in is that of the node, and any other chain is an invalid parameter.
   if let some c := tx.chainId then
     ensure (c = chainId.toNat) (callParamError "chainId: not the chain of the node")
@@ -180,17 +182,17 @@ def GenericTransaction.toTransaction (tx : GenericTransaction) (chainId : UInt64
   let maxFeePerGas ← callWord "maxFeePerGas" maxFee
   let gasPrice ← callWord "gasPrice" (tx.gasPrice.getD 0)
   -- The transaction of the kind, with a signature of 0.
-  if kind = 0 then
+  if kind = .legacy then
     return .legacy { nonce, gasPrice, gas, to := tx.to, value, data, v := 0, r := 0, s := 0 }
-  if kind = 1 then
+  if kind = .accessList then
     return .accessList { chainId, nonce, gasPrice, gas, to := tx.to, value, data, accessList,
                          yParity := 0, r := 0, s := 0 }
-  if kind = 2 then
+  if kind = .feeMarket then
     return .feeMarket { chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gas, to := tx.to,
                         value, data, accessList, yParity := 0, r := 0, s := 0 }
   -- EIP-4844 and EIP-7702: types 3 and 4 have a recipient.
   let some to := tx.to | throw (callParamError "type 3 and type 4 need a recipient")
-  if kind = 3 then
+  if kind = .blob then
     return .blob { chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gas, to, value, data,
                    accessList, yParity := 0, r := 0, s := 0
                    maxFeePerBlobGas := ← callWord "maxFeePerBlobGas" (tx.maxFeePerBlobGas.getD 0)
@@ -309,8 +311,8 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
     --
     -- Nor is the nonce of the sender bounded, as EIP-2681 bounds it for a transaction.
     let t ← tx.toTransaction env.chainId account.nonce gas (if tx.namesFee then maxFee else 0)
-    -- A priority fee above the fee cap: code 804.
-    if 2 ≤ tx.kind && tx.namesFee then
+    -- A priority fee above the fee cap of types 2, 3 and 4: code 804.
+    if t.type ≠ .legacy && t.type ≠ .accessList && tx.namesFee then
       ensure (priority ≤ maxFee) (priorityFeeAboveCap.toRpcError)
     -- A field whose EIP is not active at the block: code -32000, even when zero or an empty list.
     --
@@ -319,7 +321,7 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
     -- They also include blob hashes before Cancun, and authorizations before Prague.
     --
     -- The kind has the fork of the latest of these fields, so its fork check covers them.
-    ensure (t.typeAddedAt ≤ fork) (callRuleError "a field is not active at the fork of the block")
+    ensure (t.type.since ≤ fork) (callRuleError "a field is not active at the fork of the block")
     -- A fee cap or a gas price below the base fee: code 806.
     ensure (¬(tx.namesFee && t.maxFeePerGas < baseFee)) feeCapBelowBaseFee.toRpcError
     -- The price per gas that the code sees: the effective gas price, or the node's choice.

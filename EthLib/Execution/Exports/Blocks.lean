@@ -39,6 +39,7 @@ open EthLib.Exports (ExportError Result PyValue UnreadArgument forkUpTo oneLine 
 
 open EthLib.Base
 open EthLib.Serialization.Rlp
+open EthLib.Execution.Transactions (TxType)
 
 /-- The hash of a header in RLP form, after the decoder at the fork accepts it. -/
 @[export eth_block_header_hash]
@@ -100,7 +101,7 @@ instance : ExportError ReceiptError where
   message := reprStr
 
 /-- The transaction type and the receipt that some bytes hold at the fork. -/
-def decodeReceiptAt (fork : Fork) (receipt : ByteArray) : Result (UInt8 × Receipt fork) :=
+def decodeReceiptAt (fork : Fork) (receipt : ByteArray) : Result (TxType × Receipt fork) :=
   toResult "receipt rejected" (decodeReceipt fork receipt)
 
 /-- The bytes of a receipt, decoded at the fork and encoded again with its transaction type. -/
@@ -298,13 +299,15 @@ def blockAccessListCheckExport (bal : ByteArray) (gasLimit : UInt64) : Result UI
 /-- One transaction of a block: its type, its outcome, the gas it used and its logs.
 
 The input is the RLP list of the four, where the outcome has the form it has in a receipt. -/
-def resultOfItem (fork : Fork) (item : Item) : Result (UInt8 × Outcome fork × Nat × List Log) := do
+def resultOfItem (fork : Fork) (item : Item) : Result (TxType × Outcome fork × Nat × List Log) := do
   match ← toResult "result rejected" (item.fields 4) with
   | [type, outcome, gas, logs] =>
     let type : Nat ← toResult "type rejected" (Codec.ofItem type)
     -- No error type covers this bound of the binding, so its code is 0.
     if 256 ≤ type then rejectArgument none "type is 256 or more"
-    return (type.toUInt8, ← toResult "outcome rejected" (Codec.ofItem outcome),
+    -- A byte of no transaction type has no receipt, with the code 0 too.
+    let some type := TxType.ofByte? type.toUInt8 | rejectArgument none "type is no transaction type"
+    return (type, ← toResult "outcome rejected" (Codec.ofItem outcome),
       ← toResult "gas rejected" (Codec.ofItem gas), ← toResult "logs rejected" (Codec.ofItem logs))
   | _ => rejectArgument none "a result is not a list of four items"
 

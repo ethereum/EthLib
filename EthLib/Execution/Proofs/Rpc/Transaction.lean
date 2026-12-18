@@ -224,11 +224,6 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
     (hg0 : ∀ t, tx = .legacy t → g = t.gasPrice.toNat)
     (hg1 : ∀ t, tx = .accessList t → g = t.gasPrice.toNat) (h : ParityIsByte tx) :
     transactionOfJson (Lean.Json.mkObj (extra ++ transactionFields g tx)) = .ok tx := by
-  have ty0 : UInt8.toNat 0 = 0 := rfl
-  have ty1 : UInt8.toNat 1 = 1 := rfl
-  have ty2 : UInt8.toNat 2 = 2 := rfl
-  have ty3 : UInt8.toNat 3 = 3 := rfl
-  have ty4 : UInt8.toNat 4 = 4 := rfl
   obtain ⟨fs, hfs, hl, rd⟩ := fields_transaction extra g tx hx hdis
   cases tx
   -- Every kind reads these seven fields with the same lemmas.
@@ -247,8 +242,7 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
     have r9 := rd "v" _ rfl (isNull_quantityJson _)
     unfold transactionOfJson
     simp only [hfs, Base.ok_bind, r1, r2, r3, r4, r5, r6, r7, r8, r9, rto, byteJson, u256Json,
-      uint_quantityJson, uint256_quantityJson, bytes_dataJson,
-      ty0, Nat.reduceLT, ↓reduceIte]
+      uint_quantityJson, uint256_quantityJson, bytes_dataJson]
     rfl
   case accessList t =>
     obtain rfl := hg1 t rfl
@@ -262,8 +256,7 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
     simp only [hfs, Base.ok_bind, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11,  rto, byteJson,
       u256Json, accessListJson, uint_quantityJson, uint256_quantityJson, uint64_toDigits,
       bytes_dataJson, byte_quantityJson _ hy, yParity_byte hy,
-      array_of_items _ access accessJson _ (fun a _ => access_accessJson a),
-      ty1, Nat.reduceLT, ↓reduceIte, Nat.reduceEqDiff]
+      array_of_items _ access accessJson _ (fun a _ => access_accessJson a)]
     rfl
   case feeMarket t =>
     have hy : t.yParity.toNat < 256 := h
@@ -279,8 +272,7 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
       byteJson,
       u256Json, accessListJson, uint_quantityJson, uint256_quantityJson, uint64_toDigits,
       bytes_dataJson, byte_quantityJson _ hy, yParity_byte hy,
-      array_of_items _ access accessJson _ (fun a _ => access_accessJson a),
-      ty2, Nat.reduceLT, ↓reduceIte, Nat.reduceEqDiff]
+      array_of_items _ access accessJson _ (fun a _ => access_accessJson a)]
     rfl
   case blob t =>
     have hy : t.yParity.toNat < 256 := h
@@ -301,8 +293,7 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
       bytes_dataJson, byte_quantityJson _ hy, yParity_byte hy,
       array_versionedHash_listJson,
       address_dataJson,
-      array_of_items _ access accessJson _ (fun a _ => access_accessJson a),
-      ty3, Nat.reduceLT, ↓reduceIte, Nat.reduceEqDiff]
+      array_of_items _ access accessJson _ (fun a _ => access_accessJson a)]
     rfl
   case setCode t =>
     have hy : t.yParity.toNat < 256 := h
@@ -326,8 +317,7 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
       bytes_dataJson, byte_quantityJson _ hy, yParity_byte hy,
       array_of_items _ authorization authorizationJson _
       (fun a _ => authorization_authorizationJson a), address_dataJson,
-      array_of_items _ access accessJson _ (fun a _ => access_accessJson a),
-      ty4, Nat.reduceLT, ↓reduceIte, Nat.reduceEqDiff]
+      array_of_items _ access accessJson _ (fun a _ => access_accessJson a)]
     rfl
 
 /-- The reader of transactions reads back the transaction that its writer writes.

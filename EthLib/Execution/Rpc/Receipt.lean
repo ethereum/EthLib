@@ -86,7 +86,7 @@ def outcomeFields : Hash32 ⊕ Bool → List (String × Json)
 /-- A receipt of a transaction of a block, with the values that the node computes for it. -/
 structure ReceiptInfo where
   /-- The type of the transaction. -/
-  type : UInt8
+  type : TxType
   /-- The hash of the transaction. -/
   transactionHash : Hash32
   /-- The index of the transaction in the block, from 0. -/
@@ -123,7 +123,7 @@ def receiptInfoJson (r : ReceiptInfo) : Json :=
   -- The schema requires ten, and leaves the type, the recipient and the created address optional.
   --
   -- It also leaves the root, the status and the blob fields optional.
-  Json.mkObj ([("type", byteJson r.type), ("transactionHash", hash32Json r.transactionHash),
+  Json.mkObj ([("type", byteJson r.type.toByte), ("transactionHash", hash32Json r.transactionHash),
     ("transactionIndex", quantityJson r.transactionIndex), ("blockHash", hash32Json r.blockHash),
     ("blockNumber", quantityJson r.blockNumber), ("from", dataJson r.sender.toList),
     ("to", optionJson (fun (a : Address) => dataJson a.toList) r.to),
