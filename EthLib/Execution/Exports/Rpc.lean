@@ -191,7 +191,7 @@ def nextRecord (config : ChainConfig) (checkSeal : Bool) (recent : Array RecentB
   -- Before Paris, the ommer checks read every recent block, so the chain keeps them all.
   let recent := if .paris ≤ fork then (recent.extract (recent.size - 255) recent.size).toList
     else recent.toList
-  let chain : BlockChain := ⟨config, prev.state, recent⟩
+  let chain : BlockChain := { config, state := prev.postState, recent }
   let state ← toResult s!"block {block.header.number}" (stateTransition chain block checkSeal)
   let hash ← toResult none
     (block.header.hash.mapError fun e => UnreadArgument.mk s!"block hash: {reprStr e}")

@@ -5209,6 +5209,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the state after a block gets one name, `postState`, in the body result, the block record of JSON-RPC and the built payload of the Engine API ([#6743](https://github.com/ethereum/EthLib/pull/6743)).
+  The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
+  - `BodyResult.post` → `BodyResult.postState` (`Execution/Blocks/Transition.lean`).
+  - `BlockRecord.state` → `BlockRecord.postState` (`Execution/Rpc/View.lean`).
+  - `BuiltPayload.state` → `BuiltPayload.postState` (`Engine/BuildPayload.lean`).
+
 - In Lean, the EIP-7685 request type is a type of its own instead of a raw byte, and the reads of the request contracts return named fields instead of pairs ([#6737](https://github.com/ethereum/EthLib/pull/6737)).
   `Base.RequestType` (new, `Base/RequestType.lean`) has a constructor for each request type: deposit, withdrawal, consolidation, builder deposit and builder exit.
   `RequestType.toByte` gives the byte of a type.

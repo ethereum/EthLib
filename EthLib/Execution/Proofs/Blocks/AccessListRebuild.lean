@@ -405,7 +405,7 @@ theorem stateTransition_rebuild
   obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hOutput hFork
   rw [accessListHash_of_outputChecks hFork run.outputChecksOk] at hValue
   -- The state after the block is the state that the output of its body gives.
-  dsimp only [StateTransitionRun.result, BodyResult.post]
+  dsimp only [StateTransitionRun.result, BodyResult.postState]
   -- Name the output of the body, as the rest of the proof reads it.
   generalize run.body.output = output at hOutput hHash ⊢
   cases hValue

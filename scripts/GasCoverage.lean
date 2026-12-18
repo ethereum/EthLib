@@ -177,7 +177,7 @@ def blockRequest (request : Json) (forkName : String) : Result Json := do
   let (result, counts) ← toResult none ((stateTransitionWith observer chain block checkSeal).run {})
   let receipts ← toResult "receipts" (result.output.receipts.mapM fun (type, receipt) =>
     encodeReceipt type receipt)
-  let accounts ← toResult none (Blocks.Exports.accountsItem result.post)
+  let accounts ← toResult none (Blocks.Exports.accountsItem result.postState)
   let state ← toResult "accounts" (encode accounts)
   return Json.mkObj [("gasRules", countsJson counts), ("state", encodeHex state),
     ("receipts", Json.arr (receipts.toArray.map encodeHex))]

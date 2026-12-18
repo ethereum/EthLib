@@ -194,7 +194,7 @@ def commitBlock (v : ChainView) (p : BuildBlockParams) : Except RpcError ChainVi
     internalError.toRpcError (some "the block has no header hash")
   -- The receipts, the logs and the block access list come from the body, run again on the head.
   let record ← (BlockRecord.ofRun (v.chainAt _ v.headIndex.isLt) built.block hash
-    built.state).mapError fun _ => internalError.toRpcError (some "the body of the block fails")
+    built.postState).mapError fun _ => internalError.toRpcError (some "the body of the block fails")
   -- On success, the client MUST insert the block into its database, set it as the canonical head.
   --
   -- The source does not say whether the safe and finalized blocks move, and EthLib keeps them.

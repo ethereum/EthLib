@@ -62,13 +62,13 @@ private theorem simulateBlock_spec {chain chain' : BlockChain} {base : RecentBlo
                  number time request.blockOverrides validation) result.output result.roots,
                  txs, [], ws⟩
                hash := hash
-               state := result.post
+               postState := result.postState
                receipts := result.output.receipts
                logs := result.output.logs }, senders, result.output.transactionResults⟩ ∧
         -- The chain `chain'` is `c` with that block and the post-state added.
         chain' = c.addBlock (⟨fillHeader (simulatedHeader chain.config fork base parent parentHash
           number time request.blockOverrides validation) result.output result.roots, txs, [], ws⟩ :
-          Block fork Transaction) result.post := by
+          Block fork Transaction) result.postState := by
   simp only [simulateBlock] at h
   split at h
   · rename_i parent hP
@@ -953,7 +953,7 @@ private theorem simulateBlock_valid_spec {chain chain' : BlockChain} {base : Rec
              block := ⟨fillHeader header result.output result.roots, filled.map (·.1), [],
                fun _ => []⟩
              hash := hash
-             state := result.post
+             postState := result.postState
              receipts := result.output.receipts
              logs := result.output.logs }, filled.map (·.2), result.output.transactionResults⟩ := by
   have hState : overrideState fork chain.state [] = chain.state := by
@@ -1108,7 +1108,7 @@ private theorem simulateBlock_valid_header {chain chain' : BlockChain} {base : R
              block := ⟨fillHeader (simulatedHeader chain.config fork base parent parentHash number
                time {} true) result.output result.roots, filled.map (·.1), [], fun _ => []⟩
              hash := hash
-             state := result.post
+             postState := result.postState
              receipts := result.output.receipts
              logs := result.output.logs }, filled.map (·.2), result.output.transactionResults⟩ := by
   have hState : overrideState fork chain.state [] = chain.state := by
@@ -1284,7 +1284,7 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
     -- The block with those transactions and that root passes the checks of a block.
     (hCheck : checkBlock chain.config false chain.recent (b.withTransactions txs root) = .ok ()) :
     -- The transition succeeds with the state after the simulated block.
-    stateTransition chain (b.withTransactions txs root) false = .ok b.record.state ∨
+    stateTransition chain (b.withTransactions txs root) false = .ok b.record.postState ∨
       -- Or it fails at a transaction `i` with an error `e`.
       ∃ i e, stateTransition chain (b.withTransactions txs root) false =
           .error (.invalidTransaction i e) ∧
@@ -1411,7 +1411,7 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
     -- The state must hold the code of each of its accounts.
     (available : chain.state.HasCodes) :
     -- The transition succeeds with the state after the simulated block.
-    stateTransition chain (b.withTransactions txs root) false = .ok b.record.state ∨
+    stateTransition chain (b.withTransactions txs root) false = .ok b.record.postState ∨
       -- Or the simulated block records the sender `s` of the call at index `i`.
       ∃ i s, b.senders[i]? = some s ∧
         -- The transition fails there as `s` has code, by EIP-3607, which the simulation skips.

@@ -220,7 +220,7 @@ def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Has
     (validateNetwork v.kzgSetup fork w).mapError invalid
   -- The state of the head, with no transaction before this one.
   let head := TransactionState.ofBlock
-      { preState := v.head.state
+      { preState := v.head.postState
         accountWrites := ∅
         storageWrites := ∅
         codeWrites := ∅

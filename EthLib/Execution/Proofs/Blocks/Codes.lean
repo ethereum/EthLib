@@ -369,7 +369,7 @@ theorem stateTransition_hasCodes {chain : BlockChain} {block : Block fork Transa
   obtain ⟨run, rfl⟩ := stateTransition_steps h
   obtain ⟨_, -, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
   -- The state after the block is the state that the output of its body gives.
-  dsimp only [StateTransitionRun.result, BodyResult.post]
+  dsimp only [StateTransitionRun.result, BodyResult.postState]
   have codes := applyBody_hasCodes ((State.State.hasCodes_ofState_iff _).mpr available) hbody
   intro address account hacc
   obtain ⟨code, hcode⟩ := codes address

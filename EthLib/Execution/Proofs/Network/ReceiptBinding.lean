@@ -441,7 +441,7 @@ private theorem cumulativeGasUsed_lt_of_stateTransitionWith {chain : BlockChain}
     exact Nat.lt_of_le_of_lt (applyTransactions_cumulativeGasUsed_le_of_lt hlt hTxs p hp)
       (hGas early)
   · -- From Fusaka, the caps on the transactions bound both, for a block of any gas limit.
-    have hpost : stateTransition chain block checkSeal = .ok result.post := by
+    have hpost : stateTransition chain block checkSeal = .ok result.postState := by
       rw [stateTransition, checked]
       rfl
     obtain ⟨hgas, hashes', output, hHashes', hApply', hcum⟩ :=

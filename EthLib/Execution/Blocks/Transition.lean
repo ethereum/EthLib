@@ -523,7 +523,7 @@ structure BodyResult (fork : Fork) where
   roots : OutputRoots
 
 /-- The state after a block whose body gave `result`. -/
-def BodyResult.post {fork : Fork} (result : BodyResult fork) : State :=
+def BodyResult.postState {fork : Fork} (result : BodyResult fork) : State :=
   result.output.block.applyChanges
 
 /-- Run the body of `block` on the chain `chain` with the observer `obs`, and compute its roots.
@@ -633,6 +633,6 @@ From Hegotá it fails, since the rules of that fork are not yet specified here. 
 def stateTransition (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
     (checkSeal : Bool := true) : Except BlockError State :=
   -- The changes of the block apply to the state of the chain.
-  BodyResult.post <$> stateTransitionWith .none chain block checkSeal
+  BodyResult.postState <$> stateTransitionWith .none chain block checkSeal
 
 end EthLib.Execution.Blocks

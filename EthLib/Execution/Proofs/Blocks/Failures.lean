@@ -444,7 +444,7 @@ theorem errorsMeet_stateTransition_of_plain {chain : BlockChain} {block : Block 
       checkBlock chain.config checkSeal chain.recent block
       let result ← runBody chain block
       firstFailure (outputChecks block.header result.output result.roots)
-      pure result.post : Except BlockError State) := by
+      pure result.postState : Except BlockError State) := by
     refine ErrorsMeet.bind (other plain_checkBlock) fun _ _ => ?_
     refine ErrorsMeet.bind ?_ fun result _ => ?_
     · rw [runBody_unfold]
