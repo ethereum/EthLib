@@ -162,7 +162,7 @@ def divisionReduction (scheme : Scheme F G A M) (adversary : KeyOnlyAdversary F 
     | .missing _ => pure none
     | .found occ =>
       -- Pass the key, the guess and the run before the query on as the state.
-      let state : DivisionState scheme adversary q := ⟨x, s, occ⟩
+      let state : DivisionState scheme adversary q := { key := x, guess := s, occurrence := occ }
       (fun m => m.map fun m => (m, state)) <$> state.complete β
   -- The second stage answers the same query with `β'`, and runs the rest again.
   --

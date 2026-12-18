@@ -26,17 +26,17 @@ variable {m : Type → Type} [Monad m] {α : Type} (hash : Position → α → �
 
 /-- A build on level 0 is a leaf. -/
 theorem build_zero (leaves : Nat → m α) (j : Nat) :
-    build hash leaves ⟨0, j⟩ = (do
+    build hash leaves { level := 0, index := j } = (do
       let value ← leaves j
       return .leaf value) :=
   rfl
 
 /-- A build above level 0 builds its two children, the left one first, then hashes their values. -/
 theorem build_succ (leaves : Nat → m α) (level j : Nat) :
-    build hash leaves ⟨level + 1, j⟩ = (do
-      let left ← build hash leaves ⟨level, 2 * j⟩
-      let right ← build hash leaves ⟨level, 2 * j + 1⟩
-      let value ← hash ⟨level + 1, j⟩ left.value right.value
+    build hash leaves { level := level + 1, index := j } = (do
+      let left ← build hash leaves { level, index := 2 * j }
+      let right ← build hash leaves { level, index := 2 * j + 1 }
+      let value ← hash { level := level + 1, index := j } left.value right.value
       return .node value left right) :=
   rfl
 
@@ -87,7 +87,7 @@ theorem value_build_run (leaves : Nat → Id α) (p : Position) :
 theorem getElem_siblings_run (leaves : Nat → Id α) :
     ∀ (n : Nat) (p : Position) (i : Nat) (hi : i < n),
       (siblings hash leaves p n).run[i] =
-        (node hash leaves ⟨p.level + i, (p.index / 2 ^ i) ^^^ 1⟩).run
+        (node hash leaves { level := p.level + i, index := (p.index / 2 ^ i) ^^^ 1 }).run
   | 0, _, _, hi => absurd hi (Nat.not_lt_zero _)
   | n + 1, p, i, hi => by
     simp only [siblings, Id.run_bind, Id.run_pure, Vector.getElem_cast]
@@ -105,8 +105,8 @@ theorem getElem_siblings_run (leaves : Nat → Id α) :
 Its index is `floor(j / 2^i) xor 1`. -/
 theorem getElem_path_build_run (leaves : Nat → Id α) :
     ∀ (n j i : Nat) (hi : i < n),
-      ((build hash leaves ⟨n, j / 2 ^ n⟩).run.path n j)[i] =
-        (node hash leaves ⟨i, (j / 2 ^ i) ^^^ 1⟩).run
+      ((build hash leaves { level := n, index := j / 2 ^ n }).run.path n j)[i] =
+        (node hash leaves { level := i, index := (j / 2 ^ i) ^^^ 1 }).run
   | 0, _, _, hi => absurd hi (Nat.not_lt_zero _)
   | n + 1, j, i, hi => by
     -- The child on the leaf's side is node `floor(j / 2^n)`, and the other child is its sibling.
@@ -133,7 +133,8 @@ theorem getElem_path_build_run (leaves : Nat → Id α) :
 
 /-- The path read from a build `h` levels above leaf `j` is the path of leaf `j`. -/
 theorem path_build_run (leaves : Nat → Id α) (h j : Nat) :
-    (build hash leaves ⟨h, j / 2 ^ h⟩).run.path h j = (path hash leaves h j).run := by
+    (build hash leaves { level := h, index := j / 2 ^ h }).run.path h j =
+        (path hash leaves h j).run := by
   ext i hi
   rw [getElem_path_build_run hash leaves h j i hi, path, getElem_siblings_run hash leaves h _ i hi]
   simp

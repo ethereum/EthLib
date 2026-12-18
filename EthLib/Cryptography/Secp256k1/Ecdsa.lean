@@ -27,7 +27,7 @@ def hashToInt (hash : Vector UInt8 32) : Nat :=
 
 /-- secp256k1 as ECDSA uses it: the base point `G`, its products, and the inverse mod `n`. -/
 @[inline] def domain : Cryptography.Ecdsa.Curve Fp.modulus Fn.modulus :=
-  ⟨Point.generator, Point.mul, Point.mulAdd, Fn.inv⟩
+  { generator := Point.generator, mul := Point.mul, mulAdd := Point.mulAdd, inv := Fn.inv }
 
 /-- Whether `(r, s)` is a valid signature on `hash` under the public key `q`, by SEC 1 v2 §4.1.4.
 

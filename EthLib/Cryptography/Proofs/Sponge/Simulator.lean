@@ -35,16 +35,17 @@ structure SimState (Dg E C : Type) where
   chains : List (SpongeState Dg E C × List (Dg × E))
 
 /-- The first state of the simulator: no pair yet, and the state `iv` with the empty path. -/
-def SimState.init (iv : SpongeState Dg E C) : SimState Dg E C := ⟨[], [(iv, [])]⟩
+def SimState.init (iv : SpongeState Dg E C) : SimState Dg E C :=
+  { edges := [], chains := [(iv, [])] }
 
 /-- The state after a new pair `(x, y)`. -/
 abbrev SimState.record (σ : SimState Dg E C) (x y : SpongeState Dg E C) : SimState Dg E C :=
-  ⟨(x, y) :: σ.edges, σ.chains⟩
+  { edges := (x, y) :: σ.edges, chains := σ.chains }
 
 /-- The state after a new pair `(x, y)` whose answer is rooted with the path `β`. -/
 abbrev SimState.recordRooted (σ : SimState Dg E C) (x y : SpongeState Dg E C)
     (β : List (Dg × E)) : SimState Dg E C :=
-  ⟨(x, y) :: σ.edges, (y, β) :: σ.chains⟩
+  { edges := (x, y) :: σ.edges, chains := (y, β) :: σ.chains }
 
 /-- The first rooted state whose capacity is that of `x`, with its path. -/
 def chainOf [DecidableEq C] (chains : List (SpongeState Dg E C × List (Dg × E)))

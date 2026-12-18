@@ -79,7 +79,7 @@ end Point
 
 /-- P-256 as ECDSA uses it: the base point `G`, its products, and the inverse mod `n`. -/
 @[inline] def domain : Cryptography.Ecdsa.Curve Fp.modulus Fn.modulus :=
-  ⟨Point.generator, Point.mul, Point.mulAdd, Fn.inv⟩
+  { generator := Point.generator, mul := Point.mul, mulAdd := Point.mulAdd, inv := Fn.inv }
 
 /-- Whether `(r, s)` is a valid signature on the hash integer `e` under the public key `q`.
 

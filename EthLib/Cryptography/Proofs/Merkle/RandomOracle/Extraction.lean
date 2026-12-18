@@ -45,7 +45,7 @@ noncomputable def extract (c : (NodeInput R →ₒ R).QueryCache) (h : Nat) (r :
   if p.level < h then
     (extract c h r p.parent).bind fun v =>
       (invert c p.parent v).map fun x => if p.isLeft then x.1 else x.2
-  else if p = ⟨h, 0⟩ then some r else none
+  else if p = { level := h, index := 0 } then some r else none
 termination_by h - p.level
 decreasing_by simp only [Position.parent_level]; omega
 
@@ -74,7 +74,7 @@ theorem invert_of_cache {c : (NodeInput R →ₒ R).QueryCache} (hc : ¬ Collisi
 
 /-- The extractor reads the root at the top. -/
 theorem extract_top (c : (NodeInput R →ₒ R).QueryCache) (h : Nat) (r : R) :
-    extract c h r ⟨h, 0⟩ = some r := by
+    extract c h r { level := h, index := 0 } = some r := by
   rw [extract]
   simp
 
@@ -88,7 +88,8 @@ theorem extract_of_lt (c : (NodeInput R →ₒ R).QueryCache) (h : Nat) (r : R) 
 
 /-- At the top level and above, the extractor reads only the root, at index 0. -/
 theorem extract_of_not_lt (c : (NodeInput R →ₒ R).QueryCache) (h : Nat) (r : R) {p : Position}
-    (hp : ¬ p.level < h) : extract c h r p = if p = ⟨h, 0⟩ then some r else none := by
+    (hp : ¬ p.level < h) :
+    extract c h r p = if p = { level := h, index := 0 } then some r else none := by
   rw [extract]
   simp only [hp, ↓reduceIte]
 
@@ -96,7 +97,8 @@ theorem extract_of_not_lt (c : (NodeInput R →ₒ R).QueryCache) (h : Nat) (r :
 
 /-- With no collision, a climb that the cache replays to the root starts at the extracted node. -/
 theorem extract_climb (c : (NodeInput R →ₒ R).QueryCache) (hc : ¬ Collision c) (h : Nat)
-    (r : R) : ∀ (t : List R) (p : Position) (b : R), p.ancestor t.length = ⟨h, 0⟩ →
+    (r : R) :
+    ∀ (t : List R) (p : Position) (b : R), p.ancestor t.length = { level := h, index := 0 } →
       simulateQ c.toPartialImpl (climb queryNode p b t) = some r →
       extract c h r p = some b := by
   intro t
@@ -126,7 +128,8 @@ theorem extract_climb (c : (NodeInput R →ₒ R).QueryCache) (hc : ¬ Collision
 
 /-- With no collision, the `k`-th sibling of such a climb is the extracted one. -/
 theorem extract_climb_sibling (c : (NodeInput R →ₒ R).QueryCache) (hc : ¬ Collision c)
-    (h : Nat) (r : R) : ∀ (t : List R) (p : Position) (b : R), p.ancestor t.length = ⟨h, 0⟩ →
+    (h : Nat) (r : R) :
+    ∀ (t : List R) (p : Position) (b : R), p.ancestor t.length = { level := h, index := 0 } →
       simulateQ c.toPartialImpl (climb queryNode p b t) = some r →
       ∀ k (hk : k < t.length), extract c h r (p.ancestor k).sibling = some t[k] := by
   intro t
@@ -158,22 +161,22 @@ theorem extract_climb_sibling (c : (NodeInput R →ₒ R).QueryCache) (hc : ¬ C
 
 /-- A leaf index below `2^h` has the root position as its ancestor `h` levels up. -/
 theorem ancestor_leaf_top {h j : Nat} (hj : j < 2 ^ h) :
-    (⟨0, j⟩ : Position).ancestor h = ⟨h, 0⟩ := by
+    ({ level := 0, index := j } : Position).ancestor h = { level := h, index := 0 } := by
   rw [Position.ancestor_mk_zero, Nat.div_eq_of_lt hj]
 
 /-- With no collision, a verified opening of leaf `j` has the extracted leaf. -/
 theorem extract_leaf (c : (NodeInput R →ₒ R).QueryCache) (hc : ¬ Collision c) {h j : Nat}
     {r b : R} {t : List R} (hj : j < 2 ^ h) (ht : t.length = h)
-    (hclimb : simulateQ c.toPartialImpl (climb queryNode ⟨0, j⟩ b t) = some r) :
-    extract c h r ⟨0, j⟩ = some b :=
+    (hclimb : simulateQ c.toPartialImpl (climb queryNode { level := 0, index := j } b t) = some r) :
+    extract c h r { level := 0, index := j } = some b :=
   extract_climb c hc h r t ⟨0, j⟩ b (ht ▸ ancestor_leaf_top (ht ▸ hj)) hclimb
 
 /-- With no collision, a verified opening of leaf `j` has the extracted siblings. -/
 theorem extract_leaf_sibling (c : (NodeInput R →ₒ R).QueryCache) (hc : ¬ Collision c)
     {h j : Nat} {r b : R} {t : List R} (hj : j < 2 ^ h) (ht : t.length = h)
-    (hclimb : simulateQ c.toPartialImpl (climb queryNode ⟨0, j⟩ b t) = some r)
+    (hclimb : simulateQ c.toPartialImpl (climb queryNode { level := 0, index := j } b t) = some r)
     (k : Nat) (hk : k < t.length) :
-    extract c h r ((⟨0, j⟩ : Position).ancestor k).sibling = some t[k] :=
+    extract c h r (({ level := 0, index := j } : Position).ancestor k).sibling = some t[k] :=
   extract_climb_sibling c hc h r t ⟨0, j⟩ b (ht ▸ ancestor_leaf_top (ht ▸ hj)) hclimb k hk
 
 /-! ## What a query after the commitment can change -/
@@ -277,7 +280,8 @@ structure Opening (R : Type) where
 def verifyOpening [DecidableEq R] (h : Nat) (r : R) (o : Opening R) :
     OracleComp (NodeInput R →ₒ R) Bool :=
   if o.siblings.length = h ∧ o.index < 2 ^ h then
-    (fun top => decide (top = r)) <$> climb queryNode ⟨0, o.index⟩ o.leaf o.siblings
+    (fun top => decide (top = r)) <$> climb queryNode { level := 0, index := o.index } o.leaf
+        o.siblings
   else pure false
 
 /-- The verifier on each opening of a list, with its verdict. -/
@@ -353,7 +357,8 @@ theorem openPhase_queryBound [DecidableEq R] {σ : Type} {n : Nat} (h : Nat) (r 
 theorem climb_of_verifyOpening [DecidableEq R] {c : (NodeInput R →ₒ R).QueryCache} {h : Nat}
     {r : R} {o : Opening R} (hv : simulateQ c.toPartialImpl (verifyOpening h r o) = some true) :
     o.siblings.length = h ∧ o.index < 2 ^ h ∧
-      simulateQ c.toPartialImpl (climb queryNode ⟨0, o.index⟩ o.leaf o.siblings) = some r := by
+      simulateQ c.toPartialImpl (climb queryNode { level := 0, index := o.index } o.leaf o.siblings)
+          = some r := by
   unfold verifyOpening at hv
   split at hv
   · rename_i hs
@@ -396,14 +401,15 @@ def commitOpen [SampleableType R] [DecidableEq R] {σ : Type} {n : Nat} (h : Nat
     ProbComp (Transcript R) := do
   let z ← (simulateQ (NodeInput R →ₒ R).romImpl commit).run ∅
   let y ← (simulateQ (NodeInput R →ₒ R).romImpl (openPhase h z.1.1 opening z.1.2)).run z.2
-  return ⟨z.1.1, z.2, y.1, y.2⟩
+  return { root := z.1.1, committed := z.2, openings := y.1, final := y.2 }
 
 /-- The leaf or a sibling of an opening differs from what the extractor reads. -/
 def DisagreesWithExtraction (c : (NodeInput R →ₒ R).QueryCache) (h : Nat) (r : R)
     (o : Opening R) : Prop :=
-  extract c h r ⟨0, o.index⟩ ≠ some o.leaf ∨
+  extract c h r { level := 0, index := o.index } ≠ some o.leaf ∨
     ∃ k, ∃ hk : k < o.siblings.length,
-      extract c h r ((⟨0, o.index⟩ : Position).ancestor k).sibling ≠ some o.siblings[k]
+      extract c h r (({ level := 0, index := o.index } : Position).ancestor k).sibling ≠ some
+          o.siblings[k]
 
 /-- Some accepted opening disagrees with the extractor on the cache at commitment. -/
 def EscapesExtraction (h : Nat) (w : Transcript R) : Prop :=

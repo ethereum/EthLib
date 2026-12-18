@@ -31,27 +31,33 @@ namespace Position
 /-! ## The operations on a level and an index -/
 
 /-- The parent of the node at level `l` and index `j` is at level `l + 1` and index `j / 2`. -/
-theorem parent_mk (l j : Nat) : (⟨l, j⟩ : Position).parent = ⟨l + 1, j / 2⟩ :=
+theorem parent_mk (l j : Nat) :
+    ({ level := l, index := j } : Position).parent = { level := l + 1, index := j / 2 } :=
   rfl
 
 /-- The sibling of the node at level `l` and index `j` has the low bit of `j` flipped. -/
-theorem sibling_mk (l j : Nat) : (⟨l, j⟩ : Position).sibling = ⟨l, j ^^^ 1⟩ :=
+theorem sibling_mk (l j : Nat) :
+    ({ level := l, index := j } : Position).sibling = { level := l, index := j ^^^ 1 } :=
   rfl
 
 /-- The left child of the node at level `l + 1` and index `j` is at level `l` and index `2j`. -/
-theorem left_mk (l j : Nat) : (⟨l + 1, j⟩ : Position).left = ⟨l, 2 * j⟩ :=
+theorem left_mk (l j : Nat) :
+    ({ level := l + 1, index := j } : Position).left = { level := l, index := 2 * j } :=
   rfl
 
 /-- The right child of the node at level `l + 1` and index `j` is at index `2j + 1`. -/
-theorem right_mk (l j : Nat) : (⟨l + 1, j⟩ : Position).right = ⟨l, 2 * j + 1⟩ :=
+theorem right_mk (l j : Nat) :
+    ({ level := l + 1, index := j } : Position).right = { level := l, index := 2 * j + 1 } :=
   rfl
 
 /-- The ancestor `k` levels above level `l` and index `j` is at index `j / 2^k`. -/
-theorem ancestor_mk (l j k : Nat) : (⟨l, j⟩ : Position).ancestor k = ⟨l + k, j / 2 ^ k⟩ :=
+theorem ancestor_mk (l j k : Nat) :
+    ({ level := l, index := j } : Position).ancestor k = { level := l + k, index := j / 2 ^ k } :=
   rfl
 
 /-- The ancestor of leaf `j` on level `n` is the node at index `j / 2^n`. -/
-theorem ancestor_mk_zero (j n : Nat) : (⟨0, j⟩ : Position).ancestor n = ⟨n, j / 2 ^ n⟩ := by
+theorem ancestor_mk_zero (j n : Nat) :
+    ({ level := 0, index := j } : Position).ancestor n = { level := n, index := j / 2 ^ n } := by
   ext <;> simp
 
 /-! ## Siblings -/
@@ -93,11 +99,13 @@ theorem isLeft_eq_false_iff (p : Position) : p.isLeft = false ↔ p.index % 2 = 
 /-! ## Children -/
 
 /-- The left child of a parent is the even node of the pair. -/
-theorem parent_left (p : Position) : p.parent.left = ⟨p.level, 2 * (p.index / 2)⟩ :=
+theorem parent_left (p : Position) :
+    p.parent.left = { level := p.level, index := 2 * (p.index / 2) } :=
   rfl
 
 /-- The right child of a parent is the odd node of the pair. -/
-theorem parent_right (p : Position) : p.parent.right = ⟨p.level, 2 * (p.index / 2) + 1⟩ :=
+theorem parent_right (p : Position) :
+    p.parent.right = { level := p.level, index := 2 * (p.index / 2) + 1 } :=
   rfl
 
 /-- The parent of the left child of a node above the leaves is the node. -/
@@ -182,7 +190,8 @@ theorem parent_right_of_not_isLeft {p : Position} (h : p.isLeft = false) :
 
 It reads the parent index of the step that a climb from the leaf takes on level `n`. -/
 theorem parent_ancestor_mk_zero (j n : Nat) :
-    ((⟨0, j⟩ : Position).ancestor n).parent = ⟨n + 1, j / 2 ^ (n + 1)⟩ := by
+    (({ level := 0, index := j } : Position).ancestor n).parent =
+        { level := n + 1, index := j / 2 ^ (n + 1) } := by
   rw [parent_ancestor, ancestor_mk_zero]
 
 /-- The ancestor `n` levels up of a node is a left child exactly when bit `n` of its index is 0.
@@ -199,7 +208,7 @@ theorem isLeft_ancestor (p : Position) (n : Nat) :
 
 For example, every leaf of a tree of height `h` has the root as its ancestor `h` levels up. -/
 theorem ancestor_eq_of_index_lt {p : Position} {k : Nat} (h : p.index < 2 ^ k) :
-    p.ancestor k = ⟨p.level + k, 0⟩ := by
+    p.ancestor k = { level := p.level + k, index := 0 } := by
   ext
   · rfl
   · simp [Nat.div_eq_of_lt h]
@@ -351,26 +360,32 @@ theorem IsAncestor.sibling {a q : Position} (h : a.IsAncestor q) (lt : q.level <
   exact parent.trans (isAncestor_of_parent rfl)
 
 /-- A node is an ancestor of its left child. -/
-theorem isAncestor_left (l j : Nat) : (⟨l + 1, j⟩ : Position).IsAncestor ⟨l, 2 * j⟩ :=
+theorem isAncestor_left (l j : Nat) :
+    ({ level := l + 1, index := j } : Position).IsAncestor { level := l, index := 2 * j } :=
   isAncestor_of_parent (Position.ext rfl (by show 2 * j / 2 = j; omega))
 
 /-- A node is an ancestor of its right child. -/
-theorem isAncestor_right (l j : Nat) : (⟨l + 1, j⟩ : Position).IsAncestor ⟨l, 2 * j + 1⟩ :=
+theorem isAncestor_right (l j : Nat) :
+    ({ level := l + 1, index := j } : Position).IsAncestor { level := l, index := 2 * j + 1 } :=
   isAncestor_of_parent (Position.ext rfl (by show (2 * j + 1) / 2 = j; omega))
 
 /-- The sibling of the left child is the right child. -/
-theorem sibling_left (l j : Nat) : (⟨l, 2 * j⟩ : Position).sibling = ⟨l, 2 * j + 1⟩ := by
+theorem sibling_left (l j : Nat) :
+    ({ level := l, index := 2 * j } : Position).sibling = { level := l, index := 2 * j + 1 } := by
   rw [sibling_mk, xor_one_of_even (by omega)]
 
 /-- The sibling of the right child is the left child. -/
-theorem sibling_right (l j : Nat) : (⟨l, 2 * j + 1⟩ : Position).sibling = ⟨l, 2 * j⟩ := by
+theorem sibling_right (l j : Nat) :
+    ({ level := l, index := 2 * j + 1 } : Position).sibling = { level := l, index := 2 * j } := by
   rw [sibling_mk, xor_one_of_odd (by omega)]
   rfl
 
 /-- A node below another, at least one level lower, lies below one of its two children. -/
-theorem IsAncestor.child {l j : Nat} {q : Position} (h : (⟨l + 1, j⟩ : Position).IsAncestor q)
+theorem IsAncestor.child {l j : Nat} {q : Position}
+    (h : ({ level := l + 1, index := j } : Position).IsAncestor q)
     (low : q.level ≤ l) :
-    (⟨l, 2 * j⟩ : Position).IsAncestor q ∨ (⟨l, 2 * j + 1⟩ : Position).IsAncestor q := by
+    ({ level := l, index := 2 * j } : Position).IsAncestor q ∨
+        ({ level := l, index := 2 * j + 1 } : Position).IsAncestor q := by
   obtain ⟨m, hm⟩ := h
   have level := congrArg Position.level hm
   have index := congrArg Position.index hm
@@ -384,8 +399,8 @@ theorem IsAncestor.child {l j : Nat} {q : Position} (h : (⟨l + 1, j⟩ : Posit
 
 /-- No node lies below both children of a node. -/
 theorem IsAncestor.not_both {l j : Nat} {q : Position}
-    (left : (⟨l, 2 * j⟩ : Position).IsAncestor q)
-    (right : (⟨l, 2 * j + 1⟩ : Position).IsAncestor q) : False := by
+    (left : ({ level := l, index := 2 * j } : Position).IsAncestor q)
+    (right : ({ level := l, index := 2 * j + 1 } : Position).IsAncestor q) : False := by
   have := congrArg Position.index (left.unique right rfl)
   simp at this
 
