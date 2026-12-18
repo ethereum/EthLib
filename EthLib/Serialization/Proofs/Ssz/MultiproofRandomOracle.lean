@@ -69,9 +69,9 @@ def extractMultiproofs {m : Type → Type} [Monad m] (hash : ByteArray → m Byt
       let secondRoot ← Cryptography.Merkle.multiproofRoot (fun _ => combineM hash) height opened
         (claim.secondLeaves.map fun node => ⟨node.toArray⟩)
         (claim.secondProof.map fun node => ⟨node.toArray⟩)
-      return ⟨claim, firstRoot, secondRoot⟩
-    else return ⟨claim, none, none⟩
-  | .error _ => return ⟨claim, none, none⟩
+      return { claim, firstRoot, secondRoot }
+    else return { claim, firstRoot := none, secondRoot := none }
+  | .error _ => return { claim, firstRoot := none, secondRoot := none }
 
 /-- The adversary wins: two different lists of leaves of its request rebuild one root.
 
@@ -116,10 +116,16 @@ theorem rebuild_go_of_replay_queryHash
 These are the conditions of the binding of the Merkle multiproof. -/
 private theorem claimPositions_valid {indices : List Nat} {height : Nat}
     {opened : List Cryptography.Merkle.Position}
+    -- The request passes the checks, with a tree of height `height` and the positions `opened`.
     (claimed : claimPositions indices = .ok (height, opened)) :
+    -- The positions are distinct.
     opened.Nodup ∧
+      -- No position is the ancestor of another.
       (∀ a ∈ opened, ∀ b ∈ opened, a.IsAncestor b → a = b) ∧
-      (∀ p ∈ opened, (⟨height, 0⟩ : Cryptography.Merkle.Position).IsAncestor p) ∧
+      -- Each position lies in the tree, below its root.
+      (∀ p ∈ opened,
+        ({ level := height, index := 0 } : Cryptography.Merkle.Position).IsAncestor p) ∧
+      -- There is one position for each index.
       opened.length = indices.length := by
   have accepted : rejectRelated indices = .ok () := by
     cases checked : rejectRelated indices with

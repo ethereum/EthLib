@@ -72,7 +72,7 @@ def parentAt (height : Nat) (level : Array Bytes) (index : Nat) : Bytes :=
   --
   -- The parent is one node step of the generic Merkle tree, with the level as its leaves.
   (Cryptography.Merkle.node (m := Id) (fun _ => combine)
-    (fun position => level[position]?.getD (zeroSubtree height)) ⟨1, index⟩).run
+    (fun position => level[position]?.getD (zeroSubtree height)) { level := 1, index }).run
 
 /-- The node above two entries hashes them, the left one first. -/
 theorem parentAt_eq (height : Nat) (level : Array Bytes) (index : Nat) :
@@ -472,7 +472,9 @@ variable {α : Type} [SszType α] {length : Nat}
 def ofVector (elements : Vector α length) : RootedVector α length :=
   -- Vector[type, N]: a tree of the least depth `d` with `2^d >= C`, `C` the leaf capacity.
   let depth := depthFor (leafCapacity α length)
-  ⟨elements, .later fun _ => buildLevels 0 (sequenceLeaves elements.toArray) depth, rfl⟩
+  { elements
+    levels := .later fun _ => buildLevels 0 (sequenceLeaves elements.toArray) depth
+    built := rfl }
 
 /-- The element at an index. -/
 def get (v : RootedVector α length) (index : Nat) (inside : index < length := by get_elem_tactic) :
@@ -490,14 +492,16 @@ def set (v : RootedVector α length) (index : Nat) (a : α)
   let elements := v.elements.set index a inside
   -- The leaf that holds the element changes, then its path to the root, one parent per level.
   let node := leafNode elements.toArray index a
-  ⟨elements, .now (updateLevels 0 (leafIndex α index) node levels), by
-    simp only [levels, elements, node, Deferred.get_now]
-    rw [v.built, updateLevels_buildLevels _ 0 _ (leafIndex_le (by simp; omega))]
-    congr 1
-    symm
-    apply sequenceLeaves_write (by simp [inside]) (.inl (by simp))
-    intro other differ
-    simp [Vector.toArray_set, Ne.symm differ]⟩
+  { elements
+    levels := .now (updateLevels 0 (leafIndex α index) node levels)
+    built := by
+      simp only [levels, elements, node, Deferred.get_now]
+      rw [v.built, updateLevels_buildLevels _ 0 _ (leafIndex_le (by simp; omega))]
+      congr 1
+      symm
+      apply sequenceLeaves_write (by simp [inside]) (.inl (by simp))
+      intro other differ
+      simp [Vector.toArray_set, Ne.symm differ] }
 
 /-- The leaves of the tree, read from its first level. -/
 def leaves (v : RootedVector α length) : Array Bytes :=
@@ -530,15 +534,17 @@ def shift (v : RootedVector α length) {count : Nat} (fresh : Vector α count)
   let leaves := fun _ : Unit =>
     if (desc α).isBasic then sequenceLeaves elements.toArray
     else v.leaves.extract count length ++ leafRoots fresh.toArray
-  ⟨elements, .later fun _ => buildLevels 0 (leaves ()) depth, by
-    simp only [Deferred.get_later]
-    congr 1
-    simp only [leaves, sequenceLeaves]
-    split
-    · rfl
-    · rw [leaves_eq, sequenceLeaves, ite_eq_right (by assumption), leafRoots_eq_map,
-        leafRoots_eq_map, leafRoots_eq_map]
-      simp [elements, shiftElements, Array.map_append, Array.map_extract]⟩
+  { elements
+    levels := .later fun _ => buildLevels 0 (leaves ()) depth
+    built := by
+      simp only [Deferred.get_later]
+      congr 1
+      simp only [leaves, sequenceLeaves]
+      split
+      · rfl
+      · rw [leaves_eq, sequenceLeaves, ite_eq_right (by assumption), leafRoots_eq_map,
+          leafRoots_eq_map, leafRoots_eq_map]
+        simp [elements, shiftElements, Array.map_append, Array.map_extract] }
 
 /-- The elements of a shifted vector are the shifted elements. -/
 @[simp] theorem elements_shift (v : RootedVector α length) {count : Nat} (fresh : Vector α count)

@@ -29,7 +29,7 @@ def climbBranchM {m : Type → Type} [Monad m] (hash : ByteArray → m ByteArray
   -- For the branch node `b_i` at level `i`: `v = H(b_i || v)` if bit `i` of `k` is 1.
   --
   -- Otherwise `v = H(v || b_i)`.
-  Cryptography.Merkle.climb (fun _ => combineM hash) ⟨level, index >>> level⟩ node branch
+  Cryptography.Merkle.climb (fun _ => combineM hash) { level, index := index >>> level } node branch
 
 /-- Joining a node with each branch node in turn, from the leaf upward, with SHA-256. -/
 def climbBranch (index level : Nat) (node : Bytes) (branch : List Bytes) : Bytes :=

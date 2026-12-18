@@ -713,7 +713,7 @@ theorem exists_number_eq_some_of_number {p : text.Pos} {cs rest : List Char}
     (isNumber : Rfc8259.Number cs mantissa exponent) (eq : after p = cs ++ rest)
     -- Assume the character after the number is no digit, decimal point or exponent letter.
     (stop : EndsNumber rest) :
-    ∃ q, number p = some (⟨mantissa, exponent⟩, q) ∧ after q = rest := by
+    ∃ q, number p = some ({ mantissa, exponent }, q) ∧ after q = rest := by
   -- Both cases of the sign read one way.
   obtain ⟨negative, whole, f, fd, e, x, int, frac, exp, rfl, rfl, rfl⟩ :
       ∃ (negative : Bool) (whole f fd e : List Char) (x : Int),

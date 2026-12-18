@@ -34,7 +34,7 @@ variable {α : Type} [SszType α]
 /-- A value with its root, computed on its first read. -/
 def of (value : α) : Rooted α :=
   -- The kept root is the root of the value, deferred to its first read.
-  ⟨value, Thunk.mk fun _ => SszType.root value, rfl⟩
+  { value, cached := Thunk.mk fun _ => SszType.root value, built := rfl }
 
 /-- Two rooted values with the same value are the same, since the value fixes the root. -/
 theorem ext {r s : Rooted α} (same : r.value = s.value) : r = s := by

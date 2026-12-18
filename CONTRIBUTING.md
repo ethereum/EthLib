@@ -137,6 +137,11 @@ The specification and the exports import nothing beyond the Lean toolchain.
 - Reject malformed input at the boundary with a typed error.
   Do not truncate or pad it, and do not replace it silently with a default.
 - Put invariants in types, such as `Vector` lengths and `Fin` bounds.
+- In a definition or a theorem statement, build a structure with its named fields, so that the reader sees which value goes in which field.
+  Write `{ level := height, index := 0 }`, not the anonymous constructor `⟨height, 0⟩`.
+  Proofs can keep `⟨…⟩`.
+  So can a pair, a dependent pair, a value with its proof, and a wrapper of a single field.
+  So can a structure whose field names only number its positions, such as the lanes of a Keccak state.
 - Avoid `partial def` in new code.
   A function the kernel cannot unfold is a function nobody can prove anything about.
 - Do not use `panic!` or the `!` accessors, such as `xs[i]!`, `get!` and `set!`.

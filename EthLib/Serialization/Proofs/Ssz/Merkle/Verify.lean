@@ -14,8 +14,8 @@ namespace EthLib.Serialization.Ssz
 /-- The climb of a branch with SHA-256 is the Merkle climb that joins nodes with SHA-256. -/
 theorem climbBranch_eq_climb (index level : Nat) (node : Bytes) (branch : List Bytes) :
     climbBranch index level node branch =
-      (Cryptography.Merkle.climb (m := Id) (fun _ => combine) ⟨level, index >>> level⟩ node
-        branch).run :=
+      (Cryptography.Merkle.climb (m := Id) (fun _ => combine)
+        { level, index := index >>> level } node branch).run :=
   rfl
 
 /-- A branch with no node left is the node already reached. -/

@@ -61,7 +61,7 @@ private theorem mapM_of_map {α β : Type} {f : α → Except Err Bytes} {g : β
 private theorem chunks_nested {budget : Nat} {slots : List (Option (Desc × Value))}
     {limit : Option Nat} {mixin : Option Bytes}
     (enough : ∀ shape value, some (shape, value) ∈ slots → shape.nesting ≤ budget) :
-    layoutChunksAt budget ⟨.nested slots, limit, mixin⟩
+    layoutChunksAt budget { leaves := .nested slots, limit, mixin }
       = (do let chunks ← slots.mapM slotRoot; return chunks.toArray) := by
   simp only [layoutChunksAt_eq, Leaves.count, Option.getD_none, Nat.sub_zero, List.drop_zero,
     List.take_length]
@@ -89,8 +89,8 @@ private theorem hashTreeRoot_refused {shape : Desc} {value : Value} {fault : Err
 private theorem hashTreeRoot_slots {left right : Desc} {first second : Value}
     {leftSlots rightSlots : List (Option (Desc × Value))}
     {limit : Option Nat} {mixin : Option Bytes}
-    (leftLaid : merkleLayout left first = .ok ⟨.nested leftSlots, limit, mixin⟩)
-    (rightLaid : merkleLayout right second = .ok ⟨.nested rightSlots, limit, mixin⟩)
+    (leftLaid : merkleLayout left first = .ok { leaves := .nested leftSlots, limit, mixin })
+    (rightLaid : merkleLayout right second = .ok { leaves := .nested rightSlots, limit, mixin })
     (same : leftSlots.map slotRoot = rightSlots.map slotRoot) :
     hashTreeRoot left first = hashTreeRoot right second := by
   have below {shape value} {slots} {layoutLimit layoutMixin}
@@ -107,7 +107,7 @@ private theorem hashTreeRoot_slots {left right : Desc} {first second : Value}
 /-- A nested layout whose leaves fail to root makes the root fail the same way. -/
 private theorem hashTreeRoot_slots_refused {shape : Desc} {value : Value}
     {slots : List (Option (Desc × Value))} {limit : Option Nat} {mixin : Option Bytes}
-    {fault : Err} (laid : merkleLayout shape value = .ok ⟨.nested slots, limit, mixin⟩)
+    {fault : Err} (laid : merkleLayout shape value = .ok { leaves := .nested slots, limit, mixin })
     (failed : slots.mapM slotRoot = .error fault) :
     hashTreeRoot shape value = .error fault := by
   have below : layoutChunksAt (shape.nesting - 1) ⟨.nested slots, limit, mixin⟩

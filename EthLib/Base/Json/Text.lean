@@ -296,7 +296,8 @@ def number (p : text.Pos) : Option (Number × text.Pos) := do
   -- `x` is the exponent and `f` the count of fraction digits, so no precision is lost.
   --
   -- For example, `-1.25e3` gives `-125 * 10^(3 - 2)`.
-  return (⟨if negative then -(mantissa : Int) else mantissa, exponent - fractionCount⟩, p)
+  return ({ mantissa := if negative then -(mantissa : Int) else mantissa
+            exponent := exponent - fractionCount }, p)
 
 mutual
 

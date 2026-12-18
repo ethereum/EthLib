@@ -124,8 +124,8 @@ def readHeader (bytes : ByteArray) (offset : Nat) : Except E2storeError Header :
       .error (.reservedNotZero (byte 6) (byte 7))
     else
       -- Bytes 0 and 1 are the type, in order, and bytes 2 to 5 the length, little-endian.
-      .ok ⟨UInt16.ofNat (ByteOrder.ofBE [byte 0, byte 1]),
-        ByteOrder.ofLE #v[byte 2, byte 3, byte 4, byte 5]⟩
+      .ok { type := UInt16.ofNat (ByteOrder.ofBE [byte 0, byte 1])
+            length := ByteOrder.ofLE #v[byte 2, byte 3, byte 4, byte 5] }
 
 /-- The records of `bytes` from the position `offset`, after the records `acc`. -/
 def decodeFrom (bytes : ByteArray) (offset : Nat) (acc : Array Record) :
@@ -141,7 +141,7 @@ def decodeFrom (bytes : ByteArray) (offset : Nat) (acc : Array Record) :
       else
         let data := bytes.extract (offset + 8) (offset + 8 + header.length)
         -- The next record starts right after the data.
-        decodeFrom bytes (offset + 8 + header.length) (acc.push ⟨header.type, data⟩)
+        decodeFrom bytes (offset + 8 + header.length) (acc.push { type := header.type, data })
   -- The bytes end where a record ends.
   else
     .ok acc.toList
@@ -242,7 +242,8 @@ def readIndex (data : ByteArray) : Except E2storeError Index :=
       -- The record starts with its 8-byte header.
       --
       -- So entry `i`, counted from 0, is at `8 + 8 i` of the data.
-      .ok ⟨Ssz.readUint data 0 8, (List.range count).map fun i => readInt64 data (8 + 8 * i)⟩
+      .ok { start := Ssz.readUint data 0 8
+            offsets := (List.range count).map fun i => readInt64 data (8 + 8 * i) }
 
 /-- The position of the first record of each group, for groups written one after the other.
 

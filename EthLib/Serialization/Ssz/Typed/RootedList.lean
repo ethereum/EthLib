@@ -270,13 +270,16 @@ def ofData (data : Array α)
     (bound : withinBound (forkLimit switch fork limit progressive) data.size) :
     RootedForkList switch fork α limit progressive :=
   -- Only one of the two holds trees, so only that one is built.
-  ⟨data, bound,
-    if fork < switch then .later fun _ => forkListLevels switch fork (sequenceLeaves data)
-    else .now [], by
-    split <;> simp_all [forkListLevels],
-    if fork < switch then .now []
-    else .later fun _ => forkListSpine switch fork (sequenceLeaves data), by
-    split <;> simp_all [forkListSpine]⟩
+  { data
+    bound
+    levels :=
+      if fork < switch then .later fun _ => forkListLevels switch fork (sequenceLeaves data)
+      else .now []
+    built := by split <;> simp_all [forkListLevels]
+    spine :=
+      if fork < switch then .now []
+      else .later fun _ => forkListSpine switch fork (sequenceLeaves data)
+    spineBuilt := by split <;> simp_all [forkListSpine] }
 
 /-- The fork-chosen list with the same elements, without its tree. -/
 def toForkList (l : RootedForkList switch fork α limit progressive) :
@@ -307,21 +310,24 @@ def set (l : RootedForkList switch fork α limit progressive) (index : Nat) (a :
     apply sequenceLeaves_write (by simp [data, inside]) (.inl (by simp [data]))
     intro other differ
     simp [data, Ne.symm differ]
-  ⟨data, by simpa [data] using l.bound,
-    .now (if before then updateLevels 0 (leafIndex α index) node levels else levels), by
-    simp only [levels, before, Deferred.get_now]
-    rw [l.built, forkListLevels, forkListLevels]
-    split
-    · rw [size_sequenceLeaves, size_sequenceLeaves, Array.size_set,
-        updateLevels_buildLevels _ 0 _ (leafIndex_le (by omega)), leaves]
-    · rfl,
-    .now (if before then spine else spineWrite 0 (leafIndex α index) node spine), by
-    simp only [spine, before, Deferred.get_now]
-    rw [l.spineBuilt, forkListSpine, forkListSpine]
-    split
-    · rfl
-    · rw [leaves, ← spineWrite_spineLevels _ _ 0 (Nat.zero_le _) (leafIndex_le (by omega)),
-        Nat.sub_zero]⟩
+  { data
+    bound := by simpa [data] using l.bound
+    levels := .now (if before then updateLevels 0 (leafIndex α index) node levels else levels)
+    built := by
+      simp only [levels, before, Deferred.get_now]
+      rw [l.built, forkListLevels, forkListLevels]
+      split
+      · rw [size_sequenceLeaves, size_sequenceLeaves, Array.size_set,
+          updateLevels_buildLevels _ 0 _ (leafIndex_le (by omega)), leaves]
+      · rfl
+    spine := .now (if before then spine else spineWrite 0 (leafIndex α index) node spine)
+    spineBuilt := by
+      simp only [spine, before, Deferred.get_now]
+      rw [l.spineBuilt, forkListSpine, forkListSpine]
+      split
+      · rfl
+      · rw [leaves, ← spineWrite_spineLevels _ _ 0 (Nat.zero_le _) (leafIndex_le (by omega)),
+          Nat.sub_zero] }
 
 /--
 The list with one more element at its end, its tree rehashed along one path.
@@ -348,26 +354,31 @@ def push (l : RootedForkList switch fork α limit progressive) (a : α)
     apply sequenceLeaves_write (by simp [data]) (.inr ⟨by simp [data], rfl⟩)
     intro other differ
     simp only [data, Array.getElem?_push, ite_eq_right differ]
-  ⟨data, by simpa [data] using room,
+  { data
+    bound := by simpa [data] using room
     -- Before the switch, the tree first grows to the depth of the new leaf count, by zero subtrees.
-    .now (if before then updateLevels 0 (leafIndex α size) node
-      (raiseLevels depth levels (depthFor (leafCount α (size + 1)) - depth))
-    else levels), by
-    have grows := depthFor_le_depthFor (leafCount_le_succ α l.data.size)
-    simp only [levels, depth, size, before, Deferred.get_now]
-    rw [l.built, forkListLevels, forkListLevels]
-    split
-    · rw [size_sequenceLeaves, size_sequenceLeaves, Array.size_push,
-        raiseLevels_buildLevels_leaves, Nat.add_sub_cancel' grows,
-        updateLevels_buildLevels _ 0 _ (leafIndex_le (Nat.le_refl _)), leaves]
-    · rfl,
-    .now (if before then spine else spineWrite 0 (leafIndex α size) node spine), by
-    simp only [spine, before, Deferred.get_now]
-    rw [l.spineBuilt, forkListSpine, forkListSpine]
-    split
-    · rfl
-    · rw [leaves, ← spineWrite_spineLevels _ _ 0 (Nat.zero_le _) (leafIndex_le (Nat.le_refl _)),
-        Nat.sub_zero]⟩
+    levels :=
+      .now (if before then updateLevels 0 (leafIndex α size) node
+        (raiseLevels depth levels (depthFor (leafCount α (size + 1)) - depth))
+      else levels)
+    built := by
+      have grows := depthFor_le_depthFor (leafCount_le_succ α l.data.size)
+      simp only [levels, depth, size, before, Deferred.get_now]
+      rw [l.built, forkListLevels, forkListLevels]
+      split
+      · rw [size_sequenceLeaves, size_sequenceLeaves, Array.size_push,
+          raiseLevels_buildLevels_leaves, Nat.add_sub_cancel' grows,
+          updateLevels_buildLevels _ 0 _ (leafIndex_le (Nat.le_refl _)), leaves]
+      · rfl
+    spine := .now (if before then spine else spineWrite 0 (leafIndex α size) node spine)
+    spineBuilt := by
+      simp only [spine, before, Deferred.get_now]
+      rw [l.spineBuilt, forkListSpine, forkListSpine]
+      split
+      · rfl
+      · rw [leaves,
+          ← spineWrite_spineLevels _ _ 0 (Nat.zero_le _) (leafIndex_le (Nat.le_refl _)),
+          Nat.sub_zero] }
 
 /-- Two rooted lists with the same elements are the same, since the elements fix the trees. -/
 theorem ext {l m : RootedForkList switch fork α limit progressive} (same : l.data = m.data) :

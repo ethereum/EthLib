@@ -103,12 +103,14 @@ def headerAt (input : ByteArray) (pos stop : Nat) : Except Error Header := do
           pure (length, 2 + count)
     -- §8.1.1.1 and §8.1.3.3: the contents octets follow the length octets, as many as it gives.
     if left < header + length then throw (.truncated (header + length) left)
-    return ⟨tag, pos, pos + header, pos + header + length⟩
+    return { tag, offset := pos, start := pos + header, stop := pos + header + length }
   else throw (.truncated 2 left)
 
 /-- The value that a header describes, with its contents and its whole encoding. -/
 def Header.value (header : Header) (input : ByteArray) : Value :=
-  ⟨header.tag, input.extract header.start header.stop, input.extract header.offset header.stop⟩
+  { tag := header.tag
+    content := input.extract header.start header.stop
+    encoded := input.extract header.offset header.stop }
 
 /-- Read the low-tag-number tag, length and value at offset `pos` (X.690 §§8.1.2, 8.1.3, 10.1).
 

@@ -52,7 +52,7 @@ theorem multiproofNodes_lift {height : Nat} {indices helpers : List Nat}
     {leaves proof : List Bytes} (deep : ∀ g ∈ indices ++ helpers, Nat.log2 g ≤ height) (k : Nat) :
     multiproofNodes (height + k) indices helpers leaves proof =
       (multiproofNodes height indices helpers leaves proof).map
-        fun e => ((⟨e.1.level + k, e.1.index⟩ : Position), e.2) := by
+        fun e => (({ level := e.1.level + k, index := e.1.index } : Position), e.2) := by
   simp only [multiproofNodes, List.zip_map_left, List.map_map]
   refine List.map_congr_left fun e member => ?_
   obtain ⟨g, v⟩ := e
