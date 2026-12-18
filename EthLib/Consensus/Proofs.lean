@@ -161,6 +161,7 @@ public import EthLib.Consensus.Proofs.DataAvailability.SamplingRandomOracle
 public import EthLib.Consensus.Proofs.DepositContract.Deposit
 public import EthLib.Consensus.Proofs.DepositContract.Tree
 public import EthLib.Consensus.Proofs.DepositRandomOracle
+public import EthLib.Consensus.Proofs.StateRandomOracle
 public import EthLib.Consensus.Proofs.DepositRandomOracleAccepted
 public import EthLib.Consensus.Proofs.DepositTree
 public import EthLib.Consensus.Proofs.DepositTreeParts
