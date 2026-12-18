@@ -401,10 +401,11 @@ def liftSsz {α : Type} (result : Except Err α) : Except TransitionError α :=
 Each takes the public keys, the message as bytes, and the signature. -/
 structure SignatureChecks where
   /-- The check of one signature by one key. -/
-  verify : Cryptography.Bls.BLSPubkey → ByteArray → Cryptography.Bls.BLSSignature → Bool
+  verify : (pubkey : Cryptography.Bls.BLSPubkey) → (message : ByteArray) →
+    (signature : Cryptography.Bls.BLSSignature) → Bool
   /-- The check of one signature by several keys on one message. -/
-  fastAggregateVerify :
-    Array Cryptography.Bls.BLSPubkey → ByteArray → Cryptography.Bls.BLSSignature → Bool
+  fastAggregateVerify : (pubkeys : Array Cryptography.Bls.BLSPubkey) → (message : ByteArray) →
+    (signature : Cryptography.Bls.BLSSignature) → Bool
 
 /-- The checks of the BLS signature scheme, which the transition runs on a real chain. -/
 def SignatureChecks.bls : SignatureChecks where
@@ -415,7 +416,7 @@ def SignatureChecks.bls : SignatureChecks where
 
 The consensus test vectors use them for the cases that carry placeholder signatures. -/
 def SignatureChecks.acceptAll : SignatureChecks where
-  verify _ _ _ := true
-  fastAggregateVerify _ _ _ := true
+  verify _pubkey _message _signature := true
+  fastAggregateVerify _pubkeys _message _signature := true
 
 end EthLib.Consensus

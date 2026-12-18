@@ -118,8 +118,8 @@ def ExecutionPayload.hasEmptyTransaction (payload : ExecutionPayload preset fork
 
 From Deneb it also reads the parent beacon block root, and from Electra the request lists. -/
 abbrev PayloadCheck (preset : Preset) (fork : Base.Fork) :=
-  ExecutionPayload preset fork → Since .dencun fork Root → Since .pectra fork (List ByteArray) →
-    Bool
+  (payload : ExecutionPayload preset fork) → (parentBeaconBlockRoot : Since .dencun fork Root) →
+    (executionRequests : Since .pectra fork (List ByteArray)) → Bool
 
 /-- Whether the execution layer accepts a payload request, from its three checks. -/
 def verifyAndNotify (isValidBlockHash : PayloadCheck preset fork)
@@ -162,9 +162,9 @@ structure ExecutionEngine (preset : Preset) (fork : Base.Fork) where
 
 The test vectors use it, since they fix the answer of the execution layer. -/
 def ExecutionEngine.constant (valid : Bool) : ExecutionEngine preset fork where
-  isValidBlockHash _ _ _ := valid
+  isValidBlockHash _payload _parentBeaconBlockRoot _executionRequests := valid
   isValidVersionedHashes _ := valid
-  notifyNewPayload _ _ _ := valid
+  notifyNewPayload _payload _parentBeaconBlockRoot _executionRequests := valid
   verifyAndNotifyNewPayload _ := .ok valid
 
 /-! ## The payload of a block -/

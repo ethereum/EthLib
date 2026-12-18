@@ -194,7 +194,16 @@ def viewLeaves (config : Config) : Except ForkChoiceError (List ForkChoiceNode) 
   (viewNodes store config).filterM (isViewLeaf store config)
 
 /-- The three counts of the votes of the payload committee for a block. -/
-def ptcCounts (config : Config) (root : Root) : UInt64 × UInt64 × UInt64 :=
+structure PtcCounts where
+  /-- The positions with a recorded vote. -/
+  attesterCount : UInt64
+  /-- The positions that vote that the payload came on time. -/
+  availabilityYesCount : UInt64
+  /-- The positions that vote that the blob data is available. -/
+  dataAvailabilityYesCount : UInt64
+
+/-- The three counts of the votes of the payload committee for a block. -/
+def ptcCounts (config : Config) (root : Root) : PtcCounts :=
   -- The source: counts per position of the committee, so a member with two seats counts twice.
   --
   -- The source: the counts are the same for all nodes of a block.
@@ -208,15 +217,15 @@ def ptcCounts (config : Config) (root : Root) : UInt64 × UInt64 × UInt64 :=
       -- The positions with a recorded vote.
       --
       -- A vote records both of its answers, so the positions of the timeliness votes are those.
-      (UInt64.ofNat (timely.toList.countP (·.isSome)),
+      { attesterCount := UInt64.ofNat (timely.toList.countP (·.isSome))
         -- The positions that vote that the payload came on time.
-        UInt64.ofNat (timely.toList.countP (· == some true)),
+        availabilityYesCount := UInt64.ofNat (timely.toList.countP (· == some true))
         -- The positions that vote that the blob data is available.
-        UInt64.ofNat (available.toList.countP (· == some true)))
+        dataAvailabilityYesCount := UInt64.ofNat (available.toList.countP (· == some true)) }
     -- A root that the store lacks also gets zero.
-    else (0, 0, 0)
+    else { attesterCount := 0, availabilityYesCount := 0, dataAvailabilityYesCount := 0 }
   -- The source: zero for a block before Gloas.
-  else (0, 0, 0)
+  else { attesterCount := 0, availabilityYesCount := 0, dataAvailabilityYesCount := 0 }
 
 /-- The block hash of the execution block that a node of a block ends at, by its status. -/
 def nodeBlockHash (status : PayloadStatus) (block : BeaconBlock preset fork) : Hash32 :=
@@ -271,7 +280,7 @@ def nodeView (config : Config) (store : Store preset fork)
   let parentRoot :=
     if isGloasBlock store config node.root && node.payloadStatus != .pending then node.root
     else block.parentRoot
-  let (attesters, timely, available) := ptcCounts store config node.root
+  let counts := ptcCounts store config node.root
   -- The fields that the node type of the source lists.
   return {
     slot := block.slot
@@ -292,9 +301,9 @@ def nodeView (config : Config) (store : Store preset fork)
     -- The execution block that the node ends at follows the status that the API names.
     validity := ← nodeValidity optimistic ⟨node.root, status⟩
     executionBlockHash := nodeBlockHash status block
-    payloadAttesterCount := attesters
-    payloadAvailabilityYesCount := timely
-    payloadDataAvailabilityYesCount := available }
+    payloadAttesterCount := counts.attesterCount
+    payloadAvailabilityYesCount := counts.availabilityYesCount
+    payloadDataAvailabilityYesCount := counts.dataAvailabilityYesCount }
 
 /-- The views of the nodes that the API shows, block by block in the order of roots. -/
 def nodeViews (config : Config) (store : Store preset fork)
