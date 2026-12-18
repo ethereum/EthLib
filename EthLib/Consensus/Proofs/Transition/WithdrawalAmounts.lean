@@ -22,8 +22,9 @@ variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset 
 
 /-- Before Gloas or after a full parent, the withdrawal step applies the expected withdrawals. -/
 private theorem processWithdrawals_applies
-    -- From Capella, the payload of the block before Gloas.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after)
@@ -49,8 +50,9 @@ private theorem processWithdrawals_applies
 
 /-- The withdrawal step lowers the balance of a validator by exactly what it withdraws. -/
 theorem processWithdrawals_balance_of_notBuilder
-    -- From Capella, the payload of the block before Gloas.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after)
@@ -79,8 +81,9 @@ theorem processWithdrawals_balance_of_notBuilder
 
 /-- The withdrawal step lowers the balance of each validator of the registry by its withdrawals. -/
 theorem processWithdrawals_balance_of_registry
-    -- From Capella, the payload of the block before Gloas.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after)
@@ -196,8 +199,9 @@ theorem foldlM_applyWithdrawal_builder (gloas : .glamsterdam ≤ fork) {index : 
 
 /-- From Gloas, after a parent with its payload, the step lowers each builder's balance. -/
 theorem processWithdrawals_builder
-    -- From Capella, the payload of the block before Gloas.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -727,8 +731,9 @@ private theorem withdrawnFrom_of_sweepPays
 
 /-- For a registry within its limit, the sweep leaves each validator it pays at a fixed balance. -/
 theorem processWithdrawals_sweep
-    -- From Capella, the payload of the block before Gloas.
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The execution payload `payload` exists only when the fork is before Gloas.
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after)

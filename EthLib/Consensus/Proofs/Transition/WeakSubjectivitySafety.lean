@@ -43,9 +43,9 @@ theorem accountable_safety_of_weakSubjectivityPeriod {config : Config}
     {state : BeaconState preset fork} (electra : .pectra ≤ fork) {period churn : UInt64}
     -- The weak subjectivity period of the state is `period`.
     (periodOk : computeWeakSubjectivityPeriod config state = .ok period)
-    -- The churn `c` is the one the period uses.
+    -- The value `churn` is the churn that the period uses.
     (churnOk :
-      -- From Gloas, it is the weighted churn of EIP-8061, in its section on churn computations.
+      -- From Gloas, it is the churn of https://eips.ethereum.org/EIPS/eip-8061#churn-computations.
       if .glamsterdam ≤ fork then
         -- That churn weighs exits two thirds, activations one third and consolidations one.
         gloasWeightedChurn config state = .ok churn
@@ -71,25 +71,25 @@ theorem accountable_safety_of_weakSubjectivityPeriod {config : Config}
       ∀ c : Models.Ffg.Checkpoint β,
       -- The bound covers each checkpoint whose epoch lies between those of the finalized ones.
       min c₁.epoch c₂.epoch ≤ c.epoch →
-      -- No epoch of the model is tied to that of the checkpoint, so the change carries the window.
+      -- No model epoch is tied to the checkpoint's, so the assumed change carries the window.
       c.epoch ≤ max c₁.epoch c₂.epoch →
       -- That checkpoint is justified.
       Justified V (fun index => balanceAt state index.toNat) genesis votes c →
       -- The change counts once the stake that joined its set since the trusted set.
       stake (fun index => balanceAt state index.toNat)
-          -- From Electra, deposits take at most the churn `a ≤ c` of activations and exits.
+          -- From Electra, deposits take at most the churn `a ≤ churn` of activations and exits.
           (V c \ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) +
         -- The change counts twice the stake that left its set since the trusted set.
         2 * stake (fun index => balanceAt state index.toNat)
-          -- Exits take at most `a` too; consolidations, whose sources leave, take the rest of `c`.
+          -- Exits take at most `a` too; consolidations, whose sources leave, take the rest.
           ((getActiveValidatorIndices state (getCurrentEpoch state)).toFinset \ V c) ≤
         -- The epochs of churn are the period less the withdrawability delay; activations have none.
         (period.toNat -
-            -- The rule spends that delay on keeping exits slashable, and the other epochs on churn.
+            -- The rule spends that delay on slashable exits; the change over the rest is assumed.
             config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) *
-          -- So an epoch adds at most `a` and removes at most `c`: a change of `a + 2 c ≤ 3 c`.
+          -- So an epoch adds at most `a` and removes at most `churn`: `a + 2 churn ≤ 3 churn`.
           (3 *
-            -- From Gloas, `3 c` holds too, but rounding can add 4 Gwei at zero consolidation churn.
+            -- From Gloas, rounding can add 4 Gwei to that at zero consolidation churn.
             churn.toNat)) :
     -- Then there are two checkpoints `l` and `r`.
     ∃ l r : Models.Ffg.Checkpoint β,
@@ -224,6 +224,7 @@ theorem accountable_safety_of_weakSubjectivityPeriod_of_lt_electra {config : Con
     (largeBalances :
       -- The epochs of churn then fit the decayed margin; without that, the theorem gives nothing.
       230 * T < 320 * t)
+    -- The model has no top-up, which raises the balance of a validator that already exists.
     {V : Models.Ffg.Checkpoint β → Finset ValidatorIndex} {genesis : β}
     {votes : Set (Vote ValidatorIndex β)} {c₁ c₂ : Models.Ffg.Checkpoint β}
     -- Take a finalized checkpoint.
@@ -234,7 +235,7 @@ theorem accountable_safety_of_weakSubjectivityPeriod_of_lt_electra {config : Con
     (hc : Conflicting c₁.block c₂.block)
     -- Assume the sets gain and lose at most `delta` validators per epoch of churn.
     (change :
-      -- The bound holds for each justified checkpoint whose epoch lies between theirs.
+      -- The bound holds for each justified checkpoint between the two finalized ones.
       ∀ c : Models.Ffg.Checkpoint β, min c₁.epoch c₂.epoch ≤ c.epoch →
       c.epoch ≤ max c₁.epoch c₂.epoch →
       Justified V (fun index => balanceAt state index.toNat) genesis votes c →
@@ -242,11 +243,11 @@ theorem accountable_safety_of_weakSubjectivityPeriod_of_lt_electra {config : Con
       (V c \ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset).card ≤
           -- The epochs of churn leave out the withdrawal delay, as from Electra.
           (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) *
-            -- The assumption takes the churn at the checkpoint, which can grow with validators.
+            -- The assumption uses the churn at the checkpoint for all epochs; later churn can grow.
             delta.toNat ∧
         -- At most as many validators left its set since the trusted set.
         ((getActiveValidatorIndices state (getCurrentEpoch state)).toFinset \ V c).card ≤
-          -- The model has no top-up, which raises the balance of a validator that already exists.
+          -- The epochs of churn again leave out the withdrawal delay.
           (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) *
             -- With each stake at most `T`, the change is at most `3 delta T` per epoch of churn.
             delta.toNat) :

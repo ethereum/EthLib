@@ -1338,11 +1338,11 @@ private theorem queuePreActivation_bands {state after : BeaconState preset .pect
 
 /-- Queueing the excess balance of a validator keeps the validators. -/
 private theorem queueExcessActiveBalance_balances
-    -- The Electra states before and after.
+    -- The states `state` and `after` are of Electra.
     {state after : BeaconState preset .pectra}
     -- The fork is Electra or later.
     {electra : .pectra ≤ Fork.pectra}
-    -- The index of a validator.
+    -- The value `index` is the index of a validator.
     {index : ValidatorIndex}
     -- Queueing the excess balance at `index` takes `state` to `after`.
     (computed : queueExcessActiveBalance state electra index = .ok after) :

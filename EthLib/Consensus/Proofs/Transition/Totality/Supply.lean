@@ -211,9 +211,9 @@ theorem rewardReads_congr
     (validators : other.validators = state.validators)
     -- The state `other` has the slot of `state`.
     (slot : other.slot = state.slot)
-    -- It has the flags of the previous epoch of `state`, which the reads use from Altair.
+    -- The state `other` has the flags of the previous epoch of `state`, which Altair reads use.
     (previous : other.previousEpochParticipation = state.previousEpochParticipation)
-    -- It has the flags of the current epoch of `state`, which the reads use from Altair.
+    -- The state `other` has the flags of the current epoch of `state`, which Altair reads use.
     (current : other.currentEpochParticipation = state.currentEpochParticipation) :
     -- The total active balance is the same.
     getTotalActiveBalance other = getTotalActiveBalance state ∧
