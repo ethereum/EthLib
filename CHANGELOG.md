@@ -5198,6 +5198,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, two SSZ results come as structures with named fields in place of tuples ([#6730](https://github.com/ethereum/EthLib/pull/6730)).
+  `PlacedField` (new, `Serialization/Ssz/Type/Valid.lean`) holds the `position`, `name` and `ordinal` of a field of a progressive container; `placedOrdinals` returns a list of them, and `layoutPairAgree` takes two.
+  `UnionChoice` (new, `Serialization/Ssz/Typed/Union.lean`) holds the `position` and `value` of the option that a union value holds, which `SszOptions.toChoice` returns.
+  A caller reads their fields by name instead of `.1`, `.2.1` and `.2.2`.
+  `placedOrdinals_mem` (`Serialization/Proofs/Ssz/Type/CompatibilityIndices.lean`), `layoutsAgree_name_position` and `layoutsAgree_shared_position` (`Serialization/Proofs/Ssz/Type/CompatibilitySymmetry.lean`) and the laws of `LawfulSszOptions` (`Serialization/Proofs/Ssz/Typed/Union.lean`) state them as these structures; their meaning does not change.
 - In Lean, the handshake and the frames of RLPx return structures with named fields in place of tuples ([#6728](https://github.com/ethereum/EthLib/pull/6728)).
   `ReceivedAuth` and `ReceivedAck` (new, `Networking/Rlpx/Handshake.lean`) hold the message of `auth` or `ack` with the keys read from it, which `readAuth` and `readAck` return.
   `AuthAnswer` (new, same file) holds `ack`, the initiator's static key and the secrets, which `respond` returns.
