@@ -133,7 +133,11 @@ instance : Codec AuthMessage where
     match ← leadingFields 4 item with
     -- Implementations must ignore any mismatches in `auth-vsn`, so any version is read.
     | [s, p, n, v] =>
-      return ⟨← Codec.ofItem s, ← Codec.ofItem p, ← Codec.ofItem n, ← Codec.ofItem v⟩
+      return {
+        signature := ← Codec.ofItem s
+        initiatorPubkey := ← Codec.ofItem p
+        initiatorNonce := ← Codec.ofItem n
+        version := ← Codec.ofItem v }
     | items => throw (RlpError.wrongFieldCount 4 items.length)
 
 /-- `ack` as an RLP list of three items. -/
@@ -146,7 +150,11 @@ instance : Codec AckMessage where
   ofItem item := do
     match ← leadingFields 3 item with
     -- Implementations must ignore any mismatches in `ack-vsn`, so any version is read.
-    | [p, n, v] => return ⟨← Codec.ofItem p, ← Codec.ofItem n, ← Codec.ofItem v⟩
+    | [p, n, v] =>
+      return {
+        ephemeralPubkey := ← Codec.ofItem p
+        recipientNonce := ← Codec.ofItem n
+        version := ← Codec.ofItem v }
     | items => throw (RlpError.wrongFieldCount 3 items.length)
 
 /-- The message at the start of a decrypted body. -/
@@ -250,8 +258,11 @@ def makeAuth (keys : Keys) (recipient : Point) (sealing : Sealing) :
   -- `auth-body = [sig, initiator-pubk, initiator-nonce, auth-vsn]`, with `auth-vsn = 4`.
   --
   -- `initiator-pubk` is the static public key `privkey * G`.
-  let auth : AuthMessage := ⟨signatureBytes sig,
-    encodePublicKey (Point.mul keys.staticKey .generator), keys.nonce, HANDSHAKE_VERSION⟩
+  let auth : AuthMessage :=
+    { signature := signatureBytes sig
+      initiatorPubkey := encodePublicKey (Point.mul keys.staticKey .generator)
+      initiatorNonce := keys.nonce
+      version := HANDSHAKE_VERSION }
   let body ← (Codec.encode auth).mapError .rlp
   -- Step 1: the initiator sends `auth = auth-size || enc-auth-body`.
   sealPacket recipient sealing.r sealing.iv body sealing.padding
@@ -294,7 +305,9 @@ def makeAck (keys : Keys) (initiator : Point) (sealing : Sealing) :
   --
   -- `recipient-ephemeral-pubk` is `ephemeral-privkey * G`.
   let ack : AckMessage :=
-    ⟨encodePublicKey (Point.mul keys.ephemeralKey .generator), keys.nonce, HANDSHAKE_VERSION⟩
+    { ephemeralPubkey := encodePublicKey (Point.mul keys.ephemeralKey .generator)
+      recipientNonce := keys.nonce
+      version := HANDSHAKE_VERSION }
   let body ← (Codec.encode ack).mapError .rlp
   -- `ack = ack-size || ecies.encrypt(initiator-pubk, ack-body || ack-padding, ack-size)`.
   sealPacket initiator sealing.r sealing.iv body sealing.padding
@@ -349,9 +362,9 @@ def deriveSecrets (initiator : Bool) (ephemeralKey initiatorNonce recipientNonce
   -- `keccak256.init((mac-secret ^ initiator-nonce) || ack)`, over the whole packet `ack`.
   let ackMac := start initiatorNonce ack
   -- Initiator: `egress-mac` is the state of `auth`, and `ingress-mac` the state of `ack`.
-  if initiator then ⟨aesSecret, macSecret, authMac, ackMac⟩
+  if initiator then { aesSecret, macSecret, egressMac := authMac, ingressMac := ackMac }
   -- Recipient: `egress-mac` is the state of `ack`, and `ingress-mac` the state of `auth`.
-  else ⟨aesSecret, macSecret, ackMac, authMac⟩
+  else { aesSecret, macSecret, egressMac := ackMac, ingressMac := authMac }
 
 /-- The recipient's answer to `auth`: the packet `ack`, the initiator's key and the secrets. -/
 structure AuthAnswer where

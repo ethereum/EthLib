@@ -48,7 +48,9 @@ instance : SszType EnrForkId :=
   --
   -- Then the next fork epoch, a `uint64` of 8 bytes.
   .container ["fork_digest", "next_fork_version", "next_fork_epoch"]
-    (fun e => (e.forkDigest, e.nextForkVersion, e.nextForkEpoch)) (fun (d, v, e) => ⟨d, v, e⟩)
+    (fun e => (e.forkDigest, e.nextForkVersion, e.nextForkEpoch))
+    (fun (forkDigest, nextForkVersion, nextForkEpoch) =>
+      { forkDigest, nextForkVersion, nextForkEpoch })
 
 /-- The number of sync committee subnets. -/
 def SYNC_COMMITTEE_SUBNET_COUNT : Nat := 4
@@ -220,6 +222,6 @@ def readConsensusEntries (count : UInt64) (fork : Fork) (r : Enr) :
   --
   -- That comparison is left to the caller, which knows its own next fork.
   let nfd ← readRequiredAt fork .nfd (readSsz (Vector UInt8 4) r .nfd)
-  return ⟨eth2, attnets, syncnets, cgc, nfd⟩
+  return { eth2, attnets, syncnets, cgc, nfd }
 
 end EthLib.Networking.Enr

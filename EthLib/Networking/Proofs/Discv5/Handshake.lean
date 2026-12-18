@@ -228,7 +228,7 @@ theorem openHandshake_sealHandshake {e a b : Fn} {challengeData : ByteArray}
     (h : sealHandshake e a challengeData nodeIdA nodeIdB (mul b generator) maskingIv nonce record
       plaintext = .ok (bytes, keys)) :
     openHandshake b challengeData nodeIdB (mul a generator) bytes =
-      .ok ⟨nodeIdA, record, plaintext, keys⟩ := by
+      .ok { srcId := nodeIdA, record, message := plaintext, keys } := by
   unfold sealHandshake at h
   cases hi : initiateHandshake e a challengeData nodeIdA nodeIdB (mul b generator) with
   | error err => simp [hi, bind, Except.bind] at h

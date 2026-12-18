@@ -652,10 +652,15 @@ The packet must not be a WHOAREYOU packet, whose message the decoder requires to
 theorem openPacket_sealPacket {ε : Type} {packetError : PacketError → ε}
     {encryptionError decryptionError : Aes.Gcm.Error → ε} {key : Aes.Key .aes128}
     {destId : NodeId} {maskingIv : Vector UInt8 16} {header : Header} {plaintext bytes : ByteArray}
+    -- Sealing the plaintext under `key` gives the packet `bytes`.
     (h : sealPacket packetError encryptionError key destId maskingIv header plaintext = .ok bytes)
+    -- The packet is not a WHOAREYOU packet.
     (hflag : header.authdata.flag ≠ 1) :
-    ∃ message, Packet.decode destId bytes = .ok ⟨maskingIv, header, message⟩ ∧
-      openPacket packetError decryptionError key ⟨maskingIv, header, message⟩ = .ok plaintext := by
+    -- The packet decodes to its masking IV, its header and a message,
+    ∃ message, Packet.decode destId bytes = .ok { maskingIv, header, message } ∧
+      -- which opens to the plaintext under the same key.
+      openPacket packetError decryptionError key { maskingIv, header, message } =
+        .ok plaintext := by
   unfold sealPacket at h
   cases ha : Packet.messageAd ⟨maskingIv, header, .empty⟩ with
   | error err => simp [ha, Except.mapError, bind, Except.bind] at h

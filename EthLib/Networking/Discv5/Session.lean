@@ -80,7 +80,8 @@ def makeWhoareyou (nodeIdA : NodeId) (maskingIv : Vector UInt8 16) (nonce : Vect
   -- WHOAREYOU Packet: `flag = 1`, `authdata = id-nonce || enr-seq`, and `message` is empty.
   --
   -- Its `nonce` is the `nonce` of the message packet that caused it.
-  let packet : Packet := ⟨maskingIv, ⟨nonce, .whoareyou idNonce enrSeq⟩, .empty⟩
+  let packet : Packet :=
+    { maskingIv, header := { nonce, authdata := .whoareyou idNonce enrSeq }, message := .empty }
   -- `challenge-data = masking-iv || static-header || authdata`, the unmasked WHOAREYOU.
   --
   -- That is `masking-iv || header`, so EthLib computes it as the bytes of `message-ad`.
@@ -103,7 +104,7 @@ def readWhoareyou (nodeIdA : NodeId) (bytes : ByteArray) : Except SessionError C
   -- Step 3: `challenge-data = masking-iv || static-header || authdata`, the unmasked WHOAREYOU.
   let challengeData ← packet.messageAd.mapError .packet
   -- Step 3: the `nonce` mirrors that of the request packet, which traces the challenge to it.
-  return ⟨packet.header.nonce, idNonce, enrSeq, challengeData⟩
+  return { nonce := packet.header.nonce, idNonce, enrSeq, challengeData }
 
 /-- An ordinary message packet from node A to node B, encrypted under a session key.
 
@@ -117,7 +118,8 @@ def sealMessage (key : Aes.Key .aes128) (nodeIdA nodeIdB : NodeId) (maskingIv : 
   -- Ordinary Message Packet: `flag = 0`, and `authdata = src-id`, with `src-id = node-id-A`.
   --
   -- `message` is AES-GCM under the session key, with `message-ad = masking-iv || header`.
-  sealPacket .packet .encryption key nodeIdB maskingIv ⟨nonce, .message nodeIdA⟩ plaintext
+  sealPacket .packet .encryption key nodeIdB maskingIv { nonce, authdata := .message nodeIdA }
+      plaintext
 
 /-- Node B's reading of an ordinary message packet: the source node ID and the plaintext.
 

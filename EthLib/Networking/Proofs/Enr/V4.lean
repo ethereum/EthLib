@@ -353,7 +353,8 @@ private theorem steps_of_makeRecordV4 {sk : Fn} {seq : UInt64} {pairs : List (By
     {r : Enr} (h : makeRecordV4 sk seq pairs = .ok r) :
     ∃ all u bytes, insertPair (KEY_ID, .bytes SCHEME_V4)
         (insertPair (KEY_SECP256K1, .bytes (Point.mul sk Point.generator).encodeCompressed)
-          pairs) = all ∧ checkKeys all = .ok u ∧ signV4 sk ⟨.empty, seq, all⟩ = .ok r ∧
+          pairs) = all ∧ checkKeys all = .ok u ∧
+      signV4 sk { signature := .empty, seq, pairs := all } = .ok r ∧
       r.encode = .ok bytes ∧ bytes.size ≤ MAX_RECORD_SIZE := by
   unfold makeRecordV4 at h
   dsimp only at h

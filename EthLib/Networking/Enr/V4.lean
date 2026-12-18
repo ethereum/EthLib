@@ -124,7 +124,7 @@ def makeRecordV4 (sk : Fn) (seq : UInt64) (pairs : List (ByteArray × Item)) :
   -- The key/value pairs must be sorted by key and must be unique.
   checkKeys all
   -- `signature = sign(content)`, by the v4 scheme.
-  let r ← signV4 sk ⟨.empty, seq, all⟩
+  let r ← signV4 sk { signature := .empty, seq, pairs := all }
   let bytes ← r.encode.mapError .rlp
   -- RLP Encoding: at most 300 bytes, so EthLib refuses a larger record here, as the decoder would.
   if MAX_RECORD_SIZE < bytes.size then throw (.tooLarge bytes.size)

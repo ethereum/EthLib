@@ -36,6 +36,6 @@ def decodeDigit (c : Char) : Option Nat :=
 
 /-- The radix 36 and its lowercase alphabet. -/
 def alphabet : BaseX.Alphabet :=
-  ⟨36, by decide, encodeDigit, decodeDigit⟩
+  { radix := 36, two_le_radix := by decide, encodeDigit, decodeDigit }
 
 end EthLib.Networking.Encoding.Base36

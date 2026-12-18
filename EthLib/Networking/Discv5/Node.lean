@@ -108,7 +108,7 @@ structure NodeState where
   requests : Std.TreeMap Endpoint Request
 
 /-- The state of a node that has met no peer. -/
-def NodeState.empty : NodeState := ⟨∅, ∅, ∅⟩
+def NodeState.empty : NodeState := { sessions := ∅, challenges := ∅, requests := ∅ }
 
 /-- How long a challenge lasts, in milliseconds: the handshake timeout of 1 second.
 
@@ -303,7 +303,7 @@ def receiveMessage (node : LocalNode) (rand : Randoms) (now : Nat) (state : Node
       --
       -- The record of A stays among what the node knows of its peers, not in the challenge.
       | .ok (bytes, challengeData) =>
-        let challenge : SentChallenge := ⟨bytes, challengeData, now⟩
+        let challenge : SentChallenge := { packet := bytes, challengeData, sentAt := now }
         ({ state with challenges := putChallenge state.challenges key challenge }, [bytes])
       | .error _ => (state, [])
 
@@ -339,9 +339,10 @@ def receiveWhoareyou (node : LocalNode) (rand : Randoms) (now : Nat) (state : No
           -- The handshake message took nonce count 0, so the counter is 1.
           --
           -- The request keeps the new nonce, which the next WHOAREYOU would mirror.
-          let key : SessionCacheKey := ⟨request.id, endpoint⟩
+          let key : SessionCacheKey := { nodeId := request.id, endpoint }
           ({ state with
-              sessions := putSession state.sessions now key ⟨keys, true, 1⟩
+              sessions :=
+                putSession state.sessions now key { keys, initiator := true, counter := 1 }
               requests := state.requests.insert endpoint { request with nonce := nonce } },
             [packet])
         | .error _ => (state, [])
@@ -386,7 +387,7 @@ def receiveHandshake (node : LocalNode) (rand : Randoms) (now : Nat) (state : No
       -- Step 4: the message decrypts and authenticates, so the new session keys are valid.
       --
       -- Node B is the recipient of the handshake, and the answered challenge leaves the store.
-      let session : Session := ⟨received.keys, false, 0⟩
+      let session : Session := { keys := received.keys, initiator := false, counter := 0 }
       let state := { state with
         sessions := putSession state.sessions now key session
         challenges := state.challenges.erase key }
@@ -409,12 +410,12 @@ def receivePacket (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeS
     match packet.header.authdata with
     -- Flag 0: an ordinary message packet, from `src-id` at this endpoint.
     | .message srcId =>
-      receiveMessage node rand now state ⟨srcId, endpoint⟩ packet.header.nonce packet
+      receiveMessage node rand now state { nodeId := srcId, endpoint } packet.header.nonce packet
     -- Flag 1: a WHOAREYOU, matched to a pending request by its endpoint.
     | .whoareyou .. => receiveWhoareyou node rand now state endpoint bytes
     -- Flag 2: a handshake message packet, from `src-id` at this endpoint.
     | .handshake srcId _ _ record =>
-      receiveHandshake node rand now state ⟨srcId, endpoint⟩ record bytes
+      receiveHandshake node rand now state { nodeId := srcId, endpoint } record bytes
   -- A packet that cannot be read changes nothing, and gets no answer.
   | .error _ => (state, [])
 
@@ -435,7 +436,8 @@ def sendRequest (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeSta
       ({ state with
           sessions := putSession state.sessions now key next
           requests := state.requests.insert key.endpoint
-            ⟨key.nodeId, counterNonce session.counter rand.nonceTail, plaintext⟩ }, [bytes])
+            { id := key.nodeId, nonce := counterNonce session.counter rand.nonceTail, plaintext } },
+        [bytes])
     | .error _ => (state, [])
   -- Step 1: without keys, node A sends an ordinary message packet with random message content.
   --
@@ -447,7 +449,8 @@ def sendRequest (node : LocalNode) (rand : Randoms) (now : Nat) (state : NodeSta
     match sealMessage unknownKey node.nodeId key.nodeId rand.maskingIv nonce plaintext with
     -- The request is kept, for the WHOAREYOU that mirrors its nonce.
     | .ok bytes =>
-      ({ state with requests := state.requests.insert key.endpoint ⟨key.nodeId, nonce, plaintext⟩ },
+      ({ state with
+          requests := state.requests.insert key.endpoint { id := key.nodeId, nonce, plaintext } },
         [bytes])
     | .error _ => (state, [])
 

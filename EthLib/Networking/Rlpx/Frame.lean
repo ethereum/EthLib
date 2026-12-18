@@ -242,15 +242,19 @@ def Secrets.egress (s : Secrets) : FrameState :=
   -- The keys `aes-secret` and `mac-secret`, and `egress-mac`.
   --
   -- The first counter block is the all-zero IV of `rlpx.md`.
-  ⟨⟨s.aesSecret.toArray, by simp [Aes.KeySize.Nk]⟩, Vector.replicate 16 0,
-    ⟨s.macSecret.toArray, by simp [Aes.KeySize.Nk]⟩, s.egressMac⟩
+  { aesKey := ⟨s.aesSecret.toArray, by simp [Aes.KeySize.Nk]⟩
+    counter := Vector.replicate 16 0
+    macKey := ⟨s.macSecret.toArray, by simp [Aes.KeySize.Nk]⟩
+    mac := s.egressMac }
 
 /-- The receiving direction of a session, from its secrets. -/
 def Secrets.ingress (s : Secrets) : FrameState :=
   -- The keys `aes-secret` and `mac-secret`, and `ingress-mac`.
   --
   -- The first counter block is the all-zero IV of `rlpx.md`.
-  ⟨⟨s.aesSecret.toArray, by simp [Aes.KeySize.Nk]⟩, Vector.replicate 16 0,
-    ⟨s.macSecret.toArray, by simp [Aes.KeySize.Nk]⟩, s.ingressMac⟩
+  { aesKey := ⟨s.aesSecret.toArray, by simp [Aes.KeySize.Nk]⟩
+    counter := Vector.replicate 16 0
+    macKey := ⟨s.macSecret.toArray, by simp [Aes.KeySize.Nk]⟩
+    mac := s.ingressMac }
 
 end EthLib.Networking.Rlpx

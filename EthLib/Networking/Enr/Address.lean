@@ -101,7 +101,8 @@ def Enr.endpoints (r : Enr) : Except EnrError (Option (Endpoint 4) × Option (En
   -- If no `tcp6` / `udp6` port is provided, the `tcp` / `udp` port applies to both IP addresses.
   --
   -- No source gives `quic` that rule, so an IPv6 endpoint without `quic6` has no QUIC port.
-  return (ip.map (⟨·, tcp, udp, quic⟩), ip6.map (⟨·, tcp6 <|> tcp, udp6 <|> udp, quic6⟩))
+  return (ip.map ({ ip := ·, tcp, udp, quic }),
+      ip6.map ({ ip := ·, tcp := tcp6 <|> tcp, udp := udp6 <|> udp, quic := quic6 }))
 
 /-- The IPv6 endpoint as a reader sees it, next to an IPv4 endpoint.
 

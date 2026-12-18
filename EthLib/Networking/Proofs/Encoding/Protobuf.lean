@@ -236,7 +236,7 @@ theorem readRecord_group {field : Nat} (h0 : 0 < field) (h29 : field < 2 ^ 29)
     {rs : List Record} (hrs : ∀ r ∈ rs, r.WellFormed) (rest : List UInt8) {fuel : Nat}
     (hfuel : (encodeKey field 3 ++ encodeRecords rs ++ encodeKey field 4).length ≤ fuel + 1) :
     readRecord fuel (encodeKey field 3 ++ encodeRecords rs ++ encodeKey field 4 ++ rest) =
-      .ok (⟨field, .group⟩, rest) := by
+      .ok ({ field, value := .group }, rest) := by
   have hmax : field ≤ maxField := by simp only [maxField]; omega
   have hend : skipGroup 1 [field] (encodeKey field 4 ++ rest) = .ok rest := by
     rw [skipGroup, readKey_encodeKey h0 hmax (by decide)]
@@ -385,12 +385,12 @@ theorem lenValues_append (rs rs' : List Record) (field : Nat) :
 
 /-- A length-delimited record of the field has its one value. -/
 theorem lenValues_singleton_self (n : Nat) (b : ByteArray) :
-    lenValues [⟨n, .len b⟩] n = [b] := by
+    lenValues [{ field := n, value := .len b }] n = [b] := by
   simp [lenValues, valuesOf]
 
 /-- A record of another field adds no value to the field that is read. -/
 theorem lenValues_singleton_of_ne {f n : Nat} (v : Value) (h : f ≠ n) :
-    lenValues [⟨f, v⟩] n = [] := by
+    lenValues [{ field := f, value := v }] n = [] := by
   simp [lenValues, valuesOf, h]
 
 /-- Two errors with one code come from one constructor. -/
