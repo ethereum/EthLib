@@ -351,7 +351,7 @@ end Helpers
 
 /-- A state advanced to the next epoch has the checkpoints of its justification step. -/
 theorem processSlots_checkpoints_eq_of_justification
-    -- The block roots of the history cover two epochs, as both presets do, with no 64-bit overflow.
+    -- The block roots of the history cover two epochs, as both presets do, compared as naturals.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- Justification and finalization on the state give the tip.
     (pulled : processJustificationAndFinalization state = .ok tip)
@@ -404,7 +404,7 @@ theorem Store.computePulledUpTip_unrealizedJustification {store pulledStore : St
     (advanced : processSlots config checks state next = .ok after) :
     -- The new store records at `root` the justified checkpoint of `after`, even after slashings.
     pulledStore.unrealizedJustifications[root]? =
-      -- The store records no finalized checkpoint for each block; the theorem above covers it.
+      -- That is the current justified checkpoint of `after`; no finalized one is kept per block.
       some after.currentJustifiedCheckpoint := by
   unfold computePulledUpTip at pulled
   simp only [bind_ok_iff] at pulled

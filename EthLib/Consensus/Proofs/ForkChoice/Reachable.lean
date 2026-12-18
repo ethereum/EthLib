@@ -357,11 +357,11 @@ theorem Reachable.parentsBelow
     (reachable : Reachable config anchorState anchorBlock store)
     -- The anchor block must sit at or before the slot of the anchor state.
     (anchorSlot :
-      -- The state after a valid block sits at the slot of the block, so a genuine anchor meets it.
+      -- The anchor block is at or before its state's slot, as after any valid block.
       anchorBlock.slot ≤ anchorState.slot)
     -- The parent root of the anchor must name no known block.
     (unknown :
-      -- A known block has its own root as its key, so one there would hash to the anchor's parent.
+      -- No known block is at that root, which would otherwise hash to the anchor's parent root.
       store.blocks[anchorBlock.parentRoot]? = none) :
     -- Then each known parent sits at a lower slot than its child.
     store.ParentsBelow :=
@@ -439,7 +439,7 @@ theorem Reachable.statesKeepBids
     (reachable : Reachable config anchorState anchorBlock store)
     -- The anchor state must meet the same condition with the anchor block.
     (anchorBid :
-      -- A genesis block with a default body meets the first case, if the genesis bid hash is zero.
+      -- It holds from Gloas; a default genesis block meets the first case if its bid hash is zero.
       ∀ gloas : .glamsterdam ≤ fork,
       -- From Gloas its latest bid has the block hash of the bid of the anchor block.
       (anchorState.latestExecutionPayloadBid gloas).blockHash =
@@ -557,14 +557,14 @@ theorem Reachable.statesKeepBidHashes
     (reachable : Reachable config anchorState anchorBlock store)
     -- The anchor state must name hashes of the bid of the anchor block in the same way.
     (anchorHashes :
-      -- The state after the anchor block meets that, with no payload of the anchor applied.
+      -- It holds at every fork from Gloas, as in the state after the anchor block with no payload.
       ∀ gloas : .glamsterdam ≤ fork,
       -- From Gloas its latest block hash is the block hash or the parent hash of the anchor bid.
       (anchorState.latestBlockHash gloas =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
         anchorState.latestBlockHash gloas =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
-      -- So is the block hash of its latest bid.
+      -- The latest bid's block hash is also the block hash or the parent hash of the anchor bid.
       ((anchorState.latestExecutionPayloadBid gloas).blockHash =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
         (anchorState.latestExecutionPayloadBid gloas).blockHash =
@@ -686,14 +686,14 @@ theorem Reachable.linkedBids
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
         anchorState.latestBlockHash gloas =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
-      -- So is the block hash of its latest bid.
+      -- The latest bid's block hash is also the block hash or the parent hash of the anchor bid.
       ((anchorState.latestExecutionPayloadBid gloas).blockHash =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
         (anchorState.latestExecutionPayloadBid gloas).blockHash =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash))
     -- The parent root of the anchor must name no known block.
     (unknown :
-      -- Otherwise a block that the store took later could be the parent of the anchor.
+      -- No known block is there; otherwise a later block of the store could be the anchor's parent.
       store.blocks[anchorBlock.parentRoot]? = none) :
     -- Then from Gloas each known block with a known parent builds on a hash of the parent's bid.
     store.LinkedBids := by
@@ -905,7 +905,7 @@ theorem Reachable.getHead_eq_ghost_withBoost {state : BeaconState preset fork}
     ghost (voters state).insertNone (boostStake (balanceAt state) (store.boostScore config))
       -- The model runs over the view of the viable nodes.
       ((view (reachable.parentsBelow anchorSlot unknown) nodes).withBoost store.boostedRoot)
-      -- The model starts at the justified block.
+      -- The model starts at the justified block, and ends at the block of the head.
       rootValue (some store.justifiedCheckpoint.root) = some head.root :=
   Store.getHead_eq_ghost_withBoost _ before justifiedState tree found
 
@@ -922,7 +922,7 @@ theorem Reachable.getHead_eq_ghost_withBoost_of_gloas {state : BeaconState prese
     (gloas : .glamsterdam ≤ fork)
     -- No viable node may be a payload decision of the previous slot.
     (noDecision :
-      -- So no viable block, the justified block included, may sit at the slot before the current.
+      -- No viable node is such a decision, so no viable block, even the justified, is there.
       ∀ n ∈ nodes, store.isPreviousSlotPayloadDecision config n = .ok false)
     -- The justified checkpoint has the state `state`.
     (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
@@ -940,7 +940,7 @@ theorem Reachable.getHead_eq_ghost_withBoost_of_gloas {state : BeaconState prese
       ((nodeView (reachable.parentsBelow anchorSlot unknown) nodes).withBoost
         -- The vote of the boost is for the pending node of the boosted block, absent if no boost.
         (store.boostedNode config gloas)) nodeOrder
-      -- The model starts at the pending node of the justified block.
+      -- The model starts at the pending node of the justified block, and ends at the head.
       (some store.justifiedCheckpoint.root, none) = head.toModel :=
   Store.getHead_eq_ghost_withBoost_of_gloas _ gloas noDecision justifiedState tree someViable found
 

@@ -328,7 +328,7 @@ theorem Interleaved.premises {optimistic : OptimisticStore preset fork}
     (interleaved : Interleaved config anchorState anchorBlock optimistic store)
     -- Assume the anchor block is at or before its state's slot, as for the post-state of a block.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- From Gloas, assume the anchor state names hashes of its block's bid, zero for a zero bid.
+    -- From Gloas, assume the anchor state names hashes of the anchor bid, as its post-state does.
     (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
       -- The latest block hash of the state is the block hash or the parent block hash of the bid.
       (anchorState.latestBlockHash gloas =

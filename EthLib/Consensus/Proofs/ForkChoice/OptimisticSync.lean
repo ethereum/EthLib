@@ -1602,7 +1602,7 @@ variable {store} in
 theorem AncestorClosed.onInvalidatedPayload_ok {forkChoice : Store preset fork}
     -- The fork choice store is ancestor closed in the optimistic store, which holds its blocks.
     (closed : store.AncestorClosed forkChoice)
-    -- Only the blocks of the fork choice store need each known parent below its child.
+    -- Each known parent of the fork choice store, not the optimistic one, sits below its child.
     (lower : forkChoice.ParentsBelow)
     -- The fork choice store knows each optimistic root.
     (tracked : ∀ root ∈ store.optimisticRoots, forkChoice.blocks.contains root) (first : Root) :
@@ -1636,7 +1636,7 @@ private theorem mem_payloadsOnChain_iff
     {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice)
     -- The fork choice store has linked bids.
     (linked : forkChoice.LinkedBids) {first root : Root} {all : List Root}
-    -- The chain of the root in the optimistic store is `all`, from the root up.
+    -- The chain of the root in the optimistic store is `all`, from the root back to its ancestors.
     (chained : store.chain root = .ok all) {block : BeaconBlock preset fork}
     -- The fork choice store knows the root of the chain.
     (known : forkChoice.blocks[root]? = some block) {expected : Option Hash32}

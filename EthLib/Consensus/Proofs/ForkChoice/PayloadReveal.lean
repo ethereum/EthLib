@@ -220,7 +220,7 @@ theorem isAncestor_empty_getHead_of_not_shouldExtendPayload
     (found : store.blocks[root]? = some block)
     -- The slot after the block is `next`, with no overflow.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
-    -- The current slot is `next`: two slots after the block, votes weigh both nodes and this fails.
+    -- The current slot is `next`; from two slots after the block, votes weigh both nodes.
     (current : store.getCurrentSlot config = .ok next)
     -- The payload of the block must not be extended.
     (extend : store.shouldExtendPayload config gloas root = .ok false)

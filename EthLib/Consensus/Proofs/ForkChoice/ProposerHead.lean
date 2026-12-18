@@ -341,7 +341,7 @@ theorem isHeadWeak_ok_iff {root : Root} {weak : Bool} :
       ∃ justified threshold state block votes committees,
         -- The store holds the state `justified` of the justified checkpoint.
         store.checkpointStates[store.justifiedCheckpoint]? = some justified ∧
-        -- The threshold is `REORG_HEAD_WEIGHT_THRESHOLD` percent of a committee, in that state.
+        -- The threshold is `REORG_HEAD_WEIGHT_THRESHOLD` percent of a committee's weight there.
         calculateCommitteeFraction justified config.REORG_HEAD_WEIGHT_THRESHOLD = .ok threshold ∧
         -- The store holds the state `state` after the head.
         store.blockStates[root]? = some state ∧
@@ -413,7 +413,7 @@ theorem getProposerHead_ok_iff {headNode chosen : ForkChoiceNode} {slot : Slot} 
         store.isFfgCompetitive headNode.root head.parentRoot = .ok competitive ∧
         -- The test of recent finality answers `recent`.
         store.isFinalizationOk config slot = .ok recent ∧
-        -- The test that the proposer is before the cutoff answers `onTime`.
+        -- The test that the clock is at or before the re-org cutoff of the slot answers `onTime`.
         store.isProposingOnTime config = .ok onTime ∧
         -- The slot of each block plus one must fit in 64 bits.
         parent.slot.toNat + 1 < 2 ^ 64 ∧

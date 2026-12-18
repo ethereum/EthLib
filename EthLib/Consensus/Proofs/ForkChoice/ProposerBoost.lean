@@ -127,7 +127,7 @@ theorem ancestor_getHead_of_boost
 
 /-- Before Gloas, the boost makes a viable boosted block the head when no block builds on it. -/
 theorem getHead_eq_of_boost
-    -- Each known block sits at a later slot than its known parent, by the hypothesis `lower`.
+    -- The nodes, the head, the boosted root and the boost score, in a store with parents below.
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     {root : Root} {score : Gwei}
     -- The fork is before Gloas.
@@ -222,7 +222,7 @@ theorem isPreviousSlotPayloadDecision_eq_true {node : ForkChoiceNode}
 
 /-- From Gloas, the boost keeps the head in the subtree of a viable boosted block of the slot. -/
 theorem ancestor_getHead_of_boost_of_gloas
-    -- Each known block sits at a later slot than its known parent, by the hypothesis `lower`.
+    -- The nodes, the head, the boosted root, its block and the boost score, with parents below.
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     {root : Root} {block : BeaconBlock preset fork} {score : Gwei}
     -- The fork is Gloas or later.
@@ -245,7 +245,7 @@ theorem ancestor_getHead_of_boost_of_gloas
     (current : store.getCurrentSlot config = .ok block.slot)
     -- An assumption on the proposer: it built on the node of the parent that the store extends.
     (decided :
-      -- At a parent from the previous slot, a tiebreaker chooses between its empty and full node.
+      -- It holds for every parent and `extend`; a tiebreaker picks a previous-slot parent's node.
       ∀ parent extend,
       -- The store holds the parent `parent` of the block.
       store.blocks[block.parentRoot]? = some parent →
@@ -255,7 +255,7 @@ theorem ancestor_getHead_of_boost_of_gloas
       extend = (parentPayloadStatus block parent == .full))
     -- The conflicting votes must weigh less than the score of the boost.
     (light :
-      -- It counts votes for the other node of a previous-slot parent, a node that weighs 0.
+      -- The conflicting stake is below the score; a previous-slot parent's other node weighs 0.
       store.stakeAgainstNode lower state root < score.toNat)
     -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head) :
@@ -403,7 +403,7 @@ theorem ancestor_getHead_of_boost_of_gloas
 
 /-- From Gloas, the boost makes the root of a viable boosted block of the slot the head's root. -/
 theorem getHead_root_eq_of_boost_of_gloas
-    -- Each known block sits at a later slot than its known parent, by the hypothesis `lower`.
+    -- The nodes, the head, the boosted root, its block and the boost score, with parents below.
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     {root : Root} {block : BeaconBlock preset fork} {score : Gwei}
     -- The fork is Gloas or later.

@@ -469,7 +469,7 @@ theorem Store.ForwardReachableWith.counted_history {store : Store preset fork}
     (recent : processSlot state = .ok counted → ∀ start,
       -- The read slot `start` is the first slot of the epoch.
       computeStartSlotAtEpoch preset epoch = .ok start →
-        -- Caching writes at the state's slot, whose position the slot one buffer earlier shares.
+        -- The state's slot, where caching writes, is less than `start` plus one buffer length.
         state.slot.toNat < start.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The counted state gives `readRoot` as the block root at the start of the epoch.
     (read : getBlockRoot counted epoch = .ok readRoot)

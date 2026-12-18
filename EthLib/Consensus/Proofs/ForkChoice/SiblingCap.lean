@@ -388,7 +388,7 @@ theorem Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild {β : Ty
         (G.withBoost boosted) sibling +
       -- Add the stake of `N`.
       stake (fun v => balanceAt state v.toNat) N ≤
-    -- The sum is at most the stake of the window plus the score: the bound of Lemma 2.
+    -- The sum is at most the window's stake plus the score, as in arXiv 2405.00549v4, Lemma 2.
     stake (fun v => balanceAt state v.toNat) window + score := by
   classical
   -- The boost counts once for both siblings.

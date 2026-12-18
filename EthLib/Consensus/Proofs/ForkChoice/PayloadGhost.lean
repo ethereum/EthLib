@@ -622,7 +622,7 @@ theorem getHead_eq_ghost_of_gloas {nodes : List ForkChoiceNode} {head : ForkChoi
     (noBoost : store.shouldApplyProposerBoost config gloas = .ok false)
     -- No viable node may be a payload decision of the previous slot.
     (noDecision : ∀ n ∈ nodes,
-      -- There the payload committee and the proposer decide, which the model leaves out.
+      -- The node is no previous-slot payload decision, which the model leaves out.
       store.isPreviousSlotPayloadDecision config n = .ok false)
     -- The state of the justified checkpoint is `state`.
     (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
@@ -657,7 +657,7 @@ theorem getHead_eq_ghost_withBoost_of_gloas {nodes : List ForkChoiceNode} {head 
     (gloas : .glamsterdam ≤ fork)
     -- No viable node may be a payload decision of the previous slot.
     (noDecision : ∀ n ∈ nodes,
-      -- So a viable boosted block has no previous-slot parent, whose payload nodes would be viable.
+      -- The node is no such decision, so a viable boosted block has no previous-slot parent.
       store.isPreviousSlotPayloadDecision config n = .ok false)
     -- The state of the justified checkpoint is `state`.
     (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
@@ -1395,7 +1395,7 @@ theorem isAncestor_getHeadFrom_of_sibling_bound
           weight (voters state).insertNone
             (boostStake (balanceAt state) (store.boostScoreOfGloas config gloas))
             ((nodeView lower nodes).withBoost (store.boostedNode config gloas)) c.toModel) ∧
-      -- The child toward the target has positive weight, even when the rival is a payload decision.
+      -- The child toward the target has positive weight whenever a distinct viable rival exists.
       0 < weight (voters state).insertNone
           (boostStake (balanceAt state) (store.boostScoreOfGloas config gloas))
           ((nodeView lower nodes).withBoost (store.boostedNode config gloas)) c.toModel)
@@ -1494,7 +1494,7 @@ theorem isAncestor_getHead_of_majority_withBoost_of_gloas {nodes : List ForkChoi
     (viable : node ∈ nodes)
     -- The votes of the node, which leave out the boost, are counted at that node.
     (votes : store.getAttestationScore node state = .ok score)
-    -- Twice the votes exceed the stake, at effective balances, plus the score of the boost.
+    -- Twice the votes exceed the sum of the stake, at effective balances, and the boost score.
     (majority : Models.stake (balanceAt state) (voters state) +
       -- When the boost does not apply, its score is 0.
       store.boostScoreOfGloas config gloas < 2 * score.toNat)
@@ -1523,7 +1523,7 @@ theorem isAncestor_getHead_of_majority_withBoost_of_gloas {nodes : List ForkChoi
     headFrom
 
 variable (lower) in
-/-- From Gloas, the head is in the subtree of a viable node whose votes exceed half the stake. -/
+/-- From Gloas, the head is in the subtree of a viable node with over half the stake and boost. -/
 theorem ancestor_getHead_of_majority_withBoost_of_gloas {nodes : List ForkChoiceNode}
     -- The theorem holds from Gloas.
     {node head : ForkChoiceNode} {score : Gwei} (gloas : .glamsterdam ≤ fork)
@@ -1537,7 +1537,7 @@ theorem ancestor_getHead_of_majority_withBoost_of_gloas {nodes : List ForkChoice
     (viable : node ∈ nodes)
     -- The votes of the node, which leave out the boost, are counted at that node.
     (votes : store.getAttestationScore node state = .ok score)
-    -- Twice the votes exceed the stake, at effective balances, plus the score of the boost.
+    -- Twice the votes exceed the sum of the stake, at effective balances, and the boost score.
     (majority : Models.stake (balanceAt state) (voters state) +
       -- When the boost does not apply, its score is 0.
       store.boostScoreOfGloas config gloas < 2 * score.toNat)
