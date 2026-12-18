@@ -177,9 +177,7 @@ theorem ceilingFloor
     -- A shared run from `g` to `x`, then a branch from `x` to `y`, read through `high`.
     {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
-    -- The branch is supported: it starts at genesis, meets the preset conditions and the guard.
-    --
-    -- It ends before Gloas, by epoch `high + 1`.
+    -- The branch is supported: genesis, preset conditions, guard, an end before Gloas by `high+1`.
     (supported : Supported shared tail high)
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :

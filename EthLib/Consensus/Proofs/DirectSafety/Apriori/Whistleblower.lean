@@ -915,8 +915,8 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- The balance events of the block step are `events`.
     {events : List (BalanceEvent preset)}
+    -- The balance events of the block step are `events`.
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events)
     -- The positions below `n` that `keep` selects.
     (n : Nat) (keep : Nat → Bool) :
@@ -1100,36 +1100,51 @@ private theorem deposit_le_funding {g u v : ForkedBeaconState preset}
     Array.getElem?_eq_none (by unfold BalancesMatch at matched; simp at matched; omega)
   simp [credit, actualBalanceAt, absent] at nonzero
 
-/-- From Electra, the pending consolidations of an epoch move at most a weight.
-
-That weight is the weight of their sources at the start of the slot. -/
+/-- From Electra, the pending consolidations of an epoch move at most a weight of their sources. -/
 private theorem pass_le_freed {g u v : ForkedBeaconState preset}
-    (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run from `g` to `u`.
+    (shared : Run config checks g u)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- A step from `u` to `v`.
     (step : Step config checks u v)
+    -- The activation balance is at most the cap of a compounding validator.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The state `u` is from Electra.
     (electra : .pectra ≤ u.fork)
+    -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    {events : List (BalanceEvent preset)}
+    -- The balance events of the step are `events`.
+    (replayed : step.balanceEvents = .ok events)
+    -- The states `deposited`, `middle`, `paid` and `updated` of the epoch processing.
     {deposited middle paid updated : BeaconState preset u.fork}
+    -- The pass of the pending consolidations takes `deposited` to `middle`.
     (passOk : processPendingConsolidations deposited electra = .ok middle)
+    -- The events hold the consolidation event of the pass, crediting and debiting what it consumes.
     (member : (⟨.consolidations, ⟨u.fork, deposited⟩, ⟨u.fork, middle⟩,
       consumedConsolidations deposited middle electra,
       consumedConsolidations deposited middle electra⟩ : BalanceEvent preset) ∈ events)
+    -- The pending consolidations of `deposited` are those of `u`.
     (queue : deposited.pendingConsolidations electra = u.state.pendingConsolidations electra)
+    -- Each validator of `u` has the same effective balance at `deposited` as at `u`.
     (effective : ∀ i, i < u.state.validators.data.size →
       effectiveAt ⟨u.fork, deposited⟩ i = effectiveAt u i)
+    -- The current epoch of `deposited` is that of `u`.
     (epochEq : getCurrentEpoch deposited = getCurrentEpoch u.state)
+    -- The validators of `paid` are those of `middle`.
     (paidValidators : paid.validators = middle.validators)
+    -- The balances of `paid` are those of `middle`.
     (paidBalances : paid.balances = middle.balances)
+    -- The effective-balance updates take `paid` to `updated`.
     (updatedOk : processEffectiveBalanceUpdates paid = .ok updated)
+    -- The validators of `v` are those of `updated`.
     (final : v.state.validators.data = updated.validators.data)
+    -- The current epoch of `v` is one past that of `u`.
     (nextEpoch : (getCurrentEpoch v.state).toNat = (getCurrentEpoch u.state).toNat + 1) :
+    -- The pass consumes the effective balances of its unslashed sources, and that sum is bounded.
     consumedConsolidations deposited middle electra ≤
-      -- The sources that move a positive amount leave the slashable base in the slot.
-      --
-      -- Skipped slashed sources move nothing, and are not in the base at the start of the slot.
-      --
-      -- A source that was a target earlier in this pass moves at most its prior effective balance.
+      -- The bound is the weight at `u` of the positions in the slashable base at `u`, not at `v`.
       ∑ i ∈ Finset.range u.state.validators.data.size,
         if pooled u i && !pooled v i then weight u i else 0 := by
   have invariant := Run.pendingConsolidation_invariant shared genesis electra delay
@@ -1153,6 +1168,7 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
     have bound := (getCurrentEpoch v.state).toNat_lt
     rw [epochEq]
     exact toNat_add_of_lt (by simp; omega)
+  -- The sources that move a positive amount leave the slashable base in the slot.
   have pointwise : ∀ c ∈ front,
       (match deposited.validators.data[c.sourceIndex.toNat]? with
         | none => 0
@@ -1168,6 +1184,7 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
     | some w =>
       simp only
       split
+      -- Skipped slashed sources move nothing, and are not in the base at the start of the slot.
       · exact Nat.zero_le _
       · rename_i unslashed
         have unslashedW : w.slashed = false := by simpa using unslashed
@@ -1209,6 +1226,7 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
           rw [epochEq] at due
           omega
         simp only [freed, before, after, Bool.not_false, Bool.and_self, ↓reduceIte]
+        -- A source that was a target earlier in the pass moves at most its prior effective balance.
         have value : w.effectiveBalance.toNat = effectiveAt u c.sourceIndex.toNat := by
           rw [← effective _ present]
           simp [effectiveAt, depositedFound]

@@ -179,43 +179,57 @@ private theorem funding_stage {fork : Fork} {k : EpochStage} {s t : BeaconState 
   have kept := edge.records other
   funding_same kept.1 kept.2.1 kept.2.2.2.2 kept.2.2.1
 
-/-- The stages before the payments.
-
-The replay events are the rewards and the slashings.
-
-From Electra they also include the pending deposits and the consolidations.
-
-The stages before pending deposits change the funding by at most the credits they record.
-
-From Electra the pending deposits and consolidations then change it by at most a cap. -/
+/-- Over the stages before the payments, a potential with the deposit carry grows by a bound. -/
 theorem funding_before_of {fork : Fork} {s t : BeaconState preset fork}
     (potential : BeaconState preset fork → Nat) {cap : Nat}
+    -- An epoch stage keeps the potential, unless it is one of the six stages named below.
     (ordinary : ∀ {k a b}, EpochStage.Edge config checks k a b →
+      -- These are rewards, registry, slashings, both pending queues and effective balances.
       k ≠ .rewards ∧ k ≠ .registry ∧ k ≠ .slashings ∧ k ≠ .pendingDeposits ∧
         k ≠ .pendingConsolidations ∧ k ≠ .effectiveBalances → potential b = potential a)
+    -- Rewards and penalties raise the potential by at most the credits of their replay events.
     (rewards : ∀ {a b events}, processRewardsAndPenalties config a = .ok b →
       replayRewards (config := config) (a, []) = .ok (b, events) →
       potential b ≤ potential a + (events.map fundingCredit).sum)
+    -- Registry updates at the slot of `s` do not raise the potential.
     (registry : ∀ {a b}, a.slot = s.slot → processRegistryUpdates config a = .ok b →
       potential b ≤ potential a)
+    -- Slashings on a registry of the size of that of `s` do not raise the potential.
     (slashings : ∀ {a b}, a.validators.data.size = s.validators.data.size →
       processSlashings a = .ok b → potential b ≤ potential a)
-    -- The pending bound may use the registry bound of its state when the input has it.
+    -- From Electra, the two pending queues at the slot of `s` raise the potential by a bound.
     (pendingBound : ∀ {a b} (electra : .pectra ≤ fork), a.slot = s.slot →
+      -- The registry is at least as long as that of `s`, and the state keeps four invariants.
       s.validators.data.size ≤ a.validators.data.size → BalancesMatch a → ExitsOrdered a →
       ActivationExitOrder a → PendingConsolidationInvariant config a →
+      -- Each position of its registry fits a 64-bit validator index when that of `s` does.
       (s.RegistryIndexable → a.RegistryIndexable) →
+      -- The pending deposits and consolidations take the state to `b`.
       processPendingBalances config checks a = .ok b →
+      -- The pending deposits give a state `deposited`.
       ∃ deposited, processPendingDeposits config checks a electra = .ok deposited ∧
+        -- The pending consolidations then take `deposited` to `b`.
         processPendingConsolidations deposited electra = .ok b ∧
+        -- The potential plus the deposit balance to consume grows by at most `cap`.
         potential b + (b.depositBalanceToConsume electra).toNat ≤
           potential a + (a.depositBalanceToConsume electra).toNat + cap +
+            -- It also gains what the deposits give withdrawable sources of pending consolidations.
             withdrawnConsolidationCredit ⟨.deposits, ⟨fork, a⟩, ⟨fork, deposited⟩, 0, 0⟩)
-    (matched : BalancesMatch s) (ordered : ExitsOrdered s)
-    (activation : ActivationExitOrder s) (pending : PendingConsolidationInvariant config s)
+    -- The state `s` has one balance for each validator.
+    (matched : BalancesMatch s)
+    -- Each validator may withdraw no earlier than it exits.
+    (ordered : ExitsOrdered s)
+    -- Each validator activates no later than it exits.
+    (activation : ActivationExitOrder s)
+    -- From Electra, pending sources are distinct, activated, with a set exit and withdrawal delay.
+    (pending : PendingConsolidationInvariant config s)
+    -- The stages before the payments take `s` to `t`.
     (ok : epochBeforePayments config checks s = .ok t)
+    -- The events of the rewards and slashings, and from Electra of the two pending queues.
     (events : List (BalanceEvent preset))
+    -- The balance replay of those stages ends at `t` with those events.
     (replayed : epochBalanceReplay (config := config) (checks := checks) s = .ok (t, events)) :
+    -- The potential plus the deposit carry grows by at most the cap and the credits of the events.
     potential t + fundingCarry ⟨fork, t⟩ ≤
       potential s + fundingCarry ⟨fork, s⟩ + cap + (events.map fundingCredit).sum := by
   obtain ⟨reset, deposited, ⟨⟨justified, scored, rewarded, registered, slashed, justifiedOk,

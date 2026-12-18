@@ -308,47 +308,54 @@ theorem change_le_stateDrift {epoch : Epoch}
 
 end Bridge
 
-/-- At every fork, a state's weight changes from that of `x` by at most the drift and slashed terms.
-
-The change starts from the unslashed set of `x`, and is read on the set of an epoch of the state.
-
-That epoch is the current or the previous epoch of the state, and a step leads on toward `last`. -/
+/-- At every fork, the weight of a state changes from `x` by at most the drift and slashed terms. -/
 theorem change_le_forkDrift_of_chainSteps {forked after last : ForkedBeaconState preset}
+    -- A step of the chain leads from the state to `after`.
     (step : ChainStep config checks forked after)
+    -- Steps of the chain lead on from `after` to `last`.
     (toLast : Relation.ReflTransGen (ChainStep config checks) after last) {epoch : Epoch}
+    -- The epoch is the current or the previous epoch of the state.
     (recent : epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state)
-    -- A run from genesis reaches `x`, and a branch continues it to the state.
-    --
-    -- The reference is the unslashed set of `x`, weighed by its effective balances.
+    -- A run reaches `x` from `g`.
     {g x : ForkedBeaconState preset} (shared : Run config checks g x)
-    (tail : Run config checks x forked) (genesis : Genesis config checks g)
-    (parameters : Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A branch continues that run from `x` to the state.
+    (tail : Run config checks x forked)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- Assume that from Gloas the registry at the state has at most `2^40` keys.
     (room : .glamsterdam ≤ forked.fork → forked.state.validators.data.size ≤ 2 ^ 40)
-    -- Assume its epoch is at most `high + 1`, and the guard of the window holds at `x`.
+    -- Assume the current epoch of the state is at most `high + 1`.
     {high : Nat} (window : (getCurrentEpoch forked.state).toNat ≤ high + 1)
+    -- Assume the guard of the window up to `high + 1` holds at `x`, at every fork.
     (guard : Apriori.forkGuardAt config x high)
     -- Assume the epoch is at least the current epoch of `x`.
     (later : (getCurrentEpoch x.state).toNat ≤ epoch.toNat) :
-    -- The joins weigh zero under these reference weights: a join counts as a gain.
+    -- The reference weight, `x`'s balances on its unslashed set, on the joiners of the epoch's set.
     stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
         (activeSetAt last.state epoch.toNat \ unslashedSetAt x.state) +
+      -- Twice the reference weight of `x` on the unslashed validators of `x` that leave the set.
       2 * stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
         (unslashedSetAt x.state \ activeSetAt last.state epoch.toNat) +
+      -- The change on that set from the reference weight of `x` to the balances of the state.
       weightChange (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
         (fun i => balanceAt forked.state i.toNat) (activeSetAt last.state epoch.toNat) ≤
-    -- Twice the stake of the reference that the state records as slashed stays open.
-    --
-    -- So does the stake under its weight of the validators of the set slashed there.
+    -- The sum is at most the a priori drift of the window from `x`, at every fork.
     Apriori.forkDrift (config := config) x high +
+      -- Twice the stake of the reference that the state records as slashed stays open.
       2 * stake (fun i => balanceAt x.state i.toNat)
         (slashedIn forked.state (unslashedSetAt x.state)) +
+      -- So does the stake, under the weight of the state, of the set's validators slashed there.
       stake (fun i => balanceAt forked.state i.toNat)
         (slashedIn forked.state (activeSetAt last.state epoch.toNat)) := by
-  -- The chain from the weight's state keeps the activity of its epoch.
-  --
-  -- The epoch is at most the current one, so no seed lookahead is needed.
+  -- The epoch is at most the current one, so the chain keeps its activity without seed lookahead.
   have previous := getPreviousEpoch_toNat forked.state
   have atMost : epoch ≤ getCurrentEpoch forked.state := by
     rw [UInt64.le_iff_toNat_le]
@@ -370,48 +377,57 @@ theorem change_le_forkDrift_of_chainSteps {forked after last : ForkedBeaconState
   rw [same, activeSetAt_toNat]
   omega
 
-/-- The set and each weight of a checkpoint along a chain change from `x` by at most the drift.
-
-The drift is the a priori one of the window, at every fork, and two slashed terms stay open. -/
+/-- The set and each weight of a checkpoint along a chain change from `x` by at most the drift. -/
 theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root → β}
     {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
     {weights : ValidatorIndex → ℕ}
     -- The weight is the effective balances of a state whose epoch step may justify the checkpoint.
     (member : weights ∈ justifyingBalances config checks block first last c) :
+    -- Steps of the chain lead from `first` to a state that membership picks.
     ∃ forked, Relation.ReflTransGen (ChainStep config checks) first forked ∧
+      -- The weight is the effective balances of that state.
       weights = (fun i => balanceAt forked.state i.toNat) ∧ ∃ epoch : Epoch,
+        -- The epoch is the current or the previous epoch of that state.
         (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
+        -- The checkpoint is at that epoch.
         c.epoch = epoch.toNat ∧
-      -- A run from genesis reaches `x`, and a branch continues it to that state.
-      --
-      -- The run ends at the state that membership picks; the caller cannot choose it.
-      --
-      -- The reference is the unslashed set of `x`, weighed by its effective balances.
+      -- For any run that ends at that state, which the caller cannot choose: a run reaches `x`.
       ∀ {g x : ForkedBeaconState preset} (_shared : Run config checks g x)
-        (_tail : Run config checks x forked) (_genesis : Genesis config checks g)
-        (_parameters : Parameters preset) (_caps : CapOrder preset)
+        -- A branch continues that run from `x` to that state.
+        (_tail : Run config checks x forked)
+        -- The state `g` is a genesis state built from deposits.
+        (_genesis : Genesis config checks g)
+        -- The preset meets the parameters.
+        (_parameters : Parameters preset)
+        -- The effective-balance caps of the preset are in order.
+        (_caps : CapOrder preset)
+        -- Each largest effective balance of the preset is a whole number of increments.
         (_aligned : MaxEffectiveBalancesAligned preset)
+        -- An epoch has at least two slots.
         (_twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
         -- Assume that from Gloas the registry at that state has at most `2^40` keys.
         (_room : .glamsterdam ≤ forked.fork → forked.state.validators.data.size ≤ 2 ^ 40)
-        -- Assume its epoch is at most `high + 1`, and the guard of the window holds at `x`.
+        -- Assume the current epoch of that state is at most `high + 1`.
         {high : Nat} (_window : (getCurrentEpoch forked.state).toNat ≤ high + 1)
+        -- Assume the guard of the window up to `high + 1` holds at `x`, at every fork.
         (_guard : Apriori.forkGuardAt config x high)
         -- Assume the epoch of the checkpoint is at least the current epoch of `x`.
         (_after : (getCurrentEpoch x.state).toNat ≤ c.epoch),
-        -- The joins weigh zero under these reference weights: a join counts as a gain.
+        -- The reference weight, `x`'s balances on its unslashed set, on the joiners of the set.
         stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
             (activeSetAt last.state c.epoch \ unslashedSetAt x.state) +
+          -- Twice the reference weight of `x` on its unslashed validators that leave that set.
           2 * stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
             (unslashedSetAt x.state \ activeSetAt last.state c.epoch) +
+          -- The change on that active set from the reference weight of `x` to the weight.
           weightChange (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
             weights (activeSetAt last.state c.epoch) ≤
-        -- Twice the stake of the reference that the state records as slashed stays open.
-        --
-        -- So does the stake under the weight of the validators of the set slashed there.
+        -- The sum is at most the a priori drift of the window from `x`, at every fork.
         Apriori.forkDrift (config := config) x high +
+          -- Twice the stake of the reference that that state records as slashed stays open.
           2 * stake (fun i => balanceAt x.state i.toNat)
             (slashedIn forked.state (unslashedSetAt x.state)) +
+          -- So does the stake, under the weight, of the active set's validators slashed there.
           stake weights (slashedIn forked.state (activeSetAt last.state c.epoch)) := by
   obtain ⟨forked, after, toForked, step, -, toLast, -, rfl, epoch, recent, epochEq⟩ :=
     exists_state_of_mem_justifyingBalances member

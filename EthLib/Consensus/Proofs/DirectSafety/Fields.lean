@@ -268,6 +268,7 @@ theorem quorum_count {g a : ForkedBeaconState preset} (run : Run config checks g
     {high : Nat} (enough : EnoughStake run high) (call : QuorumCall run)
     -- The target is at most `high`.
     (within : call.target.epoch.toNat ≤ high) :
+    -- Twice the active stake at the cached state is at most three times the stake of the keys.
     2 * Models.stake (effectiveWeight call.cached) (activeKeys call.cached) ≤
       3 * Models.stake (effectiveWeight call.cached) call.voters :=
   call.passes.stake_le (call.toEpochCall.pubkeysDistinct genesis) (enough call.toEpochCall
@@ -546,8 +547,11 @@ private def EpochCall.ofSlot {g before after : ForkedBeaconState preset}
 
 /-- A slot step keeps the justification of the cached state, or it runs an epoch call. -/
 private theorem slot_step {before after : ForkedBeaconState preset}
+    -- One slot, then the upgrades due at the slot it reaches, take `before` to `after`.
     (ok : advanceSlotAcross config checks before = .ok after) :
+    -- Two states `cached` and `weighed` exist at the fork of `before`.
     ∃ cached weighed : BeaconState preset before.fork,
+      -- Caching the slot of `before` gives `cached`.
       processSlot before.state = .ok cached ∧
       -- The state after the step has the justification bits and checkpoints of `weighed`.
       after.state.justificationBits = weighed.justificationBits ∧
@@ -1254,8 +1258,10 @@ theorem view_field_crossing {g a : ForkedBeaconState preset} (run : Run config c
     -- The checkpoint `j` is a justified or the finalized field of the view.
     (field : j = view.state.previousJustifiedCheckpoint ∨
       j = view.state.currentJustifiedCheckpoint ∨ j = view.state.finalizedCheckpoint)
-    -- A positive epoch at most that of `j`.
-    (epoch : Nat) (positive : 0 < epoch) (reached : epoch ≤ j.epoch.toNat) :
+    -- The epoch is positive.
+    (epoch : Nat) (positive : 0 < epoch)
+    -- The epoch is at most that of `j`.
+    (reached : epoch ≤ j.epoch.toNat) :
     -- A quorum call of the run, or the test of the step of the view, has a source before `epoch`.
     ∃ crossing : ViewQuorum run view, crossing.source.epoch.toNat < epoch ∧
       -- Its target is from `epoch` up to the field.
