@@ -26,7 +26,7 @@ open EthLib.Execution.State (BlockState)
 
 /-- Make a system call that must succeed, to `target` with the data `data`.
 
-It runs in the monad `N`, with the runs of the observer.
+It runs in the monad `N`, and the observer sees each event of the frames of the call.
 
 The block is invalid when the contract has no code or the call fails. -/
 def checkedSystemCallWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
@@ -38,7 +38,7 @@ def checkedSystemCallWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadEx
   --
   -- EIP-7251 says the same; EIP-8282 says it of either of its contracts.
   if code.size = 0 then throw (.systemContractEmpty target)
-  let out ← obs.abort (obs.systemCall env block target data)
+  let out ← obs.abort (systemCallWith obs.observeSystemCall env block target data)
   -- EIP-7002 and EIP-7251: a call that fails or returns an error makes the block invalid.
   --
   -- EIP-8282: a failed system call to either of its contracts makes the block invalid.

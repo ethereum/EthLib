@@ -24,7 +24,7 @@ open EthLib.Execution.Evm
 
 /-- The system calls at the start of a block at `fork`, before its transactions.
 
-It runs in the monad `M`, with the runs of the observer.
+It runs in the monad `M`, and the observer sees each event of the frames of the calls.
 
 These calls are unchecked: the block goes on when the contract has no code or the call fails. -/
 def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
@@ -38,8 +38,8 @@ def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExc
   --
   -- Without code at `BEACON_ROOTS_ADDRESS`, the call fails silently: no check here.
   let body ← if h : BEACON_ROOTS_CONTRACT.since ≤ fork then do
-      let out ← obs.systemCall env body.blockState BEACON_ROOTS_CONTRACT.address
-        ⟨(env.parentBeaconBlockRoot h).toArray⟩
+      let out ← systemCallWith obs.observeSystemCall env body.blockState
+        BEACON_ROOTS_CONTRACT.address ⟨(env.parentBeaconBlockRoot h).toArray⟩
       liftExcept ((body.joinCall out.state).mapError EvmError.state)
     else pure body
   -- EIP-2935, from Pectra: a call to `HISTORY_STORAGE_ADDRESS` as `SYSTEM_ADDRESS`.
@@ -48,8 +48,8 @@ def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExc
   --
   -- As for the beacon roots, a missing contract makes the call fail silently: no check here.
   if HISTORY_STORAGE_CONTRACT.since ≤ fork then do
-    let out ← obs.systemCall env body.blockState HISTORY_STORAGE_CONTRACT.address
-      ⟨parentHash.toArray⟩
+    let out ← systemCallWith obs.observeSystemCall env body.blockState
+      HISTORY_STORAGE_CONTRACT.address ⟨parentHash.toArray⟩
     liftExcept ((body.joinCall out.state).mapError EvmError.state)
   else pure body
 

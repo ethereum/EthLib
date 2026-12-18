@@ -91,7 +91,7 @@ def observeStep {fork : Fork} {Meter : Type} [GasMeter Meter] :
   | _ => pure ()
 
 /-- Run a transaction and count the gas rules that it uses. -/
-def observeTransaction {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
+def countTransactionRules {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) :
     Except EvmError (TransactionOutput × Counts) := do
   let (output, counts) ← (processTransactionWith observeStep env block included tx).run {}
@@ -134,7 +134,7 @@ def stateRequest (request : Json) (forkName : String) : Result Json := do
     (decode (← fromHexField request "env") >>= Transactions.Exports.ofEnvironmentItem fork chainId)
   let block : BlockState := ⟨pre, ∅, ∅, ∅, ∅⟩
   let included ← toResult none (checkInclusion chainId env .zero (.ofBlock block) tx)
-  let (output, counts) ← toResult none (observeTransaction env block included tx)
+  let (output, counts) ← toResult none (countTransactionRules env block included tx)
   let root ← toResult none
     ((stateRoot keccak256 output.block.applyChanges).mapError BlockError.trie)
   let logs ← toResult "logs" (encode (Codec.toItem output.logs.toList))
@@ -164,13 +164,15 @@ def blockRequest (request : Json) (forkName : String) : Result Json := do
   let checkSeal : Bool ← field request "checkSeal"
   let observer : BodyObserver (StateT Counts (Except EvmError))
       (StateT Counts (Except BlockError)) fork :=
-    { BodyObserver.ofRun observeStep
-        (fun run counts => (run.run counts).mapError .aborted)
-        (fun _ included tx output =>
-          modify (addRules · (transactionGasRules fork included tx output))) with
-      -- Run implicit system calls without a step observer.
-      systemCall := fun env block target data =>
-        liftExcept (Blocks.systemCall env block target data) }
+    { -- The implicit system calls count no gas rule.
+      observeSystemCall := fun _event => pure ()
+      -- Each step of a transaction counts its gas rules.
+      observeTransaction := observeStep
+      -- An error of a frame aborts the body, with the counts so far.
+      abort := fun frameRun counts => (frameRun.run counts).mapError .aborted
+      -- Each transaction counts its own gas rules once it has run.
+      onTransaction := fun _transactionIndex included tx output =>
+        modify (addRules · (transactionGasRules fork included tx output)) }
   -- A failed transition discards the counts in the state of the observer.
   let (result, counts) ← toResult none ((stateTransitionWith observer chain block checkSeal).run {})
   let receipts ← toResult "receipts" (result.output.receipts.mapM fun (type, receipt) =>

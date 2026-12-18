@@ -5198,6 +5198,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a block body observer now runs the frames of this specification by construction ([#6724](https://github.com/ethereum/EthLib/pull/6724)).
+  `BodyObserver` (`Execution/Blocks/SystemCall/Observer.lean`) took any run of a system call and of a transaction, and nothing checked that they were the runs of this specification.
+  It now holds two observers of the events of the frames: `observeSystemCall` and `observeTransaction`.
+  The body passes them to the system calls and the transactions of this specification.
+  `systemCall` and `runTransaction` are gone; `abort` and `onTransaction` stay, and `onTransaction` names its arguments.
+  `BodyObserver.ofRun` is gone: build the structure with its fields instead, as `BodyObserver.none` and `hashGuardedBody` do.
+  `BodyObserver.none_eq_ofRun` (`Execution/Proofs/Blocks/Unfold.lean`) is gone with it.
+  `applyTransactionWith` and `applyTransactionsWith` (`Execution/Blocks/Transition.lean`) take `[Monad M] [MonadExceptOf EvmError M]`, as the other body functions do.
+  No other theorem statement changes.
+
 - In Lean, the signing loop of ECDSA returns the signature with the point of its nonce as a structure with named fields ([#6723](https://github.com/ethereum/EthLib/pull/6723)).
   `SignatureWithPoint` (new, `Cryptography/Ecdsa/Curve.lean`) holds `r`, `s`, `nonceX` and `nonceY`, which `Ecdsa.Curve.signWith` returns in place of a 4-tuple.
   A caller reads them by name instead of matching `(r, s, x, y)`.
@@ -7638,7 +7648,7 @@ Not yet released.
 - An observer of the interpreter, `RunObserver` (`Execution/Evm/Interpreter.lean`), was `StepObserver`, a function of a step.
   It is now a function of a `RunEvent`: a step as before, or the frame that ends a message that a step ran.
   An observer that ignores the new event, such as `fun _ => pure ()`, runs as before, and the opcode logger ignores it.
-  `BodyObserver.ofSteps` is now `BodyObserver.ofRun`.
+  `BodyObserver.ofSteps` is gone: a body observer is built with its fields, as an entry above says.
   In Lean, the observed-run theorems, such as `processTransactionWith_modify` and the `_map` theorems, take a record of events.
   The invariant theorems of the depth, such as `processTransactionWith_inv_of_depth_le`, take a hypothesis `ends` for the new event.
 

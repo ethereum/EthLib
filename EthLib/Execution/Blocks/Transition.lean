@@ -169,19 +169,19 @@ structure BodyOverrides where
 
 /-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
 
-It runs in the monad `N`, with the runs of the observer, which then sees its output.
+It runs in the monad `N`, and the observer sees each event of its frames, then its output.
 
 It fails when the transaction cannot enter the block. -/
-def applyTransactionWith {fork : Fork} {M N : Type → Type} [Monad N] [MonadExceptOf BlockError N]
-    (obs : BodyObserver M N fork) (env : BlockEnvironment fork) (index : Nat)
-    (before : BodyOutput fork) (tx : Transaction) (overrides : BodyOverrides := {}) :
-    N (BodyOutput fork) := do
+def applyTransactionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
+    [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
+    (env : BlockEnvironment fork) (index : Nat) (before : BodyOutput fork) (tx : Transaction)
+    (overrides : BodyOverrides := {}) : N (BodyOutput fork) := do
   -- The transaction must be able to enter the block.
   let included ← liftExcept ((checkInclusion env.chainId env before.gas
     (.ofBlock before.block) tx (overrides.senders index) overrides.lifted).mapError
     (BlockError.invalidTransaction index))
-  let out ← obs.abort (obs.runTransaction env before.block included tx overrides.precompiles
-    overrides.lifted)
+  let out ← obs.abort (processTransactionWith obs.observeTransaction env before.block included tx
+    overrides.precompiles overrides.lifted)
   obs.onTransaction index included tx out
   -- The transaction runs at position `index + 1` of the block access list.
   --
@@ -203,7 +203,8 @@ def applyTransactionWith {fork : Fork} {M N : Type → Type} [Monad N] [MonadExc
            logs := before.logs ++ out.logs.toList
            -- The result of the transaction is also recorded.
            results := before.results ++
-             [⟨out.messageOutput, out.gasBeforeRefund, out.error, out.simulatedLogs.toList⟩] }
+             [{ output := out.messageOutput, gasBeforeRefund := out.gasBeforeRefund
+                error := out.error, simulatedLogs := out.simulatedLogs.toList }] }
 
 /-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
 
@@ -217,13 +218,14 @@ def applyTransaction {fork : Fork} (env : BlockEnvironment fork) (index : Nat)
 
 /-- Run the transactions of a block in order, from the body so far.
 
-It runs in the monad `N`, with the runs of the observer, which then sees each output. -/
-def applyTransactionsWith {fork : Fork} {M N : Type → Type} [Monad N] [MonadExceptOf BlockError N]
-    (obs : BodyObserver M N fork) (env : BlockEnvironment fork) (body : BodyState)
-    (transactions : List Transaction) (overrides : BodyOverrides := {}) : N (BodyOutput fork) :=
+It runs in the monad `N`, and the observer sees each event of their frames and each output. -/
+def applyTransactionsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
+    [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
+    (env : BlockEnvironment fork) (body : BodyState) (transactions : List Transaction)
+    (overrides : BodyOverrides := {}) : N (BodyOutput fork) :=
   transactions.zipIdx.foldlM
     (fun before (tx, index) => applyTransactionWith obs env index before tx overrides)
-    ⟨body, .zero, 0, [], [], []⟩
+    { body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := [], results := [] }
 
 /-- Run the transactions of a block in order, from the body so far.
 
@@ -264,7 +266,7 @@ def daoTransfer (config : ChainConfig) (fork : Fork) (number : Nat) (start : Blo
 
 /-- The requests of a block at `fork`, after its transactions and withdrawals.
 
-It runs in the monad `N`, with the runs of the observer.
+It runs in the monad `N`, and the observer sees each event of the frames of the calls.
 
 The deposits come from the logs of the deposit contract at `depositContract`.
 
@@ -321,7 +323,7 @@ def accessListHashOf (fork : Fork) (body : BodyState) (gasLimit : Nat)
 
 /-- Run the body of the block `block` on the block state `start`, at `fork`.
 
-It runs in the monad `N`, with the runs of the observer, which also sees each transaction.
+It runs in the monad `N`, and the observer sees each event of its frames and each transaction.
 
 The body runs the system calls, the transactions, the withdrawals and the requests, in that order.
 
@@ -537,8 +539,10 @@ def runBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf Evm
   let hashes ← liftExcept (recentHashes chain.recent)
   -- A simulation sets its base fee per blob gas here.
   let env := blockEnvironment chain.config hashes block.header blobGasPrice
-  -- A simulation runs the body with its overrides.
-  let output ← applyBodyWith obs chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ overrides
+  -- The body starts from the state of the chain with no write, and a simulation gives overrides.
+  let output ← applyBodyWith obs chain.config env block
+    { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅
+      storageClears := ∅ } overrides
   -- By default the state root commits to the whole state after the block.
   --
   -- A caller that holds only a part of the state can give the root from the writes of the block.
@@ -546,7 +550,7 @@ def runBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf Evm
   -- Before Byzantium the roots in the receipts still come from the whole state.
   let roots ← outputRootsWith block.transactions block.withdrawals output
     (stateRootOf output.block)
-  return ⟨output, roots⟩
+  return { output, roots }
 
 /-- Run the body of `block` on the state of the chain `chain`, and compute the roots it gives.
 
@@ -580,7 +584,7 @@ def fillHeader {fork : Fork} (header : Header fork) (output : BlockOutput fork)
 
 /-- Run the state transition of `block` with an observer, and give the result of its body.
 
-The observer runs the system calls and the transactions of the body, before the output checks.
+The observer sees the system calls and the transactions of the body, before the output checks.
 
 The fork of the block must be the active fork of the chain at its number and its time.
 
