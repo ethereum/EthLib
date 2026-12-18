@@ -25,6 +25,7 @@ public import EthLib.Networking.Proofs.Encoding.Base58
 public import EthLib.Networking.Proofs.Encoding.BaseX
 public import EthLib.Networking.Proofs.Encoding.ByteReader
 public import EthLib.Networking.Proofs.Encoding.IpAddress
+public import EthLib.Networking.Proofs.Encoding.IpAddressForms
 public import EthLib.Networking.Proofs.Encoding.Multibase
 public import EthLib.Networking.Proofs.Encoding.Multihash
 public import EthLib.Networking.Proofs.Encoding.Protobuf
