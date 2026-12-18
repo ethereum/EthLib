@@ -5209,6 +5209,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the length bounds of a request and response payload are a structure instead of a pair, and one frame of a devp2p session gives a structure instead of a triple ([#6759](https://github.com/ethereum/EthLib/pull/6759)).
+  The Python exports keep their arguments and results.
+  - `Networking.ReqResp.LengthBounds` (new, `Networking/ReqResp/Encoding.lean`) has the fields `minLength` and `maxLength`.
+    `payloadBounds`, `requestBounds`, `responseBounds`, `forkChunkBounds` and `successBounds` return it instead of `UInt64 × UInt64`.
+    `readSuccessChunk`, `readResponseStream` and `handleRequest` take it in their bounds argument.
+  - `Networking.Devp2p.SessionStep` (new, `Networking/Devp2p/Session.lean`) has the fields `phase`, `event` and `actions`.
+    `receiveFrame` returns it instead of `Phase × Option Event × List Action`.
+  - The statements that name these values use the fields: `SuccessPart`, `handleRequest_some_eq_payload_iff`, `handleRequestAtFork_eq_ok_some_iff`, `readResponseStream_encodeResponseChunk`, `forkChunkBounds_eq_ok_iff` (one `bounds` instead of `low high`), `responseBounds_eq_min`, `payloadBounds_errorMessage`, `responseBounds_snd_eq_topicPayloadBound` and the `receiveFrame` lemmas.
+    Every other lemma that wrote `some (lo, hi)`, `.1` or `.2` of these bounds now writes the structure literal, `minLength` or `maxLength`, and the stream lemmas take their `bounds` argument as `ByteArray → Except ε LengthBounds`.
+
 - In Lean, the blob schedules of a chain configuration and the fork entries of a configuration file come as structures with named fields in place of tuples ([#6754](https://github.com/ethereum/EthLib/pull/6754)).
   `BlobScheduleActivation` (new, `Base/ChainConfig/Basic.lean`) holds the `fork`, the `activation` and the `blobSchedule` of an entry; `ChainConfig.blobSchedules` is a list of them, and `blobScheduleOfJson` and `blobSchedulesOf` return them.
   `File.ForkEntry` (new, `Base/ChainConfig/File.lean`) holds the `time` and the `blobSchedule` that `File.readFork` returns.
