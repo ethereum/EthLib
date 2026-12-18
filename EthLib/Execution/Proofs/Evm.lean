@@ -7,6 +7,7 @@ public import EthLib.Execution.Proofs.Evm.Instructions.Keccak
 public import EthLib.Execution.Proofs.Evm.Precompiles
 public import EthLib.Execution.Proofs.Evm.ProtocolVerifiers
 public import EthLib.Execution.Proofs.Evm.Secp256k1Verifier
+public import EthLib.Execution.Proofs.Evm.Machine.FrameGas
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Reads
 public import EthLib.Execution.Proofs.Evm.FrameAgreement
