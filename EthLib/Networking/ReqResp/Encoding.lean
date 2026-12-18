@@ -151,11 +151,21 @@ structure LengthBounds where
   maxLength : UInt64
 deriving DecidableEq, Repr
 
+/-- A length prefix that was read: its declared length, the bound that it sets, and what follows. -/
+structure PayloadHeader where
+  /-- The length of the SSZ bytes that the prefix declares. -/
+  declaredLength : UInt64
+  /-- The most compressed bytes that may follow the prefix, `32 + n + n / 6` for a length `n`. -/
+  maxCompressedLength : UInt64
+  /-- The bytes after the prefix: the framed stream, and any bytes after it. -/
+  afterHeader : List UInt8
+  deriving DecidableEq, Repr
+
 /-- A payload's declared length, the bound on its compressed bytes, and the bytes after its header.
 
 The declared length is within the payload cap and the encoding bounds of the SSZ type. -/
 def readPayloadHeader (maxPayloadSize typeMin typeBound : UInt64) (bs : List UInt8) :
-    Except ReqRespError (UInt64 × UInt64 × List UInt8) := do
+    Except ReqRespError PayloadHeader := do
   -- The header is the length `n` of the SSZ bytes, an unsigned varint of at most ten bytes.
   --
   -- It must be the shortest varint of its value.
@@ -170,7 +180,10 @@ def readPayloadHeader (maxPayloadSize typeMin typeBound : UInt64) (bs : List UIn
   if declared < typeMin then throw (.lengthBelowMinimum declared typeMin)
   -- At most `32 + n + n / 6` bytes may follow the header.
   let compressedBound ← (maxCompressedLen declared).mapError .arith
-  return (declared, compressedBound, rest)
+  return {
+    declaredLength := declared
+    maxCompressedLength := compressedBound
+    afterHeader := rest }
 
 /-- The SSZ bytes of a payload, given the payload cap and the encoding bounds of its SSZ type.
 
@@ -182,8 +195,10 @@ Any byte after that chunk makes the payload invalid. -/
 def decodePayload (maxPayloadSize typeMin typeBound : UInt64) (bs : ByteArray) :
     Except ReqRespError ByteArray := do
   -- The header, within the bounds, and the bound `32 + n + n / 6` on the bytes after it.
-  let (declared, compressedBound, rest) ←
-    readPayloadHeader maxPayloadSize typeMin typeBound bs.data.toList
+  let header ← readPayloadHeader maxPayloadSize typeMin typeBound bs.data.toList
+  let declared := header.declaredLength
+  let compressedBound := header.maxCompressedLength
+  let rest := header.afterHeader
   if compressedBound.toNat < rest.length then
     throw (.compressedTooLong rest.length compressedBound.toNat)
   -- The stream is read until it holds `n` bytes.

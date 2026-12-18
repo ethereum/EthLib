@@ -41,7 +41,7 @@ private theorem readPayload_append_of_decodePayload {maxPayloadSize typeMin type
   rw [hL, List.append_assoc]
   -- The header reads the declared length, and the bytes after it are the payload, then the rest.
   have hh : readPayloadHeader maxPayloadSize typeMin typeBound (encode declared ++ (R ++ more)) =
-      .ok (declared, b, R ++ more) :=
+      .ok ⟨declared, b, R ++ more⟩ :=
     readPayloadHeader_eq_ok_iff.mpr ⟨by simp [split_encode, decode_encode],
       Std.le_min_iff.mpr ⟨hty, hle⟩, hmin, hb, by simp [split_encode]⟩
   -- The reader reads the payload from the bytes within the bound, and the rest stays unread.
@@ -93,7 +93,7 @@ theorem readPayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {l res
           conv_lhs => rw [hR']
           simp
         · have hh' : readPayloadHeader maxPayloadSize typeMin typeBound (encode declared ++ c) =
-              .ok (declared, b, c) :=
+              .ok ⟨declared, b, c⟩ :=
             readPayloadHeader_eq_ok_iff.mpr ⟨by simp [split_encode, decode_encode], hle, hmin, hb,
               by simp [split_encode]⟩
           simp [decodePayload, hh', hfc, h3, Nat.not_lt.mpr hclen, bind, Except.bind,
@@ -122,7 +122,7 @@ theorem readPayload_encode_append {maxPayloadSize typeMin typeBound n bound : UI
   -- The header reads the same length and bound, whatever bytes follow the prefix.
   have hh (more : List UInt8) :
       readPayloadHeader maxPayloadSize typeMin typeBound (encode n ++ more) =
-        .ok (n, bound, more) :=
+        .ok ⟨n, bound, more⟩ :=
     readPayloadHeader_eq_ok_iff.mpr ⟨by simp [split_encode, decode_encode],
       UInt64.not_lt.mp h1, UInt64.not_lt.mp h2, h, by simp [split_encode]⟩
   simp only [readPayload, hh, bind, Except.bind, List.take_take, Nat.min_self,

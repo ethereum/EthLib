@@ -52,7 +52,8 @@ It returns that length, the bound on the compressed bytes for it, and the bytes 
 -/
 theorem readPayloadHeader_eq_ok_iff {maxPayloadSize typeMin typeBound declared b : UInt64}
     {bs rest : List UInt8} :
-    readPayloadHeader maxPayloadSize typeMin typeBound bs = .ok (declared, b, rest) ↔
+    readPayloadHeader maxPayloadSize typeMin typeBound bs =
+        .ok { declaredLength := declared, maxCompressedLength := b, afterHeader := rest } ↔
       decode (split bs).1 = .ok declared ∧ declared ≤ min typeBound maxPayloadSize ∧
         typeMin ≤ declared ∧ maxCompressedLen declared = .ok b ∧ rest = (split bs).2 := by
   unfold readPayloadHeader
@@ -76,7 +77,7 @@ theorem readPayloadHeader_eq_ok_iff {maxPayloadSize typeMin typeBound declared b
       simp [hm]
     | ok b' =>
       simp only [hv, h1, h2, hm, bind, Except.bind, Except.mapError, pure, Except.pure, ite_false,
-        Except.ok.injEq, Prod.mk.injEq]
+        Except.ok.injEq, PayloadHeader.mk.injEq]
       constructor
       · rintro ⟨rfl, rfl, rfl⟩
         exact ⟨rfl, UInt64.not_lt.mp h1, UInt64.not_lt.mp h2, hm, rfl⟩
