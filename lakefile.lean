@@ -231,6 +231,14 @@ lean_exe «rule-history» where
   root := `RuleHistory
   supportInterpreter := true
 
+/-- Finds the declarations and namespaces that the names in backticks of the documents denote.
+
+`scripts/check_doc_names.py` runs it after `lake build`. -/
+lean_exe «doc-names» where
+  srcDir := "scripts"
+  root := `DocNames
+  supportInterpreter := true
+
 /-- Rules that the rule history must list, and declarations that it must skip.
 
 Not a default target: `scripts/test_rule_history.sh` builds and checks it. -/

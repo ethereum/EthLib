@@ -12,6 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # The Python environment that the bindings step installs.
 UV_SYNCED = ("uv", "run", "--no-sync", "python")
+# A script that needs only the standard library.
+UV_SCRIPT = ("uv", "run", "--no-project", "--python", "3.12", "python")
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,8 @@ def build_checks(*, with_bindings: bool = False) -> list[Check]:
         # Each fork-indexed rule must compute the values in tests/execution/history/rules.tsv.
         # A pull request that changes a line names the source that requires it.
         Check("rule history", ("lake", "env", ".lake/build/bin/rule-history", "--check")),
+        # Each Lean name in backticks of the documents names a declaration, in the file given.
+        Check("document names", (*UV_SCRIPT, "scripts/check_doc_names.py")),
     ]
     if with_bindings:
         # These regressions build a Lean project with Lake, and import the test extra.

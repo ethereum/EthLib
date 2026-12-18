@@ -39,6 +39,7 @@ class RunBuildChecksTests(unittest.TestCase):
             "defaulting accessors",
             "specification theorems",
             "rule history",
+            "document names",
             "build pipeline regressions",
         ]
         self.assertEqual(names, expected)
