@@ -7177,7 +7177,7 @@ So a duty computed from a state of the previous fork is not covered.
 `constructSyncCommitteeContribution_spec` states the bits of a contribution.
 The bit of a seat is set when its key is the key of the validator of a message on the slot and the root.
 `fastAggregateVerify_getAggregateSignature` shows that honest signatures of attestations on one message aggregate to a signature that the fast aggregate verification accepts.
-That theorem assumes that those signatures do not aggregate to the point at infinity, the condition `Apart` of `Cryptography/Proofs/Bls/SignaturesCorrect.lean`.
+That theorem assumes that those signatures do not aggregate to the point at infinity, the condition `Apart` in `Cryptography/Proofs/Bls/SignaturesCorrect.lean`.
 The aggregate of the validator guide is none at that point, and a validator does not broadcast such an aggregate.
 `sum_ne_zero_of_apart` shows that the secret keys then do not sum to zero.
 The converse needs the hash of the message to differ from the point at infinity, which no theorem shows.
