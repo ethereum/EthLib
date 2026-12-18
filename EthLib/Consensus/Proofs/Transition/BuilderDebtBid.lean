@@ -101,7 +101,9 @@ private theorem parentPaymentPosition_lt (newer : state.latestBlockHeader.slot <
     · cases found
 
 /-- The invariant gives the form inside a block to a step that adds at most the reserve. -/
-private theorem BuilderDebtCovered.toSettled {gloas : .glamsterdam ≤ fork}
+private theorem BuilderDebtCovered.toSettled
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The invariant holds at `state`.
     (holds : BuilderDebtCovered state gloas)
     -- The latest block header is from a slot before that of `state`.
@@ -243,7 +245,9 @@ theorem builderFrame_processConsolidationRequest {electra : .pectra ≤ fork}
   · exact builderFrame_queueConsolidation queued
 
 /-- The deposit, withdrawal and consolidation requests of validators keep the builder fields. -/
-theorem builderFrame_validatorRequests {electra : .pectra ≤ fork}
+theorem builderFrame_validatorRequests
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     -- The three lists of requests, and the states `deposited` and `withdrawn` between them.
     {deposits : List DepositRequest} {withdrawals : List WithdrawalRequest}
     {consolidations : List ConsolidationRequest} {deposited withdrawn : BeaconState preset fork}
@@ -266,7 +270,9 @@ theorem builderFrame_validatorRequests {electra : .pectra ≤ fork}
       consolidationsOk
 
 /-- The builder deposit and exit requests, run in turn, keep the fields of the payments. -/
-theorem builderRequests_paymentFields {gloas : .glamsterdam ≤ fork}
+theorem builderRequests_paymentFields
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The lists `deposits` and `exits` of requests, and the state `deposited` between them.
     {deposits : List BuilderDepositRequest} {exits : List BuilderExitRequest}
     {deposited : BeaconState preset fork}
@@ -299,7 +305,9 @@ theorem builderRequests_paymentFields {gloas : .glamsterdam ≤ fork}
       exact before) kept exitsOk
 
 /-- A step that only changes the builders keeps the form, if each builder keeps its bounds. -/
-private theorem BuilderDebtSettled.of_builders {gloas : .glamsterdam ≤ fork}
+private theorem BuilderDebtSettled.of_builders
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The step keeps the slot.
     (slot : after.slot = state.slot)
     -- The step keeps the pending payments of builders.
@@ -511,7 +519,9 @@ theorem BuilderDebtSettled.processBlockHeader {gloas : .glamsterdam ≤ fork}
 /-! ## The bid -/
 
 /-- A bid with a value, recorded at the empty position of the parent, restores the invariant. -/
-private theorem BuilderDebtSettled.recordBid {gloas : .glamsterdam ≤ fork}
+private theorem BuilderDebtSettled.recordBid
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The bid, its `proposer`, its `builder`, the position `parent` and the position `place`.
     {bid : ExecutionPayloadBid preset fork} {proposer : ValidatorIndex} {builder : Builder}
     {parent : UInt64} {place : Fin (2 * preset.SLOTS_PER_EPOCH.toNat)}
@@ -538,8 +548,10 @@ private theorem BuilderDebtSettled.recordBid {gloas : .glamsterdam ≤ fork}
     -- The step records the payment of the bid at its position, and changes no other payment.
     (payments : after.builderPendingPayments gloas =
       (state.builderPendingPayments gloas).set place (bidPayment bid proposer))
-    -- The parent payment of `after` sits at the position of the bid.
-    (found : parentPaymentPosition after = some parent) (parentAt : parent.toNat = place.val) :
+    -- The parent payment of `after` is at the position `parent`.
+    (found : parentPaymentPosition after = some parent)
+    -- That position is the position of the bid.
+    (parentAt : parent.toNat = place.val) :
     -- The invariant holds at `after`.
     BuilderDebtCovered after gloas := by
   have empty := holds.laterEmpty place (Nat.le_of_eq placed.symm)

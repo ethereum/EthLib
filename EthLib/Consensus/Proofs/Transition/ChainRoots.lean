@@ -315,9 +315,12 @@ theorem ChainRoots.of_advanceSlotsAcross
 private theorem ChainRoots.of_advanceSlots
     -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
+    -- The claim holds for every count of slots, every chain and every pair of states.
     ∀ (count : Nat) {chain : Slot → Root → Prop} {state after : BeaconState preset fork},
-      -- The first state agrees with the chain, and the slots take it to `after`.
-      ChainRoots anchor chain state → advanceSlots config checks count state = .ok after →
+      -- The first state agrees with the chain.
+      ChainRoots anchor chain state →
+      -- The `count` slots take the first state to `after`.
+      advanceSlots config checks count state = .ok after →
       -- The last state agrees with the chain, widened at each slot from that of the first state.
       ChainRoots anchor (fun slot root => chain slot root ∨ (state.slot ≤ slot ∧
         -- There the chain gains the root of the header of the last state.
@@ -564,20 +567,26 @@ theorem ChainRoots.of_run
     · rintro slot root - read
       exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), read⟩
 
-/-- Ordered root links order the roots that a run records, the earlier slot first.
-
-Each root is recorded by a state of the run, at a slot from the first slot of the run on. -/
+/-- Ordered root links order the roots that a run records, the earlier slot first. -/
 theorem Run.le_of_records {β : Type*} [Preorder β] {block : Root → β}
     -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- A run leads from `first` to `last`.
     {first last : ForkedBeaconState preset} (run : Run config checks first last)
     -- The links of each state of the run must be in order for a map from roots.
     (links : ∀ forked ∈ run.states, ∀ link ∈ rootLinks forked.state, block link.1 ≤ block link.2)
-    {older newer : Slot} {olderRoot newerRoot : Root} (above : first.state.slot ≤ older)
-    (le : older ≤ newer) (olderRead : run.Records older olderRoot)
+    {older newer : Slot} {olderRoot newerRoot : Root}
+    -- The older slot is at or after the first slot of the run.
+    (above : first.state.slot ≤ older)
+    -- The older slot is at most the newer slot.
+    (le : older ≤ newer)
+    -- A state of the run records `olderRoot` at the older slot.
+    (olderRead : run.Records older olderRoot)
+    -- A state of the run records `newerRoot` at the newer slot.
     (newerRead : run.Records newer newerRoot) :
+    -- The older root is at most the newer root under the map.
     block olderRoot ≤ block newerRoot := by
   induction run generalizing older newer olderRoot newerRoot with
   | nil =>
@@ -784,16 +793,21 @@ theorem Run.block_slot_lt {fork₁ fork₂ : Fork}
 /-- Two block steps of a run start at one state with one signed block, or come in order. -/
 theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
-    -- A block step from `before` to `after`, with no upgrade due and its result validated.
+    -- These are the fork, the states, the engine and the signed block of a first block step.
     {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
-    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at `before`.
+    {due : upgradeDue config ⟨fork, before⟩ = false}
+    -- The block takes `before` to `after`, with its result validated.
     {ok : applySignedBlock config checks engine before signed true = .ok after}
     -- The run contains it.
     (contained : run.Contains (Step.block engine signed due ok))
-    -- A block step from `before'` to `after'`, with no upgrade due and its result validated.
+    -- These are the fork, the states, the engine and the signed block of a second block step.
     {fork' : Fork} {before' after' : BeaconState preset fork'}
     {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    -- No fork upgrade is due at `before'`.
     {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    -- The block takes `before'` to `after'`, with its result validated.
     {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
     -- The run contains it too.
     (contained' : run.Contains (Step.block engine' signed' due' ok')) :
@@ -821,16 +835,21 @@ theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
 /-- A run applies at most one block per slot. -/
 theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
-    -- A block step from `before` to `after`, with no upgrade due and its result validated.
+    -- These are the fork, the states, the engine and the signed block of a first block step.
     {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
-    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at `before`.
+    {due : upgradeDue config ⟨fork, before⟩ = false}
+    -- The block takes `before` to `after`, with its result validated.
     {ok : applySignedBlock config checks engine before signed true = .ok after}
     -- The run contains it.
     (contained : run.Contains (Step.block engine signed due ok))
-    -- A block step from `before'` to `after'`, with no upgrade due and its result validated.
+    -- These are the fork, the states, the engine and the signed block of a second block step.
     {fork' : Fork} {before' after' : BeaconState preset fork'}
     {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    -- No fork upgrade is due at `before'`.
     {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    -- The block takes `before'` to `after'`, with its result validated.
     {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
     -- The run contains it too.
     (contained' : run.Contains (Step.block engine' signed' due' ok'))

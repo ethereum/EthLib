@@ -494,15 +494,15 @@ theorem computeTimeAtSlot_of_saturation {genesisTime : UInt64} {slot : Slot}
 
 /-- The start time of a slot, in seconds, maps back to the slot. -/
 theorem computeSlotAtTime_computeTimeAtSlot {genesisTime time : UInt64} {slot : Slot}
-    -- A slot lasts a positive whole number of seconds.
-    --
-    -- A shorter slot can share its second with the next one.
-    --
-    -- For example, with slots of 500 milliseconds, slots 2 and 3 start in the same second.
-    (positive : 0 < config.SLOT_DURATION_MS) (whole : config.SLOT_DURATION_MS % 1000 = 0)
-    -- The time of genesis must also fit in milliseconds, since a time that does not fit saturates.
+    -- A slot lasts a positive number of milliseconds.
+    (positive : 0 < config.SLOT_DURATION_MS)
+    -- A slot lasts whole seconds; at 500 milliseconds, slots 2 and 3 would start in one second.
+    (whole : config.SLOT_DURATION_MS % 1000 = 0)
+    -- The time of genesis fits in milliseconds, since a time that does not fit saturates.
     (genesis : genesisTime ≤ UINT64_MAX / 1000)
+    -- The slot starts at `time`, in seconds.
     (start : computeTimeAtSlot config genesisTime slot = .ok time) :
+    -- The slot at `time` is `slot`.
     computeSlotAtTime config genesisTime time = .ok slot := by
   have genesisMs := toNat_secondsToMilliseconds genesis
   have max : UINT64_MAX.toNat = 2 ^ 64 - 1 := by decide
@@ -662,9 +662,11 @@ theorem gloas_deadlines_ordered {fork : Fork} {attestation payload payloadAttest
     -- The slot leaves more than half a millisecond after the last deadline, for rounding.
     (room : 5000 <
       (10000 - config.PAYLOAD_ATTESTATION_DUE_BPS.toNat) * config.SLOT_DURATION_MS.toNat)
-    -- The three deadlines, in milliseconds, are computed.
+    -- The attestation deadline, in milliseconds, is computed.
     (attestationOk : getAttestationDueMs config fork = .ok attestation)
+    -- The payload deadline, in milliseconds, is computed.
     (payloadOk : getPayloadDueMs config = .ok payload)
+    -- The payload attestation deadline, in milliseconds, is computed.
     (payloadAttestationOk : getPayloadAttestationDueMs config = .ok payloadAttestation) :
     -- The attestation falls due no later than the payload.
     attestation ≤ payload ∧
@@ -689,9 +691,12 @@ theorem getSlotComponentDurationMs_ok_of_le {small large : UInt64} (le : small �
   rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) fits')]
 
 /-- On mainnet and on the minimal configuration, from Gloas, three messages fall due in order. -/
-theorem gloas_deadlines_ordered_of_named {fork : Fork} (gloas : fork ≥ .glamsterdam)
+theorem gloas_deadlines_ordered_of_named {fork : Fork}
+    -- The fork is Gloas or later.
+    (gloas : fork ≥ .glamsterdam)
     -- The configuration is mainnet or minimal.
     (named : config = .mainnet ∨ config = .minimal) :
+    -- There are three deadlines, in milliseconds.
     ∃ attestation payload payloadAttestation,
       -- The attestation deadline is computed.
       getAttestationDueMs config fork = .ok attestation ∧

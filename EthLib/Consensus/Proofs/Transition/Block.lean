@@ -247,7 +247,9 @@ theorem sameSizes_processRandao {config : Config} {checks : SignatureChecks}
 /-! ## Votes on the deposit contract -/
 
 /-- The vote step appends the vote, adopts it on a majority, and changes nothing else. -/
-theorem processEth1Data_eq {before : fork < .hegota} {state after : BeaconState preset fork}
+theorem processEth1Data_eq
+    -- The fork is before Heze.
+    {before : fork < .hegota} {state after : BeaconState preset fork}
     {body : BeaconBlockBody preset fork}
     -- The vote step takes `state` to `after`.
     (computed : processEth1Data before state body = .ok after) :
@@ -350,7 +352,9 @@ theorem processEth1Data_count_vote {before : fork < .hegota}
   exact Array.count_push_self
 
 /-- A vote gains its majority exactly when its earlier count is half the slots, rounded down. -/
-theorem processEth1Data_crosses_majority_iff {before : fork < .hegota}
+theorem processEth1Data_crosses_majority_iff
+    -- The fork is before Heze.
+    {before : fork < .hegota}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     -- The vote step takes `state` to `after`.
     (computed : processEth1Data before state body = .ok after) :
@@ -367,7 +371,9 @@ theorem processEth1Data_crosses_majority_iff {before : fork < .hegota}
   omega
 
 /-- Adopted data that holds more than half the period's slots stays adopted after a vote. -/
-theorem processEth1Data_preserves_majority {before : fork < .hegota} {data : Eth1Data}
+theorem processEth1Data_preserves_majority
+    -- The fork is before Heze.
+    {before : fork < .hegota} {data : Eth1Data}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     -- The vote step takes `state` to `after`.
     (computed : processEth1Data before state body = .ok after)
@@ -797,6 +803,7 @@ theorem slashIfSlashable_ok {config : Config} {step after : BeaconState preset f
 
 /-- The steps of an attester slashing over some indices keep the sizes and every set flag. -/
 theorem foldlM_slashIfSlashable {config : Config} (indices : List ValidatorIndex) :
+    -- The statement holds for each starting and final pair of a state and a flag.
     ∀ {step after : BeaconState preset fork × Bool},
       -- The steps over the indices take `step` to `after`.
       indices.foldlM (slashIfSlashable config) step = .ok after →
@@ -842,8 +849,11 @@ theorem foldlM_slashIfSlashable {config : Config} (indices : List ValidatorIndex
 
 /-- A reflexive and transitive relation holds across the steps of an attester slashing. -/
 theorem foldlM_slashIfSlashable_rel {config : Config}
-    -- The relation `R` is reflexive and transitive.
-    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ state, R state state)
+    -- The binder `R` is a relation between two states.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation `R` is reflexive.
+    (refl : ∀ state, R state state)
+    -- The relation `R` is transitive.
     (trans : ∀ {first second third}, R first second → R second third → R first third)
     -- Each slashing of a validator slashable in the current epoch keeps the relation.
     (slash : ∀ {state next : BeaconState preset fork} {index : ValidatorIndex}

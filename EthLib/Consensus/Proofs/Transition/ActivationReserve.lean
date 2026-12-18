@@ -23,12 +23,15 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- Assignment charges and remaining unassigned resources share one deposit-capacity ledger. -/
 theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeaconState preset}
-    -- A run from a genesis state `g` reaches `x`, and a run continues it to `u`.
+    -- A run from `g` reaches `x`.
     (shared : Run config checks g x)
+    -- The state `g` is built from deposits at genesis.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run continues from `x` to `u`.
     (head : Run config checks x u)
-    -- The caps of the preset are in order, and each is a whole number of increments.
+    -- The caps of the preset and the least balance to activate are in order.
     (caps : CapOrder preset)
+    -- The two caps and the least balance to activate are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The state `x` is from Electra on, and `cap` is a capacity per epoch.
     (electra : .pectra ≤ x.fork) (cap : Nat)
@@ -136,10 +139,13 @@ theorem Run.unassigned_assignment_resources_of_pending_law {g x u : ForkedBeacon
 
 /-- Before Electra, each scheduled key retains at least one activation reserve. -/
 theorem Run.scheduled_activation_reserve {g x : ForkedBeaconState preset}
-    -- A run from a genesis state `g` reaches `x`.
-    (run : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    -- The caps of the preset are in order, and each is a whole number of increments.
+    -- A run from `g` reaches `x`.
+    (run : Run config checks g x)
+    -- The state `g` is built from deposits at genesis.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The caps of the preset and the least balance to activate are in order.
     (caps : CapOrder preset)
+    -- The two caps and the least balance to activate are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The state `x` is before Electra.
     (early : x.fork < .pectra)

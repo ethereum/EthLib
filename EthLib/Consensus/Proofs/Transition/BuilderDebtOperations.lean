@@ -420,7 +420,9 @@ private theorem builderFrame_setEpochParticipation {current : Bool}
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- From Gloas, an attestation keeps the builder fields, then weighs a payment. -/
-private theorem processAttestation_eq_recordPaymentWeight {gloas : .glamsterdam ≤ fork}
+private theorem processAttestation_eq_recordPaymentWeight
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {parentSlot : Slot} {attestation : Attestation preset fork}
     -- The attestation takes `state` to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
@@ -492,7 +494,9 @@ private theorem BuilderDebtCovered.slashIfSlashable {gloas : .glamsterdam ≤ fo
   exact run.result_of slashedAny holds fun _ _ slashed => holds.slashValidator slashed
 
 /-- From Gloas, a relation that each step of the operations keeps holds across them. -/
-theorem processOperations_of_steps {gloas : .glamsterdam ≤ fork}
+theorem processOperations_of_steps
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     -- A relation between two states.
     (keeps : BeaconState preset fork → BeaconState preset fork → Prop)

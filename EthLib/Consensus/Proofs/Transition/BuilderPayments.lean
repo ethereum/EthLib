@@ -45,6 +45,7 @@ theorem getElem_shiftPayments_late (payments : BuilderPendingPayments preset) {p
 
 /-- The step appends the released withdrawals to the queue and moves the payments by one epoch. -/
 theorem processBuilderPendingPayments_spec {state after : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     -- The step on the pending payments takes `state` to `after`.
     (computed : processBuilderPendingPayments state gloas = .ok after) :
@@ -64,6 +65,7 @@ theorem processBuilderPendingPayments_spec {state after : BeaconState preset for
 
 /-- With a quorum, the step appends the released withdrawals and moves the payments by one epoch. -/
 theorem processBuilderPendingPayments_eq_ok_of_quorum {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {quorum : Gwei}
     -- The quorum of `state` is `quorum`.
     (computed : getBuilderPaymentQuorumThreshold state = .ok quorum) :
@@ -169,7 +171,9 @@ theorem shiftPayments_eq_self_of_empty {payments : BuilderPendingPayments preset
 
 /-- At the next step, the queue gains the payments of the old second epoch that reach the quorum. -/
 theorem builderPendingWithdrawals_of_processBuilderPendingPayments_twice
-    {state after mid next : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {state after mid next : BeaconState preset fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The first step on the pending payments takes `state` to `after`.
     (first : processBuilderPendingPayments state gloas = .ok after)
     -- The payments of `mid` are those of `after`, as in an epoch with no block.

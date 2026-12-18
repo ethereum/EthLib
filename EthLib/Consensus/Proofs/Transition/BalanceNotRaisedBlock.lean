@@ -912,8 +912,10 @@ private theorem kept_processOperations {body : BeaconBlockBody preset fork} {par
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The operations take `state` to `after`.
     (computed : processOperations config checks state body parentSlot = .ok after)
-    -- The proposer is read, and is not at `index`.
-    (read : getBeaconProposerIndex state = .ok proposer) (other : proposer.toNat ≠ index)
+    -- The proposer of `state` is `proposer`.
+    (read : getBeaconProposerIndex state = .ok proposer)
+    -- The proposer is not at `index`.
+    (other : proposer.toNat ≠ index)
     -- The validator at `index` is `validator`.
     (found : state.validators.data[index]? = some validator)
     -- Before Heze, no deposit of the block carries the key of the validator.
@@ -1239,13 +1241,17 @@ theorem signers_elsewhere_of_unseated {n : Nat}
   exact (List.of_mem_zip onCommittee).1
 
 /-- The sync aggregate raises no balance other than the proposer's, whose key never signs. -/
-private theorem down_processSyncAggregate {altair : .altair ≤ fork}
+private theorem down_processSyncAggregate
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset} {proposer : ValidatorIndex} {index : Nat}
     {validator : Validator}
     -- The sync aggregate takes `state` to `after`.
     (computed : processSyncAggregate config checks state altair aggregate = .ok after)
-    -- The proposer is read, and is not at `index`.
-    (read : getBeaconProposerIndex state = .ok proposer) (other : proposer.toNat ≠ index)
+    -- The proposer of `state` is `proposer`.
+    (read : getBeaconProposerIndex state = .ok proposer)
+    -- The proposer is not at `index`.
+    (other : proposer.toNat ≠ index)
     -- The validator at `index` is `validator`.
     (found : state.validators.data[index]? = some validator)
     -- No member with a set bit has the key of the validator.
@@ -1373,49 +1379,30 @@ private theorem down_processBlock
     down_processBlock_parts apart computed found notProposer unsigned undeposited
   exact paid.trans (kept.trans synced)
 
-/-- A block raises no balance of a validator that it does not credit.
-
-This holds when the block succeeds, at every fork.
-
-The conditions are these:
-
-- The validator has a balance, and it is not the proposer of the block.
-- From Altair, no member that signs the sync aggregate has its key.
-- No deposit of the block carries its key.
-
-A block has no deposits from Heze.
-
-The mixes must span more than the seed lookahead plus two epochs. -/
+/-- At every fork, a block raises no balance of a validator that it does not credit. -/
 theorem balanceNotRaised_processBlock
-    -- The proposer is read at several steps of the block, and each read gives the same validator.
-    --
-    -- That holds when the mixes span more than the seed lookahead plus two epochs.
-    --
-    -- The mixes span that much on mainnet and on the minimal preset.
+    -- As on mainnet and minimal, mixes span over lookahead + 2 epochs, so proposer reads agree.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {block : BeaconBlock preset fork}
+    -- The block succeeds and takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) {index : Nat}
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
     -- The validator has a balance.
     (held : index < state.balances.data.size)
-    -- The proposer earns the rewards of the attestations, the slashings and the sync aggregate.
-    --
-    -- So the validator is not the proposer of the block.
+    -- The validator is not the proposer, who earns the attestation, slashing and sync rewards.
     (notProposer : block.proposerIndex.toNat ≠ index)
-    -- From Altair, each member of the sync committee that signs earns a reward.
-    --
-    -- So no member that signs the sync aggregate has its key.
+    -- From Altair, no member that signs the sync aggregate has the key of the validator.
     (unsigned : ∀ altair : .altair ≤ fork,
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
+        -- A member with its bit set, which earns a reward, does not hold the key of the validator.
         member.2 = true → member.1 ≠ validator.pubkey)
-    -- Before Electra a deposit adds its amount to the validator with its key at once.
-    --
-    -- So no deposit of the block carries its key.
-    --
-    -- There are none from Heze.
+    -- Before Heze, no deposit of the block carries the key of the validator.
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
+      -- Its key differs, since before Electra such a deposit would credit the validator at once.
       deposit.data.pubkey ≠ validator.pubkey) :
+    -- The balance at `index` does not rise in the block.
     BalanceNotRaised index state after :=
   -- Every other step of a block lowers a balance or keeps it, at every fork.
   (down_processBlock apart computed found notProposer unsigned undeposited).balanceNotRaised held

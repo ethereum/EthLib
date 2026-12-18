@@ -175,8 +175,9 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_ne_of_assigned
 
 /-- A departure charge of a run splits the run at the step that assigns its exit. -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_site {x y : ForkedBeaconState preset}
-    -- A run from `x` to `y`, and a departure charge of it.
+    -- A run leads from `x` to `y`, and `charge` is a departure charge.
     (tail : Run config checks x y) (charge : DepartureCharge)
+    -- The charge is one of the departure charges of the run.
     (member : charge ∈ tail.departureCharges) :
     -- The run is a run `pre` to `a`, a step from `a` to `b`, then a run `post` to `y`.
     ∃ a b, ∃ pre : Run config checks x a, ∃ step : Step config checks a b,
@@ -271,16 +272,21 @@ private theorem _root_.EthLib.Consensus.Run.departure_origin
     have := pre.registryLifecycle.size_le
     omega) v found assigned
 
-/-- The baseline lookup either selects this exit's charge or falls back to an inherited exit.
-
-The validator must be present at the start of the run. -/
+/-- The baseline lookup either selects this exit's charge or falls back to an inherited exit. -/
 theorem _root_.EthLib.Consensus.Run.departure_baseline
+    -- A run leads from `x` to `y`.
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    -- The position `i` is inside the registry of `x`, the start of the run.
     (i : Nat) (inside : i < x.state.validators.data.size) (v : Validator)
+    -- The validator at position `i` in `y` is `v`.
     (found : y.state.validators.data[i]? = some v)
+    -- The exit epoch of `v` is assigned.
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The result depends on the first departure charge of the run at position `i`.
     match tail.departureCharges.find? (fun c => c.index == i) with
+    -- With such a charge, it is at position `i` and at the exit epoch of `v`.
     | some charge => charge.index = i ∧ charge.epoch = v.exitEpoch.toNat
+    -- Without one, `x` holds a validator at position `i` with the exit epoch of `v`.
     | none => ∃ old, x.state.validators.data[i]? = some old ∧ old.exitEpoch = v.exitEpoch := by
   cases selected : tail.departureCharges.find? (fun c => c.index == i) with
   | some charge =>

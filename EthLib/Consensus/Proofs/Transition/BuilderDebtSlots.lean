@@ -153,19 +153,30 @@ theorem builderFrame_processSlot (computed : processSlot state = .ok after) :
   exact ⟨rfl, header, rfl, rfl, rfl, rfl⟩
 
 /-- From Gloas, one slot caches its roots, then may run the epoch step of the payments. -/
-theorem advanceSlot_builderSplit {gloas : .glamsterdam ≤ fork}
+theorem advanceSlot_builderSplit
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The slot takes `state` to `after`.
     (computed : advanceSlot config checks state = .ok after) :
-    ∃ next cached, next.toNat = state.slot.toNat + 1 ∧ processSlot state = .ok cached ∧
+    -- Some next slot `next` and state `cached` describe the step.
+    ∃ next cached,
+      -- The next slot is one past the slot of `state`.
+      next.toNat = state.slot.toNat + 1 ∧
+      -- Caching the roots takes `state` to `cached`.
+      processSlot state = .ok cached ∧
       -- The caching keeps the builder fields, the slot and the slot of the latest block header.
       BuilderFrame state cached ∧
       -- Inside an epoch, the state after is the cached state at the next slot.
       ((next % preset.SLOTS_PER_EPOCH ≠ 0 ∧ after = { cached with slot := next }) ∨
         -- At the last slot of an epoch, the epoch step of the payments runs between two frames.
-        --
-        -- It starts from the state that the epoch transition reaches before its payments step.
         (next % preset.SLOTS_PER_EPOCH = 0 ∧ ∃ pending paid,
-          epochBeforePayments config checks cached = .ok pending ∧ BuilderFrame cached pending ∧
+          -- The epoch transition reaches `pending` from `cached` before its payments step.
+          epochBeforePayments config checks cached = .ok pending ∧
+          -- Those first epoch steps keep the builder fields and the two slots.
+          BuilderFrame cached pending ∧
+          -- The payments step takes `pending` to `paid`.
           processBuilderPendingPayments pending gloas = .ok paid ∧
+          -- The rest of the step, from `paid` at the next slot, keeps the same fields.
           BuilderFrame { paid with slot := next } after)) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   refine ⟨run.next, run.cached, run.next_toNat, run.cachedOk,

@@ -610,6 +610,7 @@ private theorem still_processParentExecutionPayload {gloas : .glamsterdam ≤ fo
 
 /-- The execution part of a block keeps the capped balance of a validator not yet withdrawable. -/
 private theorem capped_processBlockExecution {body : BeaconBlockBody preset fork}
+    -- The fork is Bellatrix or later.
     {bellatrix : .bellatrix ≤ fork}
     -- The execution part of the block takes `state` to `after`.
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after)
@@ -733,7 +734,9 @@ private theorem syncRewards_ge {reward proposerReward index : Nat} {chosen : Val
     (proposerReward := proposerReward) (index := index) (chosen := chosen) members balance).2
 
 /-- The sync aggregate keeps a balance from falling. -/
-private theorem rise_processSyncAggregate {altair : .altair ≤ fork}
+private theorem rise_processSyncAggregate
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset}
     -- The sync aggregate takes `state` to `after`.
     (computed : processSyncAggregate config checks state altair aggregate = .ok after)
@@ -759,60 +762,45 @@ private theorem rise_processSyncAggregate {altair : .altair ≤ fork}
   · obtain ⟨_, rfl⟩ := processSyncAggregate_eq computed
     exact ⟨old, atOld, rfl, rfl⟩
 
-/-- A successful block keeps the capped balance of a validator that does not act against it.
-
-That holds at every fork.
-
-The cap is the largest effective balance of the validator before the block.
-
-The conditions are these:
-
-- No proposer or attester slashing of the block names the validator.
-- From Altair, each member of the sync committee with its key has its bit set.
-- From Electra, no withdrawal or consolidation request that the block applies comes from its key.
-- The validator may not yet withdraw in the epoch of the state.
-- From Electra, no queued partial withdrawal names it.
-
-After the block it keeps its key, its effective balance and its largest effective balance. -/
+/-- A successful block keeps the capped balance of a validator that does not act against it. -/
 theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
-    (computed : processBlock config checks engine state block = .ok after) {index : Nat}
-    {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- The block, at any fork, takes `state` to `after`.
+    (computed : processBlock config checks engine state block = .ok after)
+    -- The validator at `index` is `validator`.
+    {index : Nat} {validator : Validator} (found : state.validators.data[index]? = some validator)
     -- A proposer slashing charges the validator it slashes, so none names it.
     (unproposed : ∀ slashing ∈ block.body.proposerSlashings.data,
       slashing.signedHeader1.message.proposerIndex.toNat ≠ index)
     -- An attester slashing charges the validators it slashes, so none names it.
     (unattested : ∀ slashing ∈ block.body.attesterSlashings.data,
       ∀ slashed ∈ slashingIndices slashing, slashed.toNat ≠ index)
-    -- From Altair the sync aggregate charges each member of the committee whose bit is not set.
-    --
-    -- So each member of the sync committee with its key has its bit set.
+    -- From Altair, each committee member with its key has its bit set, as an unset bit is charged.
     (signed : ∀ altair : .altair ≤ fork,
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.1 = validator.pubkey → member.2 = true)
-    -- From Electra a withdrawal request queues a partial withdrawal.
-    --
-    -- From Electra a compounding switch request moves the balance above the activation balance.
-    --
-    -- So no withdrawal or consolidation request of the block comes from its key, until Gloas.
+    -- From Electra and before Gloas, no withdrawal or consolidation request comes from its key.
     (unrequested : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
+      -- No such request comes from its key, as each would queue a withdrawal or move the excess.
       (block.body.executionRequests electra).NoneFrom validator.pubkey)
     -- From Gloas the block applies the requests of the parent payload, and none comes from its key.
     (unrequestedParent : ∀ gloas : .glamsterdam ≤ fork,
       (block.body.parentExecutionRequests gloas).NoneFrom validator.pubkey)
-    -- From Capella a withdrawal lowers the balance that it names.
-    --
-    -- The sweep keeps the capped balance, unless the validator may withdraw all of it.
-    --
-    -- So the validator may not yet withdraw in the epoch of the state.
+    -- The validator is not yet withdrawable, so from Capella the sweep keeps its capped balance.
     (unwithdrawable : getCurrentEpoch state < validator.withdrawableEpoch)
     -- A queued partial withdrawal can take more, so from Electra none names the validator.
     (unqueued : ∀ electra : .pectra ≤ fork,
       ∀ pending ∈ (state.pendingPartialWithdrawals electra).data,
         pending.validatorIndex.toNat ≠ index) :
+    -- The lesser of its balance and its largest effective balance before the block does not fall.
     CappedNotLowered index (maxEffectiveBalanceAtFork preset fork validator) state after ∧
-      ∃ now, after.validators.data[index]? = some now ∧ now.pubkey = validator.pubkey ∧
+      -- After the block, the validator at `index` is `now`.
+      ∃ now, after.validators.data[index]? = some now ∧
+        -- It keeps its key.
+        now.pubkey = validator.pubkey ∧
+        -- It keeps its effective balance.
         now.effectiveBalance = validator.effectiveBalance ∧
+        -- It keeps its largest effective balance.
         maxEffectiveBalanceAtFork preset fork now =
           maxEffectiveBalanceAtFork preset fork validator := by
   obtain ⟨run, processed⟩ := processBlock_ok computed
@@ -991,8 +979,9 @@ theorem VoterStep.of_plain {block : BeaconBlock preset fork}
 theorem voterSteps_kept {index : Nat} {key : Cryptography.Bls.BLSPubkey}
     -- Zero or more steps of the validator at `index` with `key` take `state` to `after`.
     (steps : Relation.ReflTransGen (VoterStep config checks index key) state after)
-    -- The validator at `index` before the steps is `validator`, with the given key.
+    -- The validator at `index` before the steps is `validator`.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- Its key is `key`.
     (keyed : validator.pubkey = key) :
     -- After them the validator `now` keeps its position and its key.
     ∃ now, after.validators.data[index]? = some now ∧ now.pubkey = key ∧

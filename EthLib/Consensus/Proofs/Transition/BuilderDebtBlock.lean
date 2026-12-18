@@ -142,18 +142,27 @@ theorem builderFrame_processSyncAggregate {altair : .altair ≤ fork}
       (builderFrame_increaseBalance step.paidOk)
 
 /-- From Gloas, a block runs its parent, header, withdrawal and bid steps, then the rest. -/
-theorem processBlock_gloas_steps (gloas : .glamsterdam ≤ fork)
+theorem processBlock_gloas_steps
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    -- Some states between the steps, and a payload for the withdrawals, describe the block.
     ∃ parented headed withdrawn bidded voted operated, ∃ payload,
+      -- The parent payload takes `state` to `parented`.
       Consensus.processParentExecutionPayload config checks state gloas block.body =
         .ok parented ∧
+      -- The header takes `parented` to `headed`.
       processBlockHeader parented block = .ok headed ∧
+      -- The withdrawals take `headed` to `withdrawn`.
       processWithdrawals headed (Nat.le_trans (by decide) gloas) payload = .ok withdrawn ∧
+      -- The bid of the block takes `withdrawn` to `bidded`.
       processExecutionPayloadBid config checks withdrawn gloas
         (block.body.signedExecutionPayloadBid gloas) = .ok bidded ∧
       -- The steps between the bid and the operations keep the builder fields and the two slots.
       BuilderFrame bidded voted ∧
+      -- The operations take `voted` to `operated`, with the slot of the parent block.
       processOperations config checks voted block.body state.latestBlockHeader.slot =
         .ok operated ∧
       -- So do the steps after the operations.
@@ -252,7 +261,9 @@ theorem latestBlockHeader_slot_lt_of_processBlockHeader {gloas : .glamsterdam �
   exact newer
 
 /-- From Gloas, after the parent payload and the header, the builder debt is settled. -/
-theorem BuilderDebtCovered.headed {gloas : .glamsterdam ≤ fork}
+theorem BuilderDebtCovered.headed
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The block, the state `parented` after its parent payload and `headed` after its header.
     {block : BeaconBlock preset fork} {parented headed : BeaconState preset fork}
     -- The invariant holds at `state`.
@@ -283,8 +294,10 @@ theorem BuilderDebtCovered.headed {gloas : .glamsterdam ≤ fork}
 theorem BuilderDebtCovered.processBlock
     -- The payment quorum of the preset is positive.
     (positive : preset.PaymentQuorumPositive)
-    -- An epoch has at least two slots, and the fork is Gloas or later.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The block is `block`, and each builder's debt is covered at `state`.
     {block : BeaconBlock preset fork} (holds : BuilderDebtCovered state gloas)
     -- The registry of validators of `after` holds at most 2^40 entries.
@@ -320,31 +333,38 @@ theorem BuilderDebtCovered.processBlock
   -- The sync aggregate keeps it too.
   exact operatedHolds.of_frame syncedFrame
 
-/-- From Gloas, after a full parent, a block's withdrawals lower each builder's balance.
-
-They lower it by what they take.
-
-They run on the state after the parent payload and the header of the block.
-
-Each registry must hold at most 2^40 entries after the block. -/
-theorem BuilderDebtCovered.processBlock_builderBalance {gloas : .glamsterdam ≤ fork}
-    {block : BeaconBlock preset fork} (holds : BuilderDebtCovered state gloas)
+/-- From Gloas, after a full parent, a block's withdrawals lower each builder's balance. -/
+theorem BuilderDebtCovered.processBlock_builderBalance
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {block : BeaconBlock preset fork}
+    -- The invariant holds at `state`.
+    (holds : BuilderDebtCovered state gloas)
+    -- The registry of validators holds at most 2^40 entries after the block.
     (validatorsFit : after.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders holds at most 2^40 entries after the block.
     (buildersFit : (after.builders gloas).data.size ≤ 2 ^ 40)
+    -- The block takes `state` to `after`.
     (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    -- The withdrawals run on the state after the parent payload and the header of the block.
     ∃ paid headed,
+      -- The parent payload takes `state` to `paid`.
       Consensus.processParentExecutionPayload config checks state gloas block.body = .ok paid ∧
+      -- The header takes `paid` to `headed`.
       processBlockHeader paid block = .ok headed ∧
+      -- From Capella, it holds for each payload, state `withdrawn` and expected withdrawals.
       ∀ (capella : .shapella ≤ fork)
         (payload : Until .glamsterdam fork (ExecutionPayload preset fork))
         (withdrawn : BeaconState preset fork) (expected : ExpectedWithdrawals),
+        -- The parent block of `headed` has its payload.
         isParentBlockFull headed gloas = true →
+        -- The withdrawals that `headed` expects are `expected`.
         getExpectedWithdrawals headed capella = .ok expected →
+        -- The withdrawals take `headed` to `withdrawn`.
         Consensus.processWithdrawals headed capella payload = .ok withdrawn →
+        -- It holds for each builder of the registry of `headed`.
         ∀ index : BuilderIndex, index.toNat < (headed.builders gloas).data.size →
-          -- No builder withdrawal falls short.
-          --
-          -- This holds in a block from a covered state after a full parent.
+          -- The withdrawals lower its balance by what they take, so none falls short.
           builderBalance withdrawn gloas index +
               withdrawnFrom expected.withdrawals (convertBuilderIndexToValidatorIndex index) =
             builderBalance headed gloas index := by
@@ -373,7 +393,9 @@ theorem BuilderDebtCovered.stateTransition
     -- The preset has a positive payment quorum.
     (positive : preset.PaymentQuorumPositive)
     -- The preset has at least two slots in an epoch.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     -- The invariant holds at `state`.
     (holds : BuilderDebtCovered state gloas)
@@ -434,13 +456,18 @@ theorem BuilderDebtCovered.stateTransitions
     -- The preset has a positive payment quorum.
     (positive : preset.PaymentQuorumPositive)
     -- The preset has at least two slots in an epoch.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {validateResult : Bool} :
+    -- The statement holds for each list of blocks and the states before and after the chain.
     ∀ {blocks : List (SignedBeaconBlock preset fork)} {state after : BeaconState preset fork},
       -- The invariant holds at `state`.
       BuilderDebtCovered state gloas →
-      -- Each registry holds at most 2^40 entries at the end of the chain.
-      after.validators.data.size ≤ 2 ^ 40 → (after.builders gloas).data.size ≤ 2 ^ 40 →
+      -- The registry of validators holds at most 2^40 entries at the end of the chain.
+      after.validators.data.size ≤ 2 ^ 40 →
+      -- The registry of builders holds at most 2^40 entries at the end of the chain.
+      (after.builders gloas).data.size ≤ 2 ^ 40 →
       -- The blocks, each with the slots before it, take `state` to `after`.
       blocks.foldlM (fun state signed =>
         Consensus.stateTransition config checks engine state signed validateResult) state =
@@ -478,8 +505,9 @@ private theorem upgradeNext_fromGloas
     (toHeze : ∀ {pre : BeaconState preset .glamsterdam} {post : BeaconState preset .hegota},
       property _ pre (by decide) → upgradeToHeze config pre = .ok post →
         property _ post (by decide))
-    -- A state `pre` of any fork, and a state `post` of a later fork.
+    -- The state `pre` is of any fork.
     {pre : ForkedBeaconState preset}
+    -- The state `post` is of a later fork than `pre`.
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     -- The property holds at `pre` if its fork is Gloas or later.
     (holds : ∀ gloas : .glamsterdam ≤ pre.fork, property _ pre.state gloas)
