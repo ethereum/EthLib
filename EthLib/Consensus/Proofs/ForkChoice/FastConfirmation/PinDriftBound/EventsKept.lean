@@ -292,27 +292,34 @@ theorem Step.deposit_input {u w : ForkedBeaconState preset}
       · rw [List.mem_singleton.mp last] at source
         cases source
 
-/-- Each deposit event in a slot replay keeps lifecycle and withdrawability from the run's start.
-
-Its input epoch is strictly before the run's end epoch.
-
-The run starts at a state with the state invariant, at or after Electra. -/
-theorem Run.events_kept {x y : ForkedBeaconState preset} (holds : Invariant x.state)
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+/-- Each deposit event in a slot replay keeps lifecycle and withdrawability from the run's start. -/
+theorem Run.events_kept {x y : ForkedBeaconState preset}
+    -- The run starts at a state with the state invariant.
+    (holds : Invariant x.state)
+    -- A run goes from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The run starts at or after Electra.
+    (electra : .pectra ≤ x.fork)
+    -- A slot step goes from `u` to `w`.
     {u w : ForkedBeaconState preset} (ok : advanceSlotAcross config checks u = .ok w)
+    -- That slot step is a step of the run.
     (contained : tail.Contains (Step.slot ok))
     {events : List (BalanceEvent preset)}
+    -- The replay of the slot step records the balance events `events`.
     (replayed : (Step.slot ok : Step config checks u w).balanceEvents = .ok events) :
+    -- Take each deposit event of `events`.
     ∀ e ∈ events, e.source = .deposits →
+      -- The event's start keeps each validator of the run's start, with its set epochs.
       RegistryLifecycle x.state e.before.state ∧
+      -- A set exit's withdrawable epoch at the run's start never falls, and moves only if slashed.
       WithdrawableKept x.state e.before.state ∧
+      -- The epoch at the event's start is before the epoch at the run's end.
       getCurrentEpoch e.before.state < getCurrentEpoch y.state ∧
       -- The registry at the event's start has the same size as the one at the slot step's start.
       e.before.state.validators.data.size = u.state.validators.data.size ∧
       -- A slashed key at the slot step's start is slashed at the event's start.
-      --
-      -- The epochs of the two states agree.
       SlashedPersistence u.state e.before.state ∧
+      -- The event starts in the epoch of the slot step's start.
       getCurrentEpoch e.before.state = getCurrentEpoch u.state := by
   intro e member source
   obtain ⟨pre, post, rfl⟩ := Run.contains_split tail (Step.slot ok) contained
