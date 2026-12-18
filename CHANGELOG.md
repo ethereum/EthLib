@@ -5206,6 +5206,7 @@ Not yet released.
   - `SlashValidatorRun.last` and `lastOk` → `whistleblowerPaid` and `whistleblowerPaidOk` (`Consensus/Proofs/Mutators.lean`): the state after the whistleblower is paid.
     `SlashValidatorRun.result_eq_last_of_lt_gloas` becomes `SlashValidatorRun.result_eq_whistleblowerPaid_of_lt_gloas`.
   - The argument `start` of `lookaheadState` (`Consensus/ForkChoice/Handlers.lean`) becomes `firstSlot`, the first slot of the lookahead, for a caller that passes it by name.
+
 - In Lean, two functions of the execution node of the Engine API get names that say what they give ([#6705](https://github.com/ethereum/EthLib/pull/6705)).
   Their definitions and the statements of their lemmas are unchanged, and no Python name changes.
   - `Engine.Node.view` → `Engine.Node.chainView` (`Engine/Node/View.lean`): the JSON-RPC chain view of the node.
