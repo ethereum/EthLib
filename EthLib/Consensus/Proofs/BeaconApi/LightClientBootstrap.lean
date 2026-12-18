@@ -526,7 +526,9 @@ private theorem serialize_syncCommittee_ne_ok (large : 89478485 ≤ preset.SYNC_
 
 /-- With a sync committee of 89478485 keys or more, every bootstrap gets code 500 in SSZ.
 
-Its keys and aggregate key then take `2^32` bytes or more, which no SSZ offset can reach.
+Its keys and aggregate key then take `2^32` bytes or more, wider than an SSZ container can be.
+
+The bound is not tight: the header and the branch make a slightly smaller committee fail too.
 
 So the preset hypothesis of the SSZ bootstrap equivalence above cannot be dropped. -/
 theorem apiSszOr500_bootstrap_of_large [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]

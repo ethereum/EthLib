@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, under a preset whose sync committee holds 89478485 keys or more, the SSZ answer of every light client bootstrap is the error with code 500 ([#6776](https://github.com/ethereum/EthLib/pull/6776), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+- In Lean, under a preset with a nonempty logs bloom whose sync committee holds 89478485 keys or more, the SSZ answer of every light client bootstrap is the error with code 500 ([#6776](https://github.com/ethereum/EthLib/pull/6776), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `apiSszOr500_bootstrap_of_large` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states it.
   The committee then takes `2^32` bytes or more, and SSZ refuses such a part.
   The committee then holds 89478485 keys or more, and SSZ refuses a part of `2^32` bytes.
