@@ -143,6 +143,14 @@ def ReqRespError.code : ReqRespError → UInt32
   | .trailingBytes _ => 10
   | .unexpectedRequestBytes _ => 11
 
+/-- The least and the largest length of a payload, before the payload cap applies. -/
+structure LengthBounds where
+  /-- The least length, in bytes. -/
+  minLength : UInt64
+  /-- The largest length, in bytes. -/
+  maxLength : UInt64
+deriving DecidableEq, Repr
+
 /-- A payload's declared length, the bound on its compressed bytes, and the bytes after its header.
 
 The declared length is within the payload cap and the encoding bounds of the SSZ type. -/

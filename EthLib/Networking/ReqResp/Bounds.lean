@@ -28,8 +28,9 @@ A type without a largest size takes the payload cap as its largest length.
 The smallest is held to one byte past the cap and the largest to the cap.
 
 Both fit in 64 bits when the cap is below `2^64 - 1`. -/
-def payloadBounds (maxPayloadSize : UInt64) (shape : Desc) : UInt64 × UInt64 :=
+def payloadBounds (maxPayloadSize : UInt64) (shape : Desc) : LengthBounds :=
   let cap := maxPayloadSize.toNat
-  (UInt64.ofNat (min shape.minSize (cap + 1)), UInt64.ofNat (min (shape.maxSize.getD cap) cap))
+  { minLength := UInt64.ofNat (min shape.minSize (cap + 1))
+    maxLength := UInt64.ofNat (min (shape.maxSize.getD cap) cap) }
 
 end EthLib.Networking.ReqResp

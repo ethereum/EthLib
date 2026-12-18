@@ -52,7 +52,7 @@ theorem topicPayloadBound_eq {shape : Desc}
     (h : topicMessageDesc preset config fork topic = some shape)
     (unlimited : topic.sizeLimit preset config fork = none) :
     topicPayloadBound preset config fork topic = some
-        (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 := by
+        (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength := by
   simp [topicPayloadBound, h, unlimited]
 
 /-- The bound of a topic with a size limit is the lower of the limit and the bound of its type. -/
@@ -60,7 +60,7 @@ theorem topicPayloadBound_eq_min {shape : Desc} {limit : UInt64}
     (h : topicMessageDesc preset config fork topic = some shape)
     (limited : topic.sizeLimit preset config fork = some limit) :
     topicPayloadBound preset config fork topic =
-      some (min (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 limit) := by
+      some (min (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength limit) := by
   simp [topicPayloadBound, h, limited]
 
 /-- The bound of a topic is the payload bound of a type with the same largest size.
@@ -72,7 +72,7 @@ private theorem topicPayloadBound_of_maxSize {shape other : Desc}
       (fun limit => other.maxSize == some limit.toNat &&
         decide (limit.toNat ≤ shape.maxSize.getD limit.toNat)) = true) :
     topicPayloadBound preset config fork topic = some
-        (payloadBounds config.MAX_PAYLOAD_SIZE other).2 := by
+        (payloadBounds config.MAX_PAYLOAD_SIZE other).maxLength := by
   have := config.MAX_PAYLOAD_SIZE.toNat_lt
   cases hl : topic.sizeLimit preset config fork with
   | none =>
@@ -106,7 +106,7 @@ theorem topicPayloadBound_eq_pectra (named : preset = .mainnet ∨ preset = .min
       topic = .attesterSlashing) :
     topicPayloadBound preset config fork topic =
       (topicMessageDesc preset config .pectra topic).map fun shape =>
-        (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 := by
+        (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength := by
   -- These topics are listed at every fork, so only their types and size limits can differ.
   have listed : topic ∈ config.gossipTopics fork ↔ topic ∈ config.gossipTopics .pectra := by
     rcases attesting with rfl | ⟨subnet, rfl⟩ | rfl <;>
@@ -149,7 +149,7 @@ theorem size_le_of_decodePayload {shape : Desc} {bound : UInt64} {data payload :
     ∀ largest, shape.maxSize = some largest → payload.size ≤ largest := by
   intro largest hm
   -- A size limit only lowers the bound, so the bound is within that of the type.
-  have hle : bound ≤ (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 := by
+  have hle : bound ≤ (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength := by
     cases hl : topic.sizeLimit preset config fork with
     | none =>
       rw [topicPayloadBound_eq h hl, Option.some.injEq] at hb
@@ -161,7 +161,7 @@ theorem size_le_of_decodePayload {shape : Desc} {bound : UInt64} {data payload :
       exact Std.min_le_left
   have := (Networking.Proofs.Gossip.Payload.decodePayload_eq_ok_iff hcap |>.mp hd).2.2
   have hmin : (min bound config.MAX_PAYLOAD_SIZE).toNat ≤
-      (payloadBounds config.MAX_PAYLOAD_SIZE shape).2.toNat :=
+      (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength.toNat :=
     UInt64.le_iff_toNat_le.mp (UInt64.le_trans Std.min_le_left hle)
   rw [toNat_payloadBounds_snd, hm, Option.getD_some] at hmin
   omega
@@ -178,7 +178,7 @@ theorem size_le_sizeLimit_of_decodePayload {limit bound : UInt64} {data payload 
   subst hb
   have := (Networking.Proofs.Gossip.Payload.decodePayload_eq_ok_iff hcap |>.mp hd).2.2
   -- The decoder holds the bound to the cap, and the bound is at most the limit.
-  have hmin : (min (min (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 limit)
+  have hmin : (min (min (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength limit)
       config.MAX_PAYLOAD_SIZE).toNat ≤ limit.toNat :=
     UInt64.le_iff_toNat_le.mp (UInt64.le_trans Std.min_le_left Std.min_le_right)
   omega
@@ -208,7 +208,8 @@ theorem decodePayload_message {α : Type} [SszType α] [LawfulSszType α] {a : �
   have hsize : data.size = data.data.size := rfl
   obtain ⟨-, hhigh⟩ := withinBounds_of_serialize (LawfulSszType.fits a) untyped
   -- The length is within the type's largest size and the cap, so within their minimum.
-  have hbound : data.size ≤ (payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).2.toNat := by
+  have hbound :
+      data.size ≤ (payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).maxLength.toNat := by
     rw [toNat_payloadBounds_snd]
     cases hm : (SszType.desc α).maxSize with
     | none => simp only [Option.getD_none, Nat.min_self]; exact within

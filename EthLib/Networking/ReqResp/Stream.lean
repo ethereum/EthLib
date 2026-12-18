@@ -58,7 +58,7 @@ It has the context bytes of the method, then a payload at the bounds that they s
 
 Bytes may follow the chunk. -/
 def readSuccessChunk {ε : Type} (lift : ReqRespError → ε) (maxPayloadSize : UInt64)
-    (contextBytes : Nat) (bounds : ByteArray → Except ε (UInt64 × UInt64))
+    (contextBytes : Nat) (bounds : ByteArray → Except ε LengthBounds)
     (afterCode : List UInt8) : Except ε (ResponseChunk × List UInt8) := do
   -- The context bytes of the method come first.
   --
@@ -69,10 +69,11 @@ def readSuccessChunk {ε : Type} (lift : ReqRespError → ε) (maxPayloadSize : 
   -- From Altair, the context bytes can select the SSZ type of the payload, and so its bounds.
   --
   -- The header must be checked against those bounds before the payload is read.
-  let (typeMin, typeBound) ← bounds context
+  let typeBounds ← bounds context
   -- Then the payload of the message type.
   let (payload, after) ←
-    (readPayload maxPayloadSize typeMin typeBound (afterCode.drop contextBytes)).mapError lift
+    (readPayload maxPayloadSize typeBounds.minLength typeBounds.maxLength
+      (afterCode.drop contextBytes)).mapError lift
   return ({ code := .success, context, payload }, after)
 
 /-! ## The requesting side -/
@@ -113,7 +114,7 @@ So with no chunk requested, it stops before it reads any chunk, even an error ch
 
 It stops at the end of the stream, at an error chunk, or at a success that fails validation. -/
 def readResponseStream {ε : Type} (lift : ReqRespError → ε) (maxPayloadSize : UInt64)
-    (contextBytes : Nat) (bounds : ByteArray → Except ε (UInt64 × UInt64)) (maxChunks : Nat)
+    (contextBytes : Nat) (bounds : ByteArray → Except ε LengthBounds) (maxChunks : Nat)
     (bs : ByteArray) : StreamRead ε :=
   go maxChunks bs.data.toList []
 where
@@ -166,7 +167,7 @@ The bounds are those of the request payload, or none for a protocol without requ
 With bounds, the bytes hold one payload, and nothing may follow it.
 
 Without, the requester writes no byte, and any byte makes the request invalid. -/
-def handleRequest (maxPayloadSize : UInt64) (bounds : Option (UInt64 × UInt64))
+def handleRequest (maxPayloadSize : UInt64) (bounds : Option LengthBounds)
     (bs : ByteArray) : RequestHandling :=
   match bounds with
   -- No request content: the stream ends at once, and the payload has no bytes.
@@ -174,8 +175,8 @@ def handleRequest (maxPayloadSize : UInt64) (bounds : Option (UInt64 × UInt64))
     if bs.size = 0 then .payload ByteArray.empty
     else .respondInError (.unexpectedRequestBytes bs.size)
   -- The responder, steps 1 and 2: the header, exactly the declared length, then the end.
-  | some (typeMin, typeBound) =>
-    match decodePayload maxPayloadSize typeMin typeBound bs with
+  | some typeBounds =>
+    match decodePayload maxPayloadSize typeBounds.minLength typeBounds.maxLength bs with
     | .ok ssz => .payload ssz
     -- Invalid data in steps 1 and 2: the responder must respond in error, with InvalidRequest.
     | .error e => .respondInError e

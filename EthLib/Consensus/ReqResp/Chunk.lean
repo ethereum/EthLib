@@ -99,7 +99,7 @@ def responseChunkFork (config : Config) (genesisValidatorsRoot : Root) (fork : F
 
 That fork must be at or after the first fork of the protocol. -/
 def forkChunkBounds (preset : Preset) (config : Config) (id : ProtocolId) (chunkFork : Fork) :
-    Except ResponseChunkError (UInt64 × UInt64) := do
+    Except ResponseChunkError LengthBounds := do
   -- A digest of a fork before the first one of the protocol names no type.
   unless id.protocol.firstChunkFork ≤ chunkFork do
     throw (.bounds (.notAtFork id.toString chunkFork))
@@ -121,10 +121,10 @@ def decodeChunkAtFork (preset : Preset) (config : Config) (genesisValidatorsRoot
   unless (protocolIds fork).contains id do throw (.bounds (.notAtFork id.toString fork))
   let chunkFork ← responseChunkFork config genesisValidatorsRoot fork id bs
   -- The bounds of the type of that fork.
-  let (low, high) ← forkChunkBounds preset config id chunkFork
+  let bounds ← forkChunkBounds preset config id chunkFork
   -- The code, the context bytes of the protocol, then a payload within the bounds of the fork.
-  let chunk ←
-    (decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes low high bs).mapError .chunk
+  let chunk ← (decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes bounds.minLength
+    bounds.maxLength bs).mapError .chunk
   return (chunkFork, chunk)
 
 end EthLib.Consensus

@@ -49,7 +49,7 @@ private theorem decodeChunkAtFork_of_successPart {p : List UInt8} {c : ResponseC
     ∃ chunkFork, contextFork config genesisValidatorsRoot fork id c.context = .ok chunkFork ∧
       decodeChunkAtFork preset config genesisValidatorsRoot fork id ⟨p.toArray⟩ =
         .ok (chunkFork, c) := by
-  obtain ⟨hcode, typeMin, typeBound, hb, hd⟩ := h
+  obtain ⟨hcode, typeBounds, hb, hd⟩ := h
   -- The context bytes name a fork, and that fork has the bounds of the chunk.
   obtain ⟨chunkFork, hf, hfb⟩ := bind_ok_iff.mp hb
   refine ⟨chunkFork, hf, ?_⟩
@@ -100,11 +100,12 @@ theorem handleRequestAtFork_eq_ok_some_iff {bs : ByteArray} {value : Value} :
       -- The fork defines the protocol version.
       id ∈ protocolIds fork ∧
       -- The protocol has a request type.
-      ∃ desc typeMin typeBound ssz, requestDesc preset config fork id = some desc ∧
+      ∃ desc typeBounds ssz, requestDesc preset config fork id = some desc ∧
         -- These are the payload bounds of that type.
-        payloadBounds config.MAX_PAYLOAD_SIZE desc = (typeMin, typeBound) ∧
+        payloadBounds config.MAX_PAYLOAD_SIZE desc = typeBounds ∧
         -- The bytes are one payload within those bounds, with these SSZ bytes.
-        decodePayload config.MAX_PAYLOAD_SIZE typeMin typeBound bs = .ok ssz ∧
+        decodePayload config.MAX_PAYLOAD_SIZE typeBounds.minLength typeBounds.maxLength bs =
+          .ok ssz ∧
         -- Those SSZ bytes deserialize as the request type, to the value.
         deserialize desc ssz = .ok value := by
   unfold handleRequestAtFork
@@ -114,15 +115,16 @@ theorem handleRequestAtFork_eq_ok_some_iff {bs : ByteArray} {value : Value} :
       cases hh : handleRequest config.MAX_PAYLOAD_SIZE none bs <;>
         simp [mem, requestBounds, hd, hh, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
     | some desc =>
-      rcases hb : payloadBounds config.MAX_PAYLOAD_SIZE desc with ⟨typeMin, typeBound⟩
-      cases hh : handleRequest config.MAX_PAYLOAD_SIZE (some (typeMin, typeBound)) bs with
+      generalize hb : payloadBounds config.MAX_PAYLOAD_SIZE desc = typeBounds
+      cases hh : handleRequest config.MAX_PAYLOAD_SIZE (some typeBounds) bs with
       | payload ssz =>
         have hp := handleRequest_some_eq_payload_iff.mp hh
         cases hs : deserialize desc ssz <;>
           simp [mem, requestBounds, hd, hb, hh, hp, hs, bind, Except.bind, Except.mapError,
             pure, Except.pure]
       | respondInError e =>
-        have hn : ∀ ssz, decodePayload config.MAX_PAYLOAD_SIZE typeMin typeBound bs ≠ .ok ssz :=
+        have hn : ∀ ssz, decodePayload config.MAX_PAYLOAD_SIZE typeBounds.minLength
+            typeBounds.maxLength bs ≠ .ok ssz :=
           fun ssz hp => by simp [handleRequest_some_eq_payload_iff.mpr hp] at hh
         simp [mem, requestBounds, hd, hb, hh, hn, throw, throwThe, MonadExceptOf.throw]
   · simp [mem, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]

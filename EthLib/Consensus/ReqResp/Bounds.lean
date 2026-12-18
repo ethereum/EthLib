@@ -60,7 +60,7 @@ def requestDesc (preset : Preset) (config : Config) (fork : Fork) (id : Protocol
 
 /-- The length bounds of the request payload of a protocol version at a fork, if it has one. -/
 def requestBounds (preset : Preset) (config : Config) (fork : Fork) (id : ProtocolId) :
-    Option (UInt64 × UInt64) :=
+    Option Networking.ReqResp.LengthBounds :=
   (requestDesc preset config fork id).map (Networking.ReqResp.payloadBounds config.MAX_PAYLOAD_SIZE)
 
 /-- Why a protocol, a topic or a response chunk has no length bound. -/
