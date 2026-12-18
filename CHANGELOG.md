@@ -5198,11 +5198,10 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the counts of the votes of the payload committee for a block come as a structure with named fields, and the callbacks of the consensus layer name their parameters ([#6718](https://github.com/ethereum/EthLib/pull/6718)).
+- In Lean, the counts of the votes of the payload committee for a block come as a structure with named fields ([#6718](https://github.com/ethereum/EthLib/pull/6718)).
   `PtcCounts` (new, `Consensus/BeaconApi/Debug.lean`) holds `attesterCount`, `availabilityYesCount` and `dataAvailabilityYesCount`, which `ptcCounts` returns in place of a triple.
   A caller reads them by name instead of `.1`, `.2.1` and `.2.2`.
   `nodeView_ptcCounts`, `ptcCounts_le`, `ptcCounts_preGloas` and `ptcCounts_preGloas_block` (`Consensus/Proofs/BeaconApi/Debug.lean`) state the counts as that structure; their meaning does not change.
-  The signature checks, the payload checks, the slashing policy, the answer of a builder, the backfill, the deposit tree and the key manager settings name the parameters of their function types; these types do not change.
 
 - In Lean, the size of the table of odd multiples of a window of the secp256k1 multiplication gets a name that says what it holds ([#6719](https://github.com/ethereum/EthLib/pull/6719)).
   `Secp256k1.MulAdd.Window.entries` → `Secp256k1.MulAdd.Window.tableSize` (`Cryptography/Secp256k1/MulAdd.lean`): one entry per positive odd digit, 8 for the 5-bit window and 4096 for the 14-bit window.

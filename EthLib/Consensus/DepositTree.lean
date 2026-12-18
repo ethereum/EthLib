@@ -229,20 +229,20 @@ A count past the capacity of the height has no such subtree.
 It trusts the roots to number the bits set in the count, which the root check of a snapshot ensures.
 -/
 def fromSnapshotParts :
-    (roots : List Root) → (deposits : Nat) → (height : Nat) → Option DepositMerkleTree
+    (roots : List Root) → (depositCount : Nat) → (height : Nat) → Option DepositMerkleTree
   | [], _, height => some (.zero height)
-  | first :: rest, deposits, height =>
-    if deposits = 0 then some (.zero height)
-    else if deposits = 2 ^ height then some (.finalized deposits first)
-    else if 2 ^ height < deposits then none
+  | first :: rest, depositCount, height =>
+    if depositCount = 0 then some (.zero height)
+    else if depositCount = 2 ^ height then some (.finalized depositCount first)
+    else if 2 ^ height < depositCount then none
     else match height with
       | 0 => none
       | height + 1 =>
-        if deposits ≤ 2 ^ height then
-          (.node · (.zero height)) <$> fromSnapshotParts (first :: rest) deposits height
+        if depositCount ≤ 2 ^ height then
+          (.node · (.zero height)) <$> fromSnapshotParts (first :: rest) depositCount height
         else
           (.node (.finalized (2 ^ height) first) ·) <$>
-            fromSnapshotParts rest (deposits - 2 ^ height) height
+            fromSnapshotParts rest (depositCount - 2 ^ height) height
 
 /--
 The leaf at an index of a subtree of a height, and its branch from the leaf up.

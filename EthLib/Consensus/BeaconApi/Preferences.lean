@@ -30,7 +30,7 @@ open Base Cryptography.Bls
 
 The node calls the builder at the URL of the entry, for the key of its proposer. -/
 abbrev BuilderAnswer :=
-  (url : String) → (proposer : BLSPubkey) → (request : BuilderPreferencesRequest) →
+  (url : String) → (proposerPubkey : BLSPubkey) → (request : BuilderPreferencesRequest) →
     Option String
 
 /-- Why an entry fails, if it does: an empty URL or auth data, or the error of its builder. -/
