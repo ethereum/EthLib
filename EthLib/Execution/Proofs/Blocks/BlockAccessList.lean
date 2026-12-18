@@ -151,31 +151,19 @@ theorem itemLimit_of_hegota_le {fork : Fork} (h : .hegota ≤ fork) (gasLimit : 
   simp [itemLimit, h, ITEM_COST, BAL_SYSTEM_ITEMS]
 
 /-- The list must pass the same order and uniqueness checks at every fork and fit its limit. -/
-theorem checkAt_eq_ok_iff (fork : Fork) (bal : BlockAccessList) (gasLimit : Nat) :
-    checkAt fork bal gasLimit = .ok () ↔ (∀ a ∈ bal, checkAccount a = .ok ()) ∧
+theorem check_eq_ok_iff (fork : Fork) (bal : BlockAccessList) (gasLimit : Nat) :
+    check fork bal gasLimit = .ok () ↔ (∀ a ∈ bal, checkAccount a = .ok ()) ∧
       ascending (bal.map (addressKey ·.address)) = true ∧
       itemCount bal ≤ itemLimit fork gasLimit := by
-  simp only [checkAt, bind_unit_ok_iff, forM_ok_iff, checkAddresses_eq_ok_iff, ensure_ok_iff]
-
-/-- At Glamsterdam, the limit is the gas limit divided by the cost of an item. -/
-theorem check_eq_ok_iff (bal : BlockAccessList) (gasLimit : Nat) :
-    check bal gasLimit = .ok () ↔ (∀ a ∈ bal, checkAccount a = .ok ()) ∧
-      ascending (bal.map (addressKey ·.address)) = true ∧
-      itemCount bal ≤ gasLimit / ITEM_COST :=
-  checkAt_eq_ok_iff .glamsterdam bal gasLimit
+  simp only [check, bind_unit_ok_iff, forM_ok_iff, checkAddresses_eq_ok_iff, ensure_ok_iff]
 
 /-- A list that passes the checks names each account once. -/
-theorem nodup_addresses_of_checkAt {fork : Fork} {bal : BlockAccessList} {gasLimit : Nat}
-    (h : checkAt fork bal gasLimit = .ok ()) : (bal.map (·.address)).Nodup := by
-  have hKeys := nodup_of_ascending ((checkAt_eq_ok_iff fork bal gasLimit).mp h).2.1
+theorem nodup_addresses_of_check {fork : Fork} {bal : BlockAccessList} {gasLimit : Nat}
+    (h : check fork bal gasLimit = .ok ()) : (bal.map (·.address)).Nodup := by
+  have hKeys := nodup_of_ascending ((check_eq_ok_iff fork bal gasLimit).mp h).2.1
   rw [show bal.map (addressKey ·.address) = (bal.map (·.address)).map addressKey by
     simp [Function.comp_def]] at hKeys
   exact List.Pairwise.of_map addressKey (fun _ _ hne heq => hne (congrArg addressKey heq)) hKeys
-
-/-- A list that passes the Glamsterdam checks names each account once. -/
-theorem nodup_addresses_of_check {bal : BlockAccessList} {gasLimit : Nat}
-    (h : check bal gasLimit = .ok ()) : (bal.map (·.address)).Nodup :=
-  nodup_addresses_of_checkAt (fork := .glamsterdam) h
 
 /-- In an account that passes its checks, no key is written twice, read twice, or both. -/
 theorem nodup_keys_of_checkAccount {a : AccountChanges} (h : checkAccount a = .ok ()) :

@@ -137,8 +137,8 @@ theorem checkAddresses_build (b : AccessListBuilder) : checkAddresses b.build = 
 /-- Every built list passes the order and uniqueness checks.
 
 So only the size check can fail. -/
-theorem checkAt_build (fork : Fork) (b : AccessListBuilder) (gasLimit : Nat) :
-    checkAt fork b.build gasLimit =
+theorem check_build (fork : Fork) (b : AccessListBuilder) (gasLimit : Nat) :
+    check fork b.build gasLimit =
       ensure (itemCount b.build ≤ itemLimit fork gasLimit)
         (.tooManyItems (itemCount b.build) (itemLimit fork gasLimit)) := by
   have accounts : b.build.forM checkAccount = .ok () := by
@@ -146,18 +146,13 @@ theorem checkAt_build (fork : Fork) (b : AccessListBuilder) (gasLimit : Nat) :
     intro a ha
     obtain ⟨⟨address, r⟩, -, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp ha)
     exact checkAccount_toChanges address r
-  rw [checkAt, accounts, checkAddresses_build]
+  rw [check, accounts, checkAddresses_build]
   rfl
 
 /-- A built list passes exactly when its size fits the item limit of the fork. -/
-theorem checkAt_build_eq_ok_iff (fork : Fork) (b : AccessListBuilder) (gasLimit : Nat) :
-    checkAt fork b.build gasLimit = .ok () ↔ itemCount b.build ≤ itemLimit fork gasLimit := by
-  rw [checkAt_build, ensure_ok_iff]
-
-/-- At Glamsterdam, a built list passes exactly when its size fits the EIP-7928 limit. -/
-theorem acceptsToken_build (b : AccessListBuilder) (gasLimit : Nat) :
-    check b.build gasLimit = .ok () ↔ itemCount b.build ≤ gasLimit / ITEM_COST :=
-  checkAt_build_eq_ok_iff .glamsterdam b gasLimit
+theorem check_build_eq_ok_iff (fork : Fork) (b : AccessListBuilder) (gasLimit : Nat) :
+    check fork b.build gasLimit = .ok () ↔ itemCount b.build ≤ itemLimit fork gasLimit := by
+  rw [check_build, ensure_ok_iff]
 
 /-! ## Changes and writes that change nothing -/
 

@@ -397,7 +397,7 @@ def accessListHashOf (fork : Fork) (body : BodyState) (gasLimit : Nat)
     -- The block access list, from the reads and writes of the body.
     let bal := body.accessListBuilder.build
     -- A simulation can lift the item limit.
-    if enforceItemCap then (BlockAccessList.checkAt fork bal gasLimit).mapError .blockAccessList
+    if enforceItemCap then (BlockAccessList.check fork bal gasLimit).mapError .blockAccessList
     -- The hash of the list.
     --
     -- The body gives the hash, which the header check reads.

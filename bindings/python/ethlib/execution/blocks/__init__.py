@@ -45,18 +45,10 @@ def block_access_list_hash(block_access_list: bytes) -> bytes:
 
 
 def check_block_access_list(
-    block_access_list: bytes, gas_limit: int, *, fork: str | None = None
+    block_access_list: bytes, gas_limit: int, *, fork: str = "glamsterdam"
 ) -> None:
-    """
-    Check the order, uniqueness and size of the list and raise BlockError if it fails.
-
-    The default is Glamsterdam.
-    From Hegotá the size limit includes 12000 extra items.
-    """
-    if fork is None:
-        _native.block_access_list_check(block_access_list, gas_limit)
-    else:
-        _native.block_access_list_check_at(fork, block_access_list, gas_limit)
+    """Check the order, uniqueness and item limit of the list at the fork, or raise BlockError."""
+    _native.block_access_list_check(fork, block_access_list, gas_limit)
 
 
 def receipt_reencode(fork: str, receipt: bytes) -> bytes:

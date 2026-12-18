@@ -1140,9 +1140,6 @@
   "The hash of a block access list in RLP form, after the decoder accepts it."
 
 #define DOC_block_access_list_check \
-  "Check a block access list in RLP form under the Glamsterdam rules."
-
-#define DOC_block_access_list_check_at \
   "Check a block access list in RLP form at the given fork, from Glamsterdam on."
 
 #define DOC_block_validate_size \

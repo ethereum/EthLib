@@ -248,12 +248,14 @@ The items are the accounts, and the distinct storage keys of each account.
 [size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint -/
 def ITEM_COST : Nat := 2000
 
-/-- The extra items per block that [EIP-8483][size] allows for system calls.
+/-- The extra items per block that [EIP-8483][size] allows for system calls and withdrawals.
+
+They use no block gas.
 
 [size]: https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit -/
 def BAL_SYSTEM_ITEMS : Nat := 12000
 
-/-- The maximum number of items in a block access list at `fork`. -/
+/-- The maximum number of items in a block access list at `fork`, from Glamsterdam. -/
 def itemLimit (fork : Fork) (gasLimit : Nat) : Nat :=
   -- From Hegotá, EIP-8483 adds a fixed allowance after EIP-7928 rounds the quotient down.
   gasLimit / ITEM_COST + if .hegota ≤ fork then BAL_SYSTEM_ITEMS else 0
@@ -353,16 +355,12 @@ def itemCount (bal : BlockAccessList) : Nat :=
 The order and uniqueness rules are in [EIP-7928][order].
 
 [order]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#ordering-uniqueness-and-determinism -/
-def checkAt (fork : Fork) (bal : BlockAccessList) (gasLimit : Nat) : Except Error Unit := do
+def check (fork : Fork) (bal : BlockAccessList) (gasLimit : Nat) : Except Error Unit := do
   -- The order and the uniqueness of each account, then of the accounts.
   bal.forM checkAccount
   checkAddresses bal
   let limit := itemLimit fork gasLimit
   ensure (itemCount bal ≤ limit) (.tooManyItems (itemCount bal) limit)
-
-/-- Check a list under the original EIP-7928 rules of Glamsterdam. -/
-def check (bal : BlockAccessList) (gasLimit : Nat) : Except Error Unit :=
-  checkAt .glamsterdam bal gasLimit
 
 end BlockAccessList
 

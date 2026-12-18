@@ -1578,11 +1578,7 @@ def block_access_list_hash(block_access_list: bytes, /) -> bytes:
     """The hash of a block access list in RLP form, after the decoder accepts it."""
     ...
 
-def block_access_list_check(block_access_list: bytes, gas_limit: int, /) -> bool:
-    """Check a block access list in RLP form under the Glamsterdam rules."""
-    ...
-
-def block_access_list_check_at(fork: str, block_access_list: bytes, gas_limit: int, /) -> bool:
+def block_access_list_check(fork: str, block_access_list: bytes, gas_limit: int, /) -> bool:
     """Check a block access list in RLP form at the given fork, from Glamsterdam on."""
     ...
 

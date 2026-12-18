@@ -21,7 +21,7 @@ A simulated block runs through the body of a real block, with the changes of the
 - without validation, by EthLib's reading, a call also skips the cap of EIP-7825;
 - without validation, a fee cap of 0 waives the fee for gas, as a fixture shows;
 - without validation, a blob fee cap of 0 or none waives the fee for [blob gas][blob-fee];
-- without validation, the block access list need not fit the gas limit, as a fixture shows;
+- without validation, the block access list need not fit the item limit of the fork, as a fixture shows;
 - code that the overrides set at a precompile address replaces it, by the [schema][schema].
 
 Its roots, its gas used, its hash and its size are computed as for a real block.
@@ -351,7 +351,7 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   -- The calls with their defaults, then the body of a real block with the overrides.
   let (filled, budget) ← fillCalls env validation precompiles body budget request.calls
   let senders := filled.map (·.2)
-  -- Without validation, the block access list need not fit the gas limit, as a fixture shows.
+  -- Without validation, the block access list need not fit the item limit of the fork, as a fixture shows.
   let overrides : BodyOverrides :=
     { senders := (senders[·]?), precompiles, lifted := simulateLifted validation
       enforceItemCap := validation }

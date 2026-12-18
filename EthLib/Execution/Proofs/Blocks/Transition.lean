@@ -383,7 +383,7 @@ That list passes every check of a list alone: its order, its uniqueness and its 
 theorem accessListHashOf_eq_ok {body : BodyState} {gasLimit : Nat} {hash : Option Hash32}
     (h : accessListHashOf fork body gasLimit = .ok hash) (hFork : .glamsterdam ≤ fork) :
     -- The list is well formed and fits the item limit of the fork.
-    BlockAccessList.checkAt fork body.accessListBuilder.build gasLimit = .ok () ∧
+    BlockAccessList.check fork body.accessListBuilder.build gasLimit = .ok () ∧
       ∃ value, hash = some value ∧
         BlockAccessList.hash body.accessListBuilder.build = .ok value := by
   unfold accessListHashOf at h
@@ -1121,7 +1121,7 @@ structure ApplyBodyRun (config : ChainConfig) (env : BlockEnvironment fork)
   accessListHash : Option Hash32
   /-- The block access list step succeeds from the body after the requests. -/
   accessListHashOk :
-    -- From Glamsterdam, the list of EIP-7928 fits the gas limit, unless the overrides lift it.
+    -- From Glamsterdam, the list fits the item limit of the fork, unless the overrides lift it.
     --
     -- Its hash is then the hash that the run holds, and before Glamsterdam there is none.
     accessListHashOf fork requested block.header.gasLimit overrides.enforceItemCap =

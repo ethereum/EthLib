@@ -1097,7 +1097,6 @@ static PyMethodDef methods[] = {
   {"block_requests_hash", py_block_requests_hash, METH_VARARGS, DOC_block_requests_hash},
   {"block_access_list_hash", py_block_access_list_hash, METH_VARARGS, DOC_block_access_list_hash},
   {"block_access_list_check", py_block_access_list_check, METH_VARARGS, DOC_block_access_list_check},
-  {"block_access_list_check_at", py_block_access_list_check_at, METH_VARARGS, DOC_block_access_list_check_at},
   {"block_validate_size", py_block_validate_size, METH_VARARGS, DOC_block_validate_size},
   {"fees_base_fee_per_gas", py_fees_base_fee_per_gas, METH_VARARGS, DOC_fees_base_fee_per_gas},
   {"fees_fake_exponential", py_fees_fake_exponential, METH_VARARGS, DOC_fees_fake_exponential},

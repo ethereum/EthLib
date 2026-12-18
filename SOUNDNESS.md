@@ -3387,7 +3387,7 @@ Applied through `ChainRunTo.reaches` to the first `i` blocks, they give both fac
 No single theorem states this combination; it follows from these lemmas.
 
 From Glamsterdam, `accessListHashOf_eq_ok` proves that a successful check of the block access list gives the hash of the list that the body built.
-`checkAt_build` proves that the builder always meets the order and uniqueness rules, so only the item limit can fail.
+`check_build` proves that the builder always meets the order and uniqueness rules, so only the item limit can fail.
 At Glamsterdam the [EIP-7928 limit](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint) is the gas limit divided by 2000, rounded down (`itemLimit_of_lt_hegota`).
 From Hegotá, [EIP-8483](https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit) adds 12000 items per block, even when no registration arrives (`itemLimit_of_hegota_le`).
 
