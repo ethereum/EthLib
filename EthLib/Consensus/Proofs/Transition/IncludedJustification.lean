@@ -286,7 +286,8 @@ theorem Run.counted_of_included {first last : ForkedBeaconState preset}
     {root : Root} (rootOk : getBlockRoot last.state (getCurrentEpoch last.state) = .ok root)
     {voters : Finset ValidatorIndex}
     -- A block of the run includes a vote of each voter for the epoch at `root`.
-    (included : ∀ v ∈ voters, run.IncludesTargetVote ⟨getCurrentEpoch last.state, root⟩ v)
+    (included :
+      ∀ v ∈ voters, run.IncludesTargetVote { epoch := getCurrentEpoch last.state, root } v)
     -- No voter is slashed at the last state.
     (unslashed : ∀ v ∈ voters,
       (last.state.validators.data[v.toNat]?).map (·.slashed) = some false) :
@@ -360,7 +361,8 @@ theorem Run.currentJustified_of_included {first last after : ForkedBeaconState p
     {root : Root} (rootOk : getBlockRoot last.state (getCurrentEpoch last.state) = .ok root)
     {voters : Finset ValidatorIndex}
     -- A block of the run includes a vote of each voter for the epoch at `root`.
-    (included : ∀ v ∈ voters, run.IncludesTargetVote ⟨getCurrentEpoch last.state, root⟩ v)
+    (included :
+      ∀ v ∈ voters, run.IncludesTargetVote { epoch := getCurrentEpoch last.state, root } v)
     -- No voter is slashed at the last state.
     (unslashed : ∀ v ∈ voters,
       (last.state.validators.data[v.toNat]?).map (·.slashed) = some false)
@@ -371,7 +373,7 @@ theorem Run.currentJustified_of_included {first last after : ForkedBeaconState p
     -- The slot step at the last slot ends the epoch.
     (advanced : advanceSlotAcross config checks last = .ok after) :
     -- The checkpoint of the epoch at `root` is the current justified checkpoint after it.
-    after.state.currentJustifiedCheckpoint = ⟨getCurrentEpoch last.state, root⟩ := by
+    after.state.currentJustifiedCheckpoint = { epoch := getCurrentEpoch last.state, root } := by
   -- The voters are counted for the target, so the slot step justifies the epoch at its root.
   obtain ⟨-, epoch, rootEq⟩ := advanceSlotAcross_justifiesCurrent altair advanced lastSlot late
     (Run.counted_of_included apart run altair sameEpoch rootOk included unslashed) quorum
@@ -397,7 +399,8 @@ theorem Run.finalized_of_included
     {root : Root} (rootOk : getBlockRoot last.state (getCurrentEpoch last.state) = .ok root)
     {voters : Finset ValidatorIndex}
     -- Its blocks include a vote of each voter for that epoch at `root`.
-    (included : ∀ v ∈ voters, run.IncludesTargetVote ⟨getCurrentEpoch last.state, root⟩ v)
+    (included :
+      ∀ v ∈ voters, run.IncludesTargetVote { epoch := getCurrentEpoch last.state, root } v)
     -- No voter is slashed at its last state.
     (unslashed : ∀ v ∈ voters,
       (last.state.validators.data[v.toNat]?).map (·.slashed) = some false)
@@ -419,7 +422,7 @@ theorem Run.finalized_of_included
     {nextVoters : Finset ValidatorIndex}
     -- Its blocks include a vote of each next voter for that epoch at `nextRoot`.
     (nextIncluded : ∀ v ∈ nextVoters,
-      nextRun.IncludesTargetVote ⟨getCurrentEpoch nextLast.state, nextRoot⟩ v)
+      nextRun.IncludesTargetVote { epoch := getCurrentEpoch nextLast.state, root := nextRoot } v)
     -- No next voter is slashed at its last state.
     (nextUnslashed : ∀ v ∈ nextVoters,
       (nextLast.state.validators.data[v.toNat]?).map (·.slashed) = some false)
@@ -430,7 +433,7 @@ theorem Run.finalized_of_included
     -- The slot step at its last slot ends the next epoch.
     (nextAdvanced : advanceSlotAcross config checks nextLast = .ok after) :
     -- The first epoch at `root` is finalized after it.
-    after.state.finalizedCheckpoint = ⟨getCurrentEpoch last.state, root⟩ := by
+    after.state.finalizedCheckpoint = { epoch := getCurrentEpoch last.state, root } := by
   -- The slot step at the last slot of the first epoch starts the next epoch.
   have next :
       (getCurrentEpoch nextLast.state).toNat = (getCurrentEpoch last.state).toNat + 1 := by

@@ -227,7 +227,7 @@ private theorem Kept.applyDeposit {state after : BeaconState preset fork} {pubke
     {credentials : Bytes32} {amount : Gwei} {signature : BLSSignature}
     (computed : Consensus.applyDeposit config checks state pubkey credentials amount signature =
       .ok after)
-    (source : inputs ⟨pubkey, credentials, amount, signature⟩) :
+    (source : inputs { pubkey, withdrawalCredentials := credentials, amount, signature }) :
     Kept config checks inputs state after := by
   rcases applyDeposit_cases computed with rfl | ⟨electra, middle, pending, added, pushed, rfl⟩ |
     ⟨_, applied⟩

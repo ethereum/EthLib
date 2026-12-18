@@ -38,8 +38,10 @@ theorem depositWins_of_processDeposit
     -- The deposit experiment, run with SHA-256 as the node hash, counts a win.
     DepositWins (extractDeposits (m := Id) Cryptography.Hash.Sha256.hash
       -- The claim reads the deposit index and the deposit root of the state.
-      ⟨(state.eth1DepositIndex before).toNat, (state.eth1Data before).depositRoot, first,
-        second⟩).run :=
+      { index := (state.eth1DepositIndex before).toNat
+        root := (state.eth1Data before).depositRoot
+        first
+        second }).run :=
   depositWins_sha256_iff.mpr ⟨differ, (processDeposit_ok firstAccepted).1,
     (processDeposit_ok secondAccepted).1⟩
 

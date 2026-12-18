@@ -297,7 +297,8 @@ theorem computeNewStateRoot_eq_ok_iff {config : Config} {checks : SignatureCheck
     {engine : ExecutionEngine preset fork} {state : BeaconState preset fork}
     {block : BeaconBlock preset fork} {root : Root} :
     computeNewStateRoot config checks engine state block = .ok root ↔
-      ∃ post, stateTransition config checks engine state ⟨block, Vector.replicate 96 0⟩ false =
+      ∃ post, stateTransition config checks engine
+          state { message := block, signature := Vector.replicate 96 0 } false =
         .ok post ∧ SszType.hashTreeRoot post = .ok root := by
   unfold computeNewStateRoot
   simp only [bind_ok_iff, mapError_ok_iff]
@@ -321,10 +322,10 @@ theorem stateTransition_of_computeNewStateRoot {config : Config} {checks : Signa
     -- The signature passes the check of the block signature, on the state at the slot of the block.
     (signed : ∀ slotted, processSlots config checks state block.slot = .ok slotted →
       verifyBlockSignature config checks slotted
-        ⟨{ block with stateRoot := root }, signature⟩ = .ok true) :
+        { message := { block with stateRoot := root }, signature } = .ok true) :
     -- The block with that root and the signature passes the transition, to a state `post`.
     ∃ post, stateTransition config checks engine state
-        ⟨{ block with stateRoot := root }, signature⟩ = .ok post ∧
+        { message := { block with stateRoot := root }, signature } = .ok post ∧
       -- The root of `post` is the root that the block carries.
       SszType.hashTreeRoot post = .ok root := by
   obtain ⟨post, transitioned, rooted⟩ := computeNewStateRoot_eq_ok_iff.mp computed
@@ -610,7 +611,9 @@ theorem processSyncCommitteeContributions_spec
     Signatures.aggregate (contributions.map (·.signature)).toArray =
         .ok Signatures.G2_POINT_AT_INFINITY ∧
       -- The sync aggregate then sets no bit and has that point as its signature.
-      aggregate = ⟨⟨Vector.replicate _ false⟩, Signatures.G2_POINT_AT_INFINITY⟩) := by
+      aggregate =
+        { syncCommitteeBits := ⟨Vector.replicate _ false⟩
+          syncCommitteeSignature := Signatures.G2_POINT_AT_INFINITY }) := by
   unfold processSyncCommitteeContributions at built
   split at built
   · simp [throw, throwThe, MonadExceptOf.throw] at built
@@ -730,7 +733,9 @@ def requestSlot (requests : ExecutionRequests preset fork) (type : UInt8) :
 /-- The lists of the requests, by type: the list of each request type in turn. -/
 theorem typedLists_eq_map (requests : ExecutionRequests preset fork) :
     requests.typedLists = (requestTypes fork).map fun type =>
-      ⟨#v[type], (requestSlot requests type).1, (requestSlot requests type).2⟩ := by
+      { type := #v[type]
+        count := (requestSlot requests type).1
+        bytes := (requestSlot requests type).2 } := by
   unfold ExecutionRequests.typedLists requestTypes
   by_cases gloas : Fork.glamsterdam ≤ fork <;>
     simp [gloas, requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,

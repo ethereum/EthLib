@@ -281,7 +281,7 @@ theorem weighJustificationAndFinalization_bits {total previousBalance currentBal
       (after.justificationBits.bits[0] = true → threshold ≤ currentWeight ∧
         -- The current epoch, with the root recorded for it, is then the new current justified one.
         ∃ root, getBlockRoot state (getCurrentEpoch state) = .ok root ∧
-          after.currentJustifiedCheckpoint = ⟨getCurrentEpoch state, root⟩) ∧
+          after.currentJustifiedCheckpoint = { epoch := getCurrentEpoch state, root }) ∧
       -- A set bit 1 means that the test of the previous epoch passed, or that old bit 0 was set.
       (after.justificationBits.bits[1] = true →
         -- Either the test of the previous epoch passed.

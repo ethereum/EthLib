@@ -33,7 +33,10 @@ theorem wins_signingValue_iff {shape : Desc} {first second : Value}
     {firstDomain secondDomain : Domain} {firstRoot secondRoot : Except Err Bytes} :
     -- The pair of signing data, each object with its domain, and two roots win.
     Wins (signingShape shape)
-        ⟨signingValue first firstDomain, signingValue second secondDomain, firstRoot, secondRoot⟩ ↔
+        { first := signingValue first firstDomain
+          second := signingValue second secondDomain
+          firstRoot
+          secondRoot } ↔
       -- The type is well formed.
       shape.wellFormed = .ok () ∧
         -- Both objects fit the type.
@@ -78,10 +81,12 @@ theorem wins_of_computeSigningRoot_eq {α : Type} [SszType α] [LawfulSszType α
     -- The signing values of the two messages, each with its domain.
     let values := signingValues ((toValue first, firstDomain), (toValue second, secondDomain))
     -- They win, with roots computed with SHA-256, not with the oracle.
-    Wins (signingShape (desc α)) ⟨values.1, values.2,
-      -- The step from SHA-256 to the oracle is the idealisation of the model, not a theorem.
-      Serialization.Ssz.hashTreeRoot (signingShape (desc α)) values.1,
-      Serialization.Ssz.hashTreeRoot (signingShape (desc α)) values.2⟩ := by
+    Wins (signingShape (desc α))
+      { first := values.1
+        second := values.2
+        -- Both roots are SHA-256 roots: the step to the oracle is the idealisation of the model.
+        firstRoot := Serialization.Ssz.hashTreeRoot (signingShape (desc α)) values.1
+        secondRoot := Serialization.Ssz.hashTreeRoot (signingShape (desc α)) values.2 } := by
   -- The bound reads each pair of the adversary as its signing value.
   show Wins (signingShape (desc α))
     ⟨signingValue (toValue first) firstDomain, signingValue (toValue second) secondDomain,

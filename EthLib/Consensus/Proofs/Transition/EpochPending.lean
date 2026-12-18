@@ -1212,7 +1212,13 @@ private theorem passPendingDeposits_single_of_fits {stop : PendingDeposit → Bo
     -- The pass, with no churn taken yet, succeeds.
     passPendingDeposits config checks stop nextEpoch available t 0 0 #[] deposits =
       -- It ends at `v` with no deposit left or postponed and `d.amount` used, short of the churn.
-      .ok ⟨⟨v, [], #[], d.amount, false⟩, (by simp [alone])⟩ := by
+      .ok
+        ⟨{ state := v
+           rest := []
+           postponed := #[]
+           processed := d.amount
+           churnReached := false },
+          (by simp [alone])⟩ := by
   have room' : ¬ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤ 0 := by omega
   subst deposits
   rw [passPendingDeposits]

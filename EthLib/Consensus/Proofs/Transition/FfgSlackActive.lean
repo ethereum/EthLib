@@ -83,8 +83,10 @@ def justifyingBalances (config : Config) (checks : SignatureChecks) (block : Roo
           (if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state) =
         .ok root ∧
       -- Its block is that of the root that the state records for the start of that epoch.
-      c = ⟨block root,
-        (if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state).toNat⟩ ∧
+      c =
+        { block := block root
+          epoch := (if current then getCurrentEpoch forked.state
+            else getPreviousEpoch forked.state).toNat } ∧
       weights = fun index => balanceAt forked.state index.toNat}
 
 omit [Preorder β] in

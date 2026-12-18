@@ -65,7 +65,7 @@ structure BlockBounded {fork : Fork} (limits : BlockLimits)
 
 /-- What a block body spends: its deposits and its load. -/
 def blockSpend {fork : Fork} (body : BeaconBlockBody preset fork) : ChainSpend :=
-  ⟨blockDepositAmount body, blockLoadBound body⟩
+  { deposits := blockDepositAmount body, load := blockLoadBound body }
 
 /-- A block step covers the limits on a block body, for a chain within a budget.
 

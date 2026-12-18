@@ -63,10 +63,14 @@ def extractDeposits {m : Type → Type} [Monad m] (hash : ByteArray → m ByteAr
   let climbs ← (match firstRoot >>= toChunk, secondRoot >>= toChunk with
     | .ok firstLeaf, .ok secondLeaf => do
       let climbs ← extractBranches hash (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-        ⟨claim.index, firstLeaf, claim.first.proof.toList, secondLeaf, claim.second.proof.toList⟩
+        { index := claim.index
+          firstLeaf
+          firstBranch := claim.first.proof.toList
+          secondLeaf
+          secondBranch := claim.second.proof.toList }
       pure (some climbs)
     | _, _ => pure none)
-  return ⟨claim, climbs⟩
+  return { claim, climbs }
 
 /-- The adversary wins: two deposits with different data, whose proofs climb to the claimed root.
 
@@ -264,19 +268,23 @@ theorem prEvent_depositWins_le_of_adversary
 theorem extractDeposits_sha256 (claim : DepositClaim) :
     -- Run with SHA-256, the extraction reports the claim and the climbs below.
     (extractDeposits (m := Id) Cryptography.Hash.Sha256.hash claim).run =
-      -- The climbs depend on the SSZ roots of the data of the two deposits.
-      ⟨claim, match SszType.hashTreeRoot claim.first.data,
-          SszType.hashTreeRoot claim.second.data with
-        -- When both data have a root, both proofs climb from those roots with SHA-256.
-        | .ok firstLeaf, .ok secondLeaf =>
-          some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
-            -- Each climb reads 33 nodes: 32 for the tree, then 1 for the deposit count.
-            (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-            -- Both climbs start at the claimed index.
-            ⟨claim.index, firstLeaf, claim.first.proof.toList, secondLeaf,
-              claim.second.proof.toList⟩).run
-        -- Otherwise there are no climbs.
-        | _, _ => none⟩ := by
+      { claim
+        -- The climbs depend on the SSZ roots of the data of the two deposits.
+        climbs :=
+          match SszType.hashTreeRoot claim.first.data, SszType.hashTreeRoot claim.second.data with
+          -- When both data have a root, both proofs climb from those roots with SHA-256.
+          | .ok firstLeaf, .ok secondLeaf =>
+            some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+              -- Each climb reads 33 nodes: 32 for the tree, then 1 for the deposit count.
+              (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
+              -- Both climbs start at the claimed index.
+              { index := claim.index
+                firstLeaf
+                firstBranch := claim.first.proof.toList
+                secondLeaf
+                secondBranch := claim.second.proof.toList }).run
+          -- Otherwise there are no climbs.
+          | _, _ => none } := by
   simp only [extractDeposits, ofHash_sha256, SszType.hashTreeRoot_eq]
   rfl
 

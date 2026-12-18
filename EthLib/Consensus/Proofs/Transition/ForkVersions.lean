@@ -107,7 +107,9 @@ theorem initializeBeaconStateFromEth1_forkVersions {fork : Fork} {eth1BlockHash 
         .ok state) :
     -- The versions of the genesis state are the genesis version twice, from the genesis epoch.
     state.forkVersions =
-      ⟨config.GENESIS_FORK_VERSION, config.GENESIS_FORK_VERSION, GENESIS_EPOCH⟩ := by
+      { previousVersion := config.GENESIS_FORK_VERSION
+        currentVersion := config.GENESIS_FORK_VERSION
+        epoch := GENESIS_EPOCH } := by
   obtain ⟨_, _, activated, _, frame, rfl⟩ := initializeBeaconStateFromEth1_frame computed
   exact frame.forkVersions
 
@@ -117,8 +119,10 @@ It writes the version of its fork as the current version, and the current epoch 
 theorem upgradeNext_forkVersions {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (computed : upgradeNext config checks pre = .ok post) :
-    post.val.state.forkVersions = ⟨pre.state.forkVersions.currentVersion,
-      config.forkVersion post.val.fork, getCurrentEpoch pre.state⟩ := by
+    post.val.state.forkVersions =
+      { previousVersion := pre.state.forkVersions.currentVersion
+        currentVersion := config.forkVersion post.val.fork
+        epoch := getCurrentEpoch pre.state } := by
   obtain ⟨fork, state⟩ := pre
   cases fork
   case phase0 =>
@@ -164,9 +168,15 @@ At a later fork the previous version is that of the fork before it, and the curr
 The epoch is the one of the config at which the fork is due. -/
 private def ForkEntry (config : Config) (fork : Fork) (versions : ForkVersions) : Prop :=
   (fork < .altair ∧
-      versions = ⟨config.GENESIS_FORK_VERSION, config.GENESIS_FORK_VERSION, GENESIS_EPOCH⟩) ∨
+      versions =
+        { previousVersion := config.GENESIS_FORK_VERSION
+          currentVersion := config.GENESIS_FORK_VERSION
+          epoch := GENESIS_EPOCH }) ∨
     ∃ previous epoch, config.nextConsensusFork previous = some (fork, epoch) ∧
-      versions = ⟨config.forkVersion previous, config.forkVersion fork, epoch⟩
+      versions =
+        { previousVersion := config.forkVersion previous
+          currentVersion := config.forkVersion fork
+          epoch }
 
 /-- A fork follows at most one fork in the fork schedule, at one epoch. -/
 private theorem nextConsensusFork_unique {previous other fork : Fork} {epoch later : Epoch}

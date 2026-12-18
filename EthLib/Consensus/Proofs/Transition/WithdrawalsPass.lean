@@ -211,7 +211,11 @@ private theorem BuildersCovered.push
       builder.balance.toNat - withdrawnFrom withdrawals (convertBuilderIndexToValidatorIndex index))
     -- With a withdrawal of the amount to that builder appended, each builder stays covered.
     : BuildersCovered state gloas
-      (withdrawals.push ⟨next, convertBuilderIndexToValidatorIndex index, address, amount⟩) := by
+      (withdrawals.push
+        { index := next
+          validatorIndex := convertBuilderIndexToValidatorIndex index
+          address
+          amount }) := by
   intro other otherBuilder otherFound
   rw [withdrawnFrom_push]
   have before := covered other otherBuilder otherFound

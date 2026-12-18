@@ -82,9 +82,12 @@ theorem exists_of_deposit_eq_ok {contract next : DepositContract} {call : Deposi
       -- The count grows by one.
       next.depositCount = contract.depositCount + 1 ∧
       -- The event carries the fields of the data, then the index of the new leaf.
-      event = ⟨data.pubkey.bytes, data.withdrawalCredentials,
-        ByteOrder.toLE 8 data.amount.toNat, data.signature,
-        ByteOrder.toLE 8 contract.depositCount⟩ := by
+      event =
+        { pubkey := data.pubkey.bytes
+          withdrawalCredentials := data.withdrawalCredentials
+          amount := ByteOrder.toLE 8 data.amount.toNat
+          signature := data.signature
+          index := ByteOrder.toLE 8 contract.depositCount } := by
   simp only [DepositContract.deposit] at deposited
   by_cases pk : call.pubkey.length = 48
   case neg => simp [pk, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at deposited
@@ -188,9 +191,12 @@ theorem exists_deposit_eq_ok {contract : DepositContract} {call : DepositCall}
     -- The root joins the tree, which gives the storage `next`.
     ∃ next, contract.pushLeaf call.depositDataRoot = .ok next ∧
       -- The deposit gives `next` and the fields of the data with the index of the new leaf.
-      contract.deposit call = .ok (next, ⟨data.pubkey.bytes, data.withdrawalCredentials,
-        ByteOrder.toLE 8 data.amount.toNat, data.signature,
-        ByteOrder.toLE 8 contract.depositCount⟩) := by
+      contract.deposit call = .ok (next,
+        { pubkey := data.pubkey.bytes
+          withdrawalCredentials := data.withdrawalCredentials
+          amount := ByteOrder.toLE 8 data.amount.toNat
+          signature := data.signature
+          index := ByteOrder.toLE 8 contract.depositCount }) := by
   obtain ⟨next, pushed, -⟩ := exists_pushLeaf_eq_ok contract room call.depositDataRoot
   have pos : 0 < GWEI_TO_WEI := by decide
   have amount : call.value / GWEI_TO_WEI = data.amount.toNat := by

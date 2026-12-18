@@ -239,9 +239,9 @@ theorem settleParentPayment_of_none_of_pos
       builderPendingWithdrawals := fun _ =>
         ⟨(state.builderPendingWithdrawals gloas).data.push
           -- The withdrawal pays the value of the bid to its fee recipient, from its builder.
-          ⟨(state.latestExecutionPayloadBid gloas).feeRecipient,
-            (state.latestExecutionPayloadBid gloas).value,
-            (state.latestExecutionPayloadBid gloas).builderIndex⟩⟩ } := by
+          { feeRecipient := (state.latestExecutionPayloadBid gloas).feeRecipient
+            amount := (state.latestExecutionPayloadBid gloas).value
+            builderIndex := (state.latestExecutionPayloadBid gloas).builderIndex }⟩ } := by
   unfold settleParentPayment
   rw [outside]
   simp only [positive, ↓reduceIte]

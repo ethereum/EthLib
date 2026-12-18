@@ -74,15 +74,18 @@ def TargetSetsMatch (V U : Models.Ffg.Checkpoint β → Finset ValidatorIndex)
   -- Its validator set must still be one set in both states, which no theorem shows yet.
   ∀ root, getBlockRoot state epoch = .ok root →
     -- Its validator set is the active set of the epoch.
-    V ⟨block root, epoch.toNat⟩ = (getActiveValidatorIndices state epoch).toFinset ∧
+    V { block := block root, epoch := epoch.toNat } =
+        (getActiveValidatorIndices state epoch).toFinset ∧
       -- Its set of weights holds the effective balances of the state.
-      (fun index => balanceAt state index.toNat) ∈ W ⟨block root, epoch.toNat⟩ ∧
+      (fun index => balanceAt state index.toNat) ∈
+        W { block := block root, epoch := epoch.toNat } ∧
       -- Each of its validators in its second set is active in the current epoch.
       --
       -- For the current epoch that always holds.
       --
       -- As the second set, the active set of the next epoch meets it for both recent epochs.
-      V ⟨block root, epoch.toNat⟩ ∩ U ⟨block root, epoch.toNat⟩ ⊆
+      V { block := block root, epoch := epoch.toNat } ∩
+          U { block := block root, epoch := epoch.toNat } ⊆
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset
 
 /-- The bound of a link up to churn gives a slack link of the model.
@@ -92,10 +95,10 @@ The sets of the model must match the state for the checkpoint of the epoch.
 The source must come before the target, in epoch and in the chain of the target. -/
 theorem LinkWithChurn.slackLink {block : Root → β} {epoch : Epoch} {root : Root}
     {s : Models.Ffg.Checkpoint β}
-    (link : LinkWithChurn state votes epoch s ⟨block root, epoch.toNat⟩)
+    (link : LinkWithChurn state votes epoch s { block := block root, epoch := epoch.toNat })
     (sets : TargetSetsMatch V U W block state epoch) (rootOk : getBlockRoot state epoch = .ok root)
     (epochs : s.epoch < epoch.toNat) (chain : s.block ≤ block root) :
-    SlackLink V U W votes s ⟨block root, epoch.toNat⟩ := by
+    SlackLink V U W votes s { block := block root, epoch := epoch.toNat } := by
   classical
   obtain ⟨set, weights, later⟩ := sets root rootOk
   set t : Models.Ffg.Checkpoint β := ⟨block root, epoch.toNat⟩

@@ -1246,8 +1246,8 @@ theorem applySignedBlock_of_processBlock
       -- The proposer signs the block with that state root.
       getBlockSignature config state { block with stateRoot := root } key = .ok signature ∧
       -- The signed block passes the step of a run with its signature and state root checked.
-      applySignedBlock config .bls engine state ⟨{ block with stateRoot := root }, signature⟩
-        true = .ok after := by
+      applySignedBlock config .bls engine state
+          { message := { block with stateRoot := root }, signature } true = .ok after := by
   obtain ⟨validator, found, pubkey⟩ := owned
   -- The header step computes the root of the body of the block.
   obtain ⟨run, -⟩ := processBlock_ok processed

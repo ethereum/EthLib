@@ -54,7 +54,7 @@ def _root_.EthLib.Consensus.Step.departureCharges {x y : ForkedBeaconState prese
     match y.state.validators.data[i]? with
     | none => none
     | some next => if v.exitEpoch == FAR_FUTURE_EPOCH && next.exitEpoch != FAR_FUTURE_EPOCH then
-        some ⟨i, next.exitEpoch.toNat, v.effectiveBalance.toNat⟩
+        some { index := i, epoch := next.exitEpoch.toNat, amount := v.effectiveBalance.toNat }
       else none
 
 /-- The departure charges of a run, step by step in order. -/
@@ -76,7 +76,8 @@ theorem _root_.EthLib.Consensus.Step.mem_departureCharges {x y : ForkedBeaconSta
     (step : Step config checks x y) {i : Nat} {v w : Validator}
     (before : x.state.validators.data[i]? = some v) (after : y.state.validators.data[i]? = some w)
     (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH) :
-    ⟨i, w.exitEpoch.toNat, v.effectiveBalance.toNat⟩ ∈ step.departureCharges := by
+    { index := i, epoch := w.exitEpoch.toNat, amount := v.effectiveBalance.toNat } ∈
+        step.departureCharges := by
   refine List.mem_filterMap.mpr ⟨(v, i), ?_, ?_⟩
   · simpa only [List.mem_zipIdx_iff_getElem?, Array.getElem?_toList] using before
   · simp [after, unset, assigned]

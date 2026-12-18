@@ -529,7 +529,7 @@ private theorem decodeEra_split {preset : Preset} {config : Config} {bytes : Byt
 theorem decodeEra_versionAt {preset : Preset} {config : Config} {bytes : ByteArray}
     {groups : List (EraGroup preset)} (h : decodeEra preset config bytes = .ok groups)
     {group : EraGroup preset} (hg : group ∈ groups) :
-    E2store.readHeader bytes group.versionAt = .ok ⟨E2store.VERSION, 0⟩ := by
+    E2store.readHeader bytes group.versionAt = .ok { type := E2store.VERSION, length := 0 } := by
   obtain ⟨records, versionAt, pre, g, post, r, hdec, hsplit, htype, hsize, -, hrg⟩ :=
     decodeEra_split h hg
   have hmem : (versionAt, r) ∈ (E2store.recordStarts 0 records).zip records := by
@@ -545,7 +545,7 @@ theorem decodeEra_blockIndexAt {preset : Preset} {config : Config} {bytes : Byte
     -- The group is one of them.
     {group : EraGroup preset} (hg : group ∈ groups) {indexAt : Nat} {index : E2store.Index}
     (hi : group.blockIndex = some (indexAt, index)) :
-    ∃ length, E2store.readHeader bytes indexAt = .ok ⟨SLOT_INDEX, length⟩ ∧
+    ∃ length, E2store.readHeader bytes indexAt = .ok { type := SLOT_INDEX, length } ∧
       E2store.readIndex (bytes.extract (indexAt + 8) (indexAt + 8 + length)) = .ok index := by
   obtain ⟨records, _, g, hdec, hgm, hrg⟩ := decodeEra_group h hg
   rcases (readGroup_facts hrg).2.1 with ⟨-, -, hnone⟩ | ⟨-, bi, blockIndex, slots, hread⟩
@@ -651,7 +651,7 @@ theorem decodeEra_state {preset : Preset} {config : Config} {bytes : ByteArray}
     -- The index record of the state sits at the position the group keeps.
     (∃ length,
       -- A header of an index record of `length` bytes sits at that position.
-      E2store.readHeader bytes group.stateIndex.1 = .ok ⟨SLOT_INDEX, length⟩ ∧
+      E2store.readHeader bytes group.stateIndex.1 = .ok { type := SLOT_INDEX, length } ∧
       -- The body of that record reads as the index of the state the group keeps.
       E2store.readIndex (bytes.extract (group.stateIndex.1 + 8) (group.stateIndex.1 + 8 + length)) =
         .ok group.stateIndex.2) ∧
@@ -662,7 +662,7 @@ theorem decodeEra_state {preset : Preset} {config : Config} {bytes : ByteArray}
       -- The position `pos` is the position of the index record plus `offset`.
       (pos : Int) = group.stateIndex.1 + offset ∧
       -- A header of a compressed state record of `length` bytes sits at `pos`.
-      E2store.readHeader bytes pos = .ok ⟨COMPRESSED_BEACON_STATE, length⟩ ∧
+      E2store.readHeader bytes pos = .ok { type := COMPRESSED_BEACON_STATE, length } ∧
       -- The body of that record decompresses to `ssz`.
       Networking.Snappy.decodeFrames (bytes.extract (pos + 8) (pos + 8 + length)) = .ok ssz ∧
       -- The bytes `ssz` decode, at the fork of the group, to the state of the group.
@@ -701,7 +701,7 @@ theorem decodeEra_block {preset : Preset} {config : Config} {bytes : ByteArray}
     -- The group has an index of blocks `index`, at the position `indexAt`.
     ∃ (indexAt : Nat) (index : E2store.Index), group.blockIndex = some (indexAt, index) ∧
       -- A SlotIndex header sits at `indexAt` in the file.
-      (∃ length, E2store.readHeader bytes indexAt = .ok ⟨SLOT_INDEX, length⟩ ∧
+      (∃ length, E2store.readHeader bytes indexAt = .ok { type := SLOT_INDEX, length } ∧
         -- The data after that header reads to `index`.
         E2store.readIndex (bytes.extract (indexAt + 8) (indexAt + 8 + length)) = .ok index) ∧
       -- The entry `i` is for the slot of the block, the first slot of the index plus `i`.
@@ -711,7 +711,7 @@ theorem decodeEra_block {preset : Preset} {config : Config} {bytes : ByteArray}
         -- The entry points from the index record at a position `pos`.
         ∃ (pos length : Nat) (ssz : ByteArray), (pos : Int) = indexAt + index.offsets[i] ∧
           -- A block record header sits at `pos`.
-          E2store.readHeader bytes pos = .ok ⟨COMPRESSED_SIGNED_BEACON_BLOCK, length⟩ ∧
+          E2store.readHeader bytes pos = .ok { type := COMPRESSED_SIGNED_BEACON_BLOCK, length } ∧
           -- The data after that header decompresses to some bytes `ssz`.
           Networking.Snappy.decodeFrames (bytes.extract (pos + 8) (pos + 8 + length)) = .ok ssz ∧
           -- The bytes decode, at the fork of the block, to the block.
