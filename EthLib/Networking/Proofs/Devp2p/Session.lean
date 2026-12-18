@@ -84,7 +84,8 @@ theorem receiveFrame_hello_of_respond {length : Capability → Nat} {ours theirs
     -- The initiator's key that the recipient keeps, and the secrets of the session.
     {remote : Cryptography.Secp256k1.Point} {secrets : Rlpx.Secrets}
     -- The recipient answers `auth` with `ack`, the key `remote` and the secrets.
-    (responded : Rlpx.respond keys sealing auth = .ok { ack, initiatorStaticKey := remote, secrets })
+    (responded : Rlpx.respond keys sealing auth =
+      .ok { ack, initiatorStaticKey := remote, secrets })
     -- The peer's Hello encodes in RLP to `data`.
     (encoded : encode (Message.hello theirs).toItem = .ok data)
     -- The frame data of the peer's Hello, without Snappy, is `frame`.
@@ -93,7 +94,10 @@ theorem receiveFrame_hello_of_respond {length : Capability → Nat} {ours theirs
     ∃ msg remoteEphemeral,
       -- The recipient reads `auth` as `msg`, the static key `remote` and the ephemeral key.
       Rlpx.readAuth keys.staticKey auth =
-        .ok { message := msg, initiatorStaticKey := remote, initiatorEphemeralKey := remoteEphemeral } ∧
+        .ok {
+          message := msg
+          initiatorStaticKey := remote
+          initiatorEphemeralKey := remoteEphemeral } ∧
       -- Another key than `initiator-pubk` of `msg` closes the session with a Disconnect `0x09`.
       (theirs.nodeId ≠ msg.initiatorPubkey →
         receiveFrame length ours (.awaitHello remote) frame =

@@ -315,7 +315,8 @@ So each side's egress MAC state is the other side's ingress MAC state.
 theorem finish_respond {initiator recipient : Keys} {sealingI sealingR : Sealing}
     {auth ack : ByteArray} {remote : Point} {secrets : Secrets}
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
-    (hresp : respond recipient sealingR auth = .ok { ack, initiatorStaticKey := remote, secrets }) :
+    (hresp : respond recipient sealingR auth =
+      .ok { ack, initiatorStaticKey := remote, secrets }) :
     finish initiator auth ack =
       .ok { secrets with egressMac := secrets.ingressMac, ingressMac := secrets.egressMac } := by
   have hG := isOnCurve_generator
@@ -349,7 +350,8 @@ theorem finish_respond {initiator recipient : Keys} {sealingI sealingR : Sealing
 theorem remote_of_respond {initiator recipient : Keys} {sealingI sealingR : Sealing}
     {auth ack : ByteArray} {remote : Point} {secrets : Secrets}
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
-    (hresp : respond recipient sealingR auth = .ok { ack, initiatorStaticKey := remote, secrets }) :
+    (hresp : respond recipient sealingR auth =
+      .ok { ack, initiatorStaticKey := remote, secrets }) :
     remote = mul initiator.staticKey generator := by
   obtain ⟨msg, -, hread⟩ := readAuth_makeAuth hauth
   unfold respond at hresp
@@ -372,7 +374,8 @@ The key agreement checks this again, but a reader rejects a key off the curve be
 theorem readAuth_valid {staticKey : Fn} {packet : ByteArray}
     {auth : AuthMessage} {remoteStatic remoteEphemeral : Point}
     (h : readAuth staticKey packet = .ok
-      { message := auth, initiatorStaticKey := remoteStatic, initiatorEphemeralKey := remoteEphemeral }) :
+      { message := auth, initiatorStaticKey := remoteStatic,
+        initiatorEphemeralKey := remoteEphemeral }) :
     remoteStatic.isOnCurve = true ∧ remoteStatic ≠ .infinity ∧
       remoteEphemeral.isOnCurve = true ∧ remoteEphemeral ≠ .infinity := by
   unfold readAuth at h
@@ -401,7 +404,8 @@ theorem readAuth_valid {staticKey : Fn} {packet : ByteArray}
 /-- Reading `ack` returns the recipient's ephemeral key, which lies on the curve and is not `O`. -/
 theorem readAck_valid {staticKey : Fn} {packet : ByteArray}
     {ack : AckMessage} {remoteEphemeral : Point}
-    (h : readAck staticKey packet = .ok { message := ack, recipientEphemeralKey := remoteEphemeral }) :
+    (h : readAck staticKey packet =
+      .ok { message := ack, recipientEphemeralKey := remoteEphemeral }) :
     remoteEphemeral.isOnCurve = true ∧ remoteEphemeral ≠ .infinity := by
   unfold readAck at h
   cases ho : openPacket staticKey packet with
@@ -423,7 +427,8 @@ theorem readAck_valid {staticKey : Fn} {packet : ByteArray}
 theorem encodePublicKey_readAuth {staticKey : Fn} {packet : ByteArray}
     {auth : AuthMessage} {remoteStatic remoteEphemeral : Point}
     (h : readAuth staticKey packet = .ok
-      { message := auth, initiatorStaticKey := remoteStatic, initiatorEphemeralKey := remoteEphemeral }) :
+      { message := auth, initiatorStaticKey := remoteStatic,
+        initiatorEphemeralKey := remoteEphemeral }) :
     encodePublicKey remoteStatic = auth.initiatorPubkey := by
   unfold readAuth at h
   cases ho : openPacket staticKey packet with
@@ -457,7 +462,10 @@ theorem exists_readAuth_of_respond
     -- Reading `auth` gives a message, the key `remote` and an ephemeral key.
     ∃ msg remoteEphemeral,
       readAuth keys.staticKey auth =
-        .ok { message := msg, initiatorStaticKey := remote, initiatorEphemeralKey := remoteEphemeral } ∧
+        .ok {
+          message := msg
+          initiatorStaticKey := remote
+          initiatorEphemeralKey := remoteEphemeral } ∧
       -- The key `remote` is the key that the field `initiator-pubk` of the message encodes.
       encodePublicKey remote = msg.initiatorPubkey ∧
       -- The key `remote` lies on the curve.
@@ -490,7 +498,8 @@ theorem exists_readAuth_of_respond
 theorem exists_readAck_of_finish {keys : Keys} {auth ack : ByteArray} {secrets : Secrets}
     (h : finish keys auth ack = .ok secrets) :
     ∃ msg remoteEphemeral,
-      readAck keys.staticKey ack = .ok { message := msg, recipientEphemeralKey := remoteEphemeral } ∧
+      readAck keys.staticKey ack =
+        .ok { message := msg, recipientEphemeralKey := remoteEphemeral } ∧
       remoteEphemeral.isOnCurve = true ∧ remoteEphemeral ≠ .infinity := by
   unfold finish at h
   cases hr : readAck keys.staticKey ack with

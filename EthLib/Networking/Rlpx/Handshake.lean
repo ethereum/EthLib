@@ -266,7 +266,7 @@ structure ReceivedAuth where
   initiatorEphemeralKey : Point
 deriving DecidableEq
 
-/-- Decrypts `auth` with the recipient's static key, and recovers the initiator's ephemeral key. -/
+/-- Decrypts `auth` with the recipient's static key, and reads both keys of the initiator. -/
 def readAuth (staticKey : Fn) (packet : ByteArray) : Except HandshakeError ReceivedAuth := do
   -- Step 2: the recipient decrypts `auth` with its static key, and decodes `auth-body`.
   let auth : AuthMessage ← decodeBody (← openPacket staticKey packet)

@@ -116,7 +116,7 @@ The node takes the subnets that start at its shuffled prefix.
 The subnet is the shuffled prefix plus the index, modulo the number of subnets.
 -/
 def computeSubscribedSubnet (config : SubnetParameters)
-    -- The position of `index` in the permutation of `0, …, count - 1` that `seed` selects.
+    -- The position of an index below `count` in the permutation that `seed` selects.
     (shuffle : (index count : UInt64) → (seed : Base.Bytes32) → Except ε UInt64)
     (nodeId : NodeID) (epoch index : UInt64) : Except (SubnetError ε) SubnetID := do
   let permuted ← computeShuffledPrefix config shuffle nodeId epoch

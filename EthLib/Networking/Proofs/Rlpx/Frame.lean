@@ -150,7 +150,9 @@ It ends at the offset where those bytes end, less the bytes after the frame. -/
 theorem readFrameAt_eq (st : FrameState) (input : ByteArray) (pos : Nat) :
     readFrameAt st input pos =
       (readFrame st (input.extract pos input.size)).map
-        fun frame => { frame with nextOffset := input.size - frame.rest.size } := by
+        fun frame =>
+          { data := frame.data, state := frame.state,
+            nextOffset := input.size - frame.rest.size } := by
   -- The bytes from the offset are as many as the input has left there.
   have hB : (input.extract pos input.size).size = input.size - pos := by simp
   -- Both sides then compare the same sizes and cut the same parts.
