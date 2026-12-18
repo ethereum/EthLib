@@ -116,9 +116,9 @@ theorem stateTransition_supply_le {chain : BlockChain} {block : Block fork Trans
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block
+          none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-      post.supply + burnedWei (blockEnvironment chain.config hashes block.header chain.parentFork
+      post.supply + burnedWei (blockEnvironment chain.config hashes block.header
           none chain.verifiers)
           output.toBodyOutput ≤ chain.state.supply + createdWei block := by
   obtain ⟨hashes, output, _, hHashes, hOutput, -, hSupply⟩ := stateTransition_supply_eq h
@@ -136,9 +136,9 @@ theorem stateTransition_supply_of_glamsterdam {chain : BlockChain}
     ∃ hashes output,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block
+          none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-      post.supply + burnedWei (blockEnvironment chain.config hashes block.header chain.parentFork
+      post.supply + burnedWei (blockEnvironment chain.config hashes block.header
           none chain.verifiers)
           output.toBodyOutput = chain.state.supply + createdWei block := by
   obtain ⟨hashes, output, _, hHashes, hOutput, certificate, hSupply⟩ :=
@@ -158,7 +158,7 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
     (hFork : fork < .glamsterdam) (h : stateTransition chain block checkSeal = .ok post) :
     ∃ hashes, recentHashes chain.recent = .ok hashes ∧
       post.supply + headerBurnedWei (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers)
+          none chain.verifiers)
           block.header ≤ chain.state.supply + createdWei block := by
   obtain ⟨hashes, output, hHashes, hOutput, hle⟩ := stateTransition_supply_le h
   obtain ⟨transitionRun, -⟩ := stateTransition_steps h
@@ -168,10 +168,10 @@ theorem stateTransition_supply_le_of_lt_glamsterdam {chain : BlockChain}
   have hChecks := transitionRun.outputChecksOk
   rw [Except.ok.inj (hOutput'.symm.trans hOutput)] at hChecks
   refine ⟨hashes, hHashes, ?_⟩
-  suffices burned : burnedWei (blockEnvironment chain.config hashes block.header chain.parentFork
+  suffices burned : burnedWei (blockEnvironment chain.config hashes block.header
       none chain.verifiers)
       output.toBodyOutput = headerBurnedWei (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers)
+          none chain.verifiers)
         block.header by
     rwa [← burned]
   -- The gas of the body is the gas used that its receipts add up, with no state gas.

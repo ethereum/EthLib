@@ -47,7 +47,7 @@ def test_a_format_that_runs_or_is_new_gives_cases(name: str):
 
 
 _ENGINE_PLAN = "the Engine API of Hegotá, which names no version of engine_newPayload yet"
-_HEZE_PLAN = "the Bogota of the Heze devnet: EIP-7805 (G89) and EIP-8198 (G94)"
+_HEZE_PLAN = "the Bogota of the Heze devnet, whose EIPs no fork of EthLib holds"
 
 
 @pytest.mark.parametrize(
@@ -143,7 +143,7 @@ _FRAME_ERRORS = "EthLib.Execution.FrameTransactions"
 @pytest.mark.parametrize(
     ("exception", "message"),
     [
-        ("NONCE_MISMATCH_TOO_LOW", f"frameNonce ({_FRAME_ERRORS}.NonceError.keyUsed 1)"),
+        ("NONCE_MISMATCH_TOO_LOW", f"frameNonce ({_FRAME_ERRORS}.NonceError.tooLow 2 1)"),
         ("NONCE_MISMATCH_TOO_HIGH", f"frameNonce ({_FRAME_ERRORS}.NonceError.tooHigh 0 1)"),
         ("TYPE_6_INVALID_FRAME_FORMAT", f"frame ({_FRAME_ERRORS}.FrameError.reservedNonceKeys)"),
         (

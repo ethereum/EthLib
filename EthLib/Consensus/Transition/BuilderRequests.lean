@@ -12,8 +12,6 @@ A deposit to a key that no builder has registers a new builder, if its signature
 
 A deposit to a known key adds to the balance of that builder, with no signature check.
 
-From PQ a deposit first meets the preregistration of its key, if any: other credentials void it.
-
 Only a deposit whose credentials carry the builder prefix counts, a top-up included.
 
 [EIP-8282][prefix] checks the prefix before every other step.
@@ -120,27 +118,7 @@ def credentialAddress (credentials : Bytes32) : ExecutionAddress :=
   -- Byte `i` of the address is byte `i + 12` of the credentials.
   Vector.ofFn fun i => credentials[i.val + 12]
 
-/-- From PQ: the state after a builder deposit meets the preregistration of its key, if any.
-
-A request with other credentials gives no state: the deposit changes nothing.
-
-A matching request removes the preregistration; before PQ, or without one, nothing changes. -/
-def useBuilderPreregistration (state : BeaconState preset fork) (request : BuilderDepositRequest) :
-    Option (BeaconState preset fork) :=
-  if pq : .pq ≤ fork then
-    let key := computeDepositPubkey request.pubkey.bytes
-    let records := (state.builderPreregistrations pq).data
-    match records.find? (·.pubkey == key) with
-    | some record =>
-      if request.withdrawalCredentials = record.withdrawalCredentials then
-        -- The other records keep their order.
-        some { state with builderPreregistrations := fun _ =>
-          ⟨records.filter (·.pubkey != key)⟩ }
-      else none
-    | none => some state
-  else some state
-
-/-- The state after a builder deposit with the builder prefix, once its preregistration is met.
+/-- The state after a builder deposit with the builder prefix.
 
 [EIP-8282] states the registration and the top-up.
 
@@ -188,20 +166,15 @@ def applyBuilderDeposit (config : Config) (checks : SignatureChecks)
 
 /-- The state after a builder deposit.
 
-[EIP-8282] states the deposit, and [EIP-8205] the preregistration from PQ.
+[EIP-8282] states the deposit.
 
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
-[EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md
 -/
 def processBuilderDepositRequest (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (request : BuilderDepositRequest) : Except TransitionError (BeaconState preset fork) := do
   -- A deposit whose credentials lack the builder prefix changes nothing, a top-up included.
   if isBuilderWithdrawalCredential request.withdrawalCredentials = false then return state
-  -- From PQ a preregistration of the key binds its credentials.
-  --
-  -- A request with other credentials changes nothing, and else it uses the preregistration up.
-  let some state := useBuilderPreregistration state request | return state
   applyBuilderDeposit config checks state gloas request
 
 /-- The state after a builder exit request, as [EIP-8282] specifies.

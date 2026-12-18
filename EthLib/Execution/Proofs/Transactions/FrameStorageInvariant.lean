@@ -14,10 +14,6 @@ If each call that runs that code there keeps the invariant, so does a frame tran
 
 Its checks only read, its frames run in order, and a rollback restores an earlier state.
 
-An approval with nonce keys writes slots of the nonce manager outside its code, by EIP-8250.
-
-So at the nonce manager, the invariant must survive those writes.
-
 No frame of the transaction may output another code with the Keccak-256 hash of the given code.
 
 Source: [EIP-8141][eip-8141].
@@ -109,28 +105,23 @@ def FrameGood (parent : BlockState) (state : TransactionState) : Prop :=
   GoodAt address code Inv state ∧ state.parent = parent ∧ address ∉ state.createdAccounts ∧
     state.pendingCode[address]? = none
 
-/-- An approval keeps the invariant and the account at `address`, and the block of its state.
-
-With nonce keys, `Inv` must survive the writes of keyed-nonce slots. -/
+/-- An approval keeps the invariant and the account at `address`, and the block of its state. -/
 theorem FrameGood.attemptApproval (hyp : CodeHyp code) {parent : BlockState}
     {state state' : TransactionState} {view : FrameView} {pool pool' : Nat}
     {st st' : FrameTxState} {scope : Nat}
-    (safe : view.env.tx.nonceKeys = [] ∨ NonceSafe address Inv)
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st')
     (good : FrameGood address code Inv parent state) : FrameGood address code Inv parent state' :=
-  ⟨good.1.of_attemptApproval hyp safe h,
+  ⟨good.1.of_attemptApproval hyp h,
     (rel_of_approved (P := fun a b => b.parent = a.parent) (fun _ => rfl)
       (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
-      TransactionState.parent_setAccountBalance TransactionState.parent_setStorage h).trans
+      TransactionState.parent_setAccountBalance h).trans
       good.2.1,
     (rel_of_approved (P := fun a b => b.createdAccounts = a.createdAccounts) (fun _ => rfl)
       (fun hab hbc => hbc.trans hab) TransactionState.createdAccounts_modifyState
-      TransactionState.createdAccounts_modifyState TransactionState.createdAccounts_setStorage
-      h) ▸ good.2.2.1,
+      TransactionState.createdAccounts_modifyState h) ▸ good.2.2.1,
     (rel_of_approved (P := fun a b => b.pendingCode = a.pendingCode) (fun _ => rfl)
       (fun hab hbc => hbc.trans hab) TransactionState.pendingCode_modifyState
-      TransactionState.pendingCode_modifyState TransactionState.pendingCode_setStorage
-      h) ▸ good.2.2.2⟩
+      TransactionState.pendingCode_modifyState h) ▸ good.2.2.2⟩
 
 /-- A state with the same writes, block, created accounts and pending hashes keeps the property. -/
 theorem FrameGood.of_sameWrites {parent : BlockState} {state state' : TransactionState}
@@ -145,8 +136,6 @@ theorem FrameGood.of_sameWrites {parent : BlockState} {state state' : Transactio
 
 Each call that runs `code` at `address` must keep them, with the gas meter of frames.
 
-In a frame transaction with nonce keys, `Inv` must survive the writes of keyed-nonce slots.
-
 No frame of its run may output a code that collides with `code`.
 
 From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
@@ -156,7 +145,6 @@ theorem FrameGood.call (hyp : CodeHyp code)
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork FrameGasMeter} {evm used}
     (htarget : message.target = some message.currentTarget)
-    (safe : ApproveSafe address Inv message)
     (hprep : prepareFirstFrame chainId message state substate [] paid = .ok first)
     (apart : NoCollision code first.start)
     (hrun : processMessage fork first.message first.state first.substate first.meter
@@ -175,10 +163,6 @@ theorem FrameGood.call (hyp : CodeHyp code)
     unfold FirstFrame.start at apart
     rw [(substate_prepareFirstFrame hprep).2.2.1, htarget] at apart
     exact apart
-  have safe1 : ApproveSafe address Inv first.message := by
-    unfold ApproveSafe
-    rw [txEnv_prepareFirstFrame hprep]
-    exact safe
   have good1 : GoodAt address code Inv first.state := good.1.of_keepsAt keeps
   -- The account holds code, so the call never creates it.
   have hcode1 : (first.state.getAccount address).codeHash ≠ EMPTY_CODE_HASH := by
@@ -193,7 +177,7 @@ theorem FrameGood.call (hyp : CodeHyp code)
   -- The run starts with no pending code hash at `address`, and SETSELFDELEGATE records none.
   have none1 : NoPendingAt address code first.state :=
     ⟨good1.1, by rw [pendingCode_prepareFirstFrame hprep]; exact good.2.2.2⟩
-  refine ⟨goodAt_processMessage hyp indicators frames safe1 hrun far good1 (runs good.1.1),
+  refine ⟨goodAt_processMessage hyp indicators frames hrun far good1 (runs good.1.1),
     (parent_processMessage hrun).trans (parent1.trans good.2.1), fun mem => ?_,
     (noPendingAt_processMessage hyp indicators hrun far none1).2⟩
   rcases fr.fresh address mem fresh1 with h0 | h0
@@ -204,8 +188,6 @@ theorem FrameGood.call (hyp : CodeHyp code)
 
 Each call that runs `code` at `address` must keep them, with the gas meter of frames.
 
-With nonce keys, `Inv` must survive the writes of keyed-nonce slots.
-
 The call of the frame must output no code that collides with `code`.
 
 From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
@@ -215,7 +197,6 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
     {precompiles : Address → Option Address} {index : Nat} {frame : Frame} {run : FrameRun}
     {outcome : FrameOutcome} {parent : BlockState}
-    (safe : env.tx.nonceKeys = [] ∨ NonceSafe address Inv)
     (apart : FrameCallApart code blockEnv env gasPrice precompiles index frame run)
     (good : FrameGood address code Inv parent run.state)
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome) :
@@ -224,10 +205,6 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
   have htarget : (frameCall fork blockEnv env gasPrice precompiles index frame run).1.target =
       some (frameCall fork blockEnv env gasPrice precompiles index frame run).1.currentTarget :=
     rfl
-  have safe1 : ApproveSafe address Inv
-      (frameCall fork blockEnv env gasPrice precompiles index frame run).1 := fun view hview => by
-    obtain rfl := Option.some.inj hview
-    exact safe
   unfold executeFrame at h
   dsimp only at h
   unfold FrameCallApart at apart
@@ -258,7 +235,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
       rename_i hd
       cases h
       obtain ⟨scope, ha⟩ := defaultVerifyCode_approved hd
-      exact g1.attemptApproval hyp safe ha
+      exact g1.attemptApproval hyp ha
     · cases h
       exact g1
     · cases h
@@ -275,7 +252,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
   · rename_i first hprep
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     have g3 :=
-      FrameGood.call hyp indicators frames htarget safe1 hprep (apart first hprep) hrun g2
+      FrameGood.call hyp indicators frames htarget hprep (apart first hprep) hrun g2
     split at h
     · -- A frame that succeeds writes the pending code hashes.
       have g4 : FrameGood address code Inv parent (evm.state.writePendingCode fork) := by
@@ -333,17 +310,14 @@ theorem FrameGood.rollback {parent : BlockState} {run : FrameRun} {point : Frame
     grun.2.2.1, gpoint.2.2.2⟩
 
 variable (address code Inv) in
-/-- The loop state, and each point that it can roll back to, keep the invariant and the account. -/
+/-- The loop state, and the point that it can roll back to, keep the invariant and the account. -/
 def FrameLoopGood (parent : BlockState) (loop : FrameLoop) : Prop :=
   FrameGood address code Inv parent loop.run.state ∧
-    (∀ point, loop.batch = some point → FrameGood address code Inv parent point.run.state) ∧
-    (∀ point, loop.prefixEnd = some point → FrameGood address code Inv parent point.run.state)
+    (∀ point, loop.batch = some point → FrameGood address code Inv parent point.run.state)
 
 /-- The frames from any index on keep the invariant and the account at `address`.
 
 Each call that runs `code` at `address` must keep them, with the gas meter of frames.
-
-With nonce keys, `Inv` must survive the writes of keyed-nonce slots.
 
 No frame of the call of a frame that the loop reaches may output a code that collides.
 
@@ -352,8 +326,7 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
     (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
     (frames : FramesKeepCode address code fork FrameGasMeter Inv)
     {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
-    {precompiles : Address → Option Address} {parent : BlockState}
-    (safe : env.tx.nonceKeys = [] ∨ NonceSafe address Inv) :
+    {precompiles : Address → Option Address} {parent : BlockState} :
     ∀ (list : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
       (∀ pos frame r,
         FramesVisit fork blockEnv env gasPrice precompiles list index loop pos frame r →
@@ -372,7 +345,7 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
         loop0.batch.isNone = true then { loop0 with batch := some ⟨index, loop0.run⟩ }
         else loop0) := by
       split
-      · refine ⟨valid.1, fun point hp => ?_, valid.2.2⟩
+      · refine ⟨valid.1, fun point hp => ?_⟩
         cases hp
         exact valid.1
       · exact valid
@@ -385,12 +358,12 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
     by_cases hskip : loop.skip = true
     -- A frame of a failed batch never runs.
     · simp only [hskip, ↓reduceIte] at unfolded
-      refine runFrames_goodAt hyp indicators frames safe rest (index + 1) _ run
+      refine runFrames_goodAt hyp indicators frames rest (index + 1) _ run
         (fun pos f r hv => apart pos f r (.tail unfolded hv)) ?_ ((unfolded rest).symm.trans h0)
       unfold FrameLoopGood at v1 ⊢
       split
       · exact v1
-      · exact ⟨v1.1, (fun _ hp => nomatch hp), v1.2.2⟩
+      · exact ⟨v1.1, fun _ hp => nomatch hp⟩
     simp only [hskip, Bool.false_eq_true, ↓reduceIte] at unfolded
     -- A `SENDER` frame needs the approval of execution.
     by_cases hsend : frame.mode = FrameMode.sender ∧ !loop.run.st.senderApproved = true
@@ -401,7 +374,7 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
     obtain ⟨outcome, hout, -⟩ := bind_ok_iff.mp ((unfolded rest).symm.trans h0)
     replace unfolded := fun more => (unfolded more).trans (by rw [hout])
     have vout : FrameGood address code Inv parent outcome.run.state := by
-      refine executeFrame_goodAt hyp indicators frames safe ?_ ?_ (mapError_ok_iff.mp hout)
+      refine executeFrame_goodAt hyp indicators frames ?_ ?_ (mapError_ok_iff.mp hout)
       · have ap := apart index frame _ .here
         rw [← hrun0] at ap
         exact ap
@@ -416,50 +389,27 @@ theorem runFrames_goodAt (hyp : CodeHyp code)
     · have h := ((unfolded rest).trans (ite_eq_left hver)).symm.trans h0
       cases h
     replace unfolded := fun more => (unfolded more).trans (ite_eq_right hver)
-    -- A failed `ASSERT` frame rolls back to the end of the validation prefix.
-    by_cases hass : frame.mode = FrameMode.assert ∧ outcome.receipt.status = FrameStatus.failure
-    · have h := ((unfolded rest).trans (ite_eq_left hass)).symm.trans h0
-      cases h
-      dsimp only
-      split
-      · exact vout.rollback (v1.2.2 _ ‹_›)
-      · exact vout
-    replace unfolded := fun more => (unfolded more).trans (ite_eq_right hass)
-    refine runFrames_goodAt hyp indicators frames safe rest (index + 1) _ run
+    refine runFrames_goodAt hyp indicators frames rest (index + 1) _ run
       (fun pos f r hv => apart pos f r (.tail unfolded hv)) ?_ ((unfolded rest).symm.trans h0)
-    -- The validation prefix may end here, at the loop state.
-    have prefixEnd : ∀ l : FrameLoop, FrameLoopGood address code Inv parent l →
-        FrameLoopGood address code Inv parent (if l.prefixEnd.isNone = true ∧
-          l.run.st.payer.isSome = true then { l with prefixEnd := some ⟨index + 1, l.run⟩ }
-          else l) := by
-      intro l hl
-      split
-      · exact ⟨hl.1, hl.2.1, fun point hp => by
-          cases hp
-          exact hl.1⟩
-      · exact hl
-    apply prefixEnd
     unfold FrameLoopGood at v1 ⊢
     -- A failed frame of a batch rolls back to the start of the batch.
     split
     · rename_i point hpoint
-      have vback := FrameGood.rollback (point := point) vout (v1.2.1 _ hpoint)
+      have vback := FrameGood.rollback (point := point) vout (v1.2 _ hpoint)
       split
       · split
-        · exact ⟨vback, (fun _ hp => nomatch hp), v1.2.2⟩
-        · exact ⟨vback, v1.2.1, v1.2.2⟩
+        · exact ⟨vback, fun _ hp => nomatch hp⟩
+        · exact ⟨vback, v1.2⟩
       · split
-        · exact ⟨vout, (fun _ hp => nomatch hp), v1.2.2⟩
-        · exact ⟨vout, v1.2.1, v1.2.2⟩
-    · exact ⟨vout, v1.2.1, v1.2.2⟩
+        · exact ⟨vout, fun _ hp => nomatch hp⟩
+        · exact ⟨vout, v1.2⟩
+    · exact ⟨vout, v1.2⟩
 
 /-! ## The transaction -/
 
 /-- The frames and the fees of a frame transaction keep the invariant and the account at `address`.
 
 Each call that runs `code` at `address` must keep them, with the gas meter of frames.
-
-With nonce keys, `Inv` must survive the writes of keyed-nonce slots, since an approval writes them.
 
 No frame of the transaction may output a code that collides with `code`.
 
@@ -474,7 +424,6 @@ theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
     {precompiles : Address → Option Address} {out : FrameTxOutput}
-    (safe : env.tx.nonceKeys = [] ∨ NonceSafe address Inv)
     (apart : FrameTransactionApart code blockEnv env fees.gasPrice precompiles state)
     (good : GoodAt address code Inv state) (fresh : address ∉ state.createdAccounts)
     (pending : state.pendingCode[address]? = none)
@@ -483,9 +432,9 @@ theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
     GoodAt address code Inv out.state := by
   unfold processFrameTransaction at h
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
-  -- The loop starts with no batch and no prefix end.
-  have grun := runFrames_goodAt (parent := state.parent) hyp indicators frames safe _ _ _ run apart
-    ⟨⟨good, rfl, fresh, pending⟩, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩ hrun
+  -- The loop starts with no batch.
+  have grun := runFrames_goodAt (parent := state.parent) hyp indicators frames _ _ _ run apart
+    ⟨⟨good, rfl, fresh, pending⟩, fun _ hp => nomatch hp⟩ hrun
   split at h
   · -- The payer gets the rest of the escrow, then the coinbase gets the tip.
     obtain ⟨paid, hpaid, h⟩ := bind_ok_iff.mp h

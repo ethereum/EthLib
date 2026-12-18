@@ -8,12 +8,11 @@ public import EthLib.Serialization.Rlp.Item
 
 Why a frame transaction fails: at decoding, the static rules, the nonce check or the fee check.
 
-[EIP-8141][eip-8141] gives the rules, with the nonce rules of [EIP-8250][eip-8250].
+[EIP-8141][eip-8141] gives the rules.
 
 The claim errors follow [EIP-8141][claims].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#constraints
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#stateful-validity
 [claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 -/
 
@@ -39,20 +38,14 @@ inductive FrameRule where
   | totalGasOverflow
   /-- A frame other than a sender frame sends value. -/
   | valueOutsideSender
-  /-- A frame that is not an `ASSERT` frame follows one. -/
-  | afterAssert
   /-- A frame that may approve execution targets an account other than the sender. -/
   | approveExecutionTarget
   /-- A `VERIFY` frame carries the atomic batch flag. -/
   | batchedVerify
-  /-- An `ASSERT` frame carries the atomic batch flag. -/
-  | batchedAssert
   /-- The last frame carries the atomic batch flag. -/
   | batchAtLastFrame
   /-- A frame with the atomic batch flag precedes a `VERIFY` frame. -/
   | batchBeforeVerify
-  /-- A frame with the atomic batch flag precedes an `ASSERT` frame. -/
-  | batchBeforeAssert
   /-- A frame of an atomic batch carries an approval scope. -/
   | batchApprovalScope
   /-- A second expiry verifier frame. -/
@@ -81,16 +74,10 @@ inductive FrameRule where
 
 /-- Why a frame transaction fails its static rules. -/
 inductive FrameError where
-  /-- Before the provisional fork, the transaction has nonce keys, which EIP-8141 reserves. -/
+  /-- The transaction has nonce keys, which EIP-8141 reserves empty. -/
   | reservedNonceKeys
-  /-- Before the provisional fork, the transaction has an `ASSERT` frame. -/
-  | formAfterFork
-  /-- The transaction selects the account nonce at the single-use sequence `2^64 - 1`. -/
+  /-- The nonce of the transaction is `2^64 - 1`. -/
   | nonceOverflow
-  /-- The transaction has `count` nonce keys, more than 16. -/
-  | nonceKeyCount (count : Nat)
-  /-- The nonce key at `index`, counted from 0, is not above the key before it. -/
-  | nonceKeysNotIncreasing (index : Nat)
   /-- The maximum fee `fee` is `2^256` or more. -/
   | maxFeeOverflow (fee : Nat)
   /-- The priority fee per gas `fee` is `2^256` or more. -/
@@ -111,12 +98,10 @@ inductive FrameError where
 
 /-- Why a frame transaction fails the stateful nonce check. -/
 inductive NonceError where
-  /-- A selected domain holds `current`, above the sequence `seq` of the transaction. -/
-  | tooLow (current seq : Nat)
-  /-- A selected key holds `current`, not 0, under the single-use sequence. -/
-  | keyUsed (current : Nat)
-  /-- A selected domain holds `current`, below the sequence `seq` of the transaction. -/
-  | tooHigh (current seq : Nat)
+  /-- The sender holds the nonce `current`, above the nonce `nonce` of the transaction. -/
+  | tooLow (current nonce : Nat)
+  /-- The sender holds the nonce `current`, below the nonce `nonce` of the transaction. -/
+  | tooHigh (current nonce : Nat)
   deriving DecidableEq, Repr
 
 /-- The maximum fee is below the least fee at the base fees of the block. -/

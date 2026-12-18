@@ -144,12 +144,10 @@ private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTran
         rw [hprefix]
       · simp [Serialization.Rlp.isSingleLowByte, hsize, hone]
     · rfl
-  have hn : nonceCalldata fork { tx with frames := tx.frames.map (replaceProofData data) } =
-      nonceCalldata fork tx := rfl
   have hpay : paysTransfer { tx with frames := tx.frames.map (replaceProofData data) } =
       paysTransfer tx := rfl
-  unfold frameIntrinsicGas frameBaseGas floorBaseGas
-  simp only [hn, List.length_map, htokens, hpay, htransferLen, hcontent]
+  unfold frameIntrinsicGas frameBaseGas
+  simp only [List.length_map, htokens, hpay, htransferLen, hcontent]
 
 private theorem replaceProofData_at {α : Type} (data : Frame → ByteArray)
     (frames : List Frame) (read : Frame → α)
@@ -173,10 +171,10 @@ private theorem validateFrame_replaceProofData {tx : FrameTransaction}
     {data : Frame → ByteArray} {f : Frame}
     (hshape : f.mode = .proof →
       (data f).size = f.data.size ∧ (data f).extract 0 (claimLength f.data) = f.claim)
-    (i : Nat) (seenAssert seenExpiry : Bool) :
+    (i : Nat) (seenExpiry : Bool) :
     validateFrame { tx with frames := tx.frames.map (replaceProofData data) } i
-        (replaceProofData data f) seenAssert seenExpiry =
-      validateFrame tx i f seenAssert seenExpiry := by
+        (replaceProofData data f) seenExpiry =
+      validateFrame tx i f seenExpiry := by
   obtain ⟨hm, hf, ht, hl, hv⟩ := replaceProofData_fields data f
   obtain ⟨hs, hp⟩ := replaceProofData_shape hshape
   -- The new data starts with the claim, so the rules read the same claim from it.
@@ -195,11 +193,11 @@ private theorem validateFrame_replaceProofData {tx : FrameTransaction}
 
 private theorem validateFrames_replaceProofData {tx : FrameTransaction}
     {data : Frame → ByteArray} {frames : List Frame} (hshape : ProofDataKeepsClaim data frames)
-    (i total : Nat) (seenAssert seenExpiry : Bool) :
+    (i total : Nat) (seenExpiry : Bool) :
     validateFrames { tx with frames := tx.frames.map (replaceProofData data) }
-        (frames.map (replaceProofData data)) i total seenAssert seenExpiry =
-      validateFrames tx frames i total seenAssert seenExpiry := by
-  induction frames generalizing i total seenAssert seenExpiry with
+        (frames.map (replaceProofData data)) i total seenExpiry =
+      validateFrames tx frames i total seenExpiry := by
+  induction frames generalizing i total seenExpiry with
   | nil => rfl
   | cons f rest ih =>
     simp only [List.map_cons, validateFrames, ensure,
@@ -228,19 +226,8 @@ private theorem validateFrameTransaction_replaceProofData (fork : Fork)
         { tx with frames := tx.frames.map (replaceProofData data) } =
       validateFrameTransaction fork tx := by
   obtain ⟨hexec, hstate⟩ := replaceProofData_gasLimits tx data
-  -- The fork of the transaction depends on whether an assertion frame occurs.
-  have hfork :
-      ({ tx with frames := tx.frames.map (replaceProofData data) } :
-        FrameTransaction).fork = tx.fork := by
-    unfold FrameTransaction.fork
-    have hany : (tx.frames.map (replaceProofData data)).any (·.mode == .assert) =
-        tx.frames.any (·.mode == .assert) := by
-      rw [List.any_map]
-      refine List.any_congr rfl fun f => ?_
-      simp only [Function.comp_apply, (replaceProofData_fields data f).1]
-    rw [hany]
   unfold validateFrameTransaction
-  simp only [ensure, List.length_map, hfork, validateFrames_replaceProofData hshape,
+  simp only [ensure, List.length_map, validateFrames_replaceProofData hshape,
     frameSignatureHash40_replaceProofData hshape,
     frameIntrinsicGas_replaceProofData fork hshape, hexec, hstate]
 
@@ -269,8 +256,8 @@ theorem checkFrameInclusion_replaceProofData {fork : Fork} (chainId : UInt64)
   have hfees : frameFees { tx with frames := tx.frames.map (replaceProofData data) } =
       frameFees tx := rfl
   have hnonce (s : EthLib.Execution.State.TransactionState) :
-      checkNonceSet s { tx with frames := tx.frames.map (replaceProofData data) } =
-        checkNonceSet s tx := rfl
+      checkFrameNonce s { tx with frames := tx.frames.map (replaceProofData data) } =
+        checkFrameNonce s tx := rfl
   have hblobs : EthLib.Execution.Fees.BlobBaseFee.calculateTotalBlobGas
       (.frame { tx with frames := tx.frames.map (replaceProofData data) }) =
       EthLib.Execution.Fees.BlobBaseFee.calculateTotalBlobGas (.frame tx) := rfl
@@ -318,13 +305,13 @@ theorem provesClaim_replaceProofData (env : FrameTxEnv) {data : Frame → ByteAr
 /-- New data in proof frames keeps every answer of `TXPARAM`.
 
 `TXPARAM` reads the number of frames, never the data of a frame. -/
-theorem txParam_replaceProofData (fork : Fork) (view : FrameView) (data : Frame → ByteArray)
+theorem txParam_replaceProofData (view : FrameView) (data : Frame → ByteArray)
     (pool : Nat) (param : U256) :
-    FrameTxEnv.txParam fork
+    FrameTxEnv.txParam
         { view with env := { view.env with
           tx := { view.env.tx with frames := view.env.tx.frames.map (replaceProofData data) } } }
         pool param =
-      FrameTxEnv.txParam fork view pool param := by
+      FrameTxEnv.txParam view pool param := by
   simp only [FrameTxEnv.txParam, List.length_map]
 
 /-- New proof bytes of the same length and claim keep every answer of `FRAMEPARAM`. -/

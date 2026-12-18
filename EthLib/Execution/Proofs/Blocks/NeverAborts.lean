@@ -16,10 +16,6 @@ An error of the state is a missing account, a missing code, a short balance or a
 
 Four hypotheses exclude every abort and every error of the state.
 
-From the provisional fork, a fifth one asks for the nonce manager of EIP-8250.
-
-It applies when a frame transaction has nonce keys.
-
 One of them bounds every nonce by `2^64 - 1`, as [EIP-2681][e2681] does.
 
 [e2681]: https://eips.ethereum.org/EIPS/eip-2681#specification
@@ -40,16 +36,6 @@ variable {fork : Fork}
 A root or a parent with a field of `2^64` bytes or more also counts as an invalid block. -/
 theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {e : BlockError}
-    -- From the provisional fork, a frame transaction with nonce keys needs the nonce manager.
-    --
-    -- Without it, its approval writes a slot of an account that does not exist, and aborts.
-    (nonceManager : .provisional ≤ fork →
-      (∃ frame, .frame frame ∈ block.transactions ∧ frame.nonceKeys ≠ []) →
-      NonceManagerReady ⟨chain.state, ∅, ∅, ∅, ∅⟩)
-    -- From Hegotá, no indicator of EIP-7851 has the hash of the empty code.
-    --
-    -- It is an assumption on Keccak-256, which fails only for an explicit collision.
-    (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
     -- Every nonce of the state is at most `2^64 - 1`, by EIP-2681.
     --
     -- The state holds the code of every account.
@@ -58,7 +44,7 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     (room : SupplyRoom fork (chain.state.supply + createdWei block))
     -- The numbers of the header that an instruction pushes as words are below `2^256`.
     (hwords : ∀ hashes, (blockEnvironment chain.config hashes block.header
-        chain.parentFork none chain.verifiers).WordsFit)
+        none chain.verifiers).WordsFit)
     (h : stateTransition chain block checkSeal = .error e) :
     -- The transition neither aborts nor fails with an error of the state.
     (∀ error, e ≠ .aborted error) ∧ (∀ error, e ≠ .state error) ∧
@@ -72,7 +58,7 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     intro error
     cases error with
     | noAccount a =>
-      exact stateTransition_ne_noAccount chain block nonceManager nonempty checkSeal a |>.imp
+      exact stateTransition_ne_noAccount chain block checkSeal a |>.imp
         (· ∘ (· ▸ h)) (· ∘ (· ▸ h))
     | missingCode c =>
       exact stateTransition_ne_missingCode chain block checkSeal available c |>.imp

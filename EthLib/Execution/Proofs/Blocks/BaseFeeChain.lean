@@ -60,7 +60,7 @@ theorem ChainRun.baseFee_lt_two_pow_256 {chain : BlockChain}
     block.header.baseFeePerGas hLondon < 2 ^ 256 := by
   induction run generalizing i with
   | nil => simp at hAt
-  | @cons chain f₀ b₀ post rest checkSeal transition _ tail ih =>
+  | @cons chain f₀ b₀ post rest checkSeal transition tail ih =>
     -- The first block of the run has the base fee that the chain gives it.
     have own : ∀ hLondon : .london ≤ f₀, b₀.header.baseFeePerGas hLondon < 2 ^ 256 := by
       intro hLondon
@@ -93,7 +93,7 @@ theorem ChainRun.header_hash_eq_parentHash {chain : BlockChain}
     block.header.hash = .ok next.header.parentHash := by
   induction run generalizing i with
   | nil => simp at hAt
-  | @cons chain f₀ b₀ post rest checkSeal transition _ tail ih =>
+  | @cons chain f₀ b₀ post rest checkSeal transition tail ih =>
     cases i with
     | zero =>
       simp only [List.getElem?_cons_zero, Option.some.injEq, Sigma.mk.injEq] at hAt
@@ -101,7 +101,7 @@ theorem ChainRun.header_hash_eq_parentHash {chain : BlockChain}
       cases eq_of_heq hBlock
       cases tail with
       | nil => simp at hNext
-      | cons _ step _ _ =>
+      | cons _ step _ =>
         simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
           Sigma.mk.injEq] at hNext
         obtain ⟨rfl, hNextBlock⟩ := hNext

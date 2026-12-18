@@ -394,14 +394,9 @@ private theorem PayloadCarried.depositRequest {scoreBound budget : Nat}
     (computed : processDepositRequest state electra request = .ok after) :
     PayloadCarried scoreBound first (budget + request.amount.toNat) after := by
   obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
-  -- The request appends its deposit, or a mismatched preregistration drops it.
+  -- The request appends its deposit.
   have queued : pendingDepositSum run.result ≤ pendingDepositSum state + request.amount.toNat := by
-    rcases run.pendingOk with pushed | ⟨-, same⟩
-    · rw [pendingDepositSum_of_push (t := run.result) electra pushed]
-    · have unchanged : pendingDepositSum run.result = pendingDepositSum state := by
-        unfold pendingDepositSum
-        simp only [same]
-      omega
+    rw [pendingDepositSum_of_push (t := run.result) electra run.pendingOk]
   have funded := carried.holds.funded
   have stake : stakeSum run.result = stakeSum state := rfl
   exact ⟨withinBudget_of carried.holds (Nat.le_add_right _ _) rfl rfl carried.holds.capped
@@ -736,9 +731,9 @@ theorem processParentExecutionPayload_withinBudget {checks : SignatureChecks}
       ((body.parentExecutionRequests gloas).deposits.data.toList.map (·.amount.toNat)).sum)
       after := by
     rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-      ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-        validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-        consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
+      ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _,
+        settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk,
+        -, rfl⟩
     · exact start.mono (Nat.le_add_right _ _)
     have deposited := PayloadCarried.deposits _ _ _ _ (start.settle settledOk) depositsOk
     have withdrawn := foldlM_ok_invariant (PayloadCarried scoreBound state _)
@@ -747,18 +742,16 @@ theorem processParentExecutionPayload_withinBudget {checks : SignatureChecks}
       (fun _ _ _ held ok => held.consolidationRequest caps ok) withdrawn consolidationsOk
     have built := foldlM_ok_invariant (PayloadCarried scoreBound state _)
       (fun _ _ _ held ok => by
-        obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
+        obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
         exact held.of_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl) consolidated buildersOk
     have builderExited := foldlM_ok_invariant (PayloadCarried scoreBound state _)
       (fun _ _ _ held ok => by
         obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
         exact held.of_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl) built exitsOk
-    -- The PQ registrations and the preregistrations write only their own records.
+    -- The PQ registrations write only their own records.
     have recorded : PayloadCarried scoreBound state _ { exited with
         validatorPqRegistrations := validatorRegistrations
-        builderPqRegistrations := builderRegistrations
-        validatorPreregistrations := validatorRecords
-        builderPreregistrations := builderRecords } :=
+        builderPqRegistrations := builderRegistrations } :=
       builderExited.of_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     have requested := processParentVoluntaryExits_rel
       (fun a b => PayloadCarried scoreBound state _ a → PayloadCarried scoreBound state _ b)

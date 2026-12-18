@@ -180,7 +180,7 @@ private theorem ExitBlocked.processDepositRequest {heze : .hegota ≤ fork ∧ f
     {request : DepositRequest} (held : ExitBlocked heze index s)
     (computed : processDepositRequest s electra request = .ok t) :
     ExitBlocked heze index t := by
-  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok computed
   exact held
 
 /-- A withdrawal request keeps it. -/
@@ -219,7 +219,7 @@ private theorem ExitBlocked.processBuilderDepositRequest {heze : .hegota ≤ for
     {request : BuilderDepositRequest} (held : ExitBlocked heze index s)
     (computed : processBuilderDepositRequest config checks s gloas request = .ok t) :
     ExitBlocked heze index t := by
-  obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq computed
+  obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq computed
   exact held
 
 /-- A builder exit request keeps it. -/
@@ -258,11 +258,9 @@ theorem processParentRequests_exit_unregistered {heze : .hegota ≤ fork ∧ for
     (exiting : exited.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     ∀ r ∈ (after.validatorPqRegistrations heze).data, r.validatorIndex ≠ index := by
   obtain ⟨deposited, withdrawn, consolidated, builderDeposited, exitedState, registered,
-    preregistered, deposits, withdrawals, consolidations, builderDeposits, builderExits,
-    registrations, preregistrations, exits⟩ := processParentRequests_eq_ok_iff.mp computed
-  -- Before PQ no preregistration and no voluntary exit runs.
-  rw [processParentPreregistrations_of_lt_pq heze.2] at preregistrations
-  cases preregistrations
+    deposits, withdrawals, consolidations, builderDeposits, builderExits, registrations,
+    exits⟩ := processParentRequests_eq_ok_iff.mp computed
+  -- Before PQ no voluntary exit runs.
   rw [processParentVoluntaryExits_of_lt_pq heze.2] at exits
   cases exits
   -- Each list before the PQ registrations keeps the validator open or unregistered.

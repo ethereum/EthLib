@@ -11,11 +11,10 @@ A `VERIFY` frame whose target has no code runs the default code, which checks a 
 
 The proofs give its refused, halted and approved outcomes, and the receipt of each one.
 
-Source: [EIP-8141][eip-8141] ([Behavior][behavior], Default code) and [EIP-8250][eip-8250].
+Source: [EIP-8141][eip-8141] ([Behavior][behavior], Default code).
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#default-code
 [behavior]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#nonce-consumption
 -/
 
 @[expose] public section
@@ -53,13 +52,11 @@ theorem _root_.EthLib.Execution.FrameTransactions.FrameFlags.testBit_one_toNat_m
   cases flags with
   | mk p e b => cases p <;> cases e <;> cases b <;> decide
 
-/-- Recording an account read leaves the state gas of the nonce consumption unchanged. -/
+/-- Recording an account read leaves the state gas of the nonce increment unchanged. -/
 theorem _root_.EthLib.Execution.Evm.nonceStateGas_recordAccountRead
     (state : TransactionState) (address : Address) (tx : FrameTransaction) :
     nonceStateGas (state.recordAccountRead address) tx = nonceStateGas state tx := by
-  simp only [nonceStateGas, countFirstUses, currentNonceSeq,
-    TransactionState.isAccountAlive_recordAccountRead,
-    TransactionState.getStorage_recordAccountRead]
+  simp only [nonceStateGas, TransactionState.isAccountAlive_recordAccountRead]
   rfl
 
 /-! ## The outcome -/
@@ -162,7 +159,7 @@ theorem defaultVerifyCode_eq_approved_of_noPayment {state : TransactionState} {v
   rw [hscope]
   exact attemptApproval_eq_approved_of_noPayment hframe hexec hnot hsender
 
-/-- A payment default `VERIFY` frame consumes nonces, collects escrow, and records the payer. -/
+/-- A payment default `VERIFY` frame raises the nonce, collects escrow, and records the payer. -/
 theorem defaultVerifyCode_eq_approved_of_payment {state state1 state2 : TransactionState}
     {view : FrameView} {pool : Nat} {st : FrameTxState} {frame : Frame}
     (hframe : view.frame? = some frame)
@@ -176,10 +173,9 @@ theorem defaultVerifyCode_eq_approved_of_payment {state state1 state2 : Transact
     (horder : st.senderApproved = true ∨ frame.flags.approveExecution = true)
     (hbal : view.env.maxCost ≤
       (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat)
-    (hnonce : view.env.tx.nonceKeys.isEmpty = true →
-      (state.getAccount view.env.tx.sender).nonce < MAX_NONCE_SEQ)
+    (hnonce : (state.getAccount view.env.tx.sender).nonce < MAX_NONCE)
     (hpool : nonceStateGas state view.env.tx ≤ pool)
-    (hconsume : consumeNonceSet fork state view.env.tx = .ok state1)
+    (hincrement : state.incrementNonce fork view.env.tx.sender = .ok state1)
     (hsetBal : state1.setAccountBalance fork (view.env.tx.resolveTarget frame)
       (BitVec.ofNat 256
         ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat -
@@ -203,7 +199,7 @@ theorem defaultVerifyCode_eq_approved_of_payment {state state1 state2 : Transact
     (fun he => by
       rw [hbit1] at he
       exact ⟨he, hexec he⟩)
-    hpayer (by rw [hbit1]; exact horder) hbal hnonce hpool hconsume hsetBal
+    hpayer (by rw [hbit1]; exact horder) hbal hnonce hpool hincrement hsetBal
   simpa only [hbit1] using hres
 
 /-! ## Frame execution -/
@@ -343,9 +339,9 @@ theorem executeFrame_defaultVerify_approved_execution {blockEnv : BlockEnvironme
 
 /-- A payment default-code `VERIFY` frame charges target access and the nonce state gas.
 
-It consumes nonces, collects escrow, records the payer, emits no logs and warms its target.
+It increments the nonce, collects escrow, records the payer, emits no logs and warms its target.
 
-Its nonce consumption and escrow run on the state after the read of the target. -/
+Its nonce increment and escrow run on the state after the read of the target. -/
 theorem executeFrame_defaultVerify_approved_payment {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address} {index : Nat}
     {frame : Frame} {run : FrameRun} {state1 state2 : TransactionState}
@@ -366,11 +362,10 @@ theorem executeFrame_defaultVerify_approved_payment {blockEnv : BlockEnvironment
     (horder : run.st.senderApproved = true ∨ frame.flags.approveExecution = true)
     (hbal : env.maxCost ≤
       (run.state.getAccount (env.tx.resolveTarget frame)).balance.toNat)
-    (hnonce : env.tx.nonceKeys.isEmpty = true →
-      (run.state.getAccount env.tx.sender).nonce < MAX_NONCE_SEQ)
+    (hnonce : (run.state.getAccount env.tx.sender).nonce < MAX_NONCE)
     (hpool : nonceStateGas run.state env.tx ≤ frame.limits.state.toNat)
-    (hconsume : consumeNonceSet fork (run.state.recordAccountRead (env.tx.resolveTarget frame))
-      env.tx = .ok state1)
+    (hincrement : (run.state.recordAccountRead (env.tx.resolveTarget frame)).incrementNonce fork
+      env.tx.sender = .ok state1)
     (hsetBal : state1.setAccountBalance fork (env.tx.resolveTarget frame)
       (BitVec.ofNat 256
         ((run.state.getAccount (env.tx.resolveTarget frame)).balance.toNat - env.maxCost)) =
@@ -393,8 +388,8 @@ theorem executeFrame_defaultVerify_approved_payment {blockEnv : BlockEnvironment
     (view := ⟨env, index, run.receipts⟩) (pool := frame.limits.state.toNat) (st := run.st)
     (frame := frame) hframe hpay hdata hclaim hexec hpayer horder
     (by rw [TransactionState.getAccount_recordAccountRead]; exact hbal)
-    (fun h => by rw [TransactionState.getAccount_recordAccountRead]; exact hnonce h)
-    (by rw [nonceStateGas_recordAccountRead]; exact hpool) hconsume
+    (by rw [TransactionState.getAccount_recordAccountRead]; exact hnonce)
+    (by rw [nonceStateGas_recordAccountRead]; exact hpool) hincrement
     (by rw [TransactionState.getAccount_recordAccountRead]; exact hsetBal)
   rw [happ, nonceStateGas_recordAccountRead]
   dsimp only

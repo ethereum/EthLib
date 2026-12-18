@@ -1,6 +1,7 @@
 """The presets, configurations and parameters of EthLib against the files of consensus-specs."""
 
 import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -61,28 +62,24 @@ NEW_WITH_SUFFIX = {"MAX_EFFECTIVE_BALANCE_ELECTRA"}
 
 # Configuration values that EthLib does not hold in the configuration.
 # The gossip message ID defines the two message domains as constants.
-# The rest belong to the feature forks of EIP-8198 and EIP-7805, which no fork schedules.
+# The fork after Heze is Izar in the release, and PQ, with another fork version, in EthLib.
 NOT_IN_CONFIG = {
     "MESSAGE_DOMAIN_INVALID_SNAPPY",
     "MESSAGE_DOMAIN_VALID_SNAPPY",
-    "EIP8198_FORK_VERSION",
-    "EIP8198_FORK_EPOCH",
-    "SLOT_DURATION_MS_EIP8198",
-    "MIN_BLOB_DATA_RETENTION_MS",
-    "EIP7805_FORK_VERSION",
-    "EIP7805_FORK_EPOCH",
-    "INCLUSION_LIST_DUE_BPS",
-    "MAX_REQUEST_INCLUSION_LIST",
-    "MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS",
-    "MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST",
+    "IZAR_FORK_VERSION",
+    "IZAR_FORK_EPOCH",
 }
+
+# A comment that names an EIP alone heads the values of a feature fork, up to the next blank line.
+# The minimal file may mark the header `[customized]`, as it does for its other changed values.
+# The vendored files hold values of feature forks that no fork schedules, so EthLib leaves them out.
+FEATURE_FORK_HEADER = re.compile(r"# (\[customized\] )?EIP\d+")
 
 # Configuration values of PQ, which the files of the pinned release do not hold yet.
 # The epoch is the far future epoch, so PQ is not scheduled.
 # Mainnet and minimal share these values; they differ in the fork version and the committee cap.
 _PQ_CONFIG_SHARED: dict[str, JsonValue] = {
     "PQ_FORK_EPOCH": "18446744073709551615",
-    "UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY": "16384",
     "AGGREGATION_CUTOFF_BPS": "4000",
     "AGGREGATE_DUE_BPS_PQ": "6000",
     "AGGREGATOR_DELAY_BPS": "500",
@@ -102,8 +99,6 @@ _PQ_PRESET_SHARED: dict[str, JsonValue] = {
     "MIN_ATTESTATION_INCLUSION_DELAY_PQ": "2",
     "MAX_STARK_PROOF_SIZE": "1048576",
     "MAX_ATTESTATIONS_PQ": "16",
-    "MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD": "64",
-    "MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD": "4",
     "MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD": "16",
 }
 PQ_PRESET: dict[str, dict[str, JsonValue]] = {
@@ -111,15 +106,11 @@ PQ_PRESET: dict[str, dict[str, JsonValue]] = {
     | {
         "MAX_COMMITTEES_PER_SLOT_PQ": "16",
         "PTC_SIZE_PQ": "32",
-        "PREREGISTRATIONS_LIMIT": "524288",
-        "PREREGISTRATION_EXPIRY_EPOCHS": "8192",
     },
     "minimal": _PQ_PRESET_SHARED
     | {
         "MAX_COMMITTEES_PER_SLOT_PQ": "4",
         "PTC_SIZE_PQ": "8",
-        "PREREGISTRATIONS_LIMIT": "64",
-        "PREREGISTRATION_EXPIRY_EPOCHS": "8",
     },
 }
 
@@ -140,6 +131,20 @@ def _canonical(value):
     if value.isdigit():
         return int(value)
     return value
+
+
+def _feature_fork_keys(relative: str) -> set[str]:
+    """The keys of a file that sit under the header of a feature fork."""
+    keys = set()
+    in_feature_fork = False
+    for line in (FILES / relative).read_text(encoding="utf-8").splitlines():
+        if FEATURE_FORK_HEADER.fullmatch(line):
+            in_feature_fork = True
+        elif not line:
+            in_feature_fork = False
+        elif in_feature_fork and not line.startswith("#"):
+            keys.add(line.partition(":")[0])
+    return keys
 
 
 def _preset_files(name: str) -> dict[str, dict[str, JsonValue]]:
@@ -207,8 +212,9 @@ def test_parameters(name: str, fork: str) -> None:
 @pytest.mark.parametrize("name", PRESETS)
 def test_config(name: str) -> None:
     source = _load(f"configs/{name}.yaml")
-    assert NOT_IN_CONFIG <= set(source)
-    expected = {key: value for key, value in source.items() if key not in NOT_IN_CONFIG}
+    left_out = NOT_IN_CONFIG | _feature_fork_keys(f"configs/{name}.yaml")
+    assert left_out <= set(source)
+    expected = {key: value for key, value in source.items() if key not in left_out}
     expected.update(PQ_CONFIG[name])
     assert consensus.config(name) == _canonical(expected)
 

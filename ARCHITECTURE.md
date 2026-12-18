@@ -266,7 +266,8 @@ A pull request that breaks one says why in its description.
   That module reaches Mathlib and VCVio.
   The root `EthLib/Engine/Exports/LeanVM.lean` imports that export and holds the consensus exports that check leanXMSS.
   A second root, `EthLib/Engine/Exports/PyspecStark.lean`, imports that root.
-  It runs four of its exports with the stand-in for STARK proofs that the PQ vectors were made with, and only the tests of those vectors call it.
+  It runs four of its exports with the stand-in for STARK proofs of the consensus-specs `pq` branch.
+  No test runs a vector through it until the PQ vectors are pinned again.
   Only an extension built with `ETHLIB_TEST_EXPORTS=1` links it, in the module `ethlib.cryptography._test_exports`, which no release holds.
   Only a property may also import any of these three export modules.
 - A construction shared by two modules is written once, in the lowest layer both can import.

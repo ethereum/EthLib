@@ -1225,7 +1225,7 @@ theorem runBody_eq_ok {chain : BlockChain} {block : Block fork Transaction}
     runBody chain block = .ok result ↔ ∃ hashes,
       recentHashes chain.recent = .ok hashes ∧
       applyBody chain.config (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block
+          none chain.verifiers) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok result.output ∧
       outputRoots block.transactions block.withdrawals result.output
         result.output.block.applyChanges = .ok result.roots := by
@@ -1328,7 +1328,7 @@ theorem stateTransition_eq_ok {chain : BlockChain} {block : Block fork Transacti
         recentHashes chain.recent = .ok hashes ∧
         -- Its body runs in that environment, on the state after its parent.
         applyBody chain.config (blockEnvironment chain.config hashes block.header
-            chain.parentFork none chain.verifiers) block
+            none chain.verifiers) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
         outputRoots block.transactions block.withdrawals output output.block.applyChanges =
           .ok roots ∧

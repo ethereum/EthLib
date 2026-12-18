@@ -21,8 +21,8 @@
 #     uv run --no-project --python 3.12 python scripts/check_fixture_pins.py
 
 [repositories."ethereum/consensus-specs"]
-commit = "dbc6c68e3607c217009fcec8ef56db3461978ff7"
-release = "v1.7.0-beta.6"
+commit = "2c9db45badf116acf6b96fb256cdeb47c04a9b1a"
+release = "v1.7.0"
 directories = [
   "tests/consensus/data_columns",
   "tests/consensus/epoch_processing",
@@ -30,6 +30,7 @@ directories = [
   "tests/consensus/fork_choice",
   "tests/consensus/genesis",
   "tests/consensus/gossip",
+  "tests/consensus/heze_pq_registration",
   "tests/consensus/large_amounts",
   "tests/consensus/light_client",
   "tests/consensus/merkle_proof", "tests/consensus/networking", "tests/consensus/operations",
@@ -48,12 +49,6 @@ directories = [
 [repositories."ethereum/consensus-specs, branch pq"]
 commit = "ba67f6b06e2bfd082f0b70688c47b55c01b75a63"
 directories = ["tests/consensus/pq", "tests/cryptography/leanvm_aggregate"]
-
-# The master branch of consensus-specs, which no release holds yet, for the Heze PQ registrations.
-# Its vectors are generated at its pinned commit, as the README of the directory records.
-[repositories."ethereum/consensus-specs, branch master"]
-commit = "ce7e716e50f4337cd40038257d9517ed2bd9b950"
-directories = ["tests/consensus/heze_pq_registration"]
 
 [repositories."ethereum/beacon-APIs"]
 commit = "64763d44e4ed09eef432c5b94d9688a444064b13"
@@ -129,7 +124,6 @@ directories = ["bindings/python/tests/secp256k1/tiny_secp256k1"]
 [repositories."ethereum/EIPs"]
 commit = "d44d2fd4d748a6b5620529e377349d865e9fc7f0"
 directories = [
-  "bindings/python/tests/chain/eip8253",
   "bindings/python/tests/consensus/deposit_tree",
   "bindings/python/tests/precompile/eips",
   "bindings/python/tests/state/dao",
@@ -141,7 +135,7 @@ directories = [
 commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
 
 # The EIP-8141 text of hegota-devnet-1, with its SHAKE256 signature hash.
-# Its EIP-8141 and EIP-8250 hash vectors are in bindings/python/tests/eth/frame_hashes.
+# Its EIP-8141 hash vectors are in bindings/python/tests/eth/frame_hashes.
 # bindings/python/tests/transactions/test_eip8141_selfdestruct.py checks its SELFDESTRUCT rule.
 # bindings/python/tests/transactions/test_eip8141_claim_resolution.py checks its resolved claims.
 [repositories."ethereum/EIPs, EIP-8141 devnet-1"]
@@ -279,24 +273,24 @@ url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-alph
 size = 169611828
 sha256 = "329f3cf58927df2614ecafbce78eb3c5258a13e8731d2f410bb31d8e4a5b9eaf"
 
-[archives."consensus-specs/v1.7.0-beta.6/minimal"]
+[archives."consensus-specs/v1.7.0/minimal"]
 repository = "ethereum/consensus-specs"
-url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.6/minimal.tar.gz"
-size = 478301031
-sha256 = "bce53ba3eba3d15594b15bcb35b1cf7ae2b0650c8f9611e7aca2efd0ce5080f9"
+url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0/minimal.tar.gz"
+size = 478091798
+sha256 = "54a3df7b4cb2849a2d978d1ce2dda02ba9677d6ea6b1ec0ec0df45b0f3394d21"
 
-[archives."consensus-specs/v1.7.0-beta.6/mainnet"]
+[archives."consensus-specs/v1.7.0/mainnet"]
 repository = "ethereum/consensus-specs"
-url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.6/mainnet.tar.gz"
-size = 984479898
-sha256 = "196223aae66b96c35869c71e9f2d50c6c51e78777ad1bfc420ac0d54f3444ba3"
+url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0/mainnet.tar.gz"
+size = 990743398
+sha256 = "cfeef216c5e7a6cf65ceb4bfb8149f8344e02e70bbcd5031a21b74a4c922e3e7"
 
 # The fork choice compliance tests of the same release.
-[archives."consensus-specs/v1.7.0-beta.6/comptests"]
+[archives."consensus-specs/v1.7.0/comptests"]
 repository = "ethereum/consensus-specs"
-url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.6/comptests.tar.gz"
-size = 325194250
-sha256 = "f0a7e419ab524092b3d4734c79213f4dad8cb7c7e399c1086fba48d6360e2496"
+url = "https://github.com/ethereum/consensus-specs/releases/download/v1.7.0/comptests.tar.gz"
+size = 325775825
+sha256 = "8153a2e4fb9bc87753ba26b6d6197d56d6cb44e2a7c55a7bd9338aed52445fd7"
 
 [archives."bls12-381-tests/v0.1.2/bls_tests_yaml"]
 repository = "ethereum/bls12-381-tests"
@@ -375,7 +369,7 @@ sha256 = "f8e44a31ebf0a6d0734dcb301b0716e2c77f3ae18ed0cab0870fbcc2ca55616f"
 # The assets of a pinned release that no test reads, by download URL, each with its reason.
 # The release watcher fails on an asset of a pinned release that is neither here nor an archive.
 [unread_assets]
-"https://github.com/ethereum/consensus-specs/releases/download/v1.7.0-beta.6/general.tar.gz" = "Only the Altair BLS cases, vendored in tests/cryptography/bls"
+"https://github.com/ethereum/consensus-specs/releases/download/v1.7.0/general.tar.gz" = "Only the Altair BLS cases, vendored in tests/cryptography/bls"
 
 # The pinned vector directories whose cases come from no repository, with their source.
 [other]

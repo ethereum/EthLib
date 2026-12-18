@@ -62,14 +62,6 @@ private theorem forkList_ext {switch fork : Fork} {α : Type} {limit : Nat}
   cases same
   rfl
 
-/-- Two progressive lists with the same elements are equal. -/
-private theorem progressiveList_ext {α : Type} {l m : ProgressiveList α} (same : l.data = m.data) :
-    l = m := by
-  cases l
-  cases m
-  cases same
-  rfl
-
 /-- The PQ data of an index is that of the last registration that names it. -/
 private theorem validatorPqData_getElem?_eq (pre : BeaconState preset .hegota)
     (k : ValidatorIndex) :
@@ -544,10 +536,6 @@ structure CarriedToPq (config : Config) (pre : BeaconState preset .hegota)
   /-- The expected withdrawals of the payload stay. -/
   payloadExpectedWithdrawals : (after.payloadExpectedWithdrawals (by decide)).data =
     (pre.payloadExpectedWithdrawals (by decide)).data
-  /-- The validator preregistrations start empty. -/
-  validatorPreregistrations : (after.validatorPreregistrations (by decide)).data = #[]
-  /-- The builder preregistrations start empty. -/
-  builderPreregistrations : (after.builderPreregistrations (by decide)).data = #[]
 
 /-- The fields of the upgrade give a PQ state exactly when it has the carried fields.
 
@@ -572,8 +560,8 @@ theorem upgradePqFields_eq_iff {pre : BeaconState preset .hegota} {validators : 
   constructor
   · rintro rfl
     exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · rintro ⟨carried, rfl, _, _, rfl, rfl, rfl, _⟩
     cases carried
     cases after
@@ -584,7 +572,6 @@ theorem upgradePqFields_eq_iff {pre : BeaconState preset .hegota} {validators : 
       | exact RootedForkList.ext rfl
       | (apply Eq.symm; assumption)
       | (apply forkList_ext; apply Eq.symm; assumption)
-      | (apply progressiveList_ext; apply Eq.symm; assumption)
 
 /-- The state of PQ that the upgrade of a Heze state gives, field by field.
 
@@ -756,8 +743,6 @@ theorem upgradeToPq_eq_ok_iff {pre : BeaconState preset .hegota}
       latestExecutionPayloadBid := rfl
       payloadExpectedWithdrawals := rfl
       ptcWindow := committees
-      validatorPreregistrations := rfl
-      builderPreregistrations := rfl
       aggregationCommitteeWindow := initialized
       registryFits := fits
       delayFits := delays

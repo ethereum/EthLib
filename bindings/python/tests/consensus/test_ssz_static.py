@@ -16,27 +16,16 @@ from .containers import CASE_FORKS, CONTAINERS, FORKS, case_forks
 
 CONSENSUS = Path(__file__).resolve().parents[4] / "tests" / "consensus"
 FILES = CONSENSUS / "ssz_static"
-# The Heze containers that hold PQ registrations, whose cases come from a later commit.
-#
-# The release gives their PQ data in an earlier layout, so its cases of them are not vendored.
-PQ_FILES = CONSENSUS / "heze_pq_registration"
-PQ_CONTAINERS = {path.name for path in PQ_FILES.glob("*/heze/ssz_static/*") if path.is_dir()}
 
 
 def _cases() -> list[tuple[str, str, str, Path]]:
     """Every vendored case, as its preset, fork, container and directory."""
     cases = []
-    for files in (FILES, PQ_FILES):
-        for roots in sorted(files.glob("*/*/ssz_static/**/roots.yaml")):
-            case = roots.parent
-            preset, fork, _, container = case.relative_to(files).parts[:4]
-            cases.append((preset, fork, container, case))
+    for roots in sorted(FILES.glob("*/*/ssz_static/**/roots.yaml")):
+        case = roots.parent
+        preset, fork, _, container = case.relative_to(FILES).parts[:4]
+        cases.append((preset, fork, container, case))
     return cases
-
-
-def _id(case: Path) -> str:
-    """The path of a case below its vendored directory."""
-    return case.relative_to(PQ_FILES if PQ_FILES in case.parents else FILES).as_posix()
 
 
 def test_digests():
@@ -62,7 +51,7 @@ def _params(cases: list[tuple[str, str, str, Path]]) -> list[pytest.ParameterSet
             fork,
             container,
             case,
-            id=f"{preset}-{fork}-{container}-{_id(case)}",
+            id=f"{preset}-{fork}-{container}-{case.relative_to(FILES).as_posix()}",
         )
         for preset, fork, container, case in cases
     ]
@@ -93,12 +82,11 @@ def check_past_limit(preset: str, fork: str, container: str, case: Path) -> None
 def _over_limit() -> list[tuple[str, str, str, Path]]:
     """Every vendored case of a list past its limit, as its preset, fork, container and case."""
     cases = []
-    for files in (FILES, PQ_FILES):
-        for meta in sorted(files.glob("*/*/ssz_static/*/ssz_limit/*/meta.yaml")):
-            case = meta.parent
-            if is_past_limit(case):
-                preset, fork, _, container = case.relative_to(files).parts[:4]
-                cases.append((preset, fork, container, case))
+    for meta in sorted(FILES.glob("*/*/ssz_static/*/ssz_limit/*/meta.yaml")):
+        case = meta.parent
+        if is_past_limit(case):
+            preset, fork, _, container = case.relative_to(FILES).parts[:4]
+            cases.append((preset, fork, container, case))
     return cases
 
 
@@ -211,24 +199,15 @@ def test_pq_registration_request_size(fork: str, container: str, size: int) -> N
             consensus.ssz_static("minimal", fork, container, bytes(n))
 
 
-@pytest.mark.parametrize("container", ["InclusionList", "SignedInclusionList"])
-def test_no_inclusion_list_at_hegota(container):
-    # Heze does not hold the inclusion lists of EIP-7805.
-    with raises(SszError, f"no container {container} at hegota"):
-        consensus.ssz_static("minimal", "hegota", container, b"")
-
-
 # The release archives that hold every case, one for each preset.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
+    "minimal": "consensus-specs/v1.7.0/minimal",
+    "mainnet": "consensus-specs/v1.7.0/mainnet",
 }
 
 
 def _within(container: str, fork: str) -> bool:
     """Whether EthLib runs the cases of the release for a container at a fork."""
-    if fork == "heze" and container in PQ_CONTAINERS:
-        return False
     return container in CONTAINERS and fork in case_forks(container)
 
 

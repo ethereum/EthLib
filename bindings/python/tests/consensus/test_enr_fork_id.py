@@ -18,6 +18,7 @@ from raising import raises
 from .test_fork_digest import (
     FAR_FUTURE_EPOCH,
     GENESIS_ARCHIVE,
+    GLOAS_EPOCH,
     MAINNET_RECORD,
     _eth2,
     _mainnet_root,
@@ -26,13 +27,14 @@ from .test_fork_digest import (
 # The fork epochs, versions and blob schedule of mainnet are those that test_fork_digest.py pins.
 # Fulu starts at epoch 411392, with version 0x06000000.
 # The blob schedule changes the digest at the BPO epochs 412672 and 419072.
-# Gloas is left at the far future, so no fork follows epoch 419072.
+# Gloas starts at epoch 505600, with version 0x07000000, and no fork follows it.
 #
 # The digests are those of the fork digest export, which test_fork_digest.py checks.
 # Any root works for the rules here, so most tests use the zero root.
 
 ROOT = bytes(32)
 FULU_VERSION = bytes.fromhex("06000000")
+GLOAS_VERSION = bytes.fromhex("07000000")
 
 
 def test_before_a_bpo_epoch() -> None:
@@ -44,10 +46,19 @@ def test_before_a_bpo_epoch() -> None:
 
 
 def test_after_the_last_bpo_epoch() -> None:
-    # No fork is planned: the far future epoch, the current version and four zero bytes.
+    # The next fork is Gloas, with its own version.
     digest = compute_fork_digest("mainnet", ROOT, 419100)
-    assert enr_fork_id("mainnet", ROOT, 419100) == (digest, FULU_VERSION, FAR_FUTURE_EPOCH)
-    assert next_fork_digest("mainnet", ROOT, 419100) == bytes(4)
+    assert enr_fork_id("mainnet", ROOT, 419100) == (digest, GLOAS_VERSION, GLOAS_EPOCH)
+    gloas = compute_fork_digest("mainnet", ROOT, GLOAS_EPOCH)
+    assert next_fork_digest("mainnet", ROOT, 419100) == gloas
+    assert gloas != digest
+
+
+def test_after_gloas() -> None:
+    # No fork is planned: the far future epoch, the current version and four zero bytes.
+    digest = compute_fork_digest("mainnet", ROOT, GLOAS_EPOCH)
+    assert enr_fork_id("mainnet", ROOT, GLOAS_EPOCH) == (digest, GLOAS_VERSION, FAR_FUTURE_EPOCH)
+    assert next_fork_digest("mainnet", ROOT, GLOAS_EPOCH) == bytes(4)
 
 
 def test_before_fulu() -> None:
@@ -70,7 +81,7 @@ def test_at_bpo_epochs() -> None:
     _, version, epoch = enr_fork_id("mainnet", ROOT, 412672)
     assert (version, epoch) == (FULU_VERSION, 419072)
     _, version, epoch = enr_fork_id("mainnet", ROOT, 419072)
-    assert (version, epoch) == (FULU_VERSION, FAR_FUTURE_EPOCH)
+    assert (version, epoch) == (GLOAS_VERSION, GLOAS_EPOCH)
 
 
 def test_fork_after_an_unplanned_fork() -> None:

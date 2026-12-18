@@ -165,7 +165,7 @@ def computeBuilderPendingPayments (pre : BeaconState preset .hegota) :
 
 /-- The PQ state of a Heze state, with the window of aggregation committees still empty.
 
-The sync committees and the PQ registrations are dropped, and the preregistrations start empty. -/
+The sync committees and the PQ registrations are dropped. -/
 def upgradePqFields (config : Config) (pre : BeaconState preset .hegota)
     (validators : Array Validator) (builderPendingPayments : BuilderPendingPayments preset)
     (builderPendingWithdrawals : BuilderPendingWithdrawals)
@@ -230,8 +230,6 @@ def upgradePqFields (config : Config) (pre : BeaconState preset .hegota)
     ptcWindow := fun _ => ptcWindow
     validatorPqRegistrations := fun during => absurd during.2 (by decide)
     builderPqRegistrations := fun during => absurd during.2 (by decide)
-    validatorPreregistrations := fun _ => ⟨#[]⟩
-    builderPreregistrations := fun _ => ⟨#[]⟩
     aggregationCommitteeWindow := fun _ => Vector.replicate _ ⟨#[]⟩ }
 
 /-- The PQ state of a Heze state, at the first slot of the fork epoch.

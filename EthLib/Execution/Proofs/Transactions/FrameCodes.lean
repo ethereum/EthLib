@@ -68,13 +68,12 @@ private theorem frameSteps_pendingOn (parent : BlockState) {blockEnv : BlockEnvi
     have hc := proveClaim_sameWrites h
     valid.of_same (proveClaim_pendingCode h) hc.1.codeWrites hc.2.1
   approve _ valid h := by
-    -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
+    -- An approval raises a nonce and sets a balance.
     have keeps : KeepsPending _ _ := rel_of_approved (P := KeepsPending)
       (fun _ => ⟨rfl, id⟩)
       (fun hab hbc => ⟨hbc.1.trans hab.1, fun v => hbc.2 (hab.2 v)⟩)
       (fun h => ⟨TransactionState.parent_incrementNonce h, pendingCodesValid_modifyState h⟩)
-      (fun h => ⟨TransactionState.parent_setAccountBalance h, pendingCodesValid_modifyState h⟩)
-      (fun h => ⟨TransactionState.parent_setStorage h, pendingCodesValid_setStorage h⟩) h
+      (fun h => ⟨TransactionState.parent_setAccountBalance h, pendingCodesValid_modifyState h⟩) h
     exact ⟨keeps.1.trans valid.1, keeps.2 valid.2⟩
   call valid hprep hrun := by
     have keeps := keepsPending_framePrepare hprep
@@ -127,16 +126,14 @@ theorem frameSteps_codes (parent : BlockState) {blockEnv : BlockEnvironment fork
     have hc := proveClaim_sameWrites h
     FrameCodes.of_sameWrites hc.1 hc.2.1 (proveClaim_pendingCode h) valid
   approve henv valid h := by
-    -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
+    -- An approval raises a nonce and sets a balance.
     have keeps : KeepsCodes _ _ := rel_of_approved (P := KeepsCodes)
       (fun _ => ⟨id, rfl⟩)
       (fun hab hbc => ⟨fun v => hbc.1 (hab.1 v), hbc.2.trans hab.2⟩)
       (fun h => ⟨fun v => ⟨hasCodes_incrementNonce h v.1, hasPreCodes_modifyState h v.2⟩,
         TransactionState.parent_incrementNonce h⟩)
       (fun h => ⟨fun v => ⟨hasCodes_setAccountBalance h v.1, hasPreCodes_modifyState h v.2⟩,
-        TransactionState.parent_setAccountBalance h⟩)
-      (fun h => ⟨fun v => ⟨hasCodes_setStorage h v.1, hasPreCodes_setStorage h v.2⟩,
-        TransactionState.parent_setStorage h⟩) h
+        TransactionState.parent_setAccountBalance h⟩) h
     exact ⟨keeps.1 valid.1, (frameSteps_pendingOn parent (blockEnv := blockEnv)
       (gasPrice := gasPrice) (precompiles := precompiles)).approve henv valid.2 h⟩
   call valid hprep hrun := by
@@ -202,10 +199,8 @@ theorem processFrameTransaction_ne_missingCode {blockEnv : BlockEnvironment fork
       ⟨allCodes_ofBlock available, rfl, pendingCodesValid_ofBlock block⟩
   rcases (frameSteps_codes block).processFrameTransaction_error h vin with
     hf | ⟨s, address, amount, e', -, he, hee⟩
-  · rcases hf with hf | ⟨index, frame, run, s, vs, -, ⟨read, hprep, -⟩ | ⟨first, hprep, hrun⟩⟩ |
+  · rcases hf with ⟨index, frame, run, s, vs, -, ⟨read, hprep, -⟩ | ⟨first, hprep, hrun⟩⟩ |
       ⟨index, frame, run, vs, claimed⟩
-    -- An approval aborts only for a missing nonce manager.
-    · cases hf.1
     -- The first frame looks up only codes that the state holds.
     · exact noMissRead_prepareFirstFrame vs.1 codeHash read hprep
     · have keeps : KeepsCodes _ _ := framePrepare_rel (R := KeepsCodes) (fun _ => ⟨id, rfl⟩)

@@ -56,11 +56,10 @@ A price that an EIP adds or changes names that EIP:
 - [EIP-8037][eip-8037], authorizations, gas limit
 - [EIP-8038][eip-8038], accounts, calls and access lists
 - [EIP-8141][eip-8141], the instructions of frame transactions
-- [EIP-7906][eip-7906], TXTRACE and EVENTDATACOPY
 
 The six from EIP-2780 to EIP-8038 are in Last Call, so their prices may still change.
 
-EIP-8141 and EIP-7906 are drafts, so their prices may change too.
+EIP-8141 is a draft, so its prices may change too.
 
 The blob prices are with the blob fees.
 
@@ -73,7 +72,6 @@ The blob prices are with the blob fees.
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#specification
 [eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#parameters
 [eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#introspection
-[eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#gas-cost
 -/
 
 @[expose] public section
@@ -332,8 +330,6 @@ def OPCODE_FRAMEPARAM : Nat := BASE
 def OPCODE_HASCLAIM : Nat := VERY_LOW
 /-- The price of HASCLAIM for each word of the claim that it reads, from EIP-8141. -/
 def OPCODE_HASCLAIM_PER_WORD : Nat := 3
-/-- The price of TXTRACE, from EIP-7906, a warm access. -/
-def OPCODE_TXTRACE : Nat := WARM_ACCESS
 
 /-- The base price of RETURNDATACOPY, `G_verylow` of the set `W_copy`, from EIP-211. -/
 def OPCODE_RETURNDATACOPY_BASE : Nat := VERY_LOW
@@ -345,8 +341,6 @@ def OPCODE_CALLDATACOPY_BASE : Nat := VERY_LOW
 def OPCODE_CODECOPY_BASE : Nat := VERY_LOW
 /-- The base price of FRAMEDATACOPY, from EIP-8141, that of CALLDATACOPY. -/
 def OPCODE_FRAMEDATACOPY_BASE : Nat := VERY_LOW
-/-- The base price of EVENTDATACOPY, from EIP-7906, that of CALLDATACOPY. -/
-def OPCODE_EVENTDATACOPY_BASE : Nat := VERY_LOW
 /-- The base price of MCOPY, from EIP-5656. -/
 def OPCODE_MCOPY_BASE : Nat := VERY_LOW
 /-- The base price of MLOAD, in the set `W_verylow`. -/

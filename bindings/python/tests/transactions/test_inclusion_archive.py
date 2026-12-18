@@ -62,10 +62,9 @@ pytestmark = pytest.mark.archive(ARCHIVE, *SOURCES)
 _RULES = {
     "GAS_ALLOWANCE_EXCEEDED": r"gasAllowanceExceeded",
     "INSUFFICIENT_ACCOUNT_FUNDS": r"insufficientBalance",
-    # A frame transaction of EIP-8141 checks the keyed nonces of EIP-8250 instead.
-    # A used single-use key counts as a nonce too low.
+    # A frame transaction of EIP-8141 reports a wrong nonce with the nonce error of its own rules.
     "NONCE_MISMATCH_TOO_HIGH": r"nonceTooHigh|frameNonce .*NonceError\.tooHigh",
-    "NONCE_MISMATCH_TOO_LOW": r"nonceTooLow|frameNonce .*NonceError\.(tooLow|keyUsed)",
+    "NONCE_MISMATCH_TOO_LOW": r"nonceTooLow|frameNonce .*NonceError\.tooLow",
     "NONCE_IS_MAX": r"nonceOverflow",
     "SENDER_NOT_EOA": r"senderNotEoa",
     "INSUFFICIENT_MAX_FEE_PER_GAS": r"insufficientMaxFeePerGas|frameFee",

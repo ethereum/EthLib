@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1626 | 152 |
-| altair | 1646 | 155 |
-| bellatrix | 1656 | 156 |
-| shapella | 1665 | 155 |
-| dencun | 1680 | 156 |
-| pectra | 1705 | 156 |
-| fusaka | 1711 | 156 |
-| glamsterdam | 1829 | 164 |
-| hegota | 1826 | 169 |
-| pq | 1822 | 182 |
+| phase0 | 1617 | 147 |
+| altair | 1637 | 150 |
+| bellatrix | 1647 | 151 |
+| shapella | 1656 | 150 |
+| dencun | 1671 | 151 |
+| pectra | 1696 | 151 |
+| fusaka | 1702 | 151 |
+| glamsterdam | 1820 | 159 |
+| hegota | 1817 | 164 |
+| pq | 1813 | 175 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -2505,7 +2505,6 @@ TSTORE preserves every vouch, and VOUCH preserves transient storage (`tstoreStep
 After a failed call, creation or frame, `getVouchStorage` returns its entry value at every address and key (`vouchStorage_processMessage_of_error`, `vouchStorage_processCreateMessage_of_error` and `vouchStorage_executeFrame_of_failure` in `Proofs/Transactions/Vouch.lean`).
 Clearing transient storage between frames keeps the vouches, and a rollback restores the vouches at its checkpoint (`FrameRun.vouchStorage_clearTransient` and `FrameRun.vouchStorage_rollback` in `Proofs/Transactions/FrameTransientStorage.lean`).
 At the closing frame, an unrolled batch has the vouches it had on entry (`vouchStorage_runFrames_of_batch_failure`).
-A failed ASSERT restores the vouches at the end of the validation prefix (`vouchStorage_runFrames_of_assert_failure`).
 The next transaction starts without any vouches from the last one (`getVouchStorage_incorporateTxIntoBlock`).
 
 A call and a creation keep `IndicatorsStored` (`indicatorsStored_processMessage`, `Proofs/Evm/Call/IndicatorsStored.lean`), and so do a transaction, a frame transaction and a block (`processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored`, `stateTransition_indicatorsStored`).
@@ -2975,14 +2974,9 @@ The assumption under the state gas meter must give the one under one counter, fo
 `Execution/Proofs/Evm/Call/StorageInvariant.lean` proves that a message keeps an invariant of the storage of an account that holds a given code.
 Each call that runs that code at the account must keep the invariant, as a proof about the contract shows.
 The message must start where the account holds the code and its storage meets the invariant, run the code if it goes there, and return a frame.
-The protocol also writes the keyed-nonce slots of the nonce manager outside its code: APPROVE of EIP-8141 consumes the keyed nonces of EIP-8250.
-For an invariant of the nonce manager, a message of a frame transaction with nonce keys also needs it to survive each write of such a slot (`ApproveSafe`).
-A message of a frame transaction with no nonce keys, of any other transaction and of a system call meets that hypothesis with no condition.
 `Execution/Proofs/Transactions/StorageInvariant.lean` and `Execution/Proofs/Blocks/StorageInvariant.lean` carry it to transactions, system calls, blocks and chains.
 `Execution/Proofs/Transactions/FrameStorageInvariant.lean` carries it to the frame transactions of EIP-8141, whose frames run with their own gas meter.
 The theorems over transactions, blocks and chains also need Cancun or later, where SELFDESTRUCT deletes only accounts that the transaction created.
-From Hegotá, the theorems over blocks and chains need the invariant to survive the writes of keyed-nonce slots when a block holds a frame transaction with nonce keys.
-A contract at the nonce manager whose invariant reads those slots breaks without that hypothesis: an approval writes them outside its code.
 The state keeps each code under its hash.
 So a code with the Keccak-256 hash of that code, stored by the run, would change the code that a later call to the account runs.
 Each theorem assumes that the runs it covers output and set no such code.
@@ -6225,7 +6219,7 @@ The bound counts validators, not pending deposits: from Gloas a payload's deposi
 On mainnet the room of genesis reads `v + 528 H + 512 <= 2^40` for `v` validators at genesis and a horizon of `H` epochs (`genesisRegistryRoom_mainnet_iff`).
 A genesis registry of at most `2^20` validators leaves room for every horizon up to 2082406399 epochs, about 25,000 years at 12-second slots (`genesisRegistryRoom_mainnet`).
 For the call endpoint, whose room runs through the epoch after the horizon, that horizon is 2082406398 epochs.
-`Config.mainnet` sets the Gloas fork epoch to `FAR_FUTURE_EPOCH`, so these premises matter only under a configuration that schedules Gloas.
+`Config.mainnet` schedules Gloas at epoch 505600, as consensus-specs `v1.7.0` does, so these premises matter on mainnet from that epoch.
 `anchorRegistryRoom_of_run` works from any first state of a run, not only a deposited genesis.
 A caller with a run to the same anchor, at least one slot per epoch, the bound on the anchor's epoch and the matching room at the first state can supply `room` to any theorem that takes it.
 Some theorems that take `room` have no such run in their own statements, such as `registryWithinLimit_of_anchorRoom`, `Run.registryWithinLimit_of_room`, `Store.ForwardReachable.registriesWithinLimit_of_room`, `Execution.heldState_registry_small`, `Execution.honestRegistries_of_room` and `Execution.isAncestor_getHead_of_duty_epoch`.
@@ -6603,14 +6597,15 @@ The Python suite checks each vote and each aggregate against values worked out i
 ### Honest proposer
 
 `Consensus/HonestProposer.lean` holds what an honest validator computes to fill the block it proposes.
-Before Heze it votes on the Eth1 data, and in Electra it counts the deposits of the deposit contract that the block holds.
+Before Heze it votes on the Eth1 data, from Fulu with the data of the state, and in Electra it counts the deposits of the deposit contract that the block holds.
 It computes the state root of the block, and from Electra it joins the network aggregates of one vote and reads the requests of the execution layer from their bytes.
 From Fulu it counts the custody groups of a node with validators.
 The theorems are in `Consensus/Proofs/HonestProposer.lean`.
 
 The Eth1 data of an Eth1 block is not specified, so the vote takes the timestamp and the Eth1 data of a block as functions, and every theorem about it holds for all of them.
 `getEth1Vote_eq_or_candidate` shows that the vote is the data of the state or the data of a candidate block of the chain, and `depositCount_le_of_getEth1Vote` that its deposit count is never below that of the state.
-`getEth1Vote_most_voted` shows that, when the state already holds a vote for a candidate, the vote is such a vote with the most copies.
+`getEth1Vote_most_voted` shows that before Fulu, when the state already holds a vote for a candidate, the vote is such a vote with the most copies.
+`getEth1Vote_of_fulu` shows that from Fulu the vote is the data of the state, whatever the chain.
 `expectedDepositCount_eq_getEth1PendingDepositCount` shows that the pending deposit count of Electra is the count that block processing requires.
 From Fulu that count is zero, as `expectedDepositCount_of_fusaka` shows, so the pending count is defined in Electra only.
 
@@ -6627,7 +6622,7 @@ It rests on the canonical SSZ decoder and on the empty bytes being the only enco
 It is also at least the validator custody minimum, whenever that minimum is at most the number of groups.
 `sumEffectiveBalances_eq_ok_iff` shows that the balance behind that requirement is the sum of the effective balances of the validators, with a repeated index counted again.
 An index outside the registry adds nothing.
-That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which the pinned release `v1.7.0-beta.6` includes.
+That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which the pinned release `v1.7.0` includes.
 Its test is a unit test of the specification, so the vectors of that release do not cover the rule.
 `advertiseCustody` gives the metadata and the status of a node after it computes its custody requirement at a slot.
 A requirement above the advertised count is advertised at once: the metadata takes it with the next sequence number, and the status gives the slot as its earliest available slot (`advertiseCustody_of_lt`).
@@ -9033,7 +9028,7 @@ Besides the fork range, its one hypothesis is that the last block of the chain p
 The chain needs no hypothesis on the parent: without the parent as its last block, the method answers `SYNCING` or refuses earlier, and the state transition of the execution engine fails, so neither route accepts.
 An execution that aborts gives `SYNCING` on one route and a refusal on the other, so it is not accepted either.
 The JSON is part of the statement, so the execution engine accepts no request that has none.
-From Heze the beacon chain calls no version of `engine_newPayload`, since the only version of [`bogota.md`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_newpayloadv6) takes an inclusion list of EIP-7805.
+From Heze the beacon chain calls no version of `engine_newPayload`, since the only version of [`bogota.md`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_newpayloadv6) takes an inclusion list, which Heze does not hold.
 The Python tests take the 175 vectors of `tests/engine/new_payload.json` that expect no JSON-RPC error.
 They stop before execution, since the vectors hold no parent state.
 Of these, 155 are requests that the beacon chain can form, and the JSON that EthLib writes for each is the vector itself.
@@ -10254,8 +10249,8 @@ It reads the clause of `epochProposers` that bounds the epoch from Fulu by the l
 `dutiesResponse_ptc_of_lt_gloas` shows that before Gloas the PTC answer is the error with code 400 that names Gloas.
 They read the fork branches of `dutiesResponse`, which come before any check of the request, so a request with no index gets these errors too.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_duties.py`) reads the minimal states of the committee tests.
-It also uses a Heze state and a PQ state of the [PQ vectors](tests/consensus/pq/README.md), `fork_no_registrations` and `empty_epoch`, whose validators have distinct keys.
-For attesters, both proposer versions and PTC members it checks that the key matches the registry.
+It also uses the Heze state of the `genesis` case of the inactivity updates, whose validators have distinct keys, and the PQ state that its upgrade gives.
+For attesters, both proposer versions and PTC members it checks that the key matches the registry, and at PQ for both proposer versions and PTC members, since no attester committee holds a validator that the upgrade exits.
 It checks that lookup by key and by index returns the same record.
 It checks code 0 for a sync request to the PQ state.
 It checks the attester duties against the committees answer, and the PTC duties against the assignments of the guide.
@@ -10813,7 +10808,7 @@ Through Fulu, `preferLocalV3` is the rule of the v3 endpoint, and `preferLocalV3
 From Gloas, the containers of the builder configuration of the v4 endpoint are in `Consensus/Containers/BuilderConfig.lean`, with the terms that each gives to a bid.
 `selectPayload` first drops each bid that does not fit the proposer (`bidEligible`).
 A bid fits when it pays the proposer's fee recipient, and its gas limit is the step from the gas limit of its parent payload toward the proposer's target, by `isGasLimitTargetCompatible`.
-The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6`, which the tests pin.
+The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6` on, and the tests pin `v1.7.0`.
 It asks it however the proposer obtained the bid, and also when the proposer sent no preferences.
 When it sent them, the fee recipient and the target are those of its preferences, and the caller of `selectPayload` passes them.
 `CandidateBid.ofBid` takes the gas limit of the parent payload from its caller, since it depends on the parent hash of each bid.
@@ -12207,8 +12202,8 @@ EthLib follows the later rule of the consensus layer, which keeps the two regist
 [EIPs#12627](https://github.com/ethereum/EIPs/pull/12627), still open, brings that rule to EIP-7732.
 
 At Heze, a validator PQ registration request that names no target is ignored when another validator has registered the same first 36 bytes of PQ data (`validatorPqRegistration?`, `Consensus/Transition/PqRegistrations.lean`).
-[`process_validator_pq_registration_request`](https://github.com/ethereum/consensus-specs/blob/ce7e716e50f4337cd40038257d9517ed2bd9b950/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request) on the master branch of consensus-specs compares the first 40 bytes.
-EthLib compares 36 bytes because the leanXMSS key of the PQ fork has 36 bytes, and the distinct keys after the upgrade (`upgradeToPq_pubkeysDistinct`) rest on that check.
+[`process_validator_pq_registration_request`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/heze/beacon-chain.md#new-process_validator_pq_registration_request) in the release `v1.7.0` of consensus-specs compares the first 40 bytes.
+EthLib compares 36 bytes because the leanXMSS key of its PQ fork, which follows the pq branch of consensus-specs, has 36 bytes, and the distinct keys after the upgrade (`upgradeToPq_pubkeysDistinct`) rest on that check.
 So EthLib ignores a request whose first 36 bytes equal those of another validator's registration and whose bytes 36 to 39 differ, where the reference applies it.
 It never applies a request that the reference ignores.
 An ignored registration also cannot become the target of a consolidation.
@@ -12224,8 +12219,15 @@ The `pq` branch of consensus-specs at `ba67f6b` does the same, for [validators](
 For a validator that is `applyPendingDeposit` (`Consensus/Transition/Operations.lean`), and for a builder `applyBuilderDeposit` (`Consensus/Transition/BuilderRequests.lean`).
 The derived key is public once the BLS key is, so anyone can deposit to it first, with credentials of their own.
 A legacy deposit sent after that tops up the validator or builder that the first deposit made, and the amount goes to the withdrawal credentials of that first deposit, or for a builder to its execution address.
-A preregistration of the derived key with other credentials instead makes the legacy deposit change nothing, and its amount is credited to no validator or builder (`usePreregistration`, `useBuilderPreregistration`, `Consensus/Transition/Preregistrations.lean` and `Consensus/Transition/BuilderRequests.lean`).
 [EIPs#12817](https://github.com/ethereum/EIPs/pull/12817), still open, proposes to credit a legacy top-up only when the credentials match, or for a builder the execution address.
+
+From PQ, the beacon chain checks no signature of a deposit, for a leanXMSS key or a legacy one (`depositSignatureAccepted`, `Consensus/Transition/Operations.lean`).
+So the first deposit to a new leanXMSS key fixes the withdrawal credentials of its validator, or the execution address of its builder, whoever sends it.
+A later deposit to that key only tops it up.
+
+At PQ, the window of aggregation committees sits at place 48 of the state, and the voluntary exit requests at place 7 of the execution requests (`BeaconState.fieldPlace_added_pq`, `ExecutionRequests.fieldPlace_voluntaryExits_pq`).
+The `pq` branch of consensus-specs at `ba67f6b` puts them at places 50 and 9, after two lists in each container that ACDE 251 declined for Hegotá.
+EthLib leaves those lists out and keeps every place of Heze, so the roots of PQ states and requests differ from those of that commit.
 
 A Heze deposit whose key field starts with the zero prefix of a leanXMSS key, and whose withdrawal credentials are not BLS credentials, is processed in two ways, by the side of the upgrade to PQ where it is applied.
 At Heze its key is no valid BLS key, since a compressed key sets the top bit of its first byte, so the [signature check](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/heze/beacon-chain.md#modified-apply_pending_deposit) rejects it and the deposit changes nothing.
@@ -12235,25 +12237,20 @@ At PQ [`is_legacy_pubkey`](https://github.com/ethereum/consensus-specs/blob/ba67
 The `pq` branch of consensus-specs at `ba67f6b` keeps the rule above, and so does EthLib: `pendingDeposit_requestPubkey_diverges` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) proves each step.
 The outcome of one deposit thus depends on when it is applied.
 The key after the prefix may be another person's leanXMSS key, if that key is known before the fork.
-Such a pending deposit never meets the preregistration check, which runs only on requests, so it fixes the credentials of that key's validator, as a PQ deposit request does for a key with no preregistration.
+Such a pending deposit fixes the credentials of that key's validator, as a PQ deposit request does.
 The prefix is 12 zero bytes and the root 36 bytes, in EthLib's tree as at `ba67f6b`.
 
-From PQ, a legacy deposit request meets the preregistration of the leanXMSS key derived from its BLS key.
-[`process_deposit_request`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#modified-process_deposit_request) compares its withdrawal credentials and the leading bytes of its signature field with the record, and uses the record up when both match.
-Yet [`compute_deposit_vrf_root`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#new-compute_deposit_vrf_root) gives the validator of a legacy deposit the root derived from its BLS key, whatever its signature field holds.
-So such a validator takes the preregistered root only when that root equals the derived one, and the check compares bytes that the validator never uses as its root.
-The validator of a legacy deposit to a new key exits at once and never proposes, so the root it holds is not read.
-The `pq` branch of consensus-specs at `ba67f6b` has this rule, and so does EthLib: `legacyDeposit_preregistration_diverges` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) states it for every request that the record lets through.
+From PQ, [`compute_deposit_vrf_root`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#new-compute_deposit_vrf_root) gives the validator of a legacy deposit the root derived from its BLS key, whatever its signature field holds.
+`getValidatorFromDeposit_vrfRoot_legacy` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) states it.
 
 A creation at an address that holds storage but no code and nonce 0 has two readings.
 [EIP-7610](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-7610.md#specification), in Last Call, makes it fail at every fork, but no fork activates it: Glamsterdam declined it ([EIP-7773 at `f9976e6`](https://github.com/ethereum/EIPs/blob/f9976e6848a26919b98369d5ed21dc2d5fd7aca1/EIPS/eip-7773.md#declined-for-inclusion)).
 EthLib follows [EIP-684](https://eips.ethereum.org/EIPS/eip-684#specification) alone, as execution-specs does: such a creation succeeds (`accountDeployable`, `Execution/State/Tracker.lean`).
 It wipes the old storage, since section 7 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex), Shanghai version, gives a new account the empty trie as its storage.
-Implementations differ on this case, and execution-specs skips its tests as undefined until EIP-8253.
-Mainnet holds 28 such accounts, all from before EIP-161.
-A creation reaches one only through a spent nonce of its deployer, or a preimage of a Keccak-256 hash cut to 160 bits ([EIP-8253, Security Considerations](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-8253.md#security-considerations)).
-[EIP-8253](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-8253.md#specification), which [EIP-8081](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-8081.md#considered-for-inclusion) considers for Hegotá, would give each of them nonce 1, after which no creation lands on one.
-A chain whose genesis allocates such an account still reaches the case.
+Implementations differ on this case, and execution-specs skips its tests as undefined.
+Mainnet holds 28 such accounts, all from before EIP-161 ([EIP-7610, Motivation](https://github.com/ethereum/EIPs/blob/7707fe333322ed68d1b5efa50bdb4f35909255a7/EIPS/eip-7610.md#motivation)).
+A creation reaches one only through a spent nonce of its deployer, or a preimage of a Keccak-256 hash cut to 160 bits, since section 7 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex) derives each new address from such a hash.
+A chain whose genesis allocates such an account reaches the case too.
 [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-new-accounts) still describes the storage collision of EIP-7610, and [EIPs#12732](https://github.com/ethereum/EIPs/pull/12732), still open, removes it.
 
 Empty accounts in the state before a block are a case that no source after Paris defines.
@@ -12261,18 +12258,6 @@ Empty accounts in the state before a block are a case that no source after Paris
 From Paris, EthLib keeps an empty account that a call of no value touches, as execution-specs does.
 The touch rule of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification) deletes it, and implementations apply that rule, so a state test with such an account before the block gets other states from them.
 No theorem of EthLib assumes that the state before a block holds no empty account, so on such a state the theorems describe EthLib's reading.
-
-The payload of a frame transaction has two readings for the nonce keys.
-[EIP-8141 at `4ac9c0fd`](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#reserved-nonce-keys) reserves them as the second field, required to be empty, so that a transaction keeps its encoding and its signature hash when keys are allowed.
-[EIP-8250 at `d44d2fd4`](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8250.md#transaction-payload), whose text is that of `6eb8de50`, still says that it replaces the nonce field by two fields, and that frame transactions from before its fork become invalid at that fork.
-Its layout of seven fields is the same as the reserved one, so only the claim of a changed payload differs.
-EthLib follows EIP-8141: one seven-field payload at every fork, keys empty before the provisional fork (`validateFrameTransaction`, `Execution/Transactions/FrameValidity.lean`), so a transaction valid at Hegotá stays valid in form after EIP-8250.
-
-The call data floor of a frame transaction has no single reading at the provisional fork.
-[EIP-8141 at `4ac9c0fd`](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#gas-accounting) prices the encoded frames at 64 gas per byte, and no longer names the floor tokens.
-[EIP-8250 at `75fa26cc`](https://github.com/ethereum/EIPs/blob/75fa26cc90d42dbb34e34fa69e7363ae7cc4c7e0/EIPS/eip-8250.md#transaction-payload) still adds its nonce bytes to those floor tokens, and the access price of its keys to the floor.
-EthLib prices each nonce byte at 64 gas, as every other floor byte, and adds the access price of the keys (`frameIntrinsicGas`, `Execution/Transactions/FrameGas.lean`).
-Hegotá has no nonce key, so only the provisional fork reads this choice.
 
 ### A2. Hypotheses inside theorems
 
@@ -12659,10 +12644,10 @@ It needs no bound on the number of transactions: from Fusaka, a block that passe
 It also assumes that the block wipes no storage of an account that had nonce 0, no code and storage before it (`WipeAllowed`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
 A creation at such an account wipes its storage, and the list records no slot that the block does not touch, so the list cannot rebuild that state.
 This is an assumption on the run of the block: the theorem reads it on the wipes that the body leaves in its block state.
-On mainnet, the accounts of that shape are the 28 of EIP-8253, and each holds a balance ([EIP-8253, `mainnet-prestate-alloc.json`](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/assets/eip-8253/mainnet-prestate-alloc.json)).
-Such an account loses ether only after it signs a transaction or an authorization, each of which raises its nonce, so none of the 28 becomes empty and is deleted as one.
+On mainnet, [EIP-7610](https://github.com/ethereum/EIPs/blob/7707fe333322ed68d1b5efa50bdb4f35909255a7/EIPS/eip-7610.md#motivation) counts 28 accounts of that shape.
+One that holds a balance loses ether only after it signs a transaction or an authorization, each of which raises its nonce, so it never becomes empty and is deleted as one.
 Only a creation at one of them wipes its storage, and a creation reaches none of them without a spent nonce or a Keccak-256 preimage, as the paragraph on EIP-7610 under A1 explains.
-So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
+So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts, provided that each of them holds a balance.
 
 Whatever those hypotheses leave unproved is part of what a reader trusts.
 
@@ -13034,7 +13019,7 @@ When the message of a transaction succeeds, the refund counter that it settles i
 The theorem assumes three facts of the block state.
 Each code matches its hash, and no account with nonce 0 holds a delegation indicator (`DelegationsHaveNonce`).
 No empty account, with nonce 0, no code and balance 0, holds a nonzero word of storage (`EmptyAccountsHoldNoStorage`).
-The 28 mainnet accounts of EIP-8253 hold storage with nonce 0 and no code, but each holds a balance, so mainnet meets the third fact.
+The 28 mainnet accounts that [EIP-7610](https://github.com/ethereum/EIPs/blob/7707fe333322ed68d1b5efa50bdb4f35909255a7/EIPS/eip-7610.md#motivation) counts hold storage with nonce 0 and no code, so mainnet meets the third fact provided that each of them holds a balance.
 The proof shows that each storage that the first frame wipes held only zeros, or is at an empty account (`TransactionRun.wipes`).
 The third fact is needed: from Prague, an authorization that clears the code of an account with nonce 0, balance 0 and storage deletes that storage.
 A later write to a slot of that account then takes back a refund that no clear paid, and the counter can end below zero.
@@ -13326,7 +13311,6 @@ For an attestation, the target epoch determines the permitted leaf.
 The pinned PQ reference and leanVM protocol 6 apply a weaker check.
 The target epoch contributes to the signed message, but [the aggregate claim](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/doc/leanvm/body/10-ethereum.tex#L6-L10) omits the leaf index.
 Neither a successful aggregate check nor the individual signature check establishes that the signer used a permitted leaf.
-The [surround vote test](tests/cryptography/leanvm_aggregate/README.md#signing-leaves) demonstrates this limitation.
 
 The Python bindings use `py-lean-pq` 0.23.0, protocol 6, and raise when it cannot run, as the [README](README.md#pq-signature-checks-in-python) explains.
 With signature checks disabled, the caller assumes the signatures and proofs are valid.

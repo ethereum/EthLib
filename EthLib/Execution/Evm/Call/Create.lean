@@ -48,9 +48,6 @@ open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- The greatest nonce of an account, `2^64 - 1`, by EIP-2681. -/
-def MAX_NONCE : Nat := 2 ^ 64 - 1
-
 /-- The gas that a creation passes on at fork `fork`, from the gas left after it pays.
 
 From Tangerine Whistle, it is all but one 64th of that gas, and before, all of it. -/

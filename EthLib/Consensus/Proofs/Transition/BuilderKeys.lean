@@ -140,8 +140,8 @@ theorem processBuilderDepositRequest (lawful : BuilderKeyLaw config checks law)
   split at computed
   · cases computed
     exact held
-  -- Before PQ no preregistration applies, and the key is the one of the request.
-  simp only [useBuilderPreregistration, notPq, ↓reduceDIte, applyBuilderDeposit,
+  -- Before PQ the key is the one of the request.
+  simp only [notPq, applyBuilderDeposit,
     depositRegistryKey, ↓reduceIte, false_and, bind_pure] at computed
   split at computed
   · -- A new key joins only when the check accepts its signature, in the builder deposit domain.
@@ -185,8 +185,8 @@ theorem processParentExecutionPayload (lawful : BuilderKeyLaw config checks law)
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     BuilderKeysHold law after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, preregisteredOk, exitedOk, -, rfl⟩
+    ⟨-, _, _, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, exitedOk, -, rfl⟩
   · exact held
   -- The payment and the requests of validators keep the builders.
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
@@ -195,9 +195,8 @@ theorem processParentExecutionPayload (lawful : BuilderKeyLaw config checks law)
   have deposited := foldlM_ok_invariant (BuilderKeysHold law)
     (fun _ _ _ before ok => before.processBuilderDepositRequest lawful beforePq ok) consolidated
     buildersOk
-  -- Before PQ neither the preregistrations nor the voluntary exits run.
-  rw [processParentPreregistrations_of_lt_pq beforePq, Except.ok.injEq] at preregisteredOk
-  rw [← preregisteredOk, processParentVoluntaryExits_of_lt_pq beforePq, Except.ok.injEq] at exitedOk
+  -- Before PQ the voluntary exits do not run.
+  rw [processParentVoluntaryExits_of_lt_pq beforePq, Except.ok.injEq] at exitedOk
   subst exitedOk
   exact (foldlM_ok_invariant (BuilderKeysHold law)
     (fun _ _ _ before ok => before.processBuilderExitRequest ok) deposited exitsOk).of_eq rfl

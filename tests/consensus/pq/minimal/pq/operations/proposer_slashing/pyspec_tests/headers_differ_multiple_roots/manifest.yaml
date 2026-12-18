@@ -1,6 +1,0 @@
-preset: minimal
-fork: pq
-runner: operations
-handler: proposer_slashing
-suite: pyspec_tests
-case: headers_differ_multiple_roots

@@ -9,7 +9,7 @@ The potential of a frame is its pool, up to its baseline, plus an allowance once
 
 Every call and creation lowers that potential by at most 8160 per unit of gas it spends.
 
-The allowance must cover each nonce consumption of the frame transaction.
+The allowance must cover each nonce increment of the frame transaction.
 
 A message that fails rolls its pool back to its baseline, and its caller drops its payer.
 
@@ -31,7 +31,7 @@ variable {fork : Fork} {allowance : Nat}
 
 /-! ## A run of a frame -/
 
-/-- A frame whose nonce consumptions take at most the allowance, with a consistent error. -/
+/-- A frame whose nonce increments take at most the allowance, with a consistent error. -/
 private def StateInv (allowance : Nat) (evm : Evm fork FrameGasMeter) : Prop :=
   NoncesPaid allowance evm.message.txEnv ∧ ErrorPool evm
 
@@ -289,7 +289,7 @@ Its potential is its pool up to its baseline, plus `allowance` once it has a pay
 
 The potential drops by at most 8160 per unit of execution gas spent.
 
-That holds when each nonce consumption of its frame transaction takes at most `allowance`. -/
+That holds when each nonce increment of its frame transaction takes at most `allowance`. -/
 theorem processMessage_messageStatePaid {message : Message fork} {state : TransactionState}
     {substate : Substate} {meter : FrameGasMeter} {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended} (h : processMessage fork message state substate meter held = .ok ended) :
@@ -299,7 +299,7 @@ theorem processMessage_messageStatePaid {message : Message fork} {state : Transa
 
 /-- A creation of a frame transaction pays for the state gas it draws.
 
-That holds when each nonce consumption of its frame transaction takes at most `allowance`. -/
+That holds when each nonce increment of its frame transaction takes at most `allowance`. -/
 theorem processCreateMessage_messageStatePaid {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : FrameGasMeter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}

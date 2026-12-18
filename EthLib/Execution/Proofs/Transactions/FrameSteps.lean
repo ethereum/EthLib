@@ -46,56 +46,23 @@ variable {fork : Fork}
 
 /-! ## The checks -/
 
-/-- Recording the reads of a list of keys of the nonce manager keeps the writes. -/
-theorem sameWrites_recordNonceReads (state : TransactionState) (sender : Address) :
-    ∀ keys : List U256, SameWrites (recordNonceReads state sender keys) state ∧
-      (recordNonceReads state sender keys).parent = state.parent ∧
-      (recordNonceReads state sender keys).createdAccounts = state.createdAccounts := by
-  intro keys
-  induction keys generalizing state with
-  | nil => exact ⟨SameWrites.refl _, rfl, rfl⟩
-  | cons key keys ih =>
-    obtain ⟨hw, hp, hc⟩ := ih (state.recordStorageRead NONCE_MANAGER (nonceSlot sender key))
-    exact ⟨hw.trans (SameWrites.recordStorageRead _ _ _), hp, hc⟩
-
-/-- The check of the nonce domain only reads. -/
-theorem sameWrites_checkNonceSet {state checked : TransactionState} {tx : FrameTransaction}
-    (h : checkNonceSet state tx = .ok checked) :
-    SameWrites checked state ∧ checked.parent = state.parent ∧
-      checked.createdAccounts = state.createdAccounts := by
-  unfold checkNonceSet at h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact ⟨SameWrites.recordAccountRead _ _, rfl, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact sameWrites_recordNonceReads _ _ _
-
 /-- The checks of a frame transaction only read, so they keep the writes and the block. -/
 theorem checkFrameInclusion_sameWrites {chainId : UInt64} {env : BlockEnvironment fork}
     {used : BlockGas} {state : TransactionState} {tx : FrameTransaction}
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     SameWrites included.state state ∧ included.state.parent = state.parent := by
-  obtain ⟨hw, hp, -⟩ := sameWrites_checkNonceSet (checkFrameInclusion_checkNonceSet h)
-  exact ⟨hw.trans (SameWrites.recordAccountRead _ _), hp⟩
+  rw [checkFrameInclusion_state h]
+  exact ⟨SameWrites.recordAccountRead _ _, rfl⟩
 
 /-- The checks of a frame transaction keep the created accounts. -/
 theorem checkFrameInclusion_createdAccounts {chainId : UInt64} {env : BlockEnvironment fork}
     {used : BlockGas} {state : TransactionState} {tx : FrameTransaction}
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
-    included.state.createdAccounts = state.createdAccounts :=
-  (sameWrites_checkNonceSet (checkFrameInclusion_checkNonceSet h)).2.2
-
-/-- Recording the reads of a list of keys of the nonce manager keeps the pending code hashes. -/
-theorem pendingCode_recordNonceReads (state : TransactionState) (sender : Address) :
-    ∀ keys : List U256, (recordNonceReads state sender keys).pendingCode = state.pendingCode := by
-  intro keys
-  induction keys generalizing state with
-  | nil => rfl
-  | cons key keys ih => exact ih _
+    included.state.createdAccounts = state.createdAccounts := by
+  rw [checkFrameInclusion_state h]
+  rfl
 
 /-- The checks of a frame transaction keep the pending code hashes. -/
 theorem checkFrameInclusion_pendingCode {chainId : UInt64} {env : BlockEnvironment fork}
@@ -103,15 +70,8 @@ theorem checkFrameInclusion_pendingCode {chainId : UInt64} {env : BlockEnvironme
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     included.state.pendingCode = state.pendingCode := by
-  have hc := checkFrameInclusion_checkNonceSet h
-  unfold checkNonceSet at hc
-  split at hc
-  · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
-    rw [← Except.ok.inj hc]
-    rfl
-  · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
-    rw [← Except.ok.inj hc]
-    exact pendingCode_recordNonceReads _ _ _
+  rw [checkFrameInclusion_state h]
+  rfl
 
 /-- The checks of a frame transaction only add reads. -/
 theorem checkFrameInclusion_readsMore {chainId : UInt64} {env : BlockEnvironment fork}
@@ -119,23 +79,8 @@ theorem checkFrameInclusion_readsMore {chainId : UInt64} {env : BlockEnvironment
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     state.ReadsMore included.state := by
-  have nonces : ∀ (keys : List U256) (s : TransactionState),
-      s.ReadsMore (recordNonceReads s tx.sender keys) := by
-    intro keys
-    induction keys with
-    | nil => exact fun s => .refl s
-    | cons key keys ih =>
-      exact fun s => (TransactionState.ReadsMore.recordStorageRead _ _ _).trans (ih _)
-  have hc := checkFrameInclusion_checkNonceSet h
-  refine (TransactionState.ReadsMore.recordAccountRead _ tx.sender).trans ?_
-  unfold checkNonceSet at hc
-  split at hc
-  · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
-    rw [← Except.ok.inj hc]
-    exact TransactionState.ReadsMore.recordAccountRead _ _
-  · obtain ⟨_, -, hc⟩ := bind_ok_iff.mp hc
-    rw [← Except.ok.inj hc]
-    exact nonces _ _
+  rw [checkFrameInclusion_state h]
+  exact TransactionState.ReadsMore.recordAccountRead _ _
 
 /-! ## The steps -/
 
@@ -368,7 +313,7 @@ theorem readsLe (base : TransactionState) :
   claim valid h := valid.trans (proveClaim_readsMore h).readsLe
   approve _ valid h := valid.trans (rel_of_approved TransactionState.ReadsLe.refl
     (fun hab hbc => hab.trans hbc) (fun h => readsLe_modifyState h)
-    (fun h => readsLe_modifyState h) (fun h => readsLe_setStorage h) h)
+    (fun h => readsLe_modifyState h) h)
   call valid hprep hrun := valid.trans ((framePrepare_rel TransactionState.ReadsLe.refl
     (fun hab hbc => hab.trans hbc)
     (fun _ _ => (TransactionState.ReadsMore.recordAccountRead _ _).readsLe) hprep).trans
@@ -384,9 +329,7 @@ theorem executeFrame_readsLe {index : Nat} {frame : Frame} {run : FrameRun}
       .ok outcome) : run.state.ReadsLe outcome.run.state :=
   (readsLe run.state).executeFrame h (TransactionState.ReadsLe.refl _)
 
-/-- The aborts of a frame: a missing nonce manager, an abort of its call or of its claim.
-
-The nonce manager is missing for keyed nonces, on a state with the property.
+/-- The aborts of a frame: an abort of its call or of its claim.
 
 The call starts from a state with the property, where its caller holds the value of the frame.
 
@@ -394,10 +337,7 @@ The claim of a proof frame starts from a loop state with the property. -/
 def FrameAborts (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
     (gasPrice : Nat) (precompiles : Address → Option Address) (P : TransactionState → Prop)
     (e : EvmError) : Prop :=
-  -- An approval aborts only for keyed nonces, when the nonce manager has no account.
-  (e = .state (.noAccount NONCE_MANAGER) ∧ env.tx.nonceKeys ≠ [] ∧
-    ∃ state, P state ∧ state.getAccountOptional NONCE_MANAGER = none) ∨
-    (∃ index frame run state, P state ∧
+  (∃ index frame run state, P state ∧
       -- A frame that sends value calls only once its caller can pay it.
       (frame.value ≠ 0 →
         frame.value.toNat ≤ (state.getAccount (frameOrigin env frame)).balance.toNat) ∧
@@ -413,11 +353,10 @@ def FrameAborts (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxE
     ∃ index frame run, P run.state ∧
       proveClaim fork blockEnv env gasPrice precompiles index frame run = .error e
 
-/-- The default code of a `VERIFY` frame aborts only by an aborted approval. -/
+/-- The default code of a `VERIFY` frame never aborts. -/
 theorem defaultVerifyCode_aborted {state : TransactionState} {view : FrameView}
     {pool : Nat} {st : FrameTxState} {frame : Frame} {e : StateError}
-    (h : defaultVerifyCode fork state view pool st frame = .aborted e) :
-    e = .noAccount NONCE_MANAGER := by
+    (h : defaultVerifyCode fork state view pool st frame = .aborted e) : False := by
   unfold defaultVerifyCode at h
   dsimp only at h
   split at h
@@ -428,22 +367,7 @@ theorem defaultVerifyCode_aborted {state : TransactionState} {view : FrameView}
   · exact attemptApproval_aborted h
   · cases h
 
-/-- The default code of a `VERIFY` frame aborts only for keyed nonces with no nonce manager. -/
-theorem defaultVerifyCode_aborted_absent {state : TransactionState} {view : FrameView}
-    {pool : Nat} {st : FrameTxState} {frame : Frame} {e : StateError}
-    (h : defaultVerifyCode fork state view pool st frame = .aborted e) :
-    view.env.tx.nonceKeys ≠ [] ∧ state.getAccountOptional NONCE_MANAGER = none := by
-  unfold defaultVerifyCode at h
-  dsimp only at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  split at h
-  · exact attemptApproval_aborted_absent h
-  · cases h
-
-/-- An abort of one frame is an abort of an approval, of its call or of its claim. -/
+/-- An abort of one frame is an abort of its call or of its claim. -/
 theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precompiles P)
     {index : Nat} {frame : Frame} {run : FrameRun} {e : EvmError}
     (h : Transactions.executeFrame fork blockEnv env gasPrice precompiles index frame run =
@@ -464,7 +388,7 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
   -- The claim of a proof frame aborts from the loop state.
   split at h
   · rcases bind_eq_error h with hc | ⟨_, -, h⟩
-    · exact .inr (.inr ⟨_, _, _, valid, hc⟩)
+    · exact .inr ⟨_, _, _, valid, hc⟩
     · cases h
   split at h
   · cases h
@@ -474,9 +398,7 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
     · cases h
     · cases h
     · rename_i hd
-      cases h
-      exact .inl ⟨by rw [defaultVerifyCode_aborted hd], (defaultVerifyCode_aborted_absent hd).1,
-        _, v1, (defaultVerifyCode_aborted_absent hd).2⟩
+      exact (defaultVerifyCode_aborted hd).elim
   split at h
   · cases h
   rename_i hpays
@@ -489,11 +411,11 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
   · rename_i read hprep
     split at h
     · cases h
-      exact .inr (.inl ⟨_, _, _, _, v2, pays, .inl ⟨read, hprep, by assumption⟩⟩)
+      exact .inl ⟨_, _, _, _, v2, pays, .inl ⟨read, hprep, by assumption⟩⟩
     · cases h
   · rename_i first hprep
     rcases bind_eq_error h with h | ⟨_, -, h⟩
-    · exact .inr (.inl ⟨_, _, _, _, v2, pays, .inr ⟨first, hprep, h⟩⟩)
+    · exact .inl ⟨_, _, _, _, v2, pays, .inr ⟨first, hprep, h⟩⟩
     · split at h
       · split at h
         · split at h
@@ -508,15 +430,13 @@ theorem executeFrame_error (steps : FrameSteps fork blockEnv env gasPrice precom
 
 /-! ## The loop -/
 
-/-- The loop state, and each point that it can roll back to, have the property.
+/-- The loop state, and the point that it can roll back to, have the property.
 
-The loop state holds every read of each point. -/
+The loop state holds every read of the point. -/
 def LoopHas (P : TransactionState → Prop) (loop : FrameLoop) : Prop :=
   P loop.run.state ∧
-    (∀ point, loop.batch = some point → P point.run.state ∧
-      point.run.state.ReadsLe loop.run.state) ∧
-    (∀ point, loop.prefixEnd = some point → P point.run.state ∧
-      point.run.state.ReadsLe loop.run.state)
+    ∀ point, loop.batch = some point → P point.run.state ∧
+      point.run.state.ReadsLe loop.run.state
 
 /-- A frame with the atomic batch flag may open a batch at the loop state.
 
@@ -526,7 +446,7 @@ theorem LoopHas.openBatch {loop : FrameLoop} (valid : LoopHas P loop) (index : N
     LoopHas P (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
       { loop with batch := some ⟨index, loop.run⟩ } else loop) := by
   split
-  · refine ⟨valid.1, fun point hp => ?_, valid.2.2⟩
+  · refine ⟨valid.1, fun point hp => ?_⟩
     cases hp
     exact ⟨valid.1, .refl _⟩
   · exact valid
@@ -538,18 +458,15 @@ theorem LoopHas.skip {loop : FrameLoop} (valid : LoopHas P loop) (batched : Bool
       { loop with run, batch := none, skip := false }) := by
   unfold LoopHas at valid ⊢
   split
-  · exact ⟨hrun ▸ valid.1, hrun ▸ valid.2.1, hrun ▸ valid.2.2⟩
-  · exact ⟨hrun ▸ valid.1, (fun _ hp => nomatch hp), hrun ▸ valid.2.2⟩
+  · exact ⟨hrun ▸ valid.1, hrun ▸ valid.2⟩
+  · exact ⟨hrun ▸ valid.1, fun _ hp => nomatch hp⟩
 
 /-- A new loop state with the property, which holds every read of the old one, keeps it. -/
 theorem LoopHas.step {loop : FrameLoop} (valid : LoopHas P loop) {run : FrameRun}
     (vrun : P run.state) (grows : loop.run.state.ReadsLe run.state) :
     P run.state ∧
-      (∀ point, loop.batch = some point → P point.run.state ∧ point.run.state.ReadsLe run.state) ∧
-      (∀ point, loop.prefixEnd = some point → P point.run.state ∧
-        point.run.state.ReadsLe run.state) :=
-  ⟨vrun, fun point hp => ⟨(valid.2.1 point hp).1, (valid.2.1 point hp).2.trans grows⟩,
-    fun point hp => ⟨(valid.2.2 point hp).1, (valid.2.2 point hp).2.trans grows⟩⟩
+      ∀ point, loop.batch = some point → P point.run.state ∧ point.run.state.ReadsLe run.state :=
+  ⟨vrun, fun point hp => ⟨(valid.2 point hp).1, (valid.2 point hp).2.trans grows⟩⟩
 
 /-- A rollback of a loop state with the property, to a point of the loop, keeps it.
 
@@ -565,41 +482,32 @@ theorem rollback (steps : FrameSteps fork blockEnv env gasPrice precompiles P) {
 The run holds every read of the loop state before the frame. -/
 theorem LoopHas.after (steps : FrameSteps fork blockEnv env gasPrice precompiles P)
     {loop : FrameLoop} (valid : LoopHas P loop) {run : FrameRun} (vrun : P run.state)
-    (grows : loop.run.state.ReadsLe run.state) (index : Nat) (failed ends : Prop)
+    (grows : loop.run.state.ReadsLe run.state) (failed ends : Prop)
     [Decidable failed] [Decidable ends] :
     let l1 : FrameLoop := { loop with run }
-    let l2 : FrameLoop := match l1.batch with
+    LoopHas P (match l1.batch with
       | some point =>
         if failed then
           if ends then { l1 with run := run.rollback point, batch := none }
           else { l1 with run := run.rollback point, skip := true }
         else if ends then { l1 with batch := none } else l1
-      | none => l1
-    LoopHas P (if l2.prefixEnd.isNone ∧ l2.run.st.payer.isSome then
-      { l2 with prefixEnd := some ⟨index + 1, l2.run⟩ } else l2) := by
-  intro l1 l2
+      | none => l1) := by
+  intro l1
   have w1 : LoopHas P l1 := valid.step vrun grows
   -- A failed frame of a batch rolls back to the start of the batch.
-  have w2 : LoopHas P l2 := by
-    dsimp only [l2, l1]
-    split
-    · rename_i point hpoint
-      obtain ⟨vback, gback⟩ := steps.rollback vrun (w1.2.1 _ hpoint)
-      have wback := LoopHas.step (loop := l1) w1 vback gback
-      split
-      · split
-        · exact ⟨vback, (fun _ hp => nomatch hp), wback.2.2⟩
-        · exact wback
-      · split
-        · exact ⟨vrun, (fun _ hp => nomatch hp), w1.2.2⟩
-        · exact w1
-    · exact w1
-  -- The validation prefix may end here, at the loop state.
+  dsimp only [l1]
   split
-  · refine ⟨w2.1, w2.2.1, fun point hp => ?_⟩
-    cases hp
-    exact ⟨w2.1, .refl _⟩
-  · exact w2
+  · rename_i point hpoint
+    obtain ⟨vback, gback⟩ := steps.rollback vrun (w1.2 _ hpoint)
+    have wback := LoopHas.step (loop := l1) w1 vback gback
+    split
+    · split
+      · exact ⟨vback, fun _ hp => nomatch hp⟩
+      · exact wback
+    · split
+      · exact ⟨vrun, fun _ hp => nomatch hp⟩
+      · exact w1
+  · exact w1
 
 /-- The frames from any index on keep the property of the loop. -/
 theorem runFrames (steps : FrameSteps fork blockEnv env gasPrice precompiles P) :
@@ -629,21 +537,13 @@ theorem runFrames (steps : FrameSteps fork blockEnv env gasPrice precompiles P) 
     have gout : loop.run.state.ReadsLe outcome.run.state :=
       have g := executeFrame_readsLe (mapError_ok_iff.mp hout)
       ⟨fun a ha => g.accountReads a ha, fun a k hk => g.storageReads a k hk⟩
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
+    extract_lets receipt r1 st1 journal1 r2 l1 l2 jp2 jp3 at h
     split at h
     · cases h
     change (if _ then _ else _) = _ at h
     split at h
     · cases h
-    change (if _ then _ else _) = _ at h
-    split at h
-    -- A failed `ASSERT` frame rolls back to the end of the validation prefix.
-    · cases h
-      dsimp only [rr]
-      split
-      · exact (steps.rollback (run := r2) vout ((v1.step (run := r2) vout gout).2.2 _ ‹_›)).1
-      · exact vout
-    exact runFrames steps rest (index + 1) l3 run h (v1.after steps (run := r2) vout gout index _ _)
+    exact runFrames steps rest (index + 1) l2 run h (v1.after steps (run := r2) vout gout _ _)
 
 /-- An abort of the frames from any index on is an abort of one of their frames. -/
 theorem runFrames_error (steps : FrameSteps fork blockEnv env gasPrice precompiles P) :
@@ -674,24 +574,20 @@ theorem runFrames_error (steps : FrameSteps fork blockEnv env gasPrice precompil
     have gout : loop.run.state.ReadsLe outcome.run.state :=
       have g := executeFrame_readsLe (mapError_ok_iff.mp hout)
       ⟨fun a ha => g.accountReads a ha, fun a k hk => g.storageReads a k hk⟩
-    extract_lets receipt r1 st1 journal1 r2 rr l1 l2 l3 jp2 jp3 at h
+    extract_lets receipt r1 st1 journal1 r2 l1 l2 jp2 jp3 at h
     split at h
     · cases h
     change (if _ then _ else _) = _ at h
     split at h
     · cases h
-    change (if _ then _ else _) = _ at h
-    split at h
-    · cases h
-    exact runFrames_error steps rest (index + 1) l3 e h
-      (v1.after steps (run := r2) vout gout index _ _)
+    exact runFrames_error steps rest (index + 1) l2 e h (v1.after steps (run := r2) vout gout _ _)
 
 /-! ## The transaction -/
 
 /-- The loop before the first frame has the property of its state. -/
 theorem loopHas_start {tx : FrameTransaction} {state : TransactionState} (valid : P state) :
     LoopHas P (.start tx state) :=
-  ⟨valid, (fun _ hp => nomatch hp), (fun _ hp => nomatch hp)⟩
+  ⟨valid, fun _ hp => nomatch hp⟩
 
 variable {validation : FrameValidation} {fees : FrameFees} {baseFee blobBaseFee : Nat}
   {state : TransactionState}

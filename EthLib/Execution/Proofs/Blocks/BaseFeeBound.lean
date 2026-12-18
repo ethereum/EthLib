@@ -49,7 +49,7 @@ private theorem paid_of_stateTransition {chain : BlockChain} {fork : Fork}
   -- The burn of the header counts the gas used at the base fee of the block.
   have burn : block.header.gasUsed * block.header.baseFeePerGas hLondon ≤
       headerBurnedWei (blockEnvironment chain.config hashes block.header
-          chain.parentFork none chain.verifiers) block.header := by
+          none chain.verifiers) block.header := by
     simp only [headerBurnedWei, Transactions.baseFeeOf, hLondon, ↓reduceDIte, blockEnvironment]
     exact Nat.le_add_right _ _
   -- A block that passes its checks uses at most its gas limit.
@@ -163,9 +163,9 @@ private theorem two_mul_baseFee_lt_of_frame {chain : BlockChain} {fork : Fork}
   -- The inclusion checks the static rules and the fee budget at the base fee of the block.
   obtain ⟨included, -, hIncluded, -⟩ := applyFrameTransaction_eq_ok hFrame
   obtain ⟨hv, -, -, -, hfees, -⟩ := Transactions.checkFrameInclusion_eq_ok_iff.mp hIncluded
-  obtain ⟨-, -, -, hMaxFee, -, -, -, -, hIntr, -, hStd, hMaxGas⟩ :=
+  obtain ⟨-, -, -, -, hMaxFee, -, -, -, -, hIntr, -, hStd, hMaxGas⟩ :=
     Transactions.validateFrameTransaction_ok (Transactions.validateFrameTransaction_of_check hv)
-  obtain ⟨_, _, -, -, hExec, -⟩ := Transactions.frameIntrinsicGas_ok hIntr
+  obtain ⟨_, -, hExec, -⟩ := Transactions.frameIntrinsicGas_ok hIntr
   have hReq := (Transactions.frameFees_isOk_iff _ _ _ _).mp (by rw [hfees]; rfl)
   simp only [Transactions.requiredMaxFee, Transactions.baseFeeOf, hLondon, ↓reduceDIte,
     blockEnvironment] at hReq

@@ -257,9 +257,6 @@ private theorem passes_edge {stage : EpochStage} {s t : BeaconState preset fork}
       obtain ⟨_, _, rfl⟩ := edge
       exact fun live => live_of_same live
     · exact edge ▸ Passes.refl _
-  case preregistrationExpiry =>
-    obtain ⟨_, _, rfl⟩ := EpochStage.edge_preregistrationExpiry edge
-    exact fun live => live_of_same live
 
 /-! ## Blocks -/
 
@@ -339,7 +336,7 @@ private theorem passes_processWithdrawals {capella : .shapella ≤ fork}
 
 private theorem passes_processDepositRequest {electra : .pectra ≤ fork} {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) : Passes state after := by
-  obtain ⟨-, -, -, _, _, _, rfl⟩ := processDepositRequest_ok computed
+  obtain ⟨-, -, -, _, _, rfl⟩ := processDepositRequest_ok computed
   exact fun live => live_of_same live
 
 private theorem passes_requestPartialWithdrawal {electra : .pectra ≤ fork}
@@ -397,9 +394,9 @@ private theorem passes_processParentExecutionPayload (slots : 2 ≤ preset.SLOTS
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     Passes state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, registeredOk, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _, settledOk,
+      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, registeredOk, requestedOk,
+      -, rfl⟩
   · exact Passes.refl _
   intro live
   have trans : ∀ {s t u : BeaconState preset fork}, Passes s t → Passes t u → Passes s u :=
@@ -419,7 +416,7 @@ private theorem passes_processParentExecutionPayload (slots : 2 ≤ preset.SLOTS
   have builderExits := foldlM_ok_rel Passes Passes.refl trans
     (fun _ _ _ ok live => pqRegistrationsLive_processBuilderExitRequest live ok) exitsOk builders
   have registered := pqRegistrationsLive_processParentPqRegistrations builderExits registeredOk
-  -- The preregistrations write only their records, and the voluntary exits run only from PQ.
+  -- The voluntary exits run only from PQ.
   have recorded := processParentVoluntaryExits_rel Passes Passes.refl trans
     (@fun _ _ pq _ _ => Passes.of_not_heze (not_heze_of_pq pq)) requestedOk
     (live_of_same registered)

@@ -2,7 +2,6 @@ module
 
 public import EthLib.Consensus.Containers.AggregationCommittee
 public import EthLib.Consensus.Containers.Block
-public import EthLib.Consensus.Containers.Preregistration
 public import EthLib.Consensus.Containers.Builder
 public import EthLib.Serialization.Ssz.Typed.RootedList
 public import EthLib.Serialization.Ssz.Typed.RootedValue
@@ -33,13 +32,10 @@ Heze gives that data no meaning, beyond its first 36 bytes being unique.
 
 PQ removes the sync committees and that data.
 
-It adds the validator preregistrations of [EIP-8205], those of builders, and aggregation committees.
-
-[EIP-8530] specifies the aggregation committees.
+It adds the aggregation committees of [EIP-8530].
 
 [EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#converted-types
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consensus-layer
-[EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#aggregation-committees
 -/
 
@@ -223,10 +219,6 @@ structure BeaconState (preset : Preset) (fork : Fork) where
   validatorPqRegistrations : During .hegota .pq fork ValidatorPQRegistrations
   /-- At Heze: the PQ data that builders registered. -/
   builderPqRegistrations : During .hegota .pq fork BuilderPQRegistrations
-  /-- From PQ: the validator keys bound to credentials and a VRF root, until a deposit uses them. -/
-  validatorPreregistrations : Since .pq fork ValidatorPreregistrations
-  /-- From PQ: the builder keys bound to an address, until a deposit uses them. -/
-  builderPreregistrations : Since .pq fork BuilderPreregistrations
   /-- From PQ: the aggregation committees of the previous, current and lookahead epochs. -/
   aggregationCommitteeWindow : Since .pq fork (AggregationCommitteeWindow preset)
 
@@ -259,19 +251,18 @@ def names (fork : Fork) : List String :=
       "builder_pending_payments", "builder_pending_withdrawals", "latest_execution_payload_bid",
       "payload_expected_withdrawals", "ptc_window"] ++
   duringNames .hegota .pq fork ["validator_pq_registrations", "builder_pq_registrations"] ++
-  sinceNames .pq fork
-    ["validator_preregistrations", "builder_preregistrations", "aggregation_committee_window"]
+  sinceNames .pq fork ["aggregation_committee_window"]
 
 /-- From Gloas: the layout of a state, forty-six places in their order.
 
 From Heze the places of the four removed fields stay empty, and two places for PQ data follow.
 
-From PQ the places of the sync committees and of the PQ data stay empty, and three places follow. -/
+From PQ the places of the sync committees and of the PQ data stay empty, and one place follows. -/
 def activeFields (fork : Fork) : List Bool :=
   if .pq ≤ fork then
     List.replicate 8 true ++ List.replicate 3 false ++ List.replicate 11 true ++
       List.replicate 2 false ++ List.replicate 4 true ++ [false] ++ List.replicate 17 true ++
-      List.replicate 2 false ++ List.replicate 3 true
+      List.replicate 2 false ++ [true]
   else if .hegota ≤ fork then
     List.replicate 8 true ++ List.replicate 3 false ++ List.replicate 17 true ++ [false] ++
       List.replicate 19 true
@@ -296,8 +287,7 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconState preset fork) :=
       s.proposerLookahead, s.builders, s.nextWithdrawalBuilderIndex,
       s.executionPayloadAvailability, s.builderPendingPayments, s.builderPendingWithdrawals,
       s.latestExecutionPayloadBid, s.payloadExpectedWithdrawals, s.ptcWindow,
-      s.validatorPqRegistrations, s.builderPqRegistrations, s.validatorPreregistrations,
-      s.builderPreregistrations, s.aggregationCommitteeWindow))
+      s.validatorPqRegistrations, s.builderPqRegistrations, s.aggregationCommitteeWindow))
     (fun (genesisTime, genesisValidatorsRoot, slot, forkVersions, latestBlockHeader, blockRoots,
         stateRoots, historicalRoots, eth1Data, eth1DataVotes, eth1DepositIndex, validators,
         balances, randaoMixes, slashings, previousEpochAttestations, currentEpochAttestations,
@@ -310,8 +300,7 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconState preset fork) :=
         pendingDeposits, pendingPartialWithdrawals, pendingConsolidations, proposerLookahead,
         builders, nextWithdrawalBuilderIndex, executionPayloadAvailability, builderPendingPayments,
         builderPendingWithdrawals, latestExecutionPayloadBid, payloadExpectedWithdrawals,
-        ptcWindow, validatorPqRegistrations, builderPqRegistrations, validatorPreregistrations,
-        builderPreregistrations, aggregationCommitteeWindow) =>
+        ptcWindow, validatorPqRegistrations, builderPqRegistrations, aggregationCommitteeWindow) =>
       ⟨genesisTime, genesisValidatorsRoot, slot, forkVersions, latestBlockHeader, blockRoots,
         stateRoots, historicalRoots, eth1Data, eth1DataVotes, eth1DepositIndex, validators,
         balances, randaoMixes, slashings, previousEpochAttestations, currentEpochAttestations,
@@ -324,8 +313,7 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconState preset fork) :=
         pendingDeposits, pendingPartialWithdrawals, pendingConsolidations, proposerLookahead,
         builders, nextWithdrawalBuilderIndex, executionPayloadAvailability, builderPendingPayments,
         builderPendingWithdrawals, latestExecutionPayloadBid, payloadExpectedWithdrawals,
-        ptcWindow, validatorPqRegistrations, builderPqRegistrations, validatorPreregistrations,
-        builderPreregistrations, aggregationCommitteeWindow⟩)
+        ptcWindow, validatorPqRegistrations, builderPqRegistrations, aggregationCommitteeWindow⟩)
 
 /-- The registry holds at most the number of validators that the preset allows.
 

@@ -153,17 +153,14 @@ Each is an assumption on Keccak-256: it fails only for an explicit collision. -/
 def BodyOutputsApart (config : ChainConfig) (env : BlockEnvironment fork)
     (block : Block fork Transaction) (start : BlockState) : Prop :=
   ∀ state, daoTransfer config fork block.header.number start = .ok state →
-    -- The calls run after the nonces of EIP-8253.
-    ∀ bumped, bumpBody env (.init state) = .ok bumped →
     -- From Dencun, the call to the beacon roots contract.
-    (∀ hDencun : .dencun ≤ fork, SystemCallOutputsApart env bumped.block BEACON_ROOTS_ADDRESS
+    (∀ hDencun : .dencun ≤ fork, SystemCallOutputsApart env state BEACON_ROOTS_ADDRESS
       ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩) ∧
     -- From Pectra, the call to the history storage contract, from the body after the first call.
     (∀ mid : BodyState, (∀ hDencun : .dencun ≤ fork, ∃ out,
-        systemCall env bumped.block BEACON_ROOTS_ADDRESS
-          ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
-          bumped.join out.state = .ok mid) →
-      (¬.dencun ≤ fork → mid = bumped) → .pectra ≤ fork →
+        systemCall env state BEACON_ROOTS_ADDRESS ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ =
+          .ok out ∧ (BodyState.init state).join out.state = .ok mid) →
+      (¬.dencun ≤ fork → mid = .init state) → .pectra ≤ fork →
       SystemCallOutputsApart env mid.block HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩) ∧
     ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
@@ -202,7 +199,7 @@ Each of them runs where the block, on top of `chain`, runs it. -/
 def BlockOutputsApart (chain : BlockChain) (block : Block fork Transaction) : Prop :=
   ∀ hashes, recentHashes chain.recent = .ok hashes →
     BodyOutputsApart chain.config (blockEnvironment chain.config hashes block.header
-        chain.parentFork none chain.verifiers) block
+        none chain.verifiers) block
       ⟨chain.state, ∅, ∅, ∅, ∅⟩
 
 /-! ## The steps that keep the indicators stored -/
@@ -289,9 +286,8 @@ private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fo
       holdsIndicator_systemCall hb.1.notEmpty hout (hb.2 hfork a ha)⟩
   obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
     hRewards, -⟩ := applyBody_eq_ok h
-  obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ :=
-    startSystemCalls_eq_ok hBody
-  obtain ⟨hBeacon, hHistory, hRest⟩ := apart state hState bumped hBump
+  obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok hBody
+  obtain ⟨hBeacon, hHistory, hRest⟩ := apart state hState
   obtain ⟨hTxApart, hFrameApart, hRequestApart⟩ := hRest body hBody
   -- From Paris, there is no DAO transfer, and before it the transfer moves only ether.
   have h₀ : P state := by
@@ -313,21 +309,12 @@ private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fo
         exact stored
   -- The system calls at the start.
   have h₁ : P body.block := by
-    -- The nonces of EIP-8253 keep every code hash and every code.
-    have hbumped : P bumped.block := by
-      rcases bumpBody_eq_ok hBump with rfl | ⟨tx, htx, hJoin⟩
-      · exact h₀
-      · exact join hJoin (bumpNonces_induction (P := Q) h₀
-          (fun _ _ _ hp hm => ⟨indicatorsStored_of_getCode
-            (congrFun (TransactionState.getCode_modifyState hm)) hp.1, fun hfork a ha =>
-              holdsIndicator_modifyState hm (fun _ _ hf => by cases hf; rfl) (hp.2 hfork a ha)⟩)
-          htx)
     have hmid : P mid.block := by
       by_cases hfork : .dencun ≤ fork
       · obtain ⟨out, hOut, hJoin⟩ := hFirst hfork
-        exact join hJoin (call hbumped hOut (hBeacon hfork))
+        exact join hJoin (call h₀ hOut (hBeacon hfork))
       · rw [hNoFirst hfork]
-        exact hbumped
+        exact h₀
     by_cases hPectra : .pectra ≤ fork
     · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
       exact join hJoin (call hmid hOut (hHistory mid hFirst hNoFirst hPectra))

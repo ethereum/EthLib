@@ -153,11 +153,7 @@ private theorem localWord_approveStep (store : LocalStore) {evm after : Evm fork
     (fun _ => rfl)
     (fun hab hbc => hbc.trans hab)
     (fun hi => by simp [localWord, localStore_modifyState store hi])
-    (fun hb => by simp [localWord, localStore_modifyState store hb])
-    (fun hs => by
-      cases store
-      · exact getTransientStorage_setStorage hs other key
-      · exact getVouchStorage_setStorage hs other key) h
+    (fun hb => by simp [localWord, localStore_modifyState store hb]) h
 
 /-! ## Steps -/
 

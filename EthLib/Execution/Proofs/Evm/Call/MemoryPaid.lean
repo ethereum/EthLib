@@ -123,8 +123,6 @@ private theorem potentialKept_approveStep [LawfulGasMeter Meter] {evm after : Ev
   -- A revert keeps the memory and the meter, and an approval only charges state gas.
   split at h
   · cases h
-  split at h
-  · cases h
     exact potentialKept_of_memory rfl (Nat.le_refl _)
   split at h
   · cases h

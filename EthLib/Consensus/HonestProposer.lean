@@ -208,17 +208,26 @@ def mostVoted (votes : List Eth1Data) (default : Eth1Data) : Eth1Data :=
 
 /-- Before Heze: the Eth1 data that an honest proposer votes for in its block.
 
-The Eth1 chain lists the blocks by increasing height.
+From Fulu it is the Eth1 data of the state, as the honest validator guide of Fulu says.
+
+Before Fulu it polls the Eth1 chain, whose blocks come by increasing height.
 
 Each block has a timestamp and the Eth1 data that the deposit contract held after it.
 
-It fails when the voting period has no slot, and when a 64-bit operation overflows. -/
+It fails when the voting period has no slot, and when a 64-bit operation overflows.
+
+[EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#eth1data-poll-deprecation -/
 def getEth1Vote {Block : Type} (config : Config) (state : BeaconState preset fork)
     (before : fork < .hegota) (timestamp : Block → UInt64) (getEth1Data : Block → Eth1Data)
     (eth1Chain : List Block) : Except ProposerError Eth1Data := do
+  -- From Fulu, the vote is the data of the state, and the proposer polls no chain.
+  if .fusaka ≤ fork then
+    return state.eth1Data before
   -- From Electra, the vote is the data of the state once the deposits of the contract are all in.
   --
   -- They are all in when the next deposit index is the start index of the requests.
+  --
+  -- That ends the poll of the chain ([EIP-6110]).
   if electra : .pectra ≤ fork then
     if state.eth1DepositIndex before = state.depositRequestsStartIndex ⟨electra, before⟩ then
       return state.eth1Data before
@@ -236,7 +245,9 @@ def getEth1Vote {Block : Type} (config : Config) (state : BeaconState preset for
 
 [EIP-6110] ends these deposits at the first deposit request, so only the deposits before it count.
 
-From Fulu a block holds no deposit of the contract, so the count is not defined there.
+From Fulu a block holds no deposit of the contract, so the count is zero there.
+
+This function takes a fork before Fulu.
 
 [EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#consensus-layer -/
 def getEth1PendingDepositCount (state : BeaconState preset fork)
@@ -398,7 +409,7 @@ def processSyncCommitteeContributions (contributions : List (SyncCommitteeContri
 
 /-- From Electra: the types of the request lists, in their order: three, from Gloas five.
 
-From Heze there are seven, and from PQ ten. -/
+From Heze there are seven, and from PQ eight. -/
 def requestTypes (fork : Fork) : List UInt8 :=
   -- The deposit, withdrawal and consolidation types, then from Gloas the two builder types.
   [DEPOSIT_REQUEST_TYPE[0], WITHDRAWAL_REQUEST_TYPE[0], CONSOLIDATION_REQUEST_TYPE[0]] ++
@@ -408,11 +419,8 @@ def requestTypes (fork : Fork) : List UInt8 :=
     (if .hegota ≤ fork then
       [VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE[0], BUILDER_PQ_REGISTRATION_REQUEST_TYPE[0]]
     else []) ++
-    -- From PQ the two types of preregistrations and the type of voluntary exits follow.
-    if .pq ≤ fork then
-      [VALIDATOR_PREREGISTRATION_REQUEST_TYPE[0], BUILDER_PREREGISTRATION_REQUEST_TYPE[0],
-        VOLUNTARY_EXIT_REQUEST_TYPE[0]]
-    else []
+    -- From PQ the type of voluntary exits follows.
+    if .pq ≤ fork then [VOLUNTARY_EXIT_REQUEST_TYPE[0]] else []
 
 /-- From Electra: the requests with the list of one type decoded from its SSZ bytes.
 
@@ -442,15 +450,9 @@ def setRequestList (requests : ExecutionRequests preset fork) (type : UInt8) (da
       else if type = BUILDER_PQ_REGISTRATION_REQUEST_TYPE[0] then
         let registrations ← (SszType.deserialize _ data).mapError .ssz
         return { requests with builderPqRegistrations := fun _ => registrations }
-      -- From PQ the preregistrations and the voluntary exits have a type too.
+      -- From PQ the voluntary exits have a type too.
       else if pq : .pq ≤ fork then
-        if type = VALIDATOR_PREREGISTRATION_REQUEST_TYPE[0] then
-          let preregistrations ← (SszType.deserialize _ data).mapError .ssz
-          return { requests with validatorPreregistrations := fun _ => preregistrations }
-        else if type = BUILDER_PREREGISTRATION_REQUEST_TYPE[0] then
-          let preregistrations ← (SszType.deserialize _ data).mapError .ssz
-          return { requests with builderPreregistrations := fun _ => preregistrations }
-        else if type = VOLUNTARY_EXIT_REQUEST_TYPE[0] then
+        if type = VOLUNTARY_EXIT_REQUEST_TYPE[0] then
           let exits ← (SszType.deserialize _ data).mapError .ssz
           return { requests with voluntaryExits := fun _ => exits }
         else return requests

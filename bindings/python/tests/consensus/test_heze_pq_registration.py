@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from ruamel.yaml import YAML
 
+import archives
 from ethlib import consensus
 from ethlib.networking import snappy
 
@@ -16,6 +17,8 @@ PRESET = "minimal"
 OPERATIONS = FILES / PRESET / "heze" / "operations"
 VALIDATOR = "validator_pq_registration_request"
 BUILDER = "builder_pq_registration_request"
+# The release archive that holds the same cases.
+ARCHIVE = "consensus-specs/v1.7.0/minimal"
 CASES = [
     (handler, case)
     for handler in (VALIDATOR, BUILDER)
@@ -62,3 +65,14 @@ def test_case(handler: str, case: Path) -> None:
     request = _request(handler, case)
     got = consensus.process_operation(PRESET, "hegota", handler, pre, request, True, config, True)
     assert got == snappy.decompress((case / "post.ssz_snappy").read_bytes())
+
+
+@pytest.mark.archive(ARCHIVE)
+def test_vendored_cases_are_copies() -> None:
+    # Each vendored file is the file of the release, byte for byte.
+    prefixes = [f"tests/{PRESET}/heze/operations/{handler}" for handler in (VALIDATOR, BUILDER)]
+    root = archives.unpack(ARCHIVE, *prefixes)
+    vendored = [path for path in (FILES / PRESET).rglob("*") if path.is_file()]
+    assert vendored
+    for path in vendored:
+        assert path.read_bytes() == (root / "tests" / path.relative_to(FILES)).read_bytes(), path

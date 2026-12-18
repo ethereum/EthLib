@@ -115,7 +115,7 @@ private theorem indicatorsStored_approveStep {evm after : Evm fork Meter}
     (fun hab hbc s => hbc (hab s))
     (fun h => indicatorsStored_of_getCode (fun _ => by rw [TransactionState.getCode_modifyState h]))
     (fun h => indicatorsStored_of_getCode (fun _ => by rw [TransactionState.getCode_modifyState h]))
-    (fun h => indicatorsStored_of_getCode (TransactionState.getCode_setStorage h)) h stored
+    h stored
 
 /-- The state that a message enters keeps every code. -/
 private theorem getCode_entered {message : Message fork} {state entry : TransactionState}

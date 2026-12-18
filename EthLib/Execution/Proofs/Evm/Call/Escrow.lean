@@ -73,11 +73,10 @@ theorem attemptApproval_escrow {state state' : TransactionState} {view : FrameVi
     have hcost : view.env.maxCost ≤
         (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat :=
       Nat.le_of_not_lt fun hlt => hcover ⟨hpay, .inr (.inr hlt)⟩
-    -- The consumption keeps every balance, and the escrow lowers the balance of the payer.
+    -- The nonce increment keeps every balance, and the escrow lowers the balance of the payer.
     have hsum := TransactionState.supply_setAccountBalance hb
-    have hmid : mid.supply = state.supply :=
-      TransactionState.supply_eq_of_balanceOf (balanceOf_consumeNonceSet hc)
-    have hbal := balanceOf_consumeNonceSet hc (view.env.tx.resolveTarget frame)
+    have hmid : mid.supply = state.supply := TransactionState.supply_incrementNonce hc
+    have hbal := TransactionState.balanceOf_incrementNonce hc (view.env.tx.resolveTarget frame)
     have hlt := (state.getAccount (view.env.tx.resolveTarget frame)).balance.isLt
     simp only [escrowOf, hnone, Option.isSome_some, ite_true, BitVec.toNat_ofNat,
       Bool.false_eq_true, ite_false] at hsum ⊢
@@ -111,8 +110,6 @@ theorem approveStep_escrow {cost : Nat} {evm after : Evm fork Meter}
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   -- A revert keeps the state and the substate.
-  split at h
-  · cases h
   split at h
   · cases h
     show e4.state.supply + _ = _

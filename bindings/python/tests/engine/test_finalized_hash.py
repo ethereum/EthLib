@@ -1,8 +1,6 @@
 """The finalized block hash of a forkchoice update, on the store of a fork choice case."""
 
-import sys
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 from ruamel.yaml import YAML
@@ -25,16 +23,7 @@ DEPOSIT = (
 )
 CASES = {"bellatrix": WITHHOLDING, "capella": WITHHOLDING, "deneb": WITHHOLDING, "gloas": DEPOSIT}
 
-# The PQ withholding case has proofs to check but no payload to distinguish two bids.
-# The fast confirmation case delivers a payload before it finalizes.
-PQ = _CONSENSUS / "pq" / "minimal" / "pq"
-DIRS = {
-    **{fork: _CONSENSUS / "fork_choice" / "minimal" / fork / case for fork, case in CASES.items()},
-    "pq": PQ / WITHHOLDING,
-    "pq_finality": PQ
-    / "fast_confirmation/variables/pyspec_tests"
-    / "observed_justified_checkpoints_properties_across_epochs",
-}
+DIRS = {fork: _CONSENSUS / "fork_choice" / "minimal" / fork / case for fork, case in CASES.items()}
 
 # The name of each fork in EthLib, by its name in the cases.
 NAMES = {
@@ -42,7 +31,6 @@ NAMES = {
     "capella": "shapella",
     "deneb": "dencun",
     "gloas": "glamsterdam",
-    "pq": "pq",
 }
 
 _YAML = YAML(typ="safe")
@@ -114,43 +102,6 @@ def test_finalized_block(fork: str) -> None:
     # The anchor names another hash, so the store must read the finalized block itself.
     assert want != _hash_in_block(fork, _read(fork, "anchor_block"), 0)
     assert finalized_hash(fork, steps) == want
-
-
-def test_finalized_block_at_pq() -> None:
-    case = "pq_finality"
-    steps, root = _steps(case)
-    signed = _read(case, f"block_0x{root.hex()}")
-    # The offsets of the PQ body differ from those of Gloas, so read the bids from JSON.
-    block = consensus.api_json("minimal", "pq", "SignedBeaconBlock", signed)
-    bid = block["message"]["body"]["signed_execution_payload_bid"]["message"]
-    anchor = _read(case, "anchor_block")
-    initial = consensus.api_json("minimal", "pq", "BeaconBlock", anchor)
-    initial_bid = initial["body"]["signed_execution_payload_bid"]["message"]
-    assert bid["parent_block_hash"] != initial_bid["parent_block_hash"]
-    # The fixture starts PQ at genesis and marks its signatures as placeholders.
-    assert _YAML.load((DIRS[case] / "config.yaml").read_text())["PQ_FORK_EPOCH"] == 0
-    assert _YAML.load((DIRS[case] / "meta.yaml").read_text())["bls_setting"] == 2
-    got = engine.finalized_execution_block_hash(
-        "minimal",
-        "pq",
-        _read(case, "anchor_state"),
-        anchor,
-        steps,
-        verify=False,
-        config={"PQ_FORK_EPOCH": 0},
-    )
-    assert got == bytes.fromhex(bid["parent_block_hash"].removeprefix("0x"))
-
-
-def test_pq_replay_requires_a_verifier() -> None:
-    # The default replay reaches a block proof in the withholding case.
-    steps, _ = _steps("pq")
-    with patch.dict(sys.modules, py_lean_pq=None):
-        with raises(
-            ModuleNotFoundError,
-            "PQ aggregate verification requires Python 3.11 or later and the ethlib[pq] extra",
-        ):
-            finalized_hash("pq", steps)
 
 
 def test_anchor_before_any_block() -> None:

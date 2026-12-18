@@ -918,34 +918,6 @@ theorem hasclaimStep_pays {evm after : Evm fork Meter} (h : hasclaimStep evm = .
     (chargeGasAndMemory_pays h4)).trans (pushWord_pays h5)).mono (m := OPCODE_HASCLAIM)
       (by simp only [hasClaimCost, wordPrice]; split <;> omega)).congr rfl rfl
 
-/-- TXTRACE pays its price. -/
-theorem txtraceStep_pays {evm after : Evm fork Meter} (h : txtraceStep evm = .ok after) :
-    Pays OPCODE_TXTRACE evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact (((((popWord_pays h1).trans (popWord_pays h2)).trans (chargeGas_pays h3)).trans
-    (pushWord_pays h4)).mono (m := OPCODE_TXTRACE) (by omega)).congr rfl rfl
-
-/-- EVENTDATACOPY pays at least its base price. -/
-theorem eventdatacopyStep_pays {evm after : Evm fork Meter}
-    (h : eventdatacopyStep evm = .ok after) : Pays OPCODE_EVENTDATACOPY_BASE evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact ((((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
-    (popWord_pays h4)).trans (chargeGasAndMemory_pays h5)).mono
-    (m := OPCODE_EVENTDATACOPY_BASE) (by omega)).congr rfl rfl
-
 /-- APPROVE stops the frame, with no more gas, whether it approves or reverts. -/
 theorem approveStep_stops {evm after : Evm fork Meter}
     (h : approveStep evm = .ok after) :
@@ -960,8 +932,6 @@ theorem approveStep_stops {evm after : Evm fork Meter}
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   simp only [Nat.add_zero] at paid
   dsimp only at h
-  split at h
-  · cases h
   split at h
   · cases h
     exact ⟨paid, rfl⟩
@@ -985,8 +955,7 @@ theorem frameStep_measure_lt {op : Op}
   unfold frameStep at hf
   split at hf
   · cases op <;>
-      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hf <;>
-      (try replace hf := hf.2) <;> subst hf
+      simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
     case approve =>
       obtain ⟨gas, stops⟩ := approveStep_stops h
       exact measure_lt_of_stop gas stops running
@@ -994,8 +963,6 @@ theorem frameStep_measure_lt {op : Op}
     case framedataload => exact ((framedataloadStep_pays h).mono).measure_lt running
     case frameparam => exact ((frameparamStep_pays h).mono).measure_lt running
     case hasclaim => exact ((hasclaimStep_pays h).mono).measure_lt running
-    case txtrace => exact ((txtraceStep_pays h).mono).measure_lt running
-    case eventdatacopy => exact ((eventdatacopyStep_pays h).mono).measure_lt running
     all_goals exact ((frameCopy_pays h).mono).measure_lt running
   · cases hf
 

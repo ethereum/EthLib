@@ -1456,24 +1456,20 @@ private theorem parentConsolidationSites_prefix {fork : Fork} {gloas : .glamster
 
 /-- The voluntary exit requests of a parent payload record their exit calls in queue order.
 
-They start from the state after the preregistrations, which change only their own records.
+They start from the state after the PQ registrations, which change only their own records.
 
 Before PQ there is no such request. -/
 private theorem parentVoluntaryExits_sites {fork : Fork} (electra : .pectra ≤ fork)
     {s t : BeaconState preset fork} {requests : ExecutionRequests preset fork}
-    {validatorPq builderPq validatorPre builderPre} (indexable : s.RegistryIndexable)
+    {validatorPq builderPq} (indexable : s.RegistryIndexable)
     (ok : processParentVoluntaryExits config { s with
       validatorPqRegistrations := validatorPq
-      builderPqRegistrations := builderPq
-      validatorPreregistrations := validatorPre
-      builderPreregistrations := builderPre } requests = .ok t) :
+      builderPqRegistrations := builderPq } requests = .ok t) :
     BlockExitSites config electra s t := by
-  -- The records of the preregistrations are no part of the departure facts.
+  -- The records of the PQ registrations are no part of the departure facts.
   generalize midEq : ({ s with
     validatorPqRegistrations := validatorPq
-    builderPqRegistrations := builderPq
-    validatorPreregistrations := validatorPre
-    builderPreregistrations := builderPre } : BeaconState preset fork) = mid at ok
+    builderPqRegistrations := builderPq } : BeaconState preset fork) = mid at ok
   have data : mid.validators = s.validators := by rw [← midEq]
   have slot : mid.slot = s.slot := by rw [← midEq]
   have queues : departureQueues electra mid = departureQueues electra s := by
@@ -1533,9 +1529,9 @@ private theorem parentPayload_sites {fork : Fork} (electra : .pectra ≤ fork)
         exitChurnLimitAtFork config site = .ok called.call.rate ∧
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   rcases processParentExecutionPayload_ok ok with ⟨empty, _, rfl⟩ |
-    ⟨full, settled, deposited, withdrawn, consolidated, builderDeposited, exited, _, _, _, _,
+    ⟨full, settled, deposited, withdrawn, consolidated, builderDeposited, exited, _, _,
       requested, bits, settledOk, depositedOk, withdrawnOk, consolidatedOk, buildersOk, exitsOk,
-      -, -, requestedOk, -, parentedEq⟩
+      -, requestedOk, -, parentedEq⟩
   -- An empty parent runs no request.
   · refine ⟨[], ?_, [], [], .of_data rfl, .nil _ _, .nil _ _, .of_kept rfl, by simp,
       by simp [ConsolidationCallSites], by simp, by simp⟩
@@ -1591,7 +1587,7 @@ private theorem parentPayload_sites {fork : Fork} (electra : .pectra ≤ fork)
       (fun u => departureQueues electra u = departureQueues electra consolidated ∧
         u.validators = consolidated.validators ∧ u.slot = consolidated.slot)
       (fun _ _ _ kept ok => by
-        obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
+        obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
         exact kept) ⟨rfl, rfl, rfl⟩ buildersOk
     exact foldlM_ok_invariant
       (fun u => departureQueues electra u = departureQueues electra consolidated ∧

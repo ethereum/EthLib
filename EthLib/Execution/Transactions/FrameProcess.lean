@@ -15,10 +15,6 @@ The frames of a frame transaction, run in order, and the settlement of its gas.
 
 Its set-delegate operation gives a sender with no code an indicator of EIP-7851.
 
-At the provisional fork, [EIP-7906][eip-7906] gives the trailing `ASSERT` frames.
-
-The failure of one reverts the execution body.
-
 A failed claim or `VERIFY` frame, a `SENDER` frame before approval, or no payer makes it invalid.
 
 SELFDESTRUCT reverts in a frame transaction, by [EIP-8141][eip-8141-selfdestruct].
@@ -29,7 +25,6 @@ Its proof frames send the resolved claim and the proof, by [EIP-8141][claims].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
 [eip-8141-selfdestruct]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#selfdestruct
-[eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#the-assert-frame-mode
 [claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 -/
 
@@ -136,8 +131,8 @@ def frameCall (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
     { blockEnv, txEnv, caller := origin, target := some target, currentTarget := target, gas,
       reservoir := frame.limits.state.toNat, value := frame.value, data := frame.data,
       codeAddress := some target, code := .empty, depth := 0, shouldTransferValue := true,
-      -- `VERIFY` and `ASSERT` frames run as a static call.
-      isStatic := frame.mode = .verify ∨ frame.mode = .assert, disablePrecompiles := false }
+      -- `VERIFY` frames run as a static call.
+      isStatic := frame.mode = .verify, disablePrecompiles := false }
   let substate : Substate :=
     { Substate.empty with
       accessedAddresses := warm.insert target, accessedStorageKeys := run.journal.warmKeys,
@@ -273,7 +268,7 @@ def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTx
         (U256.fromBeBytes env.signatureHash) then .reverted
     else
       -- Step 3: a new account when the sender does not exist, from the state gas.
-      let newAccount := if state.isAccountAlive sender then 0 else NEW_ACCOUNT_STATE_GAS
+      let newAccount := nonceStateGas state env.tx
       -- Step 4: the write from the execution gas, the indicator from the state gas.
       --
       -- A charge that its pool cannot pay halts.
@@ -419,7 +414,7 @@ def applyRefunds (receipts : List FrameReceipt) (refunds : Std.ExtTreeMap Nat Na
   receipts.mapIdx fun i r =>
     { r with gasUsed := { r.gasUsed with state := r.gasUsed.state - refunds.getD i 0 } }
 
-/-- The state of the loop across frames: the run, the open batch and the end of the prefix. -/
+/-- The state of the loop across frames: the run and the open batch. -/
 structure FrameLoop where
   /-- The loop state. -/
   run : FrameRun
@@ -427,8 +422,6 @@ structure FrameLoop where
   batch : Option FrameCheckpoint
   /-- Whether the rest of the open batch is skipped, after a frame of it failed. -/
   skip : Bool
-  /-- The point at the end of the validation prefix, once a frame set the payer. -/
-  prefixEnd : Option FrameCheckpoint
 
 /-- Run the frames from `index` on, after the loop state `loop`. -/
 def runFrames (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv)
@@ -466,12 +459,6 @@ def runFrames (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
       receipts := applyRefunds run.receipts run.st.refunds ++ [receipt]
       st := { run.st with refunds := ∅ }
       journal := { run.journal with refund := run.journal.refund + outcome.refund } }
-    -- EIP-7906: an `ASSERT` frame that fails reverts the body, and the rest is skipped.
-    if frame.mode = .assert ∧ receipt.status = .failure then
-      let run := match loop.prefixEnd with
-        | some point => run.rollback point
-        | none => run
-      return { run with receipts := run.receipts ++ rest.map fun _ => skippedReceipt }
     -- A frame that fails in a batch unrolls it, and the rest of the batch is skipped.
     let ends := loop.batch.isSome ∧ !batched
     let loop := { loop with run }
@@ -483,18 +470,15 @@ def runFrames (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
           else { loop with run := run.rollback point, skip := true }
         else if ends then { loop with batch := none } else loop
       | none => loop
-    -- The validation prefix ends with the first frame after which a payer is set.
-    let loop := if loop.prefixEnd.isNone ∧ loop.run.st.payer.isSome then
-        { loop with prefixEnd := some ⟨index + 1, loop.run⟩ } else loop
     runFrames fork blockEnv env gasPrice precompiles rest (index + 1) loop
 
 /-! ## The transaction -/
 
-/-- The frame loop before the first frame, from `state`: no batch, no skip and no prefix end.
+/-- The frame loop before the first frame, from `state`: no batch and no skip.
 
 The sender starts warm, and nothing else does. -/
 def FrameLoop.start (tx : FrameTransaction) (state : TransactionState) : FrameLoop :=
-  ⟨⟨state, {}, [], ⟨(∅ : Std.ExtTreeSet Address).insert tx.sender, ∅, 0⟩⟩, none, false, none⟩
+  ⟨⟨state, {}, [], ⟨(∅ : Std.ExtTreeSet Address).insert tx.sender, ∅, 0⟩⟩, none, false⟩
 
 /-- How a frame transaction settles its gas once its frames ran. -/
 structure FrameSettlement where

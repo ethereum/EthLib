@@ -8,3 +8,4 @@ messages:
 - {message: 
     execution_payload_envelope_0x467712295e2ac6ee1b0c93df1054d37f035717869851253921d2d35e14a8772d,
   expected: reject, reason: invalid envelope signature}
+bls_setting: 1

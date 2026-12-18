@@ -11,9 +11,7 @@ EIP-2681 limits every nonce to `2^64 - 1`.
 
 The checks of a frame transaction only read, and each step of its frames keeps the bound.
 
-An approval raises the nonce of the sender only below the greatest sequence, by EIP-8250.
-
-Keyed nonces write storage of the nonce manager, and change no nonce.
+An approval raises the nonce of the sender only below `2^64 - 1`, and sets a balance.
 
 Source: [EIP-8141][eip-8141].
 
@@ -59,12 +57,11 @@ theorem frameSteps_noncesFit (parent : BlockState) {blockEnv : BlockEnvironment 
   claim valid h :=
     FrameNoncesFit.of_sameWrites (proveClaim_sameWrites h).1 (proveClaim_sameWrites h).2.1 valid
   approve _ valid h := by
-    -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
+    -- An approval raises a nonce and sets a balance.
     have hp : _ = _ := rel_of_approved (P := fun a b : TransactionState => b.parent = a.parent)
       (fun _ => rfl) (fun hab hbc => hbc.trans hab)
       (fun h => TransactionState.parent_incrementNonce h)
-      (fun h => TransactionState.parent_setAccountBalance h)
-      (fun h => TransactionState.parent_setStorage h) h
+      (fun h => TransactionState.parent_setAccountBalance h) h
     exact ⟨noncesFit_attemptApproval h valid.1, hp.trans valid.2⟩
   call valid hprep hrun := by
     -- The first frame only records reads.

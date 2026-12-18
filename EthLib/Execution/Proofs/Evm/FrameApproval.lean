@@ -14,10 +14,9 @@ Payment approval needs its flag, no earlier payer, execution approval and enough
 
 Once both execution and payment are approved, every further approval attempt is refused.
 
-Source: [EIP-8141][eip-8141] and [EIP-8250][eip-8250].
+Source: [EIP-8141][eip-8141].
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#approve-instruction-0xaa
-[eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#nonce-consumption
 -/
 
 @[expose] public section
@@ -127,9 +126,8 @@ private theorem attemptApproval_approved_rules {fork : Fork} {state state1 : Tra
         st1.payer = some (view.env.tx.resolveTarget frame) ∧
         nonceStateGas state view.env.tx ≤ pool ∧
         pool1 = pool - nonceStateGas state view.env.tx ∧
-        ¬(view.env.tx.nonceKeys.isEmpty = true ∧
-          MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce) ∧
-        ∃ consumed, consumeNonceSet fork state view.env.tx = .ok consumed) ∧
+        ¬(MAX_NONCE ≤ (state.getAccount view.env.tx.sender).nonce) ∧
+        ∃ incremented, state.incrementNonce fork view.env.tx.sender = .ok incremented) ∧
       (scope.testBit 0 = false →
         state1 = state ∧ pool1 = pool ∧
         st1 = { st with senderApproved := true }) := by
@@ -183,16 +181,15 @@ private theorem attemptApproval_approved_rules {fork : Fork} {state state1 : Tra
             by_cases hb0 : scope.testBit 0 = true
             · simp only [hb0, ↓reduceIte] at h
               by_cases hnovf :
-                  view.env.tx.nonceKeys.isEmpty = true ∧
-                  MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce
-              · simp only [hnovf, and_self, ↓reduceIte] at h
+                  MAX_NONCE ≤ (state.getAccount view.env.tx.sender).nonce
+              · simp only [hnovf, ↓reduceIte] at h
                 cases h
               · simp only [hnovf, ↓reduceIte] at h
                 by_cases hpool : pool < nonceStateGas state view.env.tx
                 · simp only [hpool, ↓reduceIte] at h
                   cases h
                 · simp only [hpool, ↓reduceIte] at h
-                  cases hcons : consumeNonceSet fork state view.env.tx with
+                  cases hcons : state.incrementNonce fork view.env.tx.sender with
                   | error e =>
                     rw [hcons] at h
                     cases h
@@ -232,16 +229,15 @@ private theorem attemptApproval_approved_rules {fork : Fork} {state state1 : Tra
               Nat.le_of_not_lt fun hlt => hpay ⟨hb0, .inr (.inr hlt)⟩
             simp only [hb0, ↓reduceIte] at h
             by_cases hnovf :
-                view.env.tx.nonceKeys.isEmpty = true ∧
-                MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce
-            · simp only [hnovf, and_self, ↓reduceIte] at h
+                MAX_NONCE ≤ (state.getAccount view.env.tx.sender).nonce
+            · simp only [hnovf, ↓reduceIte] at h
               cases h
             · simp only [hnovf, ↓reduceIte] at h
               by_cases hpool : pool < nonceStateGas state view.env.tx
               · simp only [hpool, ↓reduceIte] at h
                 cases h
               · simp only [hpool, ↓reduceIte] at h
-                cases hcons : consumeNonceSet fork state view.env.tx with
+                cases hcons : state.incrementNonce fork view.env.tx.sender with
                 | error e =>
                   rw [hcons] at h
                   cases h
@@ -336,9 +332,9 @@ Only a payment approval halts: when the nonce would overflow or the pool cannot 
 
 /-- An approval halts exactly when a payment passes its checks but the nonce or the pool fails.
 
-Past those checks, it halts with no nonce keys and a sender nonce of at least `MAX_NONCE_SEQ`.
+Past those checks, it halts with a sender nonce of at least `2^64 - 1`.
 
-Past them, it also halts when the pool cannot pay the state gas of the nonce consumption. -/
+Past them, it also halts when the pool cannot pay the state gas of the nonce increment. -/
 theorem attemptApproval_eq_halted_iff {fork : Fork} {state : TransactionState} {view : FrameView}
     {pool : Nat} {st : FrameTxState} {scope : Nat} :
     attemptApproval fork state view pool st scope = .halted ↔
@@ -353,8 +349,7 @@ theorem attemptApproval_eq_halted_iff {fork : Fork} {state : TransactionState} {
         st.payer = none ∧
         (st.senderApproved = true ∨ scope.testBit 1 = true) ∧
         view.env.maxCost ≤ (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat ∧
-        ((view.env.tx.nonceKeys.isEmpty = true ∧
-            MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce) ∨
+        ((MAX_NONCE ≤ (state.getAccount view.env.tx.sender).nonce) ∨
           pool < nonceStateGas state view.env.tx) := by
   dsimp only [attemptApproval, Id.run, bind, pure]
   cases hf : view.frame? with
@@ -449,8 +444,7 @@ theorem attemptApproval_eq_halted_iff {fork : Fork} {state : TransactionState} {
       · exact h
       · exact absurd ⟨hpay, .inr (.inr (Nat.lt_of_not_ge h))⟩ hpayBad
     by_cases hnonce :
-        view.env.tx.nonceKeys.isEmpty = true ∧
-        MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce
+        MAX_NONCE ≤ (state.getAccount view.env.tx.sender).nonce
     · rw [ite_eq_left hnonce]
       simp only [true_iff]
       exact ⟨frame, rfl, h3, trivial, hpayFlag, hexecOk, hpayer, horder, hbal, .inl hnonce⟩
@@ -488,9 +482,9 @@ theorem attemptApproval_eq_approved_of_noPayment {fork : Fork} {state : Transact
     show (2 : Nat).testBit 1 = true by decide]
   simp
 
-/-- A payment approval (`scope = 1` or `3`) consumes nonces, collects escrow, and sets the payer.
+/-- A payment approval (`scope = 1` or `3`) increments the nonce, collects escrow, sets the payer.
 
-It takes the state gas of the nonce consumption from the pool.
+It takes the state gas of the nonce increment from the pool.
 
 It also approves execution when bit `1` of the scope is set. -/
 theorem attemptApproval_eq_approved_of_payment {fork : Fork}
@@ -508,10 +502,9 @@ theorem attemptApproval_eq_approved_of_payment {fork : Fork}
     (horder : st.senderApproved = true ∨ scope.testBit 1 = true)
     (hbal : view.env.maxCost ≤
       (state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat)
-    (hnonce : view.env.tx.nonceKeys.isEmpty = true →
-      (state.getAccount view.env.tx.sender).nonce < MAX_NONCE_SEQ)
+    (hnonce : (state.getAccount view.env.tx.sender).nonce < MAX_NONCE)
     (hpool : nonceStateGas state view.env.tx ≤ pool)
-    (hconsume : consumeNonceSet fork state view.env.tx = .ok state1)
+    (hincrement : state.incrementNonce fork view.env.tx.sender = .ok state1)
     (hsetBal : state1.setAccountBalance fork (view.env.tx.resolveTarget frame)
       (BitVec.ofNat 256
         ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat -
@@ -545,14 +538,12 @@ theorem attemptApproval_eq_approved_of_payment {fork : Fork}
     · simp [hpayer] at hsome
     · exact hno horder
     · omega
-  have hnonceBad : ¬(view.env.tx.nonceKeys.isEmpty = true ∧
-      MAX_NONCE_SEQ ≤ (state.getAccount view.env.tx.sender).nonce) := by
-    rintro ⟨hemp, hge⟩
-    have := hnonce hemp
+  have hnonceBad : ¬(MAX_NONCE ≤ (state.getAccount view.env.tx.sender).nonce) := by
+    intro hge
     omega
   have hpoolBad : ¬pool < nonceStateGas state view.env.tx := Nat.not_lt.mpr hpool
   rw [ite_eq_right hscope, ite_eq_right hexecBad, ite_eq_right hpayBad, ite_eq_left hpay,
-    ite_eq_right hnonceBad, ite_eq_right hpoolBad, hconsume]
+    ite_eq_right hnonceBad, ite_eq_right hpoolBad, hincrement]
   dsimp only
   rw [hsetBal]
 
@@ -602,22 +593,21 @@ theorem attemptApproval_withMaxCost_of_le {fork : Fork} {state state1 : Transact
   obtain ⟨frame', hframe'', -, h3, hexec, hpayment, -⟩ := attemptApproval_approved_rules h
   rw [hframe] at hframe''
   cases hframe''
-  obtain ⟨flag, payerNone, order, solvent, -, fits, -, nonce, consumed, hconsume⟩ :=
+  obtain ⟨flag, payerNone, order, solvent, -, fits, -, nonce, incremented, hincrement⟩ :=
     hpayment payment
   have hexec' : scope.testBit 1 = true → frame.flags.approveExecution = true ∧
       st.senderApproved = false ∧ view.env.tx.resolveTarget frame = view.env.tx.sender :=
     fun e => ⟨(hexec e).1, (hexec e).2.1, (hexec e).2.2.1⟩
-  have hnonce : view.env.tx.nonceKeys.isEmpty = true →
-      (state.getAccount view.env.tx.sender).nonce < MAX_NONCE_SEQ :=
-    fun e => Nat.lt_of_not_ge fun ge => nonce ⟨e, ge⟩
+  have hnonce : (state.getAccount view.env.tx.sender).nonce < MAX_NONCE :=
+    Nat.lt_of_not_ge nonce
   -- The escrow is collected by a balance write, which always succeeds.
-  obtain ⟨paid, hpaid⟩ := TransactionState.modifyState_isOk (fork := fork) (tx := consumed)
+  obtain ⟨paid, hpaid⟩ := TransactionState.modifyState_isOk (fork := fork) (tx := incremented)
     (address := view.env.tx.resolveTarget frame)
     (f := fun account => .ok { account with
       balance := BitVec.ofNat 256
         ((state.getAccount (view.env.tx.resolveTarget frame)).balance.toNat - cost) })
     rfl
-  obtain ⟨paid1, hpaid1⟩ := TransactionState.modifyState_isOk (fork := fork) (tx := consumed)
+  obtain ⟨paid1, hpaid1⟩ := TransactionState.modifyState_isOk (fork := fork) (tx := incremented)
     (address := view.env.tx.resolveTarget frame)
     (f := fun account => .ok { account with
       balance := BitVec.ofNat 256
@@ -625,10 +615,10 @@ theorem attemptApproval_withMaxCost_of_le {fork : Fork} {state state1 : Transact
           view.env.maxCost) })
     rfl
   have again := attemptApproval_eq_approved_of_payment (pool := pool) (state2 := paid) hframe' h3
-    payment flag hexec' payerNone order enough hnonce fits hconsume hpaid
+    payment flag hexec' payerNone order enough hnonce fits hincrement hpaid
   -- The first approval fixes the pool and the approvals that the replay records.
   have before := attemptApproval_eq_approved_of_payment (view := view) (pool := pool)
-    (state2 := paid1) hframe h3 payment flag hexec' payerNone order solvent hnonce fits hconsume
+    (state2 := paid1) hframe h3 payment flag hexec' payerNone order solvent hnonce fits hincrement
     hpaid1
   rw [h] at before
   cases before

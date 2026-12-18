@@ -151,27 +151,27 @@ theorem wireHash_networkForm {fork : Fork} {b bytes body : ByteArray} {rest : Li
 
 /-- From Hegotá, a frame transaction hashes as its transaction hash, whatever its form on the wire.
 
-Its payload, or the body of its network form, decodes to the transaction at the fork. -/
+Its payload, or the body of its network form, decodes to the transaction. -/
 theorem wireHash_frame {fork : Fork} {b bytes payload : ByteArray} {rest : List UInt8}
     {tx : FrameTransactions.FrameTransaction} {hash : Hash32} (hFork : .hegota ≤ fork)
     (hb : b.data.toList = FRAME_TX_TYPE :: rest)
     (hp : (networkBody ⟨rest.toArray⟩).getD ⟨rest.toArray⟩ = payload)
-    (hd : Transactions.decodeFramePayload fork payload = .ok tx)
+    (hd : FrameTransactions.FrameTransaction.decode payload = .ok tx)
     (hh : Transactions.frameTransactionHash tx = .ok hash) :
     wireHash fork ⟨.bytes b, bytes⟩ = hash := by
   simp only [wireHash, hb, hFork, true_and, ↓reduceIte]
   rw [hp, hd]
   simp [hh, Except.toOption, Option.getD]
 
-/-- From Hegotá, bytes of type 6 whose payload holds no frame transaction of the fork hash as bytes.
+/-- From Hegotá, bytes of type 6 whose payload holds no frame transaction hash as bytes.
 
 The payload is the bytes after the type, or the body of their network form.
 
-The frame decoder of the envelope rejects it at the fork, as it does an `ASSERT` frame too early. -/
+The frame decoder of the envelope rejects it. -/
 theorem wireHash_frame_of_error {fork : Fork} {b bytes : ByteArray} {rest : List UInt8}
     {e : FrameTransactions.FrameDecodeError} (hFork : .hegota ≤ fork)
     (hb : b.data.toList = FRAME_TX_TYPE :: rest)
-    (hd : Transactions.decodeFramePayload fork
+    (hd : FrameTransactions.FrameTransaction.decode
       ((networkBody ⟨rest.toArray⟩).getD ⟨rest.toArray⟩) = .error e) :
     wireHash fork ⟨.bytes b, bytes⟩ = Cryptography.Hash.Keccak.keccak256 b := by
   simp only [wireHash, hb, hFork, true_and, ↓reduceIte]
@@ -206,9 +206,11 @@ theorem wireHash_of_decodeTransaction_frame {fork : Fork} {b bytes : ByteArray}
   obtain ⟨he, hle⟩ := (Transactions.decodeTransaction_eq_ok_iff fork b _).mp hd
   simp only [Transactions.encodeTransaction, map_ok_iff] at he
   obtain ⟨payload, hp, rfl⟩ := he
-  have hegota : Fork.hegota ≤ fork := Nat.le_trans (Transactions.hegota_le_frameFork tx) hle
-  have hdec : Transactions.decodeFramePayload fork payload = .ok tx :=
-    (Transactions.decodeFramePayload_eq_ok_iff hegota).mpr ⟨hp, hle⟩
+  have hegota : Fork.hegota ≤ fork := by
+    simpa [Transactions.Transaction.typeAddedAt, Transactions.Transaction.type,
+      Transactions.typeFork, FrameTransactions.FRAME_TX_TYPE] using hle
+  have hdec : FrameTransactions.FrameTransaction.decode payload = .ok tx :=
+    FrameTransactions.FrameTransaction.decode_encode hp
   refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec hh
   · simp [Transactions.typedBytes, FRAME_TX_TYPE, ByteArray.data_append]
   · simp [networkBody_of_encode hp]
@@ -237,8 +239,10 @@ theorem wireHash_of_decodeNetwork_frame {fork : Fork} {b bytes : ByteArray}
     wireHash fork ⟨.bytes b, bytes⟩ = hash := by
   obtain ⟨he, hle⟩ := (Transactions.decodeNetwork_eq_ok_iff fork b w).mp hd
   rw [hw] at hle
-  have hle : tx.fork ≤ fork := hle
-  have hegota : Fork.hegota ≤ fork := Nat.le_trans (Transactions.hegota_le_frameFork tx) hle
+  have hegota : Fork.hegota ≤ fork := by
+    simpa [Transactions.BlobCarrier.toTransaction, Transactions.Transaction.typeAddedAt,
+      Transactions.Transaction.type, Transactions.typeFork,
+      FrameTransactions.FRAME_TX_TYPE] using hle
   simp only [Transactions.encodeNetwork, map_ok_iff] at he
   obtain ⟨payload, hp, rfl⟩ := he
   -- The wrapper is a list whose first item is the item of the transaction, itself a list.
@@ -256,24 +260,24 @@ theorem wireHash_of_decodeNetwork_frame {fork : Fork} {b bytes : ByteArray}
     unfold FrameTransactions.FrameTransaction.encode
     rw [hFields]
     exact hBody
-  have hdec : Transactions.decodeFramePayload fork body = .ok tx :=
-    (Transactions.decodeFramePayload_eq_ok_iff hegota).mpr ⟨hEnc, hle⟩
+  have hdec : FrameTransactions.FrameTransaction.decode body = .ok tx :=
+    FrameTransactions.FrameTransaction.decode_encode hEnc
   refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec hh
   · simp [hw, Transactions.BlobCarrier.type, Transactions.typedBytes, FRAME_TX_TYPE,
       ByteArray.data_append]
   · simp [networkBody_of_encode_list hp hBody]
 
-/-- From Hegotá, bytes of type 6 whose payload holds no frame transaction of the fork stay back.
+/-- From Hegotá, bytes of type 6 whose payload holds no frame transaction stay back.
 
 A node does not send them whole in a Transactions message. -/
 theorem mayBroadcastWire_frame_of_error {fork : Fork} {b raw : ByteArray}
     {e : FrameTransactions.FrameDecodeError} (hFork : .hegota ≤ fork)
     (h0 : b.data[0]? = some FRAME_TX_TYPE)
-    (hd : Transactions.decodeFramePayload fork (b.extract 1 b.size) = .error e) :
+    (hd : FrameTransactions.FrameTransaction.decode (b.extract 1 b.size) = .error e) :
     mayBroadcastWire fork ⟨.bytes b, raw⟩ = false := by
   simp only [mayBroadcastWire, h0, hFork, true_and, ↓reduceIte, mayBroadcastFrame, hd]
 
-/-- From Hegotá, bytes of type 6 that the envelope rejects at the fork stay back.
+/-- From Hegotá, bytes of type 6 that the envelope rejects stay back.
 
 A node does not send them whole in a Transactions message. -/
 theorem mayBroadcastWire_of_decodeTransaction_error {fork : Fork} {b raw : ByteArray}
@@ -281,11 +285,11 @@ theorem mayBroadcastWire_of_decodeTransaction_error {fork : Fork} {b raw : ByteA
     (h0 : b.data[0]? = some FRAME_TX_TYPE)
     (hd : Transactions.decodeTransaction fork b = .error e) :
     mayBroadcastWire fork ⟨.bytes b, raw⟩ = false := by
-  -- The first byte is 6, so the envelope decodes the rest as a frame payload at the fork.
+  -- The first byte is 6, so the envelope decodes the rest as a frame payload.
   obtain ⟨hsize, hfirst⟩ := Array.getElem?_eq_some_iff.mp h0
   have hsize : 0 < b.size := hsize
   have hfirst : b[0] = FRAME_TX_TYPE := hfirst
-  cases hf : Transactions.decodeFramePayload fork (b.extract 1 b.size) with
+  cases hf : FrameTransactions.FrameTransaction.decode (b.extract 1 b.size) with
   | error e' => exact mayBroadcastWire_frame_of_error hFork h0 hf
   | ok tx =>
     have hok : Transactions.decodeTransaction fork b = .ok (.frame tx) := by

@@ -28,7 +28,7 @@ theorem ChainRunTo.reaches {blocks : List ((fork : Fork) × Block fork Transacti
     chain.Reaches (fun _ _ _ => True) last := by
   induction run with
   | nil => exact .refl _
-  | cons checkSeal transition _ _ ih => exact .step trivial checkSeal transition ih
+  | cons checkSeal transition _ ih => exact .step trivial checkSeal transition ih
 
 /-- In a reached chain, every nonce is at most `2^64 - 1` if that held in the first chain. -/
 theorem BlockChain.Reaches.noncesFit

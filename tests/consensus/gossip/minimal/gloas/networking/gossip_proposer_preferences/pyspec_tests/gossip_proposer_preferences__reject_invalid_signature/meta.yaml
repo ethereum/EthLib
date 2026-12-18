@@ -38,3 +38,4 @@ messages:
 - {current_time_ms: 96100, message: 
     proposer_preferences_0xcf9d6fa6d2f414561bcd9feab34bd8cce82bef46ef5761b1ee586e53026eaee2,
   expected: reject, reason: invalid proposer preferences signature}
+bls_setting: 1

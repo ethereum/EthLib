@@ -1,6 +1,0 @@
-preset: mainnet
-fork: pq
-runner: operations
-handler: consolidation_request
-suite: pyspec_tests
-case: basic_switch_to_compounding

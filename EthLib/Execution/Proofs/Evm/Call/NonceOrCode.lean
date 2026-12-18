@@ -56,7 +56,7 @@ theorem stepRules_keepsNonceOrCode :
 theorem keepsNonceOrCode_approveStep {evm after : Evm fork Meter}
     (h : approveStep evm = .ok after) : KeepsNonceOrCode evm.state after.state :=
   rel_approveStep KeepsNonceOrCode.refl KeepsNonceOrCode.trans keepsNonceOrCode_incrementNonce
-    keepsNonceOrCode_setAccountBalance keepsNonceOrCode_setStorage h
+    keepsNonceOrCode_setAccountBalance h
 
 /-! ## Messages -/
 

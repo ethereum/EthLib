@@ -432,8 +432,8 @@ private theorem account_parentPayload (positive : preset.PaymentQuorumPositive)
         sumPositions (2 * epochSize preset) (paymentValue after gloas index) ≤
           builderPaymentAccount state gloas index := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, same⟩ |
-    ⟨-, settled, _, _, _, _, _, _, _, _, _, requested, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, requested, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · subst after
     refine ⟨fun _ => .inl rfl, fun index => ?_⟩
     cases located : parentPosition state with

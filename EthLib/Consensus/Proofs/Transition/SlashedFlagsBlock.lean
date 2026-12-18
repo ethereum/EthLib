@@ -99,7 +99,6 @@ private theorem laws {fork : Fork} :
   proposerLookahead _ _ := of_validators
   ptcWindow _ _ := of_validators
   aggregationWindow _ _ := of_validators
-  preregistrations _ _ _ := of_validators
 
 end SlashedFlagsBack
 

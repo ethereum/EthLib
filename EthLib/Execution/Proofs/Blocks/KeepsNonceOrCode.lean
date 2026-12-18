@@ -11,7 +11,7 @@ public import EthLib.Execution.Proofs.Transactions.FrameNoAccount
 
 The DAO transfer changes only balances.
 
-The nonces of EIP-8253 set nonces to 1, and the system calls are messages.
+The system calls are messages.
 
 From the provisional fork, each transaction keeps every nonce or code.
 
@@ -48,25 +48,6 @@ private theorem systemCall_hasNonceOrCode (hfork : .spuriousDragon ≤ fork)
     cases h
     exact Transactions.processMessageCall_hasNonceOrCode hfork hcall (fun _ => rfl) nonempty hnc
 
-/-- The nonces of EIP-8253 keep a nonce or code, since they set nonces to 1. -/
-private theorem bumpNonces_hasNonceOrCode {block : BlockState} {accounts : List Address}
-    {tx : TransactionState} (h : bumpNonces fork block accounts = .ok tx) {address : Address}
-    (hnc : HasNonceOrCode (.ofBlock block) address) : HasNonceOrCode tx address := by
-  unfold HasNonceOrCode
-  rw [getAccount_bumpNonces h]
-  split
-  · exact .inl (Nat.le_refl _)
-  · exact hnc
-
-/-- The bump of EIP-8253 keeps a nonce or code. -/
-private theorem bumpBody_hasNonceOrCode {env : BlockEnvironment fork} {body body' : BodyState}
-    (h : bumpBody env body = .ok body') {address : Address}
-    (hnc : HasNonceOrCode (.ofBlock body.block) address) :
-    HasNonceOrCode (.ofBlock body'.block) address := by
-  rcases bumpBody_eq_ok h with rfl | ⟨tx, htx, hjoin⟩
-  · exact hnc
-  · exact hasNonceOrCode_join hjoin (bumpNonces_hasNonceOrCode htx hnc)
-
 /-- The DAO transfer keeps a nonce or code at every address. -/
 theorem daoTransfer_hasNonceOrCode {config : ChainConfig} {number : Nat}
     {start state : BlockState} (h : daoTransfer config fork number start = .ok state)
@@ -94,16 +75,15 @@ theorem startSystemCalls_hasNonceOrCode
     (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) {address : Address}
     (hnc : HasNonceOrCode (.ofBlock body.block) address) :
     HasNonceOrCode (.ofBlock body'.block) address := by
-  obtain ⟨bumped, mid, hBump, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
-  have hb := bumpBody_hasNonceOrCode hBump hnc
+  obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
   -- From Dencun, the beacon roots contract runs.
   have first : HasNonceOrCode (.ofBlock mid.block) address := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
       exact hasNonceOrCode_join hjoin
-        (systemCall_hasNonceOrCode (Nat.le_trans (by decide) hd) hout nonempty hb)
+        (systemCall_hasNonceOrCode (Nat.le_trans (by decide) hd) hout nonempty hnc)
     · rw [hNoFirst hd]
-      exact hb
+      exact hnc
   -- From Pectra, the history storage contract runs.
   by_cases hp : .pectra ≤ fork
   · obtain ⟨out, hout, hjoin⟩ := hSecond hp

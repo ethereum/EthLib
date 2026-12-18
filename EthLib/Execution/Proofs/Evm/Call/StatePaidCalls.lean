@@ -48,7 +48,7 @@ Its potential is its pool up to its baseline, plus the allowance once it has a p
 
 The potential drops by at most 8160 per unit of execution gas spent.
 
-That needs each nonce consumption of its frame transaction to take at most `allowance`. -/
+That needs each nonce increment of its frame transaction to take at most `allowance`. -/
 def MessageStatePaid (allowance : Nat) (message : Message fork) (_state : TransactionState)
     (substate : Substate) (meter : FrameGasMeter) (ended : Evm fork FrameGasMeter) : Prop :=
   -- The state is unused: the relation of a message takes the state, whether it reads it or not.
@@ -625,7 +625,7 @@ theorem pays_messageInstruction {op : Op}
 
 /-- Each step of a running frame with no error pays for what it drew.
 
-That needs what each of its messages pays, and nonce consumptions within the allowance. -/
+That needs what each of its messages pays, and nonce increments within the allowance. -/
 theorem pays_step {evm : Evm fork FrameGasMeter} {result : StepResult fork FrameGasMeter}
     (he : evm.error = none) (noncesPaid : NoncesPaid allowance evm.message.txEnv)
     (h : step fork evm = .ok result) :

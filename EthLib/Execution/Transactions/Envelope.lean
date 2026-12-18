@@ -244,29 +244,10 @@ def bodyItem : Transaction → Except RlpError Item
   -- And `(T_x) · RLP(L_T(T))` otherwise, as one byte string.
   | tx => .bytes <$> encodeTransaction tx
 
-/-- Check that a frame transaction has a form that `fork` has.
-
-Before the provisional fork, `ASSERT` frames do not decode.
-
-Nonce keys decode at every fork, and the static rules reject them before the provisional fork. -/
-def checkFrameForm (fork : Fork) (tx : FrameTransactions.FrameTransaction) :
-    Except FrameTransactions.FrameDecodeError Unit := do
-  if fork < .provisional then
-    -- EIP-8141, Mode: modes 0 to 3, so the mode 4 of EIP-7906 does not decode.
-    if tx.frames.any (·.mode == .assert) then
-      throw (.unknownMode FrameTransactions.FrameMode.assert.code)
-
-/-- The frame transaction that `payload` encodes, in a form that `fork` has. -/
-def decodeFramePayload (fork : Fork) (payload : ByteArray) :
-    Except FrameTransactions.FrameDecodeError FrameTransactions.FrameTransaction := do
-  let tx ← FrameTransactions.FrameTransaction.decode payload
-  checkFrameForm fork tx
-  return tx
-
-/-- The typed transaction of type `type` that `payload` encodes, in a form that `fork` has.
+/-- The typed transaction of type `type` that `payload` encodes.
 
 A type that no fork has holds no transaction. -/
-def decodePayload (fork : Fork) (type : UInt8) (payload : ByteArray) :
+def decodePayload (type : UInt8) (payload : ByteArray) :
     Except TransactionError Transaction :=
   -- The payload of type 1, 2, 3 or 4 is `RLP(L_T(T))` of EIP-2930, 1559, 4844 or 7702.
   if type = 1 then (.accessList <$> Codec.decode payload).mapError .decoding
@@ -275,7 +256,7 @@ def decodePayload (fork : Fork) (type : UInt8) (payload : ByteArray) :
   else if type = 4 then (.setCode <$> Codec.decode payload).mapError .decoding
   -- The payload of type 6 is the frame transaction of EIP-8141.
   else if type = FrameTransactions.FRAME_TX_TYPE then
-    (.frame <$> decodeFramePayload fork payload).mapError .frameDecoding
+    (.frame <$> FrameTransactions.FrameTransaction.decode payload).mapError .frameDecoding
   else .error (.unsupportedType type)
 
 /-- The transaction that `bytes` encodes at `fork`.
@@ -297,7 +278,7 @@ def decodeTransaction (fork : Fork) (bytes : ByteArray) : Except TransactionErro
       -- Else the first byte is the type, which the fork must have, and the rest is the payload.
       match typeFork first with
       | some since =>
-        if since ≤ fork then decodePayload fork first (bytes.extract 1 bytes.size)
+        if since ≤ fork then decodePayload first (bytes.extract 1 bytes.size)
         else .error (.unsupportedType first)
       | none => .error (.unsupportedType first)
   else .error .emptyTransaction

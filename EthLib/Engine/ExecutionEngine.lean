@@ -46,9 +46,7 @@ def newPayloadVersion (fork : Fork) : Nat :=
   --
   -- The Engine API calls the execution side of Hegotá by the name Bogotá.
   --
-  -- Its only version for Bogotá, in `bogota.md`, takes an inclusion list of EIP-7805.
-  --
-  -- Heze does not hold EIP-7805.
+  -- Its only version for Bogotá, in `bogota.md`, takes an inclusion list, which Heze does not hold.
   --
   -- So Heze calls no version yet, and no method takes its payloads.
   if .hegota ≤ fork then 0

@@ -214,7 +214,7 @@ The hypotheses are those above, with no account of nonce 0 and no code holding s
 
 That gives the wipes that hide zeros.
 
-Mainnet meets that hypothesis only once a fork applies EIP-8253, for its 28 accounts. -/
+Mainnet does not meet that hypothesis: EIP-7610 counts 28 such accounts. -/
 theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : BlockState}
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
@@ -321,7 +321,7 @@ The hypotheses are those above, with no account of nonce 0 and no code holding s
 
 That gives the wipes that hide zeros.
 
-Mainnet meets that hypothesis only once a fork applies EIP-8253, for its 28 accounts. -/
+Mainnet does not meet that hypothesis: EIP-7610 counts 28 such accounts. -/
 theorem processMessageCall_refundCounter_nonneg [LawfulGasMeter Meter] {block : BlockState}
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}

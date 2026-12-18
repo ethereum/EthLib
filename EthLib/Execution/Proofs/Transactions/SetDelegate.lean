@@ -56,7 +56,7 @@ theorem setDelegateOperation_eq_written {state state' : TransactionState} {env :
       state.setCode fork env.tx.sender
         (ecdsaDisabledIndicator (setDelegateAddress frame.data hsize)) = .ok state' := by
   unfold setDelegateOperation at h
-  dsimp only at h
+  dsimp only [nonceStateGas] at h
   by_cases hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH
   rotate_left
   · rw [dite_eq_right hsize] at h
@@ -92,7 +92,7 @@ theorem setDelegateOperation_ne_aborted (state : TransactionState) (env : FrameT
     setDelegateOperation fork state env frame gasLeft pool ≠ .aborted e := by
   intro h
   unfold setDelegateOperation at h
-  dsimp only at h
+  dsimp only [nonceStateGas] at h
   by_cases hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH
   rotate_left
   · rw [dite_eq_right hsize] at h
@@ -171,7 +171,7 @@ theorem setDelegateOperation_eq_halted_iff {state : TransactionState} {env : Fra
             AUTH_BASE_STATE_GAS ∨
           gasLeft < SETSELFDELEGATE_WRITE_GAS) := by
   unfold setDelegateOperation
-  dsimp only
+  dsimp only [nonceStateGas]
   repeat' split
   all_goals simp_all
 
@@ -195,7 +195,7 @@ theorem setDelegateOperation_eq_written_iff {state state' : TransactionState} {e
   obtain ⟨hsize, hzero, hclaim, hgas, hgas', hpool, hpool', hset⟩ := h
   rw [hgas', hpool']
   unfold setDelegateOperation
-  dsimp only
+  dsimp only [nonceStateGas]
   rw [dite_eq_left hsize, ite_eq_right hzero, hclaim, Bool.not_true,
     ite_eq_right Bool.false_ne_true]
   have hpay : ¬(pool < (if state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +

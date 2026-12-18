@@ -125,8 +125,6 @@ def opMnemonic (fork : Fork) : Op → String
   | .framedatacopy => "FRAMEDATACOPY"
   | .frameparam => "FRAMEPARAM"
   | .hasclaim => "HASCLAIM"
-  | .txtrace => "TXTRACE"
-  | .eventdatacopy => "EVENTDATACOPY"
 
 /-- The name of the opcode `op` read from the byte `byte` at `fork`.
 
@@ -449,7 +447,7 @@ def bodyStart (chain : BlockChain) {fork : Fork} (block : Block fork Transaction
     Except BlockError (BlockEnvironment fork × BodyState) := do
   -- The environment of the block, with the hashes of the recent blocks.
   let hashes ← recentHashes chain.recent
-  let env := blockEnvironment chain.config hashes block.header chain.parentFork
+  let env := blockEnvironment chain.config hashes block.header
     (verifiers := chain.verifiers)
   -- The transfer of the DAO Fork at its block, then the system calls at the start of the block.
   let state ← daoTransfer chain.config fork block.header.number ⟨chain.state, ∅, ∅, ∅, ∅⟩

@@ -88,10 +88,6 @@ def BlockChain.addBlock (chain : BlockChain) {fork : Fork} (block : Block fork T
   -- Only the last 255 recent blocks stay.
   { chain with state := post, recent := recent.drop (recent.length - 255) }
 
-/-- The fork of the last block of the chain, or none for a chain with no recent block. -/
-def BlockChain.parentFork (chain : BlockChain) : Option Fork :=
-  chain.recent.getLast?.map (·.fork)
-
 /-- The hashes of the blocks before a block, oldest first, from the recent blocks of its chain.
 
 They are the parent hash of each of the last 255 blocks, then the hash of the last block. -/
@@ -103,27 +99,9 @@ def recentHashes (recent : List RecentBlock) : Except BlockError (List Hash32) :
     let hash ← parent.header.hash.mapError .encoding
     return last.map (·.header.parentHash) ++ [hash]
 
-/-- The accounts whose nonce a block at `fork` sets to 1, after a parent at `parentFork`.
-
-At the first block of the provisional fork, they are the accounts that the chain `config` lists.
-
-At any other block, and at a block with no parent, there are none.
-
-[EIP-8253][eip-8253] sets this rule.
-
-[eip-8253]: https://github.com/ethereum/EIPs/blob/0cc66cb8a489925c5a56ff2df112cbcd1293c148/EIPS/eip-8253.md#state-transition
--/
-def zeroNonceAccountsAt (config : ChainConfig) (fork : Fork) (parentFork : Option Fork) :
-    List Address :=
-  -- The fork block: the block is at the provisional fork or later, and its parent is before it.
-  if .provisional ≤ fork ∧ parentFork.any (· < .provisional) then config.zeroNonceStorageAccounts
-  else []
-
 /-- The block environment of a block at `fork`, on the chain with configuration `config`.
 
 `hashes` are the hashes of the blocks before it, oldest first.
-
-`parentFork` is the fork of its parent, or none for a block with no parent.
 
 A simulation can set the base fee per blob gas.
 
@@ -131,7 +109,7 @@ A simulation can set the base fee per blob gas.
 
 By default they reject every leanSPHINCS proof. -/
 def blockEnvironment {fork : Fork} (config : ChainConfig) (hashes : List Hash32)
-    (header : Header fork) (parentFork : Option Fork) (blobGasPrice : Option Nat := none)
+    (header : Header fork) (blobGasPrice : Option Nat := none)
     (verifiers : ProofVerifiers := .rejectAll) : BlockEnvironment fork where
   chainId := config.chainId
   coinbase := header.coinbase
@@ -149,7 +127,6 @@ def blockEnvironment {fork : Fork} (config : ChainConfig) (hashes : List Hash32)
   blobSchedule :=
     Fees.BlobBaseFee.chainBlobSchedule config fork header.number header.timestamp.toNat
   blobGasPrice
-  zeroNonceAccounts := zeroNonceAccountsAt config fork parentFork
   verifiers
 
 /-! ## The body -/
@@ -636,7 +613,7 @@ def runBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf Evm
   -- A simulation sets its base fee per blob gas here.
   --
   -- The caller supplies the checks of the protocol verifiers.
-  let env := blockEnvironment chain.config hashes block.header chain.parentFork blobGasPrice
+  let env := blockEnvironment chain.config hashes block.header blobGasPrice
     verifiers
   -- A simulation runs the body with its overrides.
   let output ← applyBodyWith obs chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ overrides

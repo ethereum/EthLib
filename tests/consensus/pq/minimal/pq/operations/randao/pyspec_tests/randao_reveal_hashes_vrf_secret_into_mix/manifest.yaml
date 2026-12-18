@@ -1,6 +1,0 @@
-preset: minimal
-fork: pq
-runner: operations
-handler: randao
-suite: pyspec_tests
-case: randao_reveal_hashes_vrf_secret_into_mix

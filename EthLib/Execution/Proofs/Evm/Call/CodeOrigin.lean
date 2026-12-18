@@ -557,7 +557,7 @@ theorem stepRules_keepsCodeOrigin :
 theorem keepsCodeOrigin_approveStep {evm after : Evm fork Meter}
     (h : approveStep evm = .ok after) : KeepsCodeOrigin fork evm.state after.state :=
   rel_approveStep KeepsCodeOrigin.refl KeepsCodeOrigin.trans KeepsCodeOrigin.incrementNonce
-    KeepsCodeOrigin.setAccountBalance KeepsCodeOrigin.setStorage h
+    KeepsCodeOrigin.setAccountBalance h
 
 /-! ## Messages -/
 

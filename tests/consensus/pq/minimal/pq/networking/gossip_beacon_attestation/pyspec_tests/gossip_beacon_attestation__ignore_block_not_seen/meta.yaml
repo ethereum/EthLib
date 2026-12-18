@@ -1,8 +1,0 @@
-topic: beacon_attestation
-blocks:
-- {block: 
-    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
-messages:
-- {subnet_id: 4, current_time_ms: 12500, message: 
-    single_attestation_0x0461cfe3c7d979fa95fc139921832463f88d961b7d6baaf7f704e5fae2532fef,
-  expected: ignore, reason: block being voted for has not been seen}

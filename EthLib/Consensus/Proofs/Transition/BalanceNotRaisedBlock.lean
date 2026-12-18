@@ -1063,15 +1063,15 @@ private theorem fixedZ_processParentExecutionPayload {gloas : .glamsterdam ≤ f
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     (BalanceDown index state after ∧ BlockFixed state after) ∧ ScoreZero state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, _, _, _, _, _,
+    ⟨-, _, _, _, _, _, _, _, _, _, _,
       settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, -, requestedOk, -, rfl⟩
+      exitsOk, -, requestedOk, -, rfl⟩
   · exact ⟨⟨BalanceDown.refl _ _, BlockFixed.refl _⟩, ScoreZero.refl _⟩
   have settled := settleParentPayment_eq settledOk
   have builders {s t : BeaconState preset fork} {request : BuilderDepositRequest}
       (ok : processBuilderDepositRequest config checks s gloas request = .ok t) :
       BalanceDown index s t := by
-    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
     exact BalanceDown.of_balances rfl
   have exits {s t : BeaconState preset fork} {request : BuilderExitRequest}
       (ok : processBuilderExitRequest config s gloas request = .ok t) : BalanceDown index s t := by
@@ -1099,7 +1099,7 @@ private theorem fixedZ_processParentExecutionPayload {gloas : .glamsterdam ≤ f
       (processParentVoluntaryExits_rel (BalanceDown index) (BalanceDown.refl index)
         (fun one two => one.trans two) (fun ok => down_processVoluntaryExitRequest ok index)
         requestedOk).trans (BalanceDown.of_balances rfl), fixed.1⟩, fixed.2⟩
-  · obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
+  · obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
     exact FixedZ.of_eq
   · obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact FixedZ.of_eq

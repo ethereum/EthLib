@@ -42,7 +42,7 @@ theorem FrameRun.vouchStorage_clearTransient (run : FrameRun) :
     ∀ address key, run.clearTransient.state.getVouchStorage address key =
       run.state.getVouchStorage address key := fun _ _ => rfl
 
-/-- A failed atomic batch or assertion restores exactly the vouches at the checkpoint. -/
+/-- A failed atomic batch restores exactly the vouches at the checkpoint. -/
 theorem FrameRun.vouchStorage_rollback (run : FrameRun) (point : FrameCheckpoint) :
     ∀ address key, (run.rollback point).state.getVouchStorage address key =
       point.run.state.getVouchStorage address key :=
@@ -52,8 +52,7 @@ theorem FrameRun.vouchStorage_rollback (run : FrameRun) (point : FrameCheckpoint
 def FrameLoop.clearTransient (loop : FrameLoop) : FrameLoop :=
   { loop with
     run := loop.run.clearTransient
-    batch := loop.batch.map fun point => { point with run := point.run.clearTransient }
-    prefixEnd := loop.prefixEnd.map fun point => { point with run := point.run.clearTransient } }
+    batch := loop.batch.map fun point => { point with run := point.run.clearTransient } }
 
 /-! ## Results that agree once cleared -/
 
@@ -97,17 +96,17 @@ private theorem clearTransient_openBatch {loop loop' : FrameLoop}
         { loop with batch := some ⟨index, loop.run⟩ } else loop).clearTransient =
       (if frame.flags.atomicBatch = true ∧ loop'.batch.isNone = true then
         { loop' with batch := some ⟨index, loop'.run⟩ } else loop').clearTransient := by
-  obtain ⟨run, batch, skip, prefixEnd⟩ := loop
-  obtain ⟨run', batch', skip', prefixEnd'⟩ := loop'
+  obtain ⟨run, batch, skip⟩ := loop
+  obtain ⟨run', batch', skip'⟩ := loop'
   simp only [FrameLoop.clearTransient, FrameLoop.mk.injEq] at same
-  obtain ⟨hrun, hbatch, rfl, hprefix⟩ := same
+  obtain ⟨hrun, hbatch, rfl⟩ := same
   have hnone : batch.isNone = batch'.isNone := by
     rw [← Option.isNone_map, hbatch, Option.isNone_map]
   dsimp only
   rw [hnone]
   split
-  · simp [FrameLoop.clearTransient, hrun, hprefix]
-  · simp [FrameLoop.clearTransient, hrun, hbatch, hprefix]
+  · simp [FrameLoop.clearTransient, hrun]
+  · simp [FrameLoop.clearTransient, hrun, hbatch]
 
 /-- A skipped frame keeps two loops equal once cleared. -/
 private theorem clearTransient_skip {loop loop' : FrameLoop}
@@ -124,13 +123,12 @@ private theorem clearTransient_skip {loop loop' : FrameLoop}
         run := { loop'.run with receipts := loop'.run.receipts ++ [skippedReceipt] }
         batch := none
         skip := false }).clearTransient := by
-  obtain ⟨⟨state, st, receipts, journal⟩, batch, skip, prefixEnd⟩ := loop
-  obtain ⟨⟨state', st', receipts', journal'⟩, batch', skip', prefixEnd'⟩ := loop'
+  obtain ⟨⟨state, st, receipts, journal⟩, batch, skip⟩ := loop
+  obtain ⟨⟨state', st', receipts', journal'⟩, batch', skip'⟩ := loop'
   simp only [FrameLoop.clearTransient, FrameRun.clearTransient, FrameLoop.mk.injEq,
     FrameRun.mk.injEq] at same
-  obtain ⟨⟨hstate, rfl, rfl, rfl⟩, hbatch, rfl, hprefix⟩ := same
-  cases batched <;> simp [FrameLoop.clearTransient, FrameRun.clearTransient, hstate, hbatch,
-    hprefix]
+  obtain ⟨⟨hstate, rfl, rfl, rfl⟩, hbatch, rfl⟩ := same
+  cases batched <;> simp [FrameLoop.clearTransient, FrameRun.clearTransient, hstate, hbatch]
 
 /-- A rollback to two checkpoints equal once cleared gives runs equal once cleared. -/
 private theorem clearTransient_rollback (run : FrameRun) {point point' : FrameCheckpoint}
@@ -145,64 +143,9 @@ private theorem clearTransient_rollback (run : FrameRun) {point point' : FrameCh
   -- A rollback takes the transient storage of the checkpoint, which the clearing drops.
   exact congrArg run.state.restoreTxState hstate
 
-/-- A failed `ASSERT` frame gives runs equal once cleared, from two loops equal once cleared. -/
-private theorem clearTransient_assert {loop loop' : FrameLoop}
-    (same : loop.clearTransient = loop'.clearTransient) (run : FrameRun) (rest : List Frame) :
-    (let run := match loop.prefixEnd with
-        | some point => run.rollback point
-        | none => run
-      { run with
-        receipts := run.receipts ++ rest.map fun _ => skippedReceipt }).clearTransient =
-    (let run := match loop'.prefixEnd with
-        | some point => run.rollback point
-        | none => run
-      { run with
-        receipts := run.receipts ++ rest.map fun _ => skippedReceipt }).clearTransient := by
-  have hprefix := congrArg FrameLoop.prefixEnd same
-  -- Both runs roll back to the end of the validation prefix, or neither does.
-  have hrun : (match loop.prefixEnd with
-      | some point => run.rollback point
-      | none => run).clearTransient = (match loop'.prefixEnd with
-      | some point => run.rollback point
-      | none => run).clearTransient := by
-    cases hl : loop.prefixEnd <;> cases hr : loop'.prefixEnd <;>
-      simp only [FrameLoop.clearTransient, hl, hr, Option.map_none, Option.map_some,
-        reduceCtorEq, Option.some.injEq] at hprefix
-    · rfl
-    · exact clearTransient_rollback run hprefix
-  generalize (match loop.prefixEnd with
-      | some point => run.rollback point
-      | none => run) = left at hrun ⊢
-  generalize (match loop'.prefixEnd with
-      | some point => run.rollback point
-      | none => run) = right at hrun ⊢
-  obtain ⟨state, st, receipts, journal⟩ := left
-  obtain ⟨state', st', receipts', journal'⟩ := right
-  simp only [FrameRun.clearTransient, FrameRun.mk.injEq] at hrun ⊢
-  obtain ⟨hstate, rfl, rfl, rfl⟩ := hrun
-  exact ⟨hstate, rfl, rfl, rfl⟩
-
-/-- The end of the validation prefix keeps two loops equal once cleared. -/
-private theorem clearTransient_finishPrefix {loop loop' : FrameLoop}
-    (same : loop.clearTransient = loop'.clearTransient) (index : Nat) :
-    (if loop.prefixEnd.isNone ∧ loop.run.st.payer.isSome then
-        { loop with prefixEnd := some ⟨index + 1, loop.run⟩ } else loop).clearTransient =
-      (if loop'.prefixEnd.isNone ∧ loop'.run.st.payer.isSome then
-        { loop' with prefixEnd := some ⟨index + 1, loop'.run⟩ } else loop').clearTransient := by
-  obtain ⟨⟨state, st, receipts, journal⟩, batch, skip, prefixEnd⟩ := loop
-  obtain ⟨⟨state', st', receipts', journal'⟩, batch', skip', prefixEnd'⟩ := loop'
-  simp only [FrameLoop.clearTransient, FrameRun.clearTransient, FrameLoop.mk.injEq,
-    FrameRun.mk.injEq] at same
-  obtain ⟨⟨hstate, rfl, rfl, rfl⟩, hbatch, rfl, hprefix⟩ := same
-  have hnone : prefixEnd.isNone = prefixEnd'.isNone := by
-    rw [← Option.isNone_map, hprefix, Option.isNone_map]
-  dsimp only
-  rw [hnone]
-  split <;> simp [FrameLoop.clearTransient, FrameRun.clearTransient, hstate, hbatch, hprefix]
-
 /-- The loop after a frame keeps two loops equal once cleared. -/
 private theorem clearTransient_after {loop loop' : FrameLoop}
-    (same : loop.clearTransient = loop'.clearTransient) (run : FrameRun) (index : Nat)
+    (same : loop.clearTransient = loop'.clearTransient) (run : FrameRun)
     (failed ends ends' : Prop) [Decidable failed] [Decidable ends] [Decidable ends']
     (hends : ends' ↔ ends) :
     let l1 : FrameLoop := { loop with run }
@@ -221,21 +164,17 @@ private theorem clearTransient_after {loop loop' : FrameLoop}
           else { l1' with run := run.rollback point, skip := true }
         else if ends' then { l1' with batch := none } else l1'
       | none => l1'
-    (if l2.prefixEnd.isNone ∧ l2.run.st.payer.isSome then
-        { l2 with prefixEnd := some ⟨index + 1, l2.run⟩ } else l2).clearTransient =
-      (if l2'.prefixEnd.isNone ∧ l2'.run.st.payer.isSome then
-        { l2' with prefixEnd := some ⟨index + 1, l2'.run⟩ } else l2').clearTransient := by
+    l2.clearTransient = l2'.clearTransient := by
   intro l1 l2 l1' l2'
-  apply clearTransient_finishPrefix
   -- The rollback of a batch, to two checkpoints equal once cleared.
-  obtain ⟨run0, batch, skip, prefixEnd⟩ := loop
-  obtain ⟨run0', batch', skip', prefixEnd'⟩ := loop'
+  obtain ⟨run0, batch, skip⟩ := loop
+  obtain ⟨run0', batch', skip'⟩ := loop'
   simp only [FrameLoop.clearTransient, FrameLoop.mk.injEq] at same
-  obtain ⟨-, hbatch, rfl, hprefix⟩ := same
+  obtain ⟨-, hbatch, rfl⟩ := same
   dsimp only [l2, l1, l2', l1']
   cases hl : batch <;> cases hr : batch' <;>
     simp only [hl, hr, Option.map_none, Option.map_some, reduceCtorEq, Option.some.injEq] at hbatch
-  · simp [FrameLoop.clearTransient, hprefix]
+  · simp [FrameLoop.clearTransient]
   · rename_i point point'
     have hback := clearTransient_rollback run hbatch
     dsimp only
@@ -244,18 +183,17 @@ private theorem clearTransient_after {loop loop' : FrameLoop}
       by_cases he : ends
       · rw [ite_eq_left_of_eq_true _ _ (eq_true he),
           ite_eq_left_of_eq_true _ _ (eq_true (hends.mpr he))]
-        simp [FrameLoop.clearTransient, hback, hprefix]
+        simp [FrameLoop.clearTransient, hback]
       · rw [ite_eq_right_of_eq_false _ _ (eq_false he),
           ite_eq_right_of_eq_false _ _ (eq_false (mt hends.mp he))]
-        simp [FrameLoop.clearTransient, hback, hbatch, hprefix]
+        simp [FrameLoop.clearTransient, hback, hbatch]
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hf), ite_eq_right_of_eq_false _ _ (eq_false hf)]
       by_cases he : ends
       · rw [ite_eq_left_of_eq_true _ _ (eq_true he),
           ite_eq_left_of_eq_true _ _ (eq_true (hends.mpr he))]
-        simp [FrameLoop.clearTransient, hprefix]
       · rw [ite_eq_right_of_eq_false _ _ (eq_false he),
           ite_eq_right_of_eq_false _ _ (eq_false (mt hends.mp he))]
-        simp [FrameLoop.clearTransient, hbatch, hprefix]
+        simp [FrameLoop.clearTransient, hbatch]
 
 /-- The frames from any index on run alike on two loops equal once cleared. -/
 private theorem runFrames_rel (fork : Fork) (blockEnv : BlockEnvironment fork)
@@ -310,12 +248,7 @@ private theorem runFrames_rel (fork : Fork) (blockEnv : BlockEnvironment fork)
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hvf), ite_eq_left_of_eq_true _ _ (eq_true hvf)]
       exact exceptRel_throw_bind _ _ _
     rw [ite_eq_right_of_eq_false _ _ (eq_false hvf), ite_eq_right_of_eq_false _ _ (eq_false hvf)]
-    -- A failed `ASSERT` frame rolls both runs back to the end of the validation prefix.
-    by_cases haf : frame.mode = FrameMode.assert ∧ outcome.receipt.status = FrameStatus.failure
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true haf), ite_eq_left_of_eq_true _ _ (eq_true haf)]
-      exact clearTransient_assert r1 _ rest
-    rw [ite_eq_right_of_eq_false _ _ (eq_false haf), ite_eq_right_of_eq_false _ _ (eq_false haf)]
-    -- Otherwise the batch and the validation prefix go on alike.
+    -- Otherwise the batch goes on alike.
     have hsome := congrArg (fun loop : FrameLoop => loop.batch.isSome) r1
     simp only [FrameLoop.clearTransient, Option.isSome_map] at hsome
     exact runFrames_rel fork blockEnv env gasPrice precompiles rest (index + 1) _ _
@@ -323,7 +256,7 @@ private theorem runFrames_rel (fork : Fork) (blockEnv : BlockEnvironment fork)
         receipts := applyRefunds outcome.run.receipts outcome.run.st.refunds ++ [outcome.receipt]
         st := { outcome.run.st with refunds := ∅ }
         journal := { outcome.run.journal with
-          refund := outcome.run.journal.refund + outcome.refund } }) index
+          refund := outcome.run.journal.refund + outcome.refund } })
         (outcome.receipt.status = FrameStatus.failure)
         (loop.batch.isSome = true ∧ (!frame.flags.atomicBatch) = true)
         (loop'.batch.isSome = true ∧ (!frame.flags.atomicBatch) = true) (by rw [hsome]))

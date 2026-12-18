@@ -165,9 +165,9 @@ def wireHash (fork : Fork) (tx : Encoded) : Hash32 :=
       --
       -- EIP-8141 holds from Hegotá, so before it the type 6 is no type and its bytes give the hash.
       --
-      -- A payload that holds no frame transaction of the fork keeps the hash of its bytes too.
+      -- A payload that holds no frame transaction keeps the hash of its bytes too.
       if Fork.hegota ≤ fork ∧ type = FRAME_TX_TYPE then
-        match Transactions.decodeFramePayload fork (body.getD form) with
+        match FrameTransactions.FrameTransaction.decode (body.getD form) with
         | .ok frame => (Transactions.frameTransactionHash frame).toOption.getD canonical
         | .error _ => canonical
       -- EIP-4844: in PooledTransactions, a blob transaction can come in its network form.
@@ -196,13 +196,13 @@ def mayBroadcastType (type : UInt8) : Bool :=
 
 [EIP-8141][eip-8141] says that a frame transaction with blobs is not broadcast whole.
 
-A payload that does not decode to a frame transaction of `fork` is held back too.
+A payload that does not decode to a frame transaction is held back too.
 
 So is a network form.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#networking -/
-def mayBroadcastFrame (fork : Fork) (payload : ByteArray) : Bool :=
-  match Transactions.decodeFramePayload fork payload with
+def mayBroadcastFrame (payload : ByteArray) : Bool :=
+  match FrameTransactions.FrameTransaction.decode payload with
   | .ok tx => tx.blobVersionedHashes.isEmpty
   | .error _ => false
 
@@ -221,7 +221,7 @@ def mayBroadcastWire (fork : Fork) (tx : Encoded) : Bool :=
   | .bytes b =>
     match b.data[0]? with
     | some type =>
-      if Fork.hegota ≤ fork ∧ type = FRAME_TX_TYPE then mayBroadcastFrame fork (b.extract 1 b.size)
+      if Fork.hegota ≤ fork ∧ type = FRAME_TX_TYPE then mayBroadcastFrame (b.extract 1 b.size)
       else mayBroadcastType type
     -- An empty byte array has no type byte, so nothing marks it as a blob transaction.
     | none => true

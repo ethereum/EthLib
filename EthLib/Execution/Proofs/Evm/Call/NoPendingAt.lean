@@ -121,8 +121,7 @@ theorem NoPendingAt.of_approveStep (hyp : CodeHyp code) {evm after : Evm fork Me
   rel_approveStep (P := fun a b => NoPendingAt address code a → NoPendingAt address code b)
     (fun _ => id) (fun hab hbc s => hbc (hab s))
     (fun h s => s.of_keepsAt (keepsAt_incrementNonce hyp h) (pendingCode_modifyState h))
-    (fun h s => s.of_keepsAt (keepsAt_setAccountBalance hyp h) (pendingCode_modifyState h))
-    (fun h s => s.of_holds (HoldsCode.of_setStorage h) (pendingCode_setStorage h)) h s
+    (fun h s => s.of_keepsAt (keepsAt_setAccountBalance hyp h) (pendingCode_modifyState h)) h s
 
 /-- A rollback to a snapshot of the same block gives back the property of the snapshot. -/
 theorem NoPendingAt.restoreTxState {tx snapshot : TransactionState}

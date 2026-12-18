@@ -758,10 +758,9 @@ theorem txparamStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
 
 /-- Each read of two words keeps the relation. -/
 theorem twoWordRead_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after ∨
-      txtraceStep evm = .ok after) :
+    (h : framedataloadStep evm = .ok after ∨ frameparamStep evm = .ok after) :
     R evm after := by
-  rcases h with h | h | h <;>
+  rcases h with h | h <;>
   · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
     obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
@@ -787,27 +786,23 @@ theorem hasclaimStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
       (rules.trans (rules.chargeGasAndMemory_keeps h4) (rules.pushWord_keeps h5)))))
 
 /-- A copy to memory of four words of operands keeps the relation. -/
-theorem fourWordCopy_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : (∃ base source, frameCopy base source evm = .ok after) ∨
-      eventdatacopyStep evm = .ok after) :
+theorem fourWordCopy_keeps (rules : ChargeRules R) {base source} {evm after : Evm fork Meter}
+    (h : frameCopy base source evm = .ok after) :
     R evm after := by
-  rcases h with ⟨_, _, h⟩ | h <;>
-  · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h6, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    refine rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-      (rules.trans (rules.popWord_keeps h3) (rules.trans (rules.popWord_keeps h4)
-        (rules.chargeGasAndMemory_keeps h5)))))
-      (size := fun hmod => size_memoryWrite_chargeGasAndMemory hmod h5 ?_)
-    -- A frame copy pads its window to the size, and event data has the size asked for.
-    first
-    | simp [size_bufferBytes]
-    | exact size_eventData (available_eq_ok h6)
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  refine rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+    (rules.trans (rules.popWord_keeps h3) (rules.trans (rules.popWord_keeps h4)
+      (rules.chargeGasAndMemory_keeps h5)))))
+    (size := fun hmod => size_memoryWrite_chargeGasAndMemory hmod h5 ?_)
+  -- A frame copy pads its window to the size.
+  simp [size_bufferBytes]
 
 /-- Each instruction of a frame transaction but APPROVE keeps the relation. -/
 theorem frameStep_keeps_of_ne_approve (rules : ChargeRules R) {op : Op}
@@ -817,16 +812,14 @@ theorem frameStep_keeps_of_ne_approve (rules : ChargeRules R) {op : Op}
   unfold frameStep at hf
   split at hf
   · cases op <;>
-      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hf <;>
-      (try replace hf := hf.2) <;> subst hf
+      simp only [Option.some.injEq, reduceCtorEq] at hf <;>
+      subst hf
     case approve => exact absurd rfl hop
     case txparam => exact rules.txparamStep_keeps h
     case framedataload => exact rules.twoWordRead_keeps (.inl h)
-    case frameparam => exact rules.twoWordRead_keeps (.inr (.inl h))
+    case frameparam => exact rules.twoWordRead_keeps (.inr h)
     case hasclaim => exact rules.hasclaimStep_keeps h
-    case txtrace => exact rules.twoWordRead_keeps (.inr (.inr h))
-    case eventdatacopy => exact rules.fourWordCopy_keeps (.inr h)
-    all_goals exact rules.fourWordCopy_keeps (.inl ⟨_, _, h⟩)
+    all_goals exact rules.fourWordCopy_keeps h
   · cases hf
 
 end ChargeRules

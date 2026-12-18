@@ -274,11 +274,10 @@ private theorem settleParentPayment_exists {state : BeaconState preset fork}
 
 /-- From Gloas the PQ lists of requests that hold no request change nothing.
 
-They are the PQ registrations at Heze, and the preregistrations and voluntary exits from PQ. -/
+They are the PQ registrations at Heze, and the voluntary exits from PQ. -/
 private theorem pqRequests_of_isEmpty (gloas : .glamsterdam ≤ fork)
     {requests : ExecutionRequests preset fork} (empty : requests.isEmpty gloas = true) :
     ∀ state : BeaconState preset fork,
-      processParentPreregistrations state requests = .ok state ∧
       processParentPqRegistrations state requests = .ok state ∧
       processParentVoluntaryExits config state requests = .ok state := by
   simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, beq_iff_eq] at empty
@@ -290,21 +289,13 @@ private theorem pqRequests_of_isEmpty (gloas : .glamsterdam ≤ fork)
     intro heze
     simp only [ExecutionRequests.pqCount, heze, ↓reduceDIte] at counts
     exact ⟨Array.size_eq_zero_iff.mp (by omega), Array.size_eq_zero_iff.mp (by omega)⟩
-  -- From PQ the two lists of preregistrations and the list of voluntary exits are empty.
-  have pqOnly : ∀ pq : .pq ≤ fork, (requests.validatorPreregistrations pq).data = #[] ∧
-      (requests.builderPreregistrations pq).data = #[] ∧
-        (requests.voluntaryExits pq).data = #[] := by
+  -- From PQ the list of voluntary exits is empty.
+  have pqOnly : ∀ pq : .pq ≤ fork, (requests.voluntaryExits pq).data = #[] := by
     intro pq
-    simp only [ExecutionRequests.pqOnlyCount, pq, ↓reduceDIte] at onlyCounts
-    exact ⟨Array.size_eq_zero_iff.mp (by omega), Array.size_eq_zero_iff.mp (by omega),
-      Array.size_eq_zero_iff.mp (by omega)⟩
+    simp only [ExecutionRequests.voluntaryExitRequestCount, pq, ↓reduceDIte] at onlyCounts
+    exact Array.size_eq_zero_iff.mp (by omega)
   intro state
-  refine ⟨?_, ?_, ?_⟩
-  · unfold processParentPreregistrations
-    split
-    · next pq =>
-      simp [(pqOnly pq).1, (pqOnly pq).2.1, bind, Except.bind, pure, Except.pure]
-    · rfl
+  refine ⟨?_, ?_⟩
   · unfold processParentPqRegistrations
     split
     · next heze =>
@@ -313,7 +304,7 @@ private theorem pqRequests_of_isEmpty (gloas : .glamsterdam ≤ fork)
     · rfl
   · unfold processParentVoluntaryExits
     split
-    · next pq => simp [(pqOnly pq).2.2, pure, Except.pure]
+    · next pq => simp [pqOnly pq, pure, Except.pure]
     · rfl
 
 /-- From Gloas the parent payload of an honest block passes, and keeps what later steps read.
@@ -361,7 +352,7 @@ private theorem processParentExecutionPayload_honest {checks : SignatureChecks}
   simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff] at requests
   obtain ⟨⟨⟨⟨⟨⟨deposits, withdrawals⟩, consolidations⟩, builderDeposits⟩, exits⟩, -⟩, -⟩ :=
     requests
-  obtain ⟨preregistered, registered, exited⟩ := pqSteps settled
+  obtain ⟨registered, exited⟩ := pqSteps settled
   have settledEq := settleParentPayment_eq settledOk
   have settledInputs := payloadInputs_settleParentPayment settledOk
   refine ⟨{ settled with
@@ -375,8 +366,8 @@ private theorem processParentExecutionPayload_honest {checks : SignatureChecks}
   -- A full parent checks the root of its requests, which are empty, then settles its payment.
   · unfold processParentExecutionPayload applyParentExecutionPayload processParentRequests
     simp only [full, ne_eq, not_true_eq_false, ↓reduceIte, honest.parentRequestsRoot gloas full,
-      ensure, deposits, withdrawals, consolidations, builderDeposits, exits, preregistered,
-      registered, exited, Array.foldlM_empty, Array.size_empty, settledOk, liftAccessor,
+      ensure, deposits, withdrawals, consolidations, builderDeposits, exits, registered,
+      exited, Array.foldlM_empty, Array.size_empty, settledOk, liftAccessor,
       writeCircular, sphr, ↓reduceDIte, Except.mapError, bind, Except.bind, pure, Except.pure]
   · show keptOf settled = keptOf state
     rw [settledEq]
@@ -991,7 +982,7 @@ theorem stateBeforeOperations_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBo
   have hashP : parented.latestBlockHash gloas =
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
     rcases processParentExecutionPayload_ok paid with ⟨empty, -, rfl⟩ |
-      ⟨full, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, rfl⟩
+      ⟨full, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, rfl⟩
     · exact ((honest.bidParentHash gloas).resolve_right empty).symm
     · exact full.symm
   -- The requests keep the slashed flag and the VRF root of the proposer.

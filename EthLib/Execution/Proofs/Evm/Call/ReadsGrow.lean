@@ -149,7 +149,7 @@ theorem stepRules_readsLe :
 theorem readsLe_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     evm.state.ReadsLe after.state :=
   rel_approveStep (P := fun a b => a.ReadsLe b) (fun _ => .refl _) (fun hab hbc => hab.trans hbc)
-    (fun h => readsLe_modifyState h) (fun h => readsLe_modifyState h) readsLe_setStorage h
+    (fun h => readsLe_modifyState h) (fun h => readsLe_modifyState h) h
 
 /-- A successful run of a frame keeps every read of its state.
 

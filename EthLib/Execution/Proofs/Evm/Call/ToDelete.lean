@@ -132,8 +132,7 @@ theorem createdAccounts_approveStep {evm after : Evm fork Meter}
     after.state.createdAccounts = evm.state.createdAccounts :=
   rel_approveStep (P := fun a b => b.createdAccounts = a.createdAccounts) (fun _ => rfl)
     (fun hab hbc => hbc.trans hab) (fun h => TransactionState.createdAccounts_modifyState h)
-    (fun h => TransactionState.createdAccounts_modifyState h)
-    TransactionState.createdAccounts_setStorage h
+    (fun h => TransactionState.createdAccounts_modifyState h) h
 
 /-- A successful APPROVE keeps the created accounts and the accounts to delete. -/
 theorem deletesCreated_approveStep {evm after : Evm fork Meter}

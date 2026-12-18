@@ -165,11 +165,6 @@ private theorem chargeSlotStateGas_prepend (evm : Evm fork Meter) (address : Add
         rfl
 
 omit [GasMeter Meter] in
-/-- The view of an assertion frame reads the same. -/
-private theorem assertView_prepend (evm : Evm fork Meter) :
-    assertView (evm.prependSimulatedLogs logs) = assertView evm := rfl
-
-omit [GasMeter Meter] in
 /-- A move of the program counter keeps the logs in front. -/
 private theorem advance_prepend (evm : Evm fork Meter) (n : Nat) :
     advance (evm.prependSimulatedLogs logs) n = (advance evm n).prependSimulatedLogs logs := rfl
@@ -281,7 +276,7 @@ macro_rules
                  chargeStateGas_prepend, chargeGasAndMemory_prepend, popTopics_prepend,
                  accessAddress_prepend, accessStorageKey_prepend, recordAccountRead_prepend,
                  recordStorageRead_prepend, refillStateGas_prepend, refillSlotStateGas_prepend,
-                 chargeSlotStateGas_prepend, assertView_prepend, advance_prepend,
+                 chargeSlotStateGas_prepend, advance_prepend,
                  exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend,
                  prepend_proj,
                  prepend_simulatedLogs, prepend_mk, incorporateChild_prepend,
@@ -295,7 +290,7 @@ macro_rules
                    chargeStateGas_prepend, chargeGasAndMemory_prepend, popTopics_prepend,
                    accessAddress_prepend, accessStorageKey_prepend, recordAccountRead_prepend,
                    recordStorageRead_prepend, refillStateGas_prepend, refillSlotStateGas_prepend,
-                 chargeSlotStateGas_prepend, assertView_prepend, advance_prepend,
+                 chargeSlotStateGas_prepend, advance_prepend,
                    exceptionalHalt_prepend, accountCode_prepend, checkGas_prepend,
                  prepend_proj,
                    prepend_simulatedLogs, prepend_mk, incorporateChild_prepend,
@@ -736,11 +731,11 @@ private theorem frameStep_keeps {op : Op}
   unfold frameStep at hstep
   split at hstep
   · cases op <;>
-      simp only [Option.some.injEq, reduceCtorEq, Option.ite_none_right_eq_some] at hstep <;>
-      (try replace hstep := hstep.2) <;> subst hstep <;>
+      simp only [Option.some.injEq, reduceCtorEq] at hstep <;>
+      subst hstep <;>
       intro logs evm <;>
       simp only [approveStep, txparamStep, framedataloadStep, frameCopy, frameparamStep,
-        hasclaimStep, txtraceStep, eventdatacopyStep] <;>
+        hasclaimStep] <;>
       prepend_free
   · cases hstep
 

@@ -221,14 +221,6 @@ structure Preset where
   MAX_STARK_PROOF_SIZE : UInt64
   /-- From PQ: the most attestations in one block. -/
   MAX_ATTESTATIONS_PQ : UInt64
-  /-- From PQ: the most validator preregistration requests in one execution payload. -/
-  MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD : UInt64
-  /-- From PQ: the most builder preregistration requests in one execution payload. -/
-  MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD : UInt64
-  /-- From PQ: the most preregistrations of each kind that the state can hold. -/
-  PREREGISTRATIONS_LIMIT : UInt64
-  /-- From PQ: the epochs from storing a preregistration to its expiry. -/
-  PREREGISTRATION_EXPIRY_EPOCHS : Epoch
   /-- From PQ: the most voluntary exit requests in one execution payload. -/
   MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD : UInt64
   /-- EthLib requires at least one slot in an epoch, which its sources do not state.
@@ -337,10 +329,6 @@ def mainnet : Preset where
   MIN_ATTESTATION_INCLUSION_DELAY_PQ := 2 ^ 1
   MAX_STARK_PROOF_SIZE := 2 ^ 20
   MAX_ATTESTATIONS_PQ := 2 ^ 4
-  MAX_VALIDATOR_PREREGISTRATION_REQUESTS_PER_PAYLOAD := 2 ^ 6
-  MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD := 2 ^ 2
-  PREREGISTRATIONS_LIMIT := 2 ^ 19
-  PREREGISTRATION_EXPIRY_EPOCHS := 2 ^ 13
   MAX_VOLUNTARY_EXIT_REQUESTS_PER_PAYLOAD := 2 ^ 4
 
 /-- The minimal preset, which shrinks the mainnet preset for tests. -/
@@ -369,8 +357,6 @@ def minimal : Preset :=
     MAX_BUILDERS_PER_WITHDRAWALS_SWEEP := 2 ^ 4
     MAX_COMMITTEES_PER_SLOT_PQ := 2 ^ 2
     PTC_SIZE_PQ := 2 ^ 3
-    PREREGISTRATIONS_LIMIT := 2 ^ 6
-    PREREGISTRATION_EXPIRY_EPOCHS := 2 ^ 3
     SLOTS_PER_EPOCH_ne_zero := by decide
     EPOCHS_PER_SYNC_COMMITTEE_PERIOD_ne_zero := by decide }
 

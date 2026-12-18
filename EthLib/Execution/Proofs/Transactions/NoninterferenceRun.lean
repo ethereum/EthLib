@@ -410,8 +410,7 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
     (fun _ a ha => by
       rw [pendingCode_buyGas hbought] at ha
       simp [TransactionState.ofBlock] at ha)
-    hrecipient (.of_none hnone) (fun ha => absurd ha (not_assertFrame_of_none hnone))
-    hout hreadsOut
+    hrecipient (.of_none hnone) hout hreadsOut
   generalize out'.state = s' at hsame hagreeO
   subst hsame
   -- The settlement and the deletions.

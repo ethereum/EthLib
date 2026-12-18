@@ -307,9 +307,9 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
     (ok : processParentExecutionPayload config checks state gloas body = .ok after) :
     step state after := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settledState, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, registeredOk, -, requestedOk, -, rfl⟩
+    ⟨-, settledState, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _,
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, registeredOk,
+      requestedOk, -, rfl⟩
   · exact refl _
   have folds {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
       (each : ∀ a x b, f a x = .ok b → step a b) {items : List α} {a b : BeaconState preset fork}
@@ -324,7 +324,7 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
     trans (folds (fun _ _ _ ok => consolidation ok) consolidationsOk) <|
     trans (folds (fun _ _ _ ok => by
       have frame := frame_processBuilderDepositRequest ok
-      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact keep rfl frame rfl) buildersOk) <|
     trans (folds (fun _ _ _ ok => by
       have frame := frame_processBuilderExitRequest ok
@@ -336,12 +336,6 @@ private theorem parentPayload_of (step : BeaconState preset fork → BeaconState
       (BlockFrame.of_validators ⟨rfl, rfl⟩ (pqRegistrations := fun _ =>
         processParentPqRegistrations_distinct registeredOk))
       rfl) <|
-    -- From PQ the preregistrations write only their records.
-    trans (keep (b := { exited with
-      validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords }) rfl (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) <|
     trans (processParentVoluntaryExits_rel step refl trans voluntaryExit requestedOk)
       (keep rfl (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl)
 
@@ -1205,7 +1199,6 @@ private theorem earliestLaws : EpochFrameLaws (preset := preset) (fork := fork)
   proposerLookahead _ _ := rfl
   ptcWindow _ _ := rfl
   aggregationWindow _ _ := rfl
-  preregistrations _ _ _ := rfl
   pendingDeposits _ _ _ := rfl
 
 /-- Every epoch stage keeps the earliest consolidation epoch.

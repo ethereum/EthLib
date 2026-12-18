@@ -44,7 +44,7 @@ def substatePayer (substate : Substate) : Nat :=
 def payerSet (evm : Evm fork FrameGasMeter) : Nat :=
   substatePayer evm.substate
 
-/-- Each nonce consumption of the frame transaction, if any, takes at most `allowance`. -/
+/-- Each nonce increment of the frame transaction, if any, takes at most `allowance`. -/
 def NoncesPaid (allowance : Nat) (txEnv : TransactionEnvironment fork) : Prop :=
   ∀ view, txEnv.frame = some view → ∀ state, nonceStateGas state view.env.tx ≤ allowance
 
@@ -367,7 +367,7 @@ theorem stateRel_setselfdelegateStep {evm after : Evm fork FrameGasMeter} (he : 
 
 /-- APPROVE draws at most the allowance, and only when it sets the payer.
 
-That holds when each nonce consumption of the frame transaction takes at most the allowance. -/
+That holds when each nonce increment of the frame transaction takes at most the allowance. -/
 theorem stateRel_approveStep {evm after : Evm fork FrameGasMeter} (he : evm.error = none)
     (hA : NoncesPaid allowance evm.message.txEnv)
     (h : approveStep evm = .ok after) : StateRel allowance evm after := by
@@ -383,8 +383,6 @@ theorem stateRel_approveStep {evm after : Evm fork FrameGasMeter} (he : evm.erro
   -- A revert keeps the meter and stops the frame.
   have reverted : StateRel allowance evm { e4 with running := false, error := some .revert } :=
     stateRel_revert (mid := { e4 with running := false }) pre rfl he
-  split at h
-  · cases h
   split at h
   · cases h
     exact reverted
@@ -470,7 +468,7 @@ theorem stateRel_storageStep {op : Op}
 
 /-- Each instruction that gives the next frame pays for the state gas it draws.
 
-That needs a frame with no error, whose nonce consumptions take at most the allowance. -/
+That needs a frame with no error, whose nonce increments take at most the allowance. -/
 theorem stateRel_instruction {op : Op}
     {run : Evm fork FrameGasMeter → Except EvmError (Evm fork FrameGasMeter)}
     {evm after : Evm fork FrameGasMeter} (he : evm.error = none)

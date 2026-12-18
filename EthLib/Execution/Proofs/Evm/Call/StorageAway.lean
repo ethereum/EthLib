@@ -46,62 +46,16 @@ def BurnStart.Funded (address : Address) : BurnStart fork Meter → Prop
   | .call message state _ _ => SenderHasNonce address message state
   | .create message state _ _ => SenderHasNonce address message state ∧ message.codeAddress = none
 
-/-- The keyed nonces of the frame transaction of `txEnv`, if any, live at another account.
-
-An approval with payment writes them at the nonce manager, by EIP-8250.
-
-A transaction approves payment once, so a run that starts with a payer writes none of them.
-
-The theorems that take this condition also accept such a run. -/
-def KeyedNoncesElsewhere (address : Address) (txEnv : TransactionEnvironment fork) : Prop :=
-  ∀ view, txEnv.frame = some view →
-    view.env.tx.nonceKeys = [] ∨ address ≠ FrameTransactions.NONCE_MANAGER
-
-omit [GasMeter Meter] in
-/-- Outside a frame transaction, the keyed nonces are elsewhere. -/
-theorem KeyedNoncesElsewhere.of_none {txEnv : TransactionEnvironment fork}
-    (h : txEnv.frame = none) : KeyedNoncesElsewhere address txEnv := by
-  intro view hv
-  rw [h] at hv
-  cases hv
-
 /-! ## The writes outside a frame at the address -/
-
-/-- A consumption of the nonce domain keeps the storage of `address`, or wipes an empty account.
-
-With nonce keys, `address` must not be the nonce manager, whose slots it writes by EIP-8250. -/
-theorem keptOrWipedEmpty_consumeNonceSet {state mid : TransactionState}
-    {tx : FrameTransactions.FrameTransaction}
-    (h : FrameTransactions.consumeNonceSet fork state tx = .ok mid)
-    (keys : tx.nonceKeys = [] ∨ address ≠ FrameTransactions.NONCE_MANAGER) :
-    KeptOrWipedEmpty address state mid := by
-  unfold FrameTransactions.consumeNonceSet at h
-  split at h
-  · exact keptOrWipedEmpty_incrementNonce h
-  · rename_i hkeys
-    have hout : address ∉ [FrameTransactions.NONCE_MANAGER] := by
-      simpa using keys.resolve_left fun he => hkeys (by simp [he])
-    dsimp only at h
-    generalize tx.nonceKeys = nonceKeys at h
-    induction nonceKeys generalizing state with
-    | nil =>
-      simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      exact .refl _ _
-    | cons key rest ih =>
-      rw [List.foldlM_cons] at h
-      obtain ⟨_, hs, h⟩ := Base.bind_ok_iff.mp h
-      exact (KeptOrWipedEmpty.of_sameOutside (sameOutside_setStorage hs) hout).trans (ih h)
 
 omit [GasMeter Meter] in
 /-- An approval keeps the storage of `address`, or wipes an empty account.
 
-The payer must be another account, and so must the nonce manager when there are nonce keys. -/
+The payer must be another account. -/
 theorem keptOrWipedEmpty_attemptApproval {state state' : TransactionState} {view : FrameView}
     {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st')
-    (payer : ∀ frame, view.frame? = some frame → view.env.tx.resolveTarget frame ≠ address)
-    (keys : view.env.tx.nonceKeys = [] ∨ address ≠ FrameTransactions.NONCE_MANAGER) :
+    (payer : ∀ frame, view.frame? = some frame → view.env.tx.resolveTarget frame ≠ address) :
     KeptOrWipedEmpty address state state' := by
   unfold attemptApproval at h
   simp only [Id.run] at h
@@ -114,18 +68,15 @@ theorem keptOrWipedEmpty_attemptApproval {state state' : TransactionState} {view
     | (simp only [pure, ApprovalOutcome.approved.injEq] at h
        obtain ⟨rfl, -, -⟩ := h
        -- The escrow comes from the payer, the resolved target of the frame.
-       exact (keptOrWipedEmpty_consumeNonceSet ‹_› keys).trans
+       exact (keptOrWipedEmpty_incrementNonce ‹_›).trans
          (.of_sameOutside (sameOutside_setAccountBalance ‹_›)
            (by simpa using (payer _ ‹_›).symm)))
 
 /-- APPROVE in a frame at another account keeps the storage of `address`, or wipes it.
 
-It wipes it only from an empty account.
-
-With nonce keys, `address` must not be the nonce manager, whose slots an approval writes. -/
+It wipes it only from an empty account. -/
 theorem keptOrWipedEmpty_approveStep {evm after : Evm fork Meter}
-    (h : approveStep evm = .ok after) (hne : evm.message.currentTarget ≠ address)
-    (keys : KeyedNoncesElsewhere address evm.message.txEnv) :
+    (h : approveStep evm = .ok after) (hne : evm.message.currentTarget ≠ address) :
     KeptOrWipedEmpty address evm.state after.state := by
   obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
@@ -140,8 +91,6 @@ theorem keptOrWipedEmpty_approveStep {evm after : Evm fork Meter}
     rw [c.state]
     exact .refl _ _
   -- A revert keeps the state.
-  split at h
-  · cases h
   split at h
   · cases h
     exact kept
@@ -161,20 +110,10 @@ theorem keptOrWipedEmpty_approveStep {evm after : Evm fork Meter}
     rw [(chargeStateGas_sameContext h5).state]
     rw [c.state] at happ
     -- Only the frame at the resolved target approves, and it is not at `address`.
-    refine keptOrWipedEmpty_attemptApproval happ (fun frame' hf' => ?_)
-      (keys view (c.message ▸ available_eq_ok hv))
+    refine keptOrWipedEmpty_attemptApproval happ fun frame' hf' => ?_
     rw [← Option.some.inj ((available_eq_ok hf).symm.trans hf'), ← Classical.not_not.mp htarget,
       c.message]
     exact hne
-
-/-- APPROVE in a frame whose approval context has a payer keeps the storage of `address`.
-
-Only an approval with payment writes the state, and it needs that no payer is set. -/
-theorem keptOrWipedEmpty_approveStep_of_payer {evm after : Evm fork Meter}
-    (h : approveStep evm = .ok after) (payer : evm.substate.frame.payer.isSome) :
-    KeptOrWipedEmpty address evm.state after.state := by
-  rw [(approveStep_of_payer payer h).1]
-  exact .refl _ _
 
 /-- A move of the balance of a destroyed account keeps the storage of `address`, or wipes it.
 
@@ -264,32 +203,6 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
     rw [state_incorporateChild]
     exact h.2 hne⟩
 
-/-- Each step of a frame other than APPROVE keeps the payer of the approval context, once set.
-
-A caller takes in the context of a child that succeeds. -/
-theorem stepRules_payerKept :
-    StepRules fork (fun a b : Evm fork Meter =>
-      a.substate.frame.payer.isSome → b.substate.frame.payer.isSome) where
-  trans hab hbc hp := hbc (hab hp)
-  static h hp := h.payer ▸ hp
-  sstore _ _ _ _ _ _ hp := hp
-  tstore _ _ _ hp := hp
-  vouch _ _ _ hp := hp
-  log _ _ hsub _ _ hp := by rw [hsub]; exact hp
-  selfdestruct _ _ h hp := by
-    obtain ⟨⟨-, st, -⟩, rfl⟩ := finishSelfdestruct_steps h
-    exact hp
-  incrementNonce _ _ _ _ hp := hp
-  selfDelegate _ evm delegate _ _ _ _ := by
-    obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
-    rw [e]
-    exact fun hp => hp
-  incorporate h hp := by
-    rw [frame_incorporateChild]
-    split
-    · exact h hp
-    · exact hp
-
 /-! ## Runs -/
 
 /-- A certified run ends in a frame with the message it starts with. -/
@@ -308,50 +221,6 @@ theorem RunBurns.message_eq {start : BurnStart fork Meter} {ended : Evm fork Met
   | call _ _ _ ih => exact (message_rollbackOnError _ _).trans ih
   | createRollback _ _ deposit _ _ ih | createKeep _ _ deposit _ ih =>
     exact (message_depositCode deposit).trans ih
-
-/-- A message starts with the approval context of the caller that sends it. -/
-theorem BurnStart.frame_child (caller : Evm fork Meter) (message : Message fork) :
-    (BurnStart.child caller message).substate.frame = caller.substate.frame := by
-  unfold BurnStart.child
-  split <;> rfl
-
-/-- A certified run that starts with a payer ends with one. -/
-theorem RunBurns.payer_isSome {start : BurnStart fork Meter} {ended : Evm fork Meter}
-    {log : BurnLog} (h : RunBurns fork Meter start ended log)
-    (payer : start.substate.frame.payer.isSome) : ended.substate.frame.payer.isSome := by
-  have approve : ∀ {a b : Evm fork Meter}, approveStep a = .ok b →
-      a.substate.frame.payer.isSome → b.substate.frame.payer.isSome := fun ha hp => by
-    rw [(approveStep_of_payer hp ha).2.1]
-    exact hp
-  have ofStatic : ∀ {a b : Evm fork Meter}, StaticStep a b →
-      a.substate.frame.payer.isSome → b.substate.frame.payer.isSome := fun h hp => h.payer ▸ hp
-  induction h with
-  | stopped | skipPrecompile | verifierSkip => exact payer
-  | halt | failedResume | verifierHalt => exact ofStatic (staticStep_exceptionalHalt _ _) payer
-  | precompile _ _ _ hrun => exact ofStatic (staticStep_runPrecompile hrun) payer
-  | next _ hstep _ ih =>
-    exact ih (stepRules_payerKept.step_of_approve (fun _ ha => approve ha) hstep payer)
-  | child _ hstep run resumed _ ihRun ihTail =>
-    have kc := (stepRules_payerKept.step_of_approve (fun _ ha => approve ha) hstep).1 payer
-    have hchild := ihRun (by rw [BurnStart.frame_child]; exact kc)
-    have same := sameContext_of_step_eq_child hstep resumed
-    refine ihTail ?_
-    simp only [BurnStart.substate]
-    rw [same.substate, frame_incorporateChild]
-    split
-    · exact hchild
-    · exact kc
-  | bodyFrame _ _ _ ih => exact ih payer
-  | @call _ _ _ _ entrySubstate _ _ _ entered _ _ ih =>
-    have := ih (by
-      show entrySubstate.frame.payer.isSome = true
-      rw [frame_entered entered]
-      exact payer)
-    unfold rollbackOnError
-    split <;> exact this
-  | createRollback _ _ deposit _ _ ih | createKeep _ _ deposit _ ih =>
-    rw [(depositCode_cases deposit).1]
-    exact ih payer
 
 /-- A creation that runs the code of no account reaches the frame of its init code. -/
 theorem RunBurns.reaches_initFrame {message : Message fork} {state prepared : TransactionState}
@@ -374,15 +243,10 @@ An account empty at the end was empty at the start.
 
 The run does not mark the account for deletion, if it was not marked at the start.
 
-A move of value from `address` at the start must find a nonce, and a creation no code address.
-
-With nonce keys, `address` must not be the nonce manager, unless the run starts with a payer.
-
-There an approval with payment writes its slots by EIP-8250, though no frame runs there. -/
+A move of value from `address` at the start must find a nonce, and a creation no code address. -/
 theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fork Meter}
     {log : BurnLog} (h : RunBurns fork Meter start ended log) (away : RunsAway address start)
-    (funded : start.Funded address)
-    (keys : KeyedNoncesElsewhere address start.message.txEnv ∨ start.substate.frame.payer.isSome) :
+    (funded : start.Funded address) :
     KeptOrWipedEmpty address start.state ended.state ∧
       (address ∉ start.substate.accountsToDelete →
         address ∉ ended.substate.accountsToDelete) := by
@@ -393,16 +257,13 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
         (address ∉ a.substate.accountsToDelete → address ∉ b.substate.accountsToDelete) :=
     fun h => ⟨.of_sameOutside h.state List.not_mem_nil, fun hx => h.toDelete ▸ hx⟩
   -- APPROVE keeps the message and marks nothing for deletion.
-  have approve : ∀ {a : Evm fork Meter},
-      (KeyedNoncesElsewhere address a.message.txEnv ∨ a.substate.frame.payer.isSome) →
-      ∀ b, approveStep a = .ok b →
+  have approve : ∀ {a : Evm fork Meter} (b : Evm fork Meter), approveStep a = .ok b →
         (b.message = a.message ∧
           (a.message.currentTarget ≠ address → KeptOrWipedEmpty address a.state b.state)) ∧
         ((a.message.currentTarget ≠ address → b.message.currentTarget ≠ address) ∧
           (a.message.currentTarget ≠ address → address ∉ a.substate.accountsToDelete →
             address ∉ b.substate.accountsToDelete)) :=
-    fun hk _ ha => ⟨⟨(approveStep_eq_ok ha).2.1, fun hne => hk.elim
-        (keptOrWipedEmpty_approveStep ha hne) (keptOrWipedEmpty_approveStep_of_payer ha)⟩,
+    fun _ ha => ⟨⟨(approveStep_eq_ok ha).2.1, keptOrWipedEmpty_approveStep ha⟩,
       fun hne => (approveStep_eq_ok ha).2.1 ▸ hne,
       fun _ hx => by rw [(approveStep_writes ha).1]; exact hx⟩
   induction h with
@@ -411,17 +272,12 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
   | precompile _ _ _ hrun => exact ofStatic (staticStep_runPrecompile hrun)
   | next running hstep _ ih =>
     have hne := away _ (.here _)
-    have k := T.step_of_approve (approve keys) hstep
-    have kp := stepRules_payerKept.step_of_approve
-      (fun _ ha hp => ((approveStep_of_payer hp ha).2.1).symm ▸ hp) hstep
-    have ht := ih (fun r hr => away r (.next running hstep hr)) trivial (by
-      simp only [BurnStart.message, BurnStart.substate] at keys ⊢
-      rw [(StepRules.step_keepsMessageCode hstep).1]
-      exact keys.imp_right kp)
+    have k := T.step_of_approve approve hstep
+    have ht := ih (fun r hr => away r (.next running hstep hr)) trivial
     exact ⟨(k.1.2 hne).trans ht.1, fun hx => ht.2 (k.2.2 hne hx)⟩
   | @child evm caller child after _ message _ _ _ running hstep run resumed _ ihRun ihTail =>
     have hne := away _ (.here _)
-    have kc := (T.step_of_approve (approve keys) hstep).1
+    have kc := (T.step_of_approve approve hstep).1
     -- A child that moves value moves it from the frame, which is not at `address`.
     have hfund : SenderHasNonce address message caller.state := fun ht _ hc =>
       absurd (hc.symm.trans (step_eq_child_caller hstep ht)).symm hne
@@ -431,12 +287,7 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
       · exact hfund
       · rename_i hnone
         exact ⟨hfund, step_eq_child_codeAddress hstep hnone⟩
-    -- The message and the caller that resumes have the transaction of the frame.
-    have kp := (stepRules_payerKept.step_of_approve
-      (fun _ ha hp => ((approveStep_of_payer hp ha).2.1).symm ▸ hp) hstep).1
-    have hrun := ihRun (fun r hr => away r (.childRun running hstep hr)) childFunded (by
-      rw [BurnStart.message_child, BurnStart.frame_child, (env_of_step_eq_child hstep).2]
-      exact keys.imp_right kp)
+    have hrun := ihRun (fun r hr => away r (.childRun running hstep hr)) childFunded
     rw [BurnStart.state_child] at hrun
     have hsub : (BurnStart.child caller message).substate.accountsToDelete =
         caller.substate.accountsToDelete := by
@@ -446,24 +297,13 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     -- The caller resumes in the state of the child.
     have same := sameContext_of_step_eq_child hstep resumed
     have htail := ihTail (fun r hr => away r (.childTail running hstep run resumed hr)) trivial
-      (by
-        simp only [BurnStart.message, BurnStart.substate]
-        rw [same.message, message_incorporateChild, (StepRules.step_keepsMessageCode hstep).1.1,
-          same.substate, frame_incorporateChild]
-        refine keys.imp id fun hp => ?_
-        split
-        · exact RunBurns.payer_isSome run (by rw [BurnStart.frame_child]; exact kp hp)
-        · exact kp hp)
     simp only [BurnStart.state, BurnStart.substate] at htail ⊢
     rw [same.state, state_incorporateChild, same.substate] at htail
     exact ⟨(kc.1.2 hne).trans (hrun.1.trans htail.1), fun hx =>
       htail.2 (unmarked_incorporateChild (kc.2.2 hne hx) (hrun.2 (kc.2.2 hne hx)))⟩
-  | bodyFrame selected _ _ ih => exact ih (fun r hr => away r (.body selected hr)) trivial keys
+  | bodyFrame selected _ _ ih => exact ih (fun r hr => away r (.body selected hr)) trivial
   | @call message state entry substate entrySubstate meter ended log entered _ parent ih =>
-    have hrun := ih (fun r hr => away r (.call entered hr)) trivial (keys.imp_right fun p => by
-      show entrySubstate.frame.payer.isSome = true
-      rw [frame_entered entered]
-      exact p)
+    have hrun := ih (fun r hr => away r (.call entered hr)) trivial
     simp only [BurnStart.state, BurnStart.substate, startFrame] at hrun ⊢
     have hentry := keptOrWipedEmpty_entered entered funded
     have hsub : entrySubstate.accountsToDelete = substate.accountsToDelete := by
@@ -481,7 +321,7 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     have htarget : message.currentTarget ≠ address := hm ▸ away frame hreach
     have hrun := ih (fun r hr => away r (.create preparation hr)) (fun ht hv hc => by
       rw [(sameOutside_prepareCreation preparation).getAccount_eq (by simpa using Ne.symm htarget)]
-      exact funded.1 ht hv hc) keys
+      exact funded.1 ht hv hc)
     simp only [BurnStart.state, BurnStart.substate] at hrun ⊢
     rw [rolled, (createdAccounts_depositCode deposit).2]
     exact ⟨.of_sameOutside (sameOutside_restoreTxState parent) List.not_mem_nil, hrun.2⟩
@@ -491,7 +331,7 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     have htarget : message.currentTarget ≠ address := hm ▸ away frame hreach
     have hrun := ih (fun r hr => away r (.create preparation hr)) (fun ht hv hc => by
       rw [(sameOutside_prepareCreation preparation).getAccount_eq (by simpa using Ne.symm htarget)]
-      exact funded.1 ht hv hc) keys
+      exact funded.1 ht hv hc)
     simp only [BurnStart.state, BurnStart.substate] at hrun ⊢
     rw [(createdAccounts_depositCode deposit).2]
     refine ⟨(KeptOrWipedEmpty.of_sameOutside (sameOutside_prepareCreation preparation)
@@ -513,23 +353,18 @@ variable [LawfulGasMeter Meter]
 
 A move of value from `address` must start where the account has a nonce.
 
-An account empty at the end was empty at the start, and the call marks it only if it was marked.
-
-With nonce keys, `address` must not be the nonce manager, unless the run starts with a payer.
-
-There an approval with payment writes its slots by EIP-8250, though no frame runs there. -/
+An account empty at the end was empty at the start, and the call marks it only if it was marked. -/
 theorem keptOrWipedEmpty_processMessage_of_away {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processMessage fork message state substate meter held = .ok ended)
     (away : RunsAway address (.call message state substate meter))
-    (funded : SenderHasNonce address message state)
-    (keys : KeyedNoncesElsewhere address message.txEnv ∨ substate.frame.payer.isSome) :
+    (funded : SenderHasNonce address message state) :
     KeptOrWipedEmpty address state ended.val.state ∧
       (address ∉ substate.accountsToDelete → address ∉ ended.val.substate.accountsToDelete) := by
   obtain ⟨log, run⟩ := (processMessage_runBurns message.gas).1 message state substate meter held
     rfl ended h
-  exact run.keptOrWipedEmpty away funded keys
+  exact run.keptOrWipedEmpty away funded
 
 /-- A creation that reaches no frame at `address` keeps its storage, or wipes an empty account.
 
@@ -537,22 +372,17 @@ A move of value from `address` must start where the account has a nonce.
 
 The creation must run the code of no account.
 
-An account empty at the end was empty at the start, and the creation marks it only if it was.
-
-With nonce keys, `address` must not be the nonce manager, unless the run starts with a payer.
-
-There an approval with payment writes its slots by EIP-8250, though no frame runs there. -/
+An account empty at the end was empty at the start, and the creation marks it only if it was. -/
 theorem keptOrWipedEmpty_processCreateMessage_of_away {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     (away : RunsAway address (.create message state substate meter))
-    (funded : SenderHasNonce address message state) (creates : message.codeAddress = none)
-    (keys : KeyedNoncesElsewhere address message.txEnv ∨ substate.frame.payer.isSome) :
+    (funded : SenderHasNonce address message state) (creates : message.codeAddress = none) :
     KeptOrWipedEmpty address state ended.val.state ∧
       (address ∉ substate.accountsToDelete → address ∉ ended.val.substate.accountsToDelete) := by
   obtain ⟨log, run⟩ := (processMessage_runBurns message.gas).2 message state substate meter held
     rfl ended h
-  exact run.keptOrWipedEmpty away ⟨funded, creates⟩ keys
+  exact run.keptOrWipedEmpty away ⟨funded, creates⟩
 
 end EthLib.Execution.Evm

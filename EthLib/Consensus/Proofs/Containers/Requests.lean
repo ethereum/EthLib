@@ -4,7 +4,6 @@ public import EthLib.Consensus.Containers.Requests
 public import EthLib.Consensus.Proofs.Containers.Builder
 public import EthLib.Consensus.Proofs.Containers.Execution
 public import EthLib.Consensus.Proofs.Containers.Misc
-public import EthLib.Consensus.Proofs.Containers.Preregistration
 import Batteries.Data.List.Lemmas
 import EthLib.Base.Proofs.MapM
 import EthLib.Serialization.Proofs.Ssz.Codec.RoundTripComposite
@@ -54,6 +53,9 @@ instance : LawfulSszType BuilderPQRegistrationRequest :=
 instance : LawfulSszType BuilderPQRegistration :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
+instance : LawfulSszType VoluntaryExitRequest :=
+  .container (by decide) (fun _ => rfl) (fun _ => rfl)
+
 /-- A validator PQ registration request serializes to 150 bytes: `20 + 48 + 80 + 2`. -/
 theorem ValidatorPQRegistrationRequest.size_serialize (request : ValidatorPQRegistrationRequest) :
     ByteArray.size <$> SszType.serialize request = .ok 150 :=
@@ -94,7 +96,7 @@ variable {preset : Preset} {fork : Fork}
 theorem names_nodup : (names fork).Nodup := by
   have all : (["deposits", "withdrawals", "consolidations", "builder_deposits",
       "builder_exits", "validator_pq_registrations", "builder_pq_registrations",
-      "validator_preregistrations", "builder_preregistrations", "voluntary_exits"] :
+      "voluntary_exits"] :
       List String).Nodup := by decide
   exact all.sublist
     ((((List.Sublist.refl _).append (sinceNames_sublist _)).append (sinceNames_sublist _)).append
@@ -144,7 +146,7 @@ theorem sized_empty : SszType.Sized (empty preset fork) := by
 
 /-- The types of the request lists, in their order: three, from Gloas five, from Heze seven.
 
-From PQ there are ten. -/
+From PQ there are eight. -/
 theorem typedLists_types (requests : ExecutionRequests preset fork) :
     requests.typedLists.map (·.type) =
       [DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE] ++
@@ -154,8 +156,7 @@ theorem typedLists_types (requests : ExecutionRequests preset fork) :
           [VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE]
         else []) ++
         if .pq ≤ fork then
-          [VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
-            VOLUNTARY_EXIT_REQUEST_TYPE]
+          [VOLUNTARY_EXIT_REQUEST_TYPE]
         else [] := by
   unfold typedLists
   split <;> split <;> split <;> simp_all
@@ -171,7 +172,7 @@ theorem typedLists_increasing (requests : ExecutionRequests preset fork) :
 
 /-- The bytes of the requests begin with an offset of four times the number of their lists.
 
-There are three lists before Gloas, five at Gloas, seven at Heze and ten from PQ. -/
+There are three lists before Gloas, five at Gloas, seven at Heze and eight from PQ. -/
 theorem readUint_serialize {requests : ExecutionRequests preset fork} {data : ByteArray}
     (wrote : SszType.serialize requests = .ok data) :
     readUint data 0 bytesPerOffset = (names fork).length * bytesPerOffset := by
@@ -341,8 +342,7 @@ theorem getExecutionRequestsList_exists_ok {preset : Preset} {fork : Fork}
         simp only [SszFields.descs, SszFields.toValues, gloas, heze, pq, ↓reduceIte, ↓reduceDIte,
           List.zip_cons_cons, List.forall_mem_cons] at each
         obtain ⟨deposits, withdrawals, consolidations, builderDeposits, builderExits,
-          validatorPqRegistrations, builderPqRegistrations, validatorPreregistrations,
-          builderPreregistrations, voluntaryExits, -⟩ := each
+          validatorPqRegistrations, builderPqRegistrations, voluntaryExits, -⟩ := each
         simp only [ExecutionRequests.typedLists, gloas, heze, pq, ↓reduceDIte, List.cons_append,
           List.nil_append, List.forall_mem_cons]
         exact ⟨SszType.serialize_exists_ok_of_representable deposits,
@@ -352,8 +352,6 @@ theorem getExecutionRequestsList_exists_ok {preset : Preset} {fork : Fork}
           SszType.serialize_exists_ok_of_representable builderExits,
           SszType.serialize_exists_ok_of_representable validatorPqRegistrations,
           SszType.serialize_exists_ok_of_representable builderPqRegistrations,
-          SszType.serialize_exists_ok_of_representable validatorPreregistrations,
-          SszType.serialize_exists_ok_of_representable builderPreregistrations,
           SszType.serialize_exists_ok_of_representable voluntaryExits, by simp⟩
       by_cases heze : Fork.hegota ≤ fork
       · simp only [SszFields.descs, SszFields.toValues, gloas, heze, pq, ↓reduceIte, ↓reduceDIte,
@@ -418,14 +416,13 @@ theorem getExecutionRequestsList_glamsterdam {preset : Preset}
     (by decide : ¬Fork.hegota ≤ Fork.pectra), (by decide : ¬Fork.pq ≤ Fork.glamsterdam),
     (by decide : ¬Fork.pq ≤ Fork.pectra)]
 
-/-- The ten request types are ten distinct bytes.
+/-- The eight request types are eight distinct bytes.
 
 So a request list names its type without doubt. -/
 theorem requestTypes_nodup :
     [DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
       BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
       VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
-      VALIDATOR_PREREGISTRATION_REQUEST_TYPE, BUILDER_PREREGISTRATION_REQUEST_TYPE,
       VOLUNTARY_EXIT_REQUEST_TYPE].Nodup := by
   decide
 

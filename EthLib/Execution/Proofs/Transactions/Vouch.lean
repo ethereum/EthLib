@@ -173,9 +173,7 @@ theorem vouchStorage_executeFrame_of_failure {blockEnv : BlockEnvironment fork}
 
 /-- A batch failure restores the value of each vouch at batch entry.
 
-The run ends at the closing frame, which can itself be the frame that failed.
-
-A failed ASSERT instead restores the end of the validation prefix. -/
+The run ends at the closing frame, which can itself be the frame that failed. -/
 theorem vouchStorage_runFrames_of_batch_failure {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address}
     {index : Nat} {frame : Frame} {rest : List Frame} {loop : FrameLoop}
@@ -183,7 +181,6 @@ theorem vouchStorage_runFrames_of_batch_failure {blockEnv : BlockEnvironment for
     (running : loop.skip = false)
     (opened : (if frame.flags.atomicBatch ∧ loop.batch.isNone then
       some ⟨index, loop.run⟩ else loop.batch) = some point)
-    (notAssert : frame.mode ≠ .assert)
     (executes : executeFrame fork blockEnv env gasPrice precompiles index frame
       { loop.run with state := { loop.run.state with transientStorage := ∅ } } = .ok outcome)
     (failed : outcome.receipt.status = .failure)
@@ -211,7 +208,7 @@ theorem vouchStorage_runFrames_of_batch_failure {blockEnv : BlockEnvironment for
   dsimp only at ran
   rw [openedRun] at ran
   simp only [running, Bool.false_eq_true, ↓reduceIte, bind, Except.bind,
-    Except.mapError, executes, failed, and_true, notAssert, Option.isSome_some, true_and] at ran
+    Except.mapError, executes, failed, and_true] at ran
   split at ran
   · cases ran
   split at ran
@@ -222,32 +219,14 @@ theorem vouchStorage_runFrames_of_batch_failure {blockEnv : BlockEnvironment for
   · simp only [batched, Bool.false_eq_true, ↓reduceIte] at toEnd
     subst rest
     simp only [batched, Bool.not_false, ↓reduceIte] at ran
-    split at ran <;> cases ran <;> rfl
+    cases ran
+    rfl
   · simp only [batched, ↓reduceIte] at toEnd
     obtain ⟨skipped, closing, rfl, interior, boundary⟩ := toEnd
     simp only [batched, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at ran
-    split at ran <;>
-      rw [runFrames_resume_after_failed_batch (suffix := []) rfl interior boundary] at ran <;>
-      cases ran <;> rfl
-
-/-- A failed ASSERT restores the vouches saved at the end of the validation prefix. -/
-theorem vouchStorage_runFrames_of_assert_failure {blockEnv : BlockEnvironment fork}
-    {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address}
-    {index : Nat} {frame : Frame} {rest : List Frame} {loop : FrameLoop}
-    {point : FrameCheckpoint} {outcome : FrameOutcome} {after : FrameRun}
-    (running : loop.skip = false) (assertion : frame.mode = .assert)
-    (saved : loop.prefixEnd = some point)
-    (executes : executeFrame fork blockEnv env gasPrice precompiles index frame
-      { loop.run with state := { loop.run.state with transientStorage := ∅ } } = .ok outcome)
-    (failed : outcome.receipt.status = .failure)
-    (ran : runFrames fork blockEnv env gasPrice precompiles (frame :: rest) index loop =
-      .ok after) :
-    ∀ address key, after.state.getVouchStorage address key =
-      point.run.state.getVouchStorage address key := by
-  apply getVouchStorage_of_eq
-  rw [runFrames_rollback_after_assert_failure running assertion saved executes failed] at ran
-  cases ran
-  rfl
+    rw [runFrames_resume_after_failed_batch (suffix := []) rfl interior boundary] at ran
+    cases ran
+    rfl
 
 end Transactions
 

@@ -111,7 +111,6 @@ private theorem flagsForwardLaws {fork : Fork} : EpochFrameLaws (@FlagsForward p
   proposerLookahead _ _ := .of_kept (Nat.le_refl _) ⟨rfl, rfl⟩
   ptcWindow _ _ := .of_kept (Nat.le_refl _) ⟨rfl, rfl⟩
   aggregationWindow _ _ := .of_kept (Nat.le_refl _) ⟨rfl, rfl⟩
-  preregistrations _ _ _ := .of_kept (Nat.le_refl _) ⟨rfl, rfl⟩
 
 /-- From PQ, the slot step out of the last slot of an epoch stays in the fork.
 
