@@ -196,19 +196,22 @@ theorem advanceSlot_exists_ok {config : Config} {checks : SignatureChecks}
       { next := state.slot + 1, nextOk := next, cached, cachedOk, epoched := cached,
         epochedOk := processEpochIfLastSlot_of_inside boundary }⟩
 
-/-- A run of slots within one fork succeeds when each state it reaches allows one more slot.
-
-Each state that the run reaches before its end must have a next slot, and be sized.
-
-At the end of an epoch, the epoch transition must succeed on that state with its roots cached. -/
+/-- A run of slots within one fork succeeds when each state it reaches allows one more slot. -/
 theorem advanceSlots_exists_ok {config : Config} {checks : SignatureChecks}
     [LawfulSszType (BeaconState preset fork)] [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat] :
+    -- For every count of slots and every state, the facts below hold.
     ∀ {count : Nat} {state : BeaconState preset fork},
+      -- Assume each state that the run reaches before its end allows one more slot.
       (∀ steps < count, ∀ reached, advanceSlots config checks steps state = .ok reached →
-        reached.slot.toNat + 1 < 2 ^ 64 ∧ Sized reached ∧
+        -- That state has a next slot below 2^64.
+        reached.slot.toNat + 1 < 2 ^ 64 ∧
+          -- That state is sized.
+          Sized reached ∧
+          -- At the end of an epoch, the epoch transition succeeds with the roots cached.
           ((reached.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
             ∀ cached, processSlot reached = .ok cached →
               ∃ epoched, processEpoch config checks cached = .ok epoched)) →
+      -- The run of `count` slots then succeeds.
       ∃ after, advanceSlots config checks count state = .ok after
   | 0, state, _ => ⟨state, rfl⟩
   | count + 1, state, allowed => by

@@ -598,8 +598,9 @@ private theorem flagsActive_upgradeToAltair
     (validators : post.validators = middle.validators)
     -- The slot of `post` is that of `pre`.
     (slot : post.slot = pre.slot)
-    -- The flags of both epochs of `post` are those of `middle`.
+    -- The flags of the previous epoch of `post` are those of `middle`.
     (previous : post.previousEpochParticipation = middle.previousEpochParticipation)
+    -- The flags of the current epoch of `post` are those of `middle`.
     (current : post.currentEpochParticipation = middle.currentEpochParticipation) :
     -- The flags of `post` are set only at active validators.
     FlagsActive post := by

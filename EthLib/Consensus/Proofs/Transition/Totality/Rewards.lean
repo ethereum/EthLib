@@ -212,8 +212,8 @@ theorem getBaseReward_le
       preset.BASE_REWARD_FACTOR.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt)
     -- The bound on the base reward is below `2^64`.
     (fits : preset.baseRewardCeiling < 2 ^ 64)
-    -- The validator at `index`.
     {index : ValidatorIndex} {validator : Validator}
+    -- The registry holds `validator` at `index`.
     (found : state.validators.data[index.toNat]? = some validator)
     -- Its effective balance is at most the largest cap.
     (capped : validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance) :
@@ -270,8 +270,10 @@ private theorem addFlagDelta_exists_ok
     -- That product times the participating increments is below `2^64`.
     (fits : base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
       participatingIncrements.toNat < 2 ^ 64)
-    -- The index is inside both arrays.
-    (insideRewards : index.toNat < rewards.size) (insidePenalties : index.toNat < penalties.size)
+    -- The index is inside the rewards.
+    (insideRewards : index.toNat < rewards.size)
+    -- The index is inside the penalties.
+    (insidePenalties : index.toNat < penalties.size)
     -- Its reward entry is zero.
     (zeroRewards : rewards.getD index.toNat 0 = 0)
     -- Its penalty entry is zero.
@@ -345,8 +347,10 @@ private theorem addInactivityScorePenalty_exists_ok
     (biased : config.INACTIVITY_SCORE_BIAS ≠ 0)
     -- The inactivity penalty quotient is not 0.
     (positive : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0)
-    -- The index is inside the penalties, and its entry is zero.
-    (inside : index.toNat < penalties.size) (zero : penalties.getD index.toNat 0 = 0) :
+    -- The index is inside the penalties.
+    (inside : index.toNat < penalties.size)
+    -- Its penalty entry is zero.
+    (zero : penalties.getD index.toNat 0 = 0) :
     -- The step succeeds with some `next`.
     ∃ next, addInactivityScorePenalty config state altair targetMatched penalties index =
       .ok next ∧
@@ -585,8 +589,9 @@ private theorem div_mul_mul_le {dividend factor divisor bound : Nat} (pos : 0 < 
 
 /-- From Altair, each reward of a flag times the weight denominator is at most a bound. -/
 private theorem getFlagIndexDeltas_reward_le
-    -- A budget, a bound on the scores, and a fork from Altair.
+    -- A budget and a bound on the scores.
     {config : Config} {budget scoreBound : Nat}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork}
     -- The increment is not 0.
     (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
@@ -606,8 +611,9 @@ private theorem getFlagIndexDeltas_reward_le
     (baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardCeiling)
-    -- The deltas of a flag are `rewards` and `penalties`.
+    -- The value `flagIndex` is a flag, and `rewards` and `penalties` are arrays of Gwei.
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
+    -- The deltas of the flag are `rewards` and `penalties`.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
     -- A position of the registry.
     (j : Nat) (inside : j < state.validators.data.size) :
@@ -654,10 +660,14 @@ private theorem getFlagIndexDeltas_reward_le
 private theorem getInactivityPenaltyDeltas_exists_ok
     -- A budget and a bound on the scores.
     {config : Config} {budget scoreBound : Nat}
-    -- The fork is Altair or later, and the divisors of the preset are positive.
-    (altair : .altair ≤ fork) (positive : preset.DivisorsPositive)
-    -- The score bias is not 0, and the bounds make the rewards fit in 64 bits.
-    (biased : config.INACTIVITY_SCORE_BIAS ≠ 0) (fit : RewardsFit preset config budget scoreBound)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The divisors of the preset are positive.
+    (positive : preset.DivisorsPositive)
+    -- The score bias is not 0.
+    (biased : config.INACTIVITY_SCORE_BIAS ≠ 0)
+    -- The bounds make the rewards fit in 64 bits.
+    (fit : RewardsFit preset config budget scoreBound)
     -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
     -- Each effective balance is at most the largest cap.
@@ -665,8 +675,10 @@ private theorem getInactivityPenaltyDeltas_exists_ok
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
     -- Each score is at most the score bound.
     (scored : ∀ score ∈ (state.inactivityScores altair).data, score.toNat ≤ scoreBound)
-    -- The lists of scores and of flags have one entry for each validator.
-    (scoresMatch : InactivityScoresMatch state) (sized : ParticipationMatches state) :
+    -- The list of scores has one entry for each validator.
+    (scoresMatch : InactivityScoresMatch state)
+    -- Each list of flags has one entry for each validator.
+    (sized : ParticipationMatches state) :
     -- The inactivity deltas succeed.
     ∃ deltas, getInactivityPenaltyDeltas config state = .ok deltas := by
   have quotientPos : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0 := by
@@ -722,10 +734,14 @@ theorem processRewardsAndPenalties_total
     (altair : .altair ≤ fork)
     -- The divisors of the preset must be positive.
     (positive : preset.DivisorsPositive)
-    -- So must those of the configuration, and the bounds must fit.
-    (configPositive : config.DivisorsPositive) (fit : RewardsFit preset config budget scoreBound)
-    -- The registry must stay within its limit, with one balance for each validator.
-    (within : state.RegistryWithinLimit) (matched : BalancesMatch state)
+    -- The divisors of the configuration must be positive.
+    (configPositive : config.DivisorsPositive)
+    -- The bounds must make the rewards fit in 64 bits.
+    (fit : RewardsFit preset config budget scoreBound)
+    -- The registry must stay within its limit.
+    (within : state.RegistryWithinLimit)
+    -- There must be one balance for each validator.
+    (matched : BalancesMatch state)
     -- Each effective balance must be at most the largest cap, as the cap of its validator is.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
@@ -739,7 +755,7 @@ theorem processRewardsAndPenalties_total
     (finalized : FinalizedSettled state)
     -- The list of scores must have one entry for each validator.
     (scoresMatch : InactivityScoresMatch state)
-    -- So must each list of flags.
+    -- Each list of flags must have one entry for each validator.
     (sized : ParticipationMatches state) :
     -- The rewards and penalties succeed with some `after`.
     ∃ after, processRewardsAndPenalties config state = .ok after ∧

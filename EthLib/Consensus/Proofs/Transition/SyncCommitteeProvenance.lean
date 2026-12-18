@@ -1064,8 +1064,10 @@ private theorem carryFields_committees {post : Fork}
     (upgrade : fork < post)
     -- The fork `post` is before Gloas.
     (before : post < .glamsterdam)
-    -- Both forks are Altair or later.
-    (altair : .altair ≤ fork) (a : .altair ≤ post) :
+    -- The fork of the state is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The fork `post` is Altair or later.
+    (a : .altair ≤ post) :
     -- The carried fields keep the keys of the current sync committee.
     ((Consensus.carryFields config post state upgrade before).currentSyncCommittee
       a).value.pubkeys.toList =
@@ -1118,8 +1120,9 @@ private theorem upgradeToElectra {checks : SignatureChecks} {pre : BeaconState p
 private theorem upgradeNextStep
     -- Every successful draw of a sync committee has the property `P`.
     (drawn : DrawGives P)
-    -- The state before the upgrade, and the state after it at a later fork.
+    -- The state `pre` is the state before the upgrade.
     {pre : ForkedBeaconState preset}
+    -- The state `post` is the state after the upgrade, at a later fork than `pre`.
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     -- The upgrade takes `pre` to `post`.
     (ok : Consensus.upgradeNext config checks pre = .ok post) :
@@ -1373,8 +1376,10 @@ private theorem Run.syncCommitteeProvenance {g x : ForkedBeaconState preset}
 theorem Run.syncCommittee_activation_bounded {g x : ForkedBeaconState preset}
     -- A run from `g` to `x`.
     (run : Run config checks g x)
-    -- The run starts at a genesis state, and the fork of `x` is Altair or later.
-    (genesis : Genesis (config := config) (checks := checks) g) (altair : .altair ≤ x.fork) :
+    -- The run starts at a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The fork of `x` is Altair or later.
+    (altair : .altair ≤ x.fork) :
     -- Each key of the current sync committee has a validator `v` at a position `i` of `x`.
     (∀ key ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
@@ -1429,8 +1434,10 @@ theorem Run.syncCommittee_aggregate {g x : ForkedBeaconState preset}
 theorem Run.syncCommittee_activation_assigned {g x : ForkedBeaconState preset}
     -- A run from `g` to `x`.
     (run : Run config checks g x)
-    -- The run starts at a genesis state, and the fork of `x` is Altair or later.
-    (genesis : Genesis (config := config) (checks := checks) g) (altair : .altair ≤ x.fork) :
+    -- The run starts at a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The fork of `x` is Altair or later.
+    (altair : .altair ≤ x.fork) :
     -- Each key of the current sync committee has a validator `v` at a position `i` of `x`.
     (∀ key ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
@@ -1501,8 +1508,10 @@ private theorem processUpgrades_committees {forked after : ForkedBeaconState pre
 private theorem advanceSlotAcross_committees {forked after : ForkedBeaconState preset}
     -- A slot with its upgrades takes `forked` to `after`.
     (ok : advanceSlotAcross config checks forked = .ok after)
-    -- Both states are at Altair or later.
-    (altair : .altair ≤ after.fork) (altair' : .altair ≤ forked.fork) :
+    -- The state `after` is at Altair or later.
+    (altair : .altair ≤ after.fork)
+    -- The state `forked` is at Altair or later.
+    (altair' : .altair ≤ forked.fork) :
     -- Either the epoch stays.
     (epochOf after = epochOf forked ∧
       -- The keys of the current committee stay.
@@ -1591,13 +1600,15 @@ private theorem committees_step {α : Type} {period ex em el : Nat}
 private theorem Run.committees_of_periods {x y : ForkedBeaconState preset}
     -- A run from `x` to `y`.
     (tail : Run config checks x y)
-    -- Both states are at Altair or later.
-    (altair : .altair ≤ y.fork) (altair' : .altair ≤ x.fork) :
+    -- The state `y` is at Altair or later.
+    (altair : .altair ≤ y.fork)
+    -- The state `x` is at Altair or later.
+    (altair' : .altair ≤ x.fork) :
     -- Inside the period of the start, the keys of both committees stay.
     (epochOf y / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
         epochOf x / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat →
       curKeys y altair = curKeys x altair' ∧ nxtKeys y altair = nxtKeys x altair') ∧
-    -- In the next period, the keys of the current committee are the next ones at the start.
+    -- With a nonzero period, in the next period the current keys are the next ones at the start.
     (preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat ≠ 0 →
       epochOf y / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
         epochOf x / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 1 →
@@ -1639,8 +1650,10 @@ theorem Run.currentSyncCommittee_eq_nextSyncCommittee_of_next_period
     -- The period of `y` is the one after the period of `x`.
     (next : (getCurrentEpoch y.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
       (getCurrentEpoch x.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 1)
-    -- Both states are at Altair or later.
-    (altair : .altair ≤ y.fork) (altair' : .altair ≤ x.fork) :
+    -- The state `y` is at Altair or later.
+    (altair : .altair ≤ y.fork)
+    -- The state `x` is at Altair or later.
+    (altair' : .altair ≤ x.fork) :
     -- The keys of the current committee of `y` are those of the next committee of `x`.
     (y.state.currentSyncCommittee altair).value.pubkeys.toList =
       (x.state.nextSyncCommittee altair').value.pubkeys.toList :=

@@ -204,8 +204,11 @@ private theorem weighJustificationAndFinalization_exists_ok
     (previousRoot : ∃ root, getBlockRoot state (getPreviousEpoch state) = .ok root)
     -- The root of the first block of the current epoch is read.
     (currentRoot : ∃ root, getBlockRoot state (getCurrentEpoch state) = .ok root)
-    -- The active balance times two, and each target balance times three, are below `2^64`.
-    (totalFits : total.toNat * 2 < 2 ^ 64) (previousFits : previous.toNat * 3 < 2 ^ 64)
+    -- The active balance times two is below `2^64`.
+    (totalFits : total.toNat * 2 < 2 ^ 64)
+    -- The target balance of the previous epoch times three is below `2^64`.
+    (previousFits : previous.toNat * 3 < 2 ^ 64)
+    -- The target balance of the current epoch times three is below `2^64`.
     (currentFits : current.toNat * 3 < 2 ^ 64)
     -- The previous justified epoch plus three is below `2^64`.
     (oldPrevious : state.previousJustifiedCheckpoint.epoch.toNat + 3 < 2 ^ 64)
@@ -333,8 +336,10 @@ theorem processJustificationAndFinalization_total
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     -- The slot plus the length of that buffer must be below 2^64.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
-    -- The registry must stay within its limit, and the checkpoints must be in order.
-    (within : state.RegistryWithinLimit) (ordered : CheckpointsOrdered state)
+    -- The registry must hold at most the number of validators that the preset allows.
+    (within : state.RegistryWithinLimit)
+    -- The finalized, previous justified and current justified epochs must be in order.
+    (ordered : CheckpointsOrdered state)
     -- The current justified checkpoint must be at most the previous epoch.
     (settled : JustifiedSettled state)
     -- Three times the sum of one increment and all effective balances must be below 2^64.

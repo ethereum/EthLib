@@ -213,9 +213,11 @@ structure EpochDrawsEnd (config : Config) (checks : SignatureChecks)
 
 /-- With the BLS checks, each key of the state that the stages before the draws reach is valid. -/
 theorem Run.keysValid_of_readyStages
-    -- The genesis state and a later state, and the block, time and deposits of genesis at Phase 0.
+    -- The states `g` and `x` are genesis and a later state; the rest are the inputs of genesis.
     {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
-    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
+    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit}
+    -- The genesis state is at Phase 0.
+    {phase0 : g.fork = .phase0}
     -- Genesis from those deposits, with the BLS checks, gives the state of `g`.
     (initialized :
       initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =

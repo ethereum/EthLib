@@ -98,11 +98,13 @@ private theorem Sized.of_kept {s t : BeaconState preset fork} (sized : Sized s)
 private theorem Sized.of_eq
     -- The state before the step has the facts.
     {s t : BeaconState preset fork} (sized : Sized s)
-    -- The registry and the balances stay.
+    -- The registry stays.
     (validators : t.validators = s.validators := by rfl)
+    -- The balances stay.
     (balances : t.balances = s.balances := by rfl)
-    -- Both lists of participation flags stay.
+    -- The participation flags of the previous epoch stay.
     (previous : t.previousEpochParticipation = s.previousEpochParticipation := by rfl)
+    -- The participation flags of the current epoch stay.
     (current : t.currentEpochParticipation = s.currentEpochParticipation := by rfl)
     -- The inactivity scores stay.
     (scores : t.inactivityScores = s.inactivityScores := by rfl)
@@ -320,17 +322,22 @@ private theorem Shaped.of_carried
     -- The state before the upgrade and the state after it, at two forks.
     {f h : Fork} {s : BeaconState preset f}
     {t : BeaconState preset h}
-    -- The state before has the shape, and each effective balance after is within its cap.
-    (shaped : Shaped s) (capped : EffectiveBalancesCapped t)
+    -- The state before has the shape.
+    (shaped : Shaped s)
+    -- Each effective balance after is within its cap.
+    (capped : EffectiveBalancesCapped t)
     -- The balances after have one entry for each validator.
     (matched : BalancesMatch t)
-    -- The fork before is Altair or later, and the fork after is not before it.
-    (altair : .altair ≤ f) (forward : f ≤ h)
+    -- The fork before is Altair or later.
+    (altair : .altair ≤ f)
+    -- The fork after is not before the fork before.
+    (forward : f ≤ h)
     -- The size of the registry stays.
     (validators : t.validators.data.size = s.validators.data.size)
-    -- Both lists of participation flags stay.
+    -- The participation flags of the previous epoch stay.
     (previous : (t.previousEpochParticipation (Nat.le_trans altair forward)).data =
       (s.previousEpochParticipation altair).data)
+    -- The participation flags of the current epoch stay.
     (current : (t.currentEpochParticipation (Nat.le_trans altair forward)).data =
       (s.currentEpochParticipation altair).data)
     -- The inactivity scores stay.

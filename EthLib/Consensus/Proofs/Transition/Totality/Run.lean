@@ -349,8 +349,10 @@ theorem advanceSlotsAcross_exists_ok_of_run
       (getCurrentEpoch forked.state).toNat + epochs)
     -- In its first two epochs, the signers hold at most the active balance.
     (signers : SignersEarly config checks forked count)
-    -- The draws end, and the states it reaches are sized.
-    (draws : DrawsEnd config checks forked count) (sized : StatesSized config checks forked count)
+    -- The draws of the run end, at each state they read.
+    (draws : DrawsEnd config checks forked count)
+    -- Each state from Gloas that the run reaches before its end is sized.
+    (sized : StatesSized config checks forked count)
     -- Before Altair, the run ends within the epoch limit.
     (limit : EpochLimitBeforeAltair forked count) :
     -- The run succeeds, and its last state keeps the facts of the run.

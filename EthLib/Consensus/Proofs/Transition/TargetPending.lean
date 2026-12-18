@@ -369,15 +369,16 @@ theorem PendingVoted.of_advanceSlots {votes : Set (ValidatorIndex × Attestation
 
 /-! ## The attesters that justification counts -/
 
-/-- Before Altair, each attester that justification counts for an epoch cast a vote of the set.
-
-That vote is for the link of that epoch.
-
-The epoch is the current one when asked, and the previous one otherwise. -/
+/-- Before Altair, each attester that justification counts for an epoch cast a vote of the set. -/
 theorem PendingVoted.attester {votes : Set (ValidatorIndex × AttestationData)}
-    (before : fork < .altair) (holds : PendingVoted votes state)
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- Each pending attestation of the two epochs of `state` is a vote of the set for its link.
+    (holds : PendingVoted votes state)
     -- The two justified checkpoints must be equal in the first two epochs.
-    (early : JustifiedEarly state) (current : Bool)
+    (early : JustifiedEarly state)
+    -- The epoch is the current one when `current` is true, and the previous one otherwise.
+    (current : Bool)
     {attestations : Array (PendingAttestation preset)}
     -- The attestations are those of the epoch whose target is the first block of the epoch.
     (matching : getMatchingTargetAttestations state before
@@ -385,10 +386,13 @@ theorem PendingVoted.attester {votes : Set (ValidatorIndex × AttestationData)}
     {indices : List ValidatorIndex}
     -- The indices are the unslashed members of their committees whose bit is set.
     (counted : getUnslashedAttestingIndices state attestations = .ok indices)
-    {index : ValidatorIndex} (member : index ∈ indices) :
+    {index : ValidatorIndex}
+    -- The validator index `index` is among those indices.
+    (member : index ∈ indices) :
     -- The attester is active in that epoch.
     index ∈ getActiveValidatorIndices state
         (if current then getCurrentEpoch state else getPreviousEpoch state) ∧
+      -- Some vote data of the attester is for the link of that epoch, and it is in the set.
       ∃ data, LinkVote state current index.toNat (index, data) ∧ (index, data) ∈ votes := by
   -- The attester is a member of the committee of one of the matching attestations.
   simp only [getUnslashedAttestingIndices, bind_ok_iff] at counted

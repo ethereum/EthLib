@@ -164,20 +164,24 @@ def SignersAtEnds (config : Config) (checks : SignatureChecks) (forked : ForkedB
 
 /-! ## The slots before a block -/
 
-/-- A run of empty slots keeps the facts of a chain, with the same count of blocks.
-
-The epoch of its last slot is at most the first epoch of the chain plus the number of epochs.
-
-At the end of each epoch it crosses, the signers hold at most the active balance. -/
+/-- A run of empty slots keeps the facts of a chain, with the same count of blocks. -/
 theorem ChainHolds.of_advanceSlotsAcross {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch startEpoch blocks : Nat}
+    -- The chain meets its conditions.
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    -- The chain ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch) :
+    -- The following holds for every count of slots and every two states `forked` and `next`.
     ∀ (count : Nat) {forked next : ForkedBeaconState preset},
+      -- The state `forked` keeps the facts of the chain, after `blocks` blocks.
       ChainHolds config start step budget startEpoch blocks forked.state →
+      -- The epoch of the slot reached is at most the first epoch of the chain plus `epochs`.
       (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs →
+      -- At the end of each epoch the slots cross, the signers hold at most the active balance.
       SignersAtEnds config checks forked count →
+      -- The run of `count` slots with their upgrades takes `forked` to `next`.
       advanceSlotsAcross config checks count forked = .ok next →
+      -- The state `next` keeps the facts of the chain, after the same `blocks` blocks.
       ChainHolds config start step budget startEpoch blocks next.state
   | 0, forked, next, holds, _, _, computed => by
     simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
@@ -983,13 +987,13 @@ private theorem slashingTurn_balanceRoom
     (counted : blockSlashingCount block.body ≤ limits.slashings)
     -- The deposits of the block are within the limit.
     (deposits : blockDepositAmount block.body ≤ limits.deposits)
-    -- The block has an attester slashing at position `j`.
     {slashing : AttesterSlashing preset fork}
+    -- The block has an attester slashing at position `j`.
     (atJ : block.body.attesterSlashings.data.toList[j]? = some slashing)
     -- The attester slashing at position `j` has at least one index in its first attestation.
     (named : 1 ≤ slashing.attestation1.attestingIndices.data.size)
-    -- A validator in the registry at the turn.
     {index : ValidatorIndex} {validator : Validator}
+    -- The registry at the turn holds `validator` at the position `index`.
     (found : turn.validators.data[index.toNat]? = some validator) :
     -- The slashed balance of the epoch, if read, has room for the effective balance.
     (∀ amount, readCircular turn.slashings.elements (getCurrentEpoch turn) = .ok amount →
@@ -998,7 +1002,7 @@ private theorem slashingTurn_balanceRoom
     (.altair ≤ fork → (validator.effectiveBalance /
       (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat * PROPOSER_WEIGHT.toNat <
         2 ^ 64) ∧
-    -- Each balance at the turn has room for it.
+    -- Each balance at the turn has room for the effective balance of the validator.
     (∀ (position : Nat) (balance : Gwei), turn.balances.data[position]? = some balance →
       balance.toNat + validator.effectiveBalance.toNat < 2 ^ 64) ∧
     -- The balances at `advanced` fit the budget.
@@ -1272,8 +1276,8 @@ theorem slashValidator_total_of_block
     (within : block.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
     -- The signers are within the active balance at each epoch end of the slots.
     (signers : SignersAtEnds config checks forked (block.slot.toNat - forked.state.slot.toNat))
-    -- The block has an attester slashing at position `j`.
     {slashing : AttesterSlashing preset fork}
+    -- The block has an attester slashing at position `j`.
     (atJ : block.body.attesterSlashings.data.toList[j]? = some slashing)
     -- That attester slashing counts at least one name, and supplies the budget of one name.
     (named : 1 ≤ slashing.attestation1.attestingIndices.data.size)

@@ -441,9 +441,10 @@ private theorem exitChurnLimitAtFork_bounds
     -- The largest churn of activations and exits is at least one increment.
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
-    -- A state and the churn of exits computed from it.
+    -- The state `s` is of the fork, and `churn` is an amount of Gwei.
     {s : BeaconState preset fork} {churn : Gwei}
-      (computed : exitChurnLimitAtFork config s = .ok churn) :
+    -- The churn of exits computed from `s` is `churn`.
+    (computed : exitChurnLimitAtFork config s = .ok churn) :
     -- The churn is at least one increment.
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ churn.toNat ∧
       -- The churn is at most one churn bound.
@@ -474,9 +475,12 @@ variable {start : BeaconState preset fork} {ceiling : Nat}
 private theorem exitChurn_bound
     -- The rates of the preset and the configuration are in order.
     (rates : Rates preset config)
-    -- Two states, from Electra, an amount, an exit epoch, a bound and the budget spent.
+    -- The states `a` and `b` are of the same fork.
     {a b : BeaconState preset fork}
-    {electra : .pectra ≤ fork} {amount : Gwei} {epoch : Epoch} {r u : Nat}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    -- The values are the amount, the exit epoch `epoch`, the bound `r` and the budget `u` spent.
+    {amount : Gwei} {epoch : Epoch} {r u : Nat}
     -- The bounds hold at `a`, with the bound `r` and the budget `u` spent.
     (holds : Holds config start ceiling a r u)
     -- The exit churn for the amount takes `a` to `b` and gives `epoch`.

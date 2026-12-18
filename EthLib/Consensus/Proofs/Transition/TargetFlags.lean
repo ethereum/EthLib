@@ -120,7 +120,10 @@ theorem getAttestationParticipationFlagIndices_target_iff {data : AttestationDat
 
 /-- From Altair, an active, unslashed validator with the current target flag participates. -/
 theorem mem_getUnslashedParticipatingIndices_of_currentTargetFlag {fork : Fork}
-    {state : BeaconState preset fork} (altair : .altair ≤ fork) {indices : List ValidatorIndex}
+    {state : BeaconState preset fork}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    {indices : List ValidatorIndex}
     -- The read of the participants with the target flag in the current epoch succeeds.
     (computed : getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
       (getCurrentEpoch state) = .ok indices)
@@ -296,32 +299,29 @@ theorem foldlM_addAttesterFlags_target {total : Gwei} {earned : List UInt64}
     (fun ⟨_, _⟩ _ ⟨_, _⟩ ok => (addAttesterFlags_target ok).2) attesters _ _ computed position
     flagged
 
-/-- From Altair, a target flag that an attestation sets comes from a vote that passed the checks.
-
-With the BLS checks, that vote carries a valid aggregate signature.
-
-Reading that as its signature assumes that no one forges a BLS aggregate.
-
-No other position or epoch gains the target flag. -/
+/-- From Altair, a target flag that an attestation sets comes from a vote that passed the checks. -/
 theorem processAttestationAltair_targetFlag {attestation : Attestation preset fork}
-    {altair : .altair ≤ fork} {parentSlot : Slot}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    {parentSlot : Slot}
+    -- The attestation step succeeds with the state `after`.
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after)
+    -- The boolean `current` selects the current epoch when true, else the previous one.
     (current : Bool) (position : Nat)
     -- The flag is at a position of the flags of the current epoch, or else of the previous one.
     (flagged : TargetFlagAt (recentParticipation after altair current) position) :
-    -- Either it was there before, or the attestation set it.
+    -- Either the target flag was already at that position of the same epoch before the step.
     TargetFlagAt (recentParticipation state altair current) position ∨
-      -- Then five facts hold.
-      --
-      -- The indexed attestation exists.
+      -- Or the attestation set it, and its indexed attestation exists.
       ∃ indexed, getIndexedAttestation state attestation = .ok indexed ∧
-        -- Its aggregate signature passes the checks of the step.
-        --
-        -- With the BLS checks, it verifies under keys that include the attester's.
-        isValidIndexedAttestation config checks state indexed = .ok true ∧
-        -- It holds the data of the attestation, and an attester at that position.
+        -- Its aggregate signature passes the checks of the step, under the keys of its attesters.
+        isValidIndexedAttestation config checks state indexed =
+          -- With the BLS checks it verifies; it is the attester's unless a BLS aggregate is forged.
+          .ok true ∧
+        -- It holds the data of the attestation.
         indexed.data = attestation.data ∧
+        -- It holds an attester at that position.
         (∃ attester ∈ indexed.attestingIndices.data, attester.toNat = position) ∧
         -- The target epoch is the epoch of those flags.
         attestation.data.target.epoch =

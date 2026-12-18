@@ -73,12 +73,12 @@ theorem TargetFlagsVoted.of_upgradeFrame {fork post : Fork} {pre : BeaconState p
 
 /-- One translated pending attestation sets a target flag only for one of its attesters. -/
 private theorem translateAttestation_target {fork : Fork} {state after : BeaconState preset fork}
-    -- From Altair, a pending attestation.
+    -- The fork is Altair or later, and `pending` is a pending attestation.
     {altair : .altair ≤ fork} {pending : PendingAttestation preset}
     -- Translating it takes `state` to `after`.
     (computed : translateAttestation state altair pending = .ok after)
-    -- A position with the target flag in the previous epoch flags of `after`.
     (position : Nat)
+    -- The position `position` has the target flag in the previous epoch flags of `after`.
     (flagged : TargetFlagAt (after.previousEpochParticipation altair) position) :
     -- Either the position had the flag in `state`.
     TargetFlagAt (state.previousEpochParticipation altair) position ∨

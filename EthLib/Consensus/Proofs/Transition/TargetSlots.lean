@@ -334,23 +334,21 @@ theorem TargetFlagsVoted.of_processSlot {votes : Set (ValidatorIndex × Attestat
     rw [getBlockRoot_processSlot computed (slot_lt_epoch_add_historical positive window near)]
     exact rootOk
 
-/-- One slot keeps each target flag backed by a vote of the set for the link of its epoch.
-
-An epoch must have at least one slot, and the buffer of roots must cover two epochs.
-
-The two justified checkpoints must be equal in the first two epochs. -/
+/-- One slot keeps each target flag backed by a vote of the set for the link of its epoch. -/
 theorem TargetFlagsVoted.of_advanceSlot {votes : Set (ValidatorIndex × AttestationData)}
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The buffer must cover two epochs, as both presets do.
+    -- The buffer of roots must cover two epochs, as both presets do.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    -- Justification makes the current justified checkpoint the previous one.
-    --
-    -- It does not run in the first two epochs.
-    --
-    -- So the proof needs the two justified checkpoints equal in those epochs, which the slots keep.
-    (early : JustifiedEarly state) (holds : TargetFlagsVoted votes state)
+    -- The two justified checkpoints are equal in the first two epochs, where justification is idle.
+    (early : JustifiedEarly state)
+    -- Each target flag of `state` is backed by a vote of the set for the link of its epoch.
+    (holds : TargetFlagsVoted votes state)
+    -- The slot step succeeds with the state `after`.
     (computed : advanceSlot config checks state = .ok after) :
+    -- Each target flag of `after` is backed by a vote of the set for the link of its epoch.
     TargetFlagsVoted votes after := by
+  -- Justification makes the current justified checkpoint the previous, so both must agree early.
   have roots : ∀ {epoch : Epoch} {root : Root}, getBlockRoot state epoch = .ok root →
       (epoch = getCurrentEpoch state ∨ epoch = getPreviousEpoch state) →
       getBlockRoot after epoch = .ok root :=

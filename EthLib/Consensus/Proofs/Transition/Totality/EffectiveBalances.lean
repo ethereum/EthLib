@@ -241,8 +241,8 @@ theorem processEffectiveBalanceUpdates_owned
 theorem processEffectiveBalanceUpdates_effectiveBalance_eq
     -- The update of the effective balances takes `state` to `after`.
     (computed : processEffectiveBalanceUpdates state = .ok after)
-    -- A position that holds `validator` in the registry of `state`.
     {index : Nat}
+    -- The position `index` holds `validator` in the registry of `state`.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
     -- The position holds `balance` in the balances of `state`.
     {balance : Gwei} (owned : state.balances.data[index]? = some balance) :
@@ -315,8 +315,8 @@ theorem processEffectiveBalanceUpdates_effectiveBalance_eq
 theorem processEffectiveBalanceUpdates_effectiveBalance
     -- The update of the effective balances takes `state` to `after`.
     (computed : processEffectiveBalanceUpdates state = .ok after)
-    -- A position that holds `validator` in the registry of `state`.
     {index : Nat}
+    -- The position `index` holds `validator` in the registry of `state`.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
     -- The position holds `balance` in the balances of `state`.
     {balance : Gwei} (owned : state.balances.data[index]? = some balance) :

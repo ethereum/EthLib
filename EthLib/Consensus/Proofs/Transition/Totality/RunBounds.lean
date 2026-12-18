@@ -150,27 +150,31 @@ theorem RunBounded.withSlot {config : Config} {start : RunStart} {budget elapsed
     holds.consolidations, holds.roots, holds.summaries, holds.depositChurn, holds.exitChurn,
     holds.slashed⟩
 
-/-- One epoch keeps the bounds of a run, one epoch further on.
-
-The conditions of the bound on the supply must hold on the state before it. -/
+/-- One epoch keeps the bounds of a run, one epoch further on. -/
 theorem RunBounded.of_processEpoch {config : Config} {checks : SignatureChecks}
     {start : RunStart} {budget elapsed : Nat}
+    -- The state before the epoch must keep the bounds of the run after `elapsed` epochs.
     (holds : RunBounded config start budget elapsed state)
-    -- The state before it must keep the invariant of the state transition.
-    --
+    -- The state before the epoch must keep the invariant of the state transition.
+    (invariant : Invariant state)
     -- The largest effective balances of the preset must be whole numbers of increments.
-    (invariant : Invariant state) (aligned : MaxEffectiveBalancesAligned preset)
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The registry must be within its limit.
     (within : state.RegistryWithinLimit)
+    -- The effective balance increment must be positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The increment times the base reward factor must be below `2^64`.
     (perIncrement :
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The sum of the effective balances must be below `2^64`.
     (summed : effectiveBalanceSum state < 2 ^ 64)
     -- The budget must cover one increment and the sum of the effective balances.
     (budgeted : max preset.EFFECTIVE_BALANCE_INCREMENT.toNat (effectiveBalanceSum state) ≤ budget)
-    (sized : ParticipationMatches state) (resolved : PendingResolved state)
-    -- The signers of the previous epoch must hold at most the total active balance.
-    --
-    -- No theorem derives that condition, which a run takes as an assumption.
+    -- From Altair, the lists of participation flags must have one entry for each validator.
+    (sized : ParticipationMatches state)
+    -- Before Altair, the committee and the signers of each recent pending attestation must succeed.
+    (resolved : PendingResolved state)
+    -- As no theorem derives it, runs assume previous signers hold at most the total active balance.
     (signers : SignersWithinActive state)
     -- The current epoch plus one plus the seed lookahead must be at most the exit ceiling.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
@@ -186,7 +190,9 @@ theorem RunBounded.of_processEpoch {config : Config} {checks : SignatureChecks}
     -- The bound on the carried exit churn plus three exit churns must be below `2^64`.
     (churnRoom : max start.exitChurn (exitChurnBound preset config budget) +
       3 * exitChurnBound preset config budget < 2 ^ 64)
+    -- The epoch step succeeds with a state `after`.
     (computed : processEpoch config checks state = .ok after) :
+    -- The state `after` keeps the bounds of the run after one more epoch.
     RunBounded config start budget (elapsed + 1) after := by
   have loadLe := processEpoch_registryLoad_le computed
   have effectiveLe := processEpoch_effectiveBalanceSum_le invariant aligned computed

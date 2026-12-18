@@ -329,11 +329,15 @@ theorem processEpoch_exists_ok_of_run
     {state : BeaconState preset fork}
     -- The conditions of the run hold for that many epochs, up to the last epoch.
     (conditions : RunConditions preset config start budget epochs lastEpoch)
-    -- The state is within the bounds of its epoch count, and keeps the invariant.
-    (holds : RunBounded config start budget elapsed state) (invariant : Invariant state)
-    -- It keeps the shape, and its pending attestations are as inclusion stored them.
-    (shaped : Shaped state) (wellFormed : PendingWellFormed state)
-    -- The committee and the signers of each pending attestation succeed.
+    -- The state is within the bounds of its epoch count.
+    (holds : RunBounded config start budget elapsed state)
+    -- The state keeps the invariant of the state transition.
+    (invariant : Invariant state)
+    -- The state keeps the shape that the epoch steps assume.
+    (shaped : Shaped state)
+    -- Before Altair, each recent pending attestation is as inclusion in a block stored it.
+    (wellFormed : PendingWellFormed state)
+    -- Before Altair, the committee and the signers of each recent pending attestation succeed.
     (resolved : PendingResolved state)
     -- The state is fewer epochs past the start than the run counts.
     (counted : elapsed < epochs)
@@ -344,8 +348,10 @@ theorem processEpoch_exists_ok_of_run
     -- The current epoch plus one plus the longest seed lookahead is at most the exit ceiling.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
       start.ceilingAt preset budget elapsed)
-    -- The run assumes that the signers hold at most the active balance and that the draws end.
-    (signers : SignersWithinActive state) (draws : EpochDrawsEnd config checks state)
+    -- The run assumes that the signers of the previous epoch hold at most the active balance.
+    (signers : SignersWithinActive state)
+    -- The run assumes the epoch draws end at the states they read, with valid keys from Altair.
+    (draws : EpochDrawsEnd config checks state)
     -- Before Altair, the epoch is within the epoch limit.
     (limit : fork < .altair → (getCurrentEpoch state).toNat ≤ preset.epochLimitBeforeAltair) :
     -- The epoch transition succeeds.
@@ -496,10 +502,14 @@ theorem RunBounded.of_processEpoch_of_run
     {budget epochs lastEpoch elapsed : Nat} {state after : BeaconState preset fork}
     -- The conditions of the run hold for that many epochs, up to the last epoch.
     (conditions : RunConditions preset config start budget epochs lastEpoch)
-    -- The state is within the bounds of its epoch count, and keeps the invariant.
-    (holds : RunBounded config start budget elapsed state) (invariant : Invariant state)
-    -- It keeps the shape, and the signers of each pending attestation succeed.
-    (shaped : Shaped state) (resolved : PendingResolved state)
+    -- The state is within the bounds of its epoch count.
+    (holds : RunBounded config start budget elapsed state)
+    -- The state keeps the invariant of the state transition.
+    (invariant : Invariant state)
+    -- The state keeps the shape that the epoch steps assume.
+    (shaped : Shaped state)
+    -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved state)
     -- The state is fewer epochs past the start than the run counts.
     (counted : elapsed < epochs)
     -- The current epoch plus one plus the longest seed lookahead is at most the exit ceiling.
@@ -526,16 +536,18 @@ theorem RunBounded.of_processEpoch_of_run
 theorem getAttestationParticipationFlagIndices_exists_ok_of_voted
     -- A set of votes and a state.
     {votes : Set (ValidatorIndex × AttestationData)} {state : BeaconState preset fork}
-    -- Before Altair; an epoch has two slots and the buffer of block roots reaches the epoch before.
-    (before : fork < .altair) (roots : preset.RootsReachPreviousEpoch)
-    -- Each attestation targets the previous epoch, has its slot in it and the justified source.
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- An epoch has two slots at least, and the buffer of block roots reaches the epoch before.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- Before Altair, pending attestations match their epoch and source; `votes` has their votes.
     (voted : PendingVoted votes state)
     -- The state is past its first epoch.
     (started : 0 < (getCurrentEpoch state).toNat)
     -- Its slot plus the length of the buffer of block roots fits in 64 bits.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
-    -- A pending attestation of the previous epoch.
     {attestation : PendingAttestation preset}
+    -- The attestation is a pending attestation of the previous epoch.
     (member : attestation ∈ (state.previousEpochAttestations before).data)
     -- The parent slot can be any slot.
     (parentSlot : Slot) :
@@ -593,15 +605,19 @@ theorem UpgradeReady.of_run
     (conditions : RunConditions preset config start budget epochs lastEpoch)
     -- The state is within the bounds of its epoch count.
     (holds : RunBounded config start budget elapsed forked.state)
-    -- The state keeps the shape and, before Altair, the pending attestations resolve.
-    (shaped : Shaped forked.state) (resolved : PendingResolved forked.state)
+    -- The state keeps the shape that the epoch steps assume.
+    (shaped : Shaped forked.state)
+    -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved forked.state)
     -- At most that number of epochs have passed.
     (counted : elapsed ≤ epochs)
     -- Its epoch is at most the last one.
     (ended : (getCurrentEpoch forked.state).toNat ≤ lastEpoch)
-    -- The draws of the upgrade end, and the upgrade is due, so the fork has a next fork.
-    (draws : UpgradeDrawsEnd forked) (due : upgradeDue config forked = true)
-    -- Before Altair, each pending attestation has the target, slot and source its block checked.
+    -- The draws of the upgrade from the fork of the state end; from Phase0, every key is valid.
+    (draws : UpgradeDrawsEnd forked)
+    -- The upgrade is due, so the fork has a next fork.
+    (due : upgradeDue config forked = true)
+    -- Before Altair, pending attestations match their epoch and source; `votes` has their votes.
     {votes : Set (ValidatorIndex × AttestationData)} (voted : PendingVoted votes forked.state)
     -- Before Altair, the slot of the state must not be zero.
     (started : forked.fork < .altair → forked.state.slot ≠ 0) :

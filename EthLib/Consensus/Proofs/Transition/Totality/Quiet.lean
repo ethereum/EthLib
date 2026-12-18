@@ -168,14 +168,15 @@ theorem QuietCurrent.quiet_of_advanceSlot_of_lt (quiet : QuietCurrent state)
   · exact absurd kept.1 (Nat.ne_of_gt crossed)
   · exact (QuietCurrent.quiet_of_processEpoch (quiet.of_same same) epochedOk).of_same same'
 
-/-- From Altair on both sides, a step that keeps or zeroes each flag keeps the absence of signers.
--/
+/-- From Altair, a step that keeps or zeroes each flag keeps the absence of signers. -/
 private theorem quiet_of_flags
     -- A state `pre`, and a state `post` at some fork.
     {fork' : Fork} {pre : BeaconState preset fork}
     {post : BeaconState preset fork'}
-    -- Both forks are Altair or later.
-    (altair : .altair ≤ fork) (altair' : .altair ≤ fork')
+    -- The fork of `pre` is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The fork of `post` is Altair or later.
+    (altair' : .altair ≤ fork')
     -- Each flag of the previous epoch in `post` is that of `pre`, or zero.
     (previous : ∀ (i : Nat) flags,
       (post.previousEpochParticipation altair').data[i]? = some flags →
