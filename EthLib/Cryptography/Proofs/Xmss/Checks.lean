@@ -36,7 +36,7 @@ If a call of the set accepts, each key of each statement signed the message of i
 
 To exclude forgeries, `signed` must record the messages each key actually signed.
 
-The existence of a signature that verifies would also allow a forgery.
+A relation that only asks for some signature that verifies also holds for a forged one.
 
 A set of calls without keys makes it hold for any check, so a use names calls with keys. -/
 def XMSSChecks.AggregateSoundOn (checks : XMSSChecks)

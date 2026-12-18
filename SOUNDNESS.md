@@ -14380,8 +14380,8 @@ The Python bindings use `py-lean-pq` 0.25.0, protocol 12, and raise when it cann
 With signature checks disabled, the caller assumes the signatures and proofs are valid.
 
 Both schemes run verification over leanVM's own Keccak-f[1600].
-The Keccak proofs import [leanVM's proved compiler substitutions for Keccak](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/Proofs/fast/Fast/Keccak.lean).
-For example, `keccakF_eq_keccakFScalar` justifies compiling the permutation with one scalar per lane, and `keccak256With_eq_keccak256WithArray` justifies reading the blocks from arrays.
+The Keccak proofs reuse lemmas of [leanVM's `fast` package](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/Proofs/fast/Fast/Keccak.lean), such as `round_eq_roundLanes`.
+The verifiers that EthLib compiles run leanVM's reference Keccak, without the compiler substitutions of that package, which only proofs import.
 `State.ofLeanVM_keccakF1600` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanVM.lean`) proves that permutation equal to EthLib's `keccakF`, lane by lane.
 So `Xmss.verify_eq_verify_keccakF` and `Sphincs.verify_eq_verify_keccakF` (`EthLib/Cryptography/Proofs/HashSignatures/Keccak.lean`) prove each verification as deployed equal to the same verification over `keccakF`, read and written back on leanVM's lanes.
 `toList_keccak256_eq_digestBytes` also proves that leanVM's Keccak-256 returns the bytes of EthLib's `keccak256` on every input.

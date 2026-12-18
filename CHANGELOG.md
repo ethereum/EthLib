@@ -5992,7 +5992,12 @@ Not yet released.
   A signature takes 2,264 bytes and starts with a big-endian leaf index.
   The signed message is the signing root followed by eight zero bytes.
   Lean uses `Spec.Schemes.LeanXmss` and renames `XMSSSignature.littleEndianBytes_leafIndex_toLeanVM` to `XMSSSignature.bigEndianBytes_leafIndex_toLeanVM`.
-  `XMSSPubkey.littleEndianBytes_parameter_toLeanVM` and `getElem?_parameter_toLeanVM` now read the first 20 bytes, and the `root` forms the last 20.
+  `XMSSPubkey.littleEndianBytes_parameter_toLeanVM` and `getElem?_parameter_toLeanVM` now read bytes 0 to 19, and the `root` forms bytes 20 to 39.
+  `XMSSSignature.getElem?_leafIndex_toLeanVM` keeps its name but reads the index big-endian: byte `i` is byte `3 - i` of the index.
+  The randomizer, chain value and path theorems take `Fin 20` and `Fin 80`, with offsets 4, 24 and 1624.
+  `pqVrfRoot_append` loses its 4-byte tail, `XMSS_DEPOSIT_PREFIX` has 8 bytes, and `shake256To40` is new.
+  The Lake packages `statement` and `lean-xmss-security` are replaced by leanVM's `spec` and `common`, and the shared library target is `Spec:shared`.
+  `Xmss.verify` calls leanVM's `LeanXmss.verify`.
   `Bytes36` and `shake256To36` are removed.
   Install the Python `pq` extra again for py-lean-pq 0.25.0 and leanVM protocol 12.
   [Aggregate verification](README.md#pq-signature-checks-in-python) still leaves the choice of leaf to the signer.

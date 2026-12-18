@@ -628,7 +628,7 @@ The `formal` package of lean-sphincs is required as well: its `Scheme/Spec.lean`
 Only the properties and the models may import these packages, or Batteries, with two exceptions.
 The export `EthLib/Execution/Exports/LeanSphincs.lean` imports lean-sphincs, so that the bindings run the leanSPHINCS verification of EIP-8141.
 The specification `EthLib/Cryptography/Xmss/Verify.lean` imports leanVM's leanXMSS verifier, so the bindings and Lean callers use the same verification.
-Only the proofs use leanVM's `common` package and the `fast` package it brings, for codec laws and proofs about Keccak.
+Only the proofs use leanVM's `common` package and the `fast` and `security` packages it brings, for codec laws and proofs about Keccak.
 The two direct leanVM dependencies must come from the same commit.
 Lake still downloads these packages for a project that requires EthLib, because a requirement holds for the whole package.
 Mathlib also runs a hook on `lake update`: it builds Mathlib's `cache` tool and downloads Mathlib's build files.

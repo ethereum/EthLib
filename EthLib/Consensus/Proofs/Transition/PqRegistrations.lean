@@ -944,7 +944,7 @@ theorem pqKey_append {m : Nat} (key : Bytes40) (rest : Vector UInt8 m) :
   simp only [pqKey, Vector.getElem_ofFn]
   exact (Vector.getElem_append_left' inside rest).symm
 
-/-- The VRF root occupies the entire second half of the registration. -/
+/-- The VRF root of a 40-byte key slot followed by a root is that root. -/
 theorem pqVrfRoot_append (keySlot : Bytes40) (root : Cryptography.Vrf.VRFRoot) :
     pqVrfRoot (keySlot ++ root) = root := by
   ext i inside
