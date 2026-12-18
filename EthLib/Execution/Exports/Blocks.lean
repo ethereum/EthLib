@@ -290,11 +290,15 @@ instance : ExportError BlockAccessList.Error where
   code := BlockAccessList.Error.code
   message := reprStr
 
-/-- Check a block access list in RLP form alone, in a block with a gas limit. -/
+/-- Check a block access list in RLP form at the given fork, from Glamsterdam on. -/
 @[export eth_block_access_list_check]
-def blockAccessListCheckExport (bal : ByteArray) (gasLimit : UInt64) : Result UInt8 := do
-  let bal : BlockAccessList ← toResult "block access list rejected" (Codec.decode bal)
-  toResult "block access list invalid" ((BlockAccessList.check bal gasLimit.toNat).map fun () => 1)
+def blockAccessListCheckExport (fork bal : ByteArray) (gasLimit : UInt64) : Result UInt8 := do
+  let fork ← executionForkOfName fork
+  if .glamsterdam ≤ fork then
+    let bal : BlockAccessList ← toResult "block access list rejected" (Codec.decode bal)
+    toResult "block access list invalid"
+      ((BlockAccessList.check fork bal gasLimit.toNat).map fun () => 1)
+  else rejectArgument none "the fork is before Glamsterdam"
 
 /-- One transaction of a block: its type, its outcome, the gas it used and its logs.
 

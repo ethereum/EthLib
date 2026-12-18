@@ -409,7 +409,8 @@ theorem Valid.accessList_hash {v : ChainView} {checkSeal : Bool} (hv : v.Valid c
 theorem Valid.check_accessList {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
     {i : Nat} (hi : i + 1 < v.canonical.length) (hf : .glamsterdam ≤ v.canonical[i + 1].fork)
     {bal : BlockAccessList} (hb : v.canonical[i + 1].accessList = some bal) :
-    BlockAccessList.check bal v.canonical[i + 1].block.header.gasLimit = .ok () := by
+    BlockAccessList.check v.canonical[i + 1].fork bal
+      v.canonical[i + 1].block.header.gasLimit = .ok () := by
   obtain ⟨-, result, hbody, -, -, hkept⟩ := hv.follows i hi
   obtain ⟨hashes, -, hout, -⟩ := runBody_eq_ok.mp hbody
   obtain ⟨run, hOutput⟩ := applyBody_steps hout
@@ -481,8 +482,9 @@ theorem Valid.dispatchMethod_blockAccessList_answers {v : ChainView} {checkSeal 
       blockAccessListOfJson (blockAccessListJson bal) = .ok bal ∧
       -- The bytes `raw` decode to `bal`.
       Codec.decode raw = .ok bal ∧
-      -- The list `bal` passes the order, uniqueness and size checks under the block gas limit.
-      BlockAccessList.check bal v.canonical[i + 1].block.header.gasLimit = .ok () ∧
+      -- The list `bal` passes the order, uniqueness and size checks of its fork and gas limit.
+      BlockAccessList.check v.canonical[i + 1].fork bal
+        v.canonical[i + 1].block.header.gasLimit = .ok () ∧
       -- The hash of `raw` is the access-list hash in the header of the block.
       keccak256 raw = v.canonical[i + 1].block.header.blockAccessListHash hf := by
   obtain ⟨raw, hjson, hraw, hdecode, hhash⟩ := hv.blockAccessList_answers hne hi hp hf hb

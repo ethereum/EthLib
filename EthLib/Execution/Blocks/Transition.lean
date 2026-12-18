@@ -176,7 +176,7 @@ structure BodyOverrides where
   precompiles : Address → Option Address := some
   /-- The rules of a transaction that the simulation lifts. -/
   lifted : LiftedRules := {}
-  /-- Whether the block access list must fit the gas limit, as EIP-7928 asks. -/
+  /-- Whether the block access list must fit the item limit of the fork. -/
   enforceItemCap : Bool := true
 
 /-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
@@ -385,7 +385,7 @@ structure BlockOutput (fork : Fork) extends BodyOutput fork where
 
 /-- The hash of the block access list of a body at `fork`, or none before Glamsterdam.
 
-With `enforceItemCap`, the list must fit the gas limit `gasLimit` of the block, as EIP-7928 asks.
+With `enforceItemCap`, the list must fit the item limit of the fork for `gasLimit`.
 
 Without it, as in a simulation without validation, the list is not checked.
 
@@ -396,8 +396,8 @@ def accessListHashOf (fork : Fork) (body : BodyState) (gasLimit : Nat)
   if fork ≥ .glamsterdam then
     -- The block access list, from the reads and writes of the body.
     let bal := body.accessListBuilder.build
-    -- The list must fit the gas limit of the block, unless the simulation lifts the cap.
-    if enforceItemCap then (BlockAccessList.check bal gasLimit).mapError .blockAccessList
+    -- A simulation can lift the item limit.
+    if enforceItemCap then (BlockAccessList.check fork bal gasLimit).mapError .blockAccessList
     -- The hash of the list.
     --
     -- The body gives the hash, which the header check reads.
@@ -451,7 +451,7 @@ def applyBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf E
   let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
   let state ← liftExcept (runAsTransaction body.blockState fun tx =>
     payRewards fork tx block.header.coinbase block.header.number ommers)
-  -- From Glamsterdam: the block access list, its gas limit check, then its hash.
+  -- From Glamsterdam, check the size of the block access list and compute its hash.
   let accessListHash ←
     liftExcept (accessListHashOf fork body block.header.gasLimit overrides.enforceItemCap)
   return { output with body := { body with blockState := state }, requests, accessListHash }

@@ -5985,6 +5985,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Hegotá, the block access list can hold 12000 more items under [EIP-8483](https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit) ([#6742](https://github.com/ethereum/EthLib/pull/6742), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  In Lean, `BlockAccessList.check` takes the fork first, and `accessListHashOf_eq_ok`, `Valid.check_accessList` and `Valid.dispatchMethod_blockAccessList_answers` give the check at the fork of the block.
+  `check_eq_ok_iff` and `check_build_eq_ok_iff`, which replaces the block access list's `acceptsToken_build`, state the limit as `itemLimit fork gasLimit`.
+  The C export `eth_block_access_list_check` takes the fork first and rejects forks before Glamsterdam.
+  In Python, `blocks.check_block_access_list` takes the fork first, as the other functions of the module do.
 - On the PQ branch, EIP-8141 frame transactions start at 9,000 gas for both intrinsic gas and the calldata floor ([#6740](https://github.com/ethereum/EthLib/pull/6740), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Callers that estimate fees or check the gas cap must replace the old 12,000 gas base.
   The base price of an ordinary transaction stays the same.

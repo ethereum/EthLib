@@ -47,6 +47,7 @@ eth_block_access_list_hash(
 
 extern lean_object*
 eth_block_access_list_check(
+  lean_object* fork,
   lean_object* block_access_list,
   uint64_t gas_limit
 );
@@ -263,17 +264,20 @@ py_block_access_list_check(
   PyObject* self,
   PyObject* args
 ) {
-  PyObject *bal_obj, *gas_obj;
-  if (!PyArg_ParseTuple(args, "OO", &bal_obj, &gas_obj)) return NULL;
+  PyObject *fork_obj, *bal_obj, *gas_obj;
+  if (!PyArg_ParseTuple(args, "OOO", &fork_obj, &bal_obj, &gas_obj)) return NULL;
   if (!PyBytes_Check(bal_obj)) {
     PyErr_SetString(PyExc_TypeError, "block_access_list must be bytes");
     return NULL;
   }
   uint64_t gas_limit;
   if (parse_uint64(gas_obj, "gas_limit", &gas_limit)) return NULL;
+  /* The fork is read last, so no check can fail after a Lean array is allocated. */
+  lean_object* fork = parse_fork(fork_obj);
+  if (!fork) return NULL;
   lean_object* bal =
     mk_bytearray((const uint8_t*) PyBytes_AS_STRING(bal_obj), PyBytes_GET_SIZE(bal_obj));
-  return except_into_pybool(eth_block_access_list_check(bal, gas_limit), BLOCK_ERROR);
+  return except_into_pybool(eth_block_access_list_check(fork, bal, gas_limit), BLOCK_ERROR);
 }
 
 PyObject*

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Address
 public import EthLib.Base.Except
+public import EthLib.Base.Fork
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Serialization.Rlp.Codec
@@ -240,12 +241,24 @@ def ascending : List Nat → Bool
 /-- An address as a number, so that numbers order addresses as their bytes do. -/
 def addressKey (address : Address) : Nat := ByteOrder.ofBE address.toList
 
-/-- The gas that each item of the list stands for.
+/-- The gas per item in the [EIP-7928 size limit][size].
 
 The items are the accounts, and the distinct storage keys of each account.
 
-A block may have at most its gas limit divided by this cost as items. -/
+[size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint -/
 def ITEM_COST : Nat := 2000
+
+/-- The extra items per block that [EIP-8483][size] allows for system calls and withdrawals.
+
+They use no block gas.
+
+[size]: https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit -/
+def BAL_SYSTEM_ITEMS : Nat := 12000
+
+/-- The maximum number of items in a block access list at `fork`, from Glamsterdam. -/
+def itemLimit (fork : Fork) (gasLimit : Nat) : Nat :=
+  -- From Hegotá, EIP-8483 adds a fixed allowance after EIP-7928 rounds the quotient down.
+  gasLimit / ITEM_COST + if .hegota ≤ fork then BAL_SYSTEM_ITEMS else 0
 
 /-- Why a block access list breaks a rule of its form. -/
 inductive Error where
@@ -267,7 +280,7 @@ inductive Error where
   | nonceChangesNotAscending (address : Address)
   /-- The code changes of an account are not in strictly ascending order of position. -/
   | codeChangesNotAscending (address : Address)
-  /-- The list has more items than the gas limit allows. -/
+  /-- The list has more items than the fork allows for this gas limit. -/
   | tooManyItems (items limit : Nat)
   deriving DecidableEq, Repr
 
@@ -337,20 +350,16 @@ def itemCount (bal : BlockAccessList) : Nat :=
   -- The items are the addresses plus the storage keys.
   (bal.map fun a => 1 + a.storageChanges.length + a.storageReads.length).sum
 
-/-- Check a block access list alone, in a block with the gas limit `gasLimit`.
+/-- Check a block access list alone at `fork`, in a block with the gas limit `gasLimit`.
 
-The order and uniqueness rules are in [EIP-7928][order].
+The order and uniqueness rules are in [EIP-7928][order], and the size must fit the item limit.
 
-The [size rule][size] allows at most `gasLimit / 2000` items.
-
-[order]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#ordering-uniqueness-and-determinism
-[size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint -/
-def check (bal : BlockAccessList) (gasLimit : Nat) : Except Error Unit := do
+[order]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#ordering-uniqueness-and-determinism -/
+def check (fork : Fork) (bal : BlockAccessList) (gasLimit : Nat) : Except Error Unit := do
   -- The order and the uniqueness of each account, then of the accounts.
   bal.forM checkAccount
   checkAddresses bal
-  -- EIP-7928: there are at most `floor(H_l / ITEM_COST)` items.
-  let limit := gasLimit / ITEM_COST
+  let limit := itemLimit fork gasLimit
   ensure (itemCount bal ≤ limit) (.tooManyItems (itemCount bal) limit)
 
 end BlockAccessList

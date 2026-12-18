@@ -139,17 +139,28 @@ theorem checkAddresses_eq_ok_iff (bal : BlockAccessList) :
       · rename_i hlt
         simp [hlt]
 
-/-- The checks of a list pass exactly when each of its three parts passes. -/
-theorem check_eq_ok_iff (bal : BlockAccessList) (gasLimit : Nat) :
-    check bal gasLimit = .ok () ↔ (∀ a ∈ bal, checkAccount a = .ok ()) ∧
+/-- Before Hegotá, each full 2000 gas allows one item. -/
+theorem itemLimit_of_lt_hegota {fork : Fork} (h : fork < .hegota) (gasLimit : Nat) :
+    itemLimit fork gasLimit = gasLimit / 2000 := by
+  have hpre : ¬.hegota ≤ fork := Nat.not_le_of_lt h
+  simp [itemLimit, hpre, ITEM_COST]
+
+/-- From Hegotá, each block may have 12000 more items. -/
+theorem itemLimit_of_hegota_le {fork : Fork} (h : .hegota ≤ fork) (gasLimit : Nat) :
+    itemLimit fork gasLimit = gasLimit / 2000 + 12000 := by
+  simp [itemLimit, h, ITEM_COST, BAL_SYSTEM_ITEMS]
+
+/-- A list passes exactly when its accounts and their order pass and it fits the item limit. -/
+theorem check_eq_ok_iff (fork : Fork) (bal : BlockAccessList) (gasLimit : Nat) :
+    check fork bal gasLimit = .ok () ↔ (∀ a ∈ bal, checkAccount a = .ok ()) ∧
       ascending (bal.map (addressKey ·.address)) = true ∧
-      itemCount bal ≤ gasLimit / ITEM_COST := by
+      itemCount bal ≤ itemLimit fork gasLimit := by
   simp only [check, bind_unit_ok_iff, forM_ok_iff, checkAddresses_eq_ok_iff, ensure_ok_iff]
 
 /-- A list that passes the checks names each account once. -/
-theorem nodup_addresses_of_check {bal : BlockAccessList} {gasLimit : Nat}
-    (h : check bal gasLimit = .ok ()) : (bal.map (·.address)).Nodup := by
-  have hKeys := nodup_of_ascending ((check_eq_ok_iff bal gasLimit).mp h).2.1
+theorem nodup_addresses_of_check {fork : Fork} {bal : BlockAccessList} {gasLimit : Nat}
+    (h : check fork bal gasLimit = .ok ()) : (bal.map (·.address)).Nodup := by
+  have hKeys := nodup_of_ascending ((check_eq_ok_iff fork bal gasLimit).mp h).2.1
   rw [show bal.map (addressKey ·.address) = (bal.map (·.address)).map addressKey by
     simp [Function.comp_def]] at hKeys
   exact List.Pairwise.of_map addressKey (fun _ _ hne heq => hne (congrArg addressKey heq)) hKeys

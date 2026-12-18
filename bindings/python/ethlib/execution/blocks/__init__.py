@@ -44,9 +44,9 @@ def block_access_list_hash(block_access_list: bytes) -> bytes:
     return _native.block_access_list_hash(block_access_list)
 
 
-def check_block_access_list(block_access_list: bytes, gas_limit: int) -> None:
-    """Check the order and the size of a block access list, and raise BlockError if it fails."""
-    _native.block_access_list_check(block_access_list, gas_limit)
+def check_block_access_list(fork: str, block_access_list: bytes, gas_limit: int) -> None:
+    """Check the order, uniqueness and item limit of the list at the fork, or raise BlockError."""
+    _native.block_access_list_check(fork, block_access_list, gas_limit)
 
 
 def receipt_reencode(fork: str, receipt: bytes) -> bytes:

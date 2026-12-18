@@ -1,4 +1,4 @@
-"""Block access lists against the EIP-7928 tests of execution-specs."""
+"""Block access lists against the EIP-7928 tests of execution-specs and the EIP-8483 limit."""
 
 from pathlib import Path
 
@@ -284,13 +284,16 @@ def test_valid_list(case: dict[str, JsonValue]) -> None:
     bal = bytes.fromhex(as_str(case, "bal"))
     # The hash is the one that the header of the block holds.
     assert blocks.block_access_list_hash(bal).hex() == as_str(case, "hash")
-    blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
+    blocks.check_block_access_list("glamsterdam", bal, as_int(case, "gasLimit"))
 
 
 @pytest.mark.parametrize("case", [c for c in INVALID if _function(c) in FORM], ids=_id)
-def test_form_rejected(case: dict[str, JsonValue]) -> None:
+@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+def test_form_rejected(case: dict[str, JsonValue], fork: str) -> None:
     with raises(blocks.BlockError, _message(case)) as error:
-        blocks.check_block_access_list(bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit"))
+        blocks.check_block_access_list(
+            fork, bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit")
+        )
     assert error.value.code in FORM_CODES
 
 
@@ -310,7 +313,9 @@ def _items(bal: bytes) -> int:
 @pytest.mark.parametrize("case", [c for c in INVALID if c["error"] == GAS_LIMIT_EXCEEDED], ids=_id)
 def test_too_many_items(case: dict[str, JsonValue]) -> None:
     with raises(blocks.BlockError, _message(case)) as error:
-        blocks.check_block_access_list(bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit"))
+        blocks.check_block_access_list(
+            "glamsterdam", bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit")
+        )
     assert error.value.code == TOO_MANY_ITEMS
 
 
@@ -403,35 +408,70 @@ def test_needs_execution(case: dict[str, JsonValue]) -> None:
     bal = bytes.fromhex(as_str(case, "bal"))
     if _form_also(case):
         with raises(blocks.BlockError, _message(case)) as error:
-            blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
+            blocks.check_block_access_list("glamsterdam", bal, as_int(case, "gasLimit"))
         assert error.value.code in FORM_CODES
     elif PAST_CAP in as_str(case, "test"):
         cap = as_int(case, "gasLimit") // ITEM_COST
         message = _INVALID + f"tooManyItems {_items(bal)} {cap}"
         assert _items(bal) == cap + 1
         with raises(blocks.BlockError, message) as error:
-            blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
+            blocks.check_block_access_list("glamsterdam", bal, as_int(case, "gasLimit"))
         assert error.value.code == TOO_MANY_ITEMS
     else:
         # A list padded to the cap holds exactly as many items as its block allows.
         if TO_CAP in as_str(case, "test"):
             assert _items(bal) == as_int(case, "gasLimit") // ITEM_COST
-        blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
+        blocks.check_block_access_list("glamsterdam", bal, as_int(case, "gasLimit"))
 
 
 def test_empty_list() -> None:
     assert blocks.block_access_list_hash(b"\xc0").hex() == EMPTY_HASH
-    blocks.check_block_access_list(b"\xc0", 0)
+    blocks.check_block_access_list("glamsterdam", b"\xc0", 0)
 
 
 def test_size_boundary() -> None:
     # One account with no change is one item, so a gas limit of 2000 allows it and 1999 does not.
     account = bytes([0xDA, 0x94]) + bytes(20) + bytes([0xC0] * 5)
     bal = bytes([0xDB]) + account
-    blocks.check_block_access_list(bal, 2000)
+    blocks.check_block_access_list("glamsterdam", bal, 2000)
     with raises(
         blocks.BlockError,
         "block access list invalid: EthLib.Execution.Blocks.BlockAccessList.Error.tooManyItems 1 0",
     ) as error:
-        blocks.check_block_access_list(bal, 1999)
+        blocks.check_block_access_list("glamsterdam", bal, 1999)
     assert error.value.code == TOO_MANY_ITEMS
+
+
+# EIP-8483, Block access list size limit, adds 12000 items after the division by 2000.
+# https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit
+@pytest.mark.parametrize(
+    ("fork", "limit"),
+    [("glamsterdam", 15_000), ("hegota", 27_000), ("provisional", 27_000)],
+)
+def test_system_item_allowance(fork: str, limit: int) -> None:
+    # One account and limit - 1 distinct reads fill the list.
+    # Starting at 256 keeps every key a minimal two-byte integer.
+    reads = [i.to_bytes(2, "big") for i in range(256, 256 + limit)]
+    full = rlp.encode([[bytes(20), [], reads[:-1], [], [], []]])
+    extra = rlp.encode([[bytes(20), [], reads, [], [], []]])
+    blocks.check_block_access_list(fork, full, 30_000_000)
+    with raises(blocks.BlockError, _INVALID + f"tooManyItems {limit + 1} {limit}") as error:
+        blocks.check_block_access_list(fork, extra, 30_000_000)
+    assert error.value.code == TOO_MANY_ITEMS
+    with raises(blocks.BlockError, _INVALID + f"tooManyItems {limit} {limit - 1}") as error:
+        blocks.check_block_access_list(fork, full, 29_999_999)
+    assert error.value.code == TOO_MANY_ITEMS
+
+
+@pytest.mark.parametrize(
+    ("fork", "message"),
+    [
+        ("bpo5", "the fork is before Glamsterdam"),
+        ("pq", "fork pq not yet specified"),
+        ("unknown", "no fork named unknown"),
+    ],
+)
+def test_unsupported_fork(fork: str, message: str) -> None:
+    with raises(blocks.BlockError, message) as error:
+        blocks.check_block_access_list(fork, b"\xc0", 0)
+    assert error.value.code == 0
