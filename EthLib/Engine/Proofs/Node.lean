@@ -180,7 +180,7 @@ theorem newPayloadStep_of_invalid_parent {checked : CheckedBlock version} {hash 
     node.newPayloadStep version params =
       (.ok (⟨.invalid, latestValidHash node.payloadTree checked.block.header.parentHash⟩, none),
         -- The node keeps the payload as invalid.
-        node.record hash ⟨⟨checked.fork, checked.block⟩, none, .invalid⟩) := by
+        node.recordBlock hash ⟨⟨checked.fork, checked.block⟩, none, .invalid⟩) := by
   rw [newPayloadStep_of_fresh hCheck hHash hNew]
   obtain ⟨blk, pow, v⟩ := parent
   simp only at hInvalid
@@ -234,7 +234,7 @@ theorem newPayloadStep_of_not_head {checked : CheckedBlock version} {hash : Hash
     -- The status is accepted, with no latest valid hash.
     node.newPayloadStep version params = (.ok (⟨.accepted, none⟩, none),
       -- The node keeps the payload as accepted, with its request.
-      node.record hash
+      node.recordBlock hash
         ⟨⟨checked.fork, checked.block⟩, none, .accepted version params⟩) := by
   rw [newPayloadStep_of_fresh hCheck hHash hNew]
   obtain ⟨blk, pow, v⟩ := b
@@ -396,7 +396,7 @@ theorem validPostState_of_newPayloadStep {checked : CheckedBlock version} {hash 
             refine ⟨by simp [hHash, Except.toOption], post', ?_⟩
             exact validPostState_eq_some_iff.mpr
               ⟨⟨⟨checked.fork, checked.block⟩, none, .valid post'⟩,
-                by simp [recordExecution, record], rfl⟩
+                by simp [recordExecution, recordBlock], rfl⟩
         · simp only [newPayloadOnParent, hb, hHead, ↓reduceIte, Prod.mk.injEq, Except.ok.injEq] at h
           obtain ⟨⟨rfl, -⟩, -⟩ := h
           cases hValid
@@ -458,8 +458,8 @@ theorem validateHead_transition (node : Node) (version : Nat) (params : Lean.Jso
   (congrArg Node.transition (validateHead_with_blocks node version params) :)
 
 /-- Recording a block keeps every other known block as it was. -/
-theorem record_lookup_of_ne {hash other : Hash32} (node : Node) (b : KnownBlock)
-    (hne : other ≠ hash) : (node.record hash b).blocks[other]? = node.blocks[other]? :=
+theorem recordBlock_lookup_of_ne {hash other : Hash32} (node : Node) (b : KnownBlock)
+    (hne : other ≠ hash) : (node.recordBlock hash b).blocks[other]? = node.blocks[other]? :=
   ByHash.getElem?_insert_of_ne _ _ hne
 
 /-- A run keeps every other known block as it was. -/
@@ -473,9 +473,9 @@ theorem executeOn_lookup_of_ne {hash other : Hash32} (node : Node)
   · rfl
   · simp only [recordExecution]
     split
-    · exact record_lookup_of_ne _ _ hne
+    · exact recordBlock_lookup_of_ne _ _ hne
     · split
-      · exact record_lookup_of_ne _ _ hne
+      · exact recordBlock_lookup_of_ne _ _ hne
       · rfl
 
 /-- Validation keeps each known block that is not accepted as it was. -/
@@ -497,7 +497,7 @@ theorem validateChain_lookup {node : Node} {fuel : Nat} {hash other : Hash32} {b
         simp [Validity.isAccepted] at hb
       split
       · rw [executeOn_lookup_of_ne _ _ _ _ _ hne, hInner]
-      · rw [record_lookup_of_ne _ _ hne, hInner]
+      · rw [recordBlock_lookup_of_ne _ _ hne, hInner]
       · exact hInner
     · exact h
 
@@ -828,9 +828,9 @@ theorem newPayloadOnParent_lookup {hash other : Hash32}
   split
   · split
     · rw [executeOn_lookup_of_ne _ _ _ _ _ hne, h]
-    · rw [record_lookup_of_ne _ _ hne, h]
-  · rw [record_lookup_of_ne _ _ hne, h]
-  · rw [record_lookup_of_ne _ _ hne, h]
+    · rw [recordBlock_lookup_of_ne _ _ hne, h]
+  · rw [recordBlock_lookup_of_ne _ _ hne, h]
+  · rw [recordBlock_lookup_of_ne _ _ hne, h]
   · exact h
 
 /-- A step of `engine_newPayload` keeps every known block that is not accepted as it was.
@@ -1282,7 +1282,7 @@ theorem newPayloadStep_invalid_known {checked : CheckedBlock version} {hash : Ha
             cases this
           | none =>
             exact ⟨⟨⟨checked.fork, checked.block⟩, none, .invalid⟩,
-              by simp [recordExecution, hs, record], rfl⟩
+              by simp [recordExecution, hs, recordBlock], rfl⟩
       · simp only [Prod.mk.injEq, Except.ok.injEq] at h
         obtain ⟨⟨rfl, -⟩, -⟩ := h
         cases hs
@@ -1291,7 +1291,7 @@ theorem newPayloadStep_invalid_known {checked : CheckedBlock version} {hash : Ha
       cases hs
     · simp only [Prod.mk.injEq, Except.ok.injEq] at h
       obtain ⟨⟨rfl, -⟩, rfl⟩ := h
-      exact ⟨⟨⟨checked.fork, checked.block⟩, none, .invalid⟩, by simp [record], rfl⟩
+      exact ⟨⟨⟨checked.fork, checked.block⟩, none, .invalid⟩, by simp [recordBlock], rfl⟩
     · simp only [Prod.mk.injEq, Except.ok.injEq] at h
       obtain ⟨⟨rfl, -⟩, -⟩ := h
       cases hs

@@ -50,7 +50,7 @@ def canonicalHashes (node : Node) : List Hash32 :=
   (chainOf node.payloadTree node.forkchoice.headBlockHash).reverse
 
 /-- The chain view of the node, under a network ID and a KZG trusted setup. -/
-def view (node : Node) (networkId : Nat) (setup : TrustedSetup) : Option ChainView := do
+def chainView (node : Node) (networkId : Nat) (setup : TrustedSetup) : Option ChainView := do
   let chain := node.canonicalHashes
   -- The canonical blocks are the blocks of the chain of the head, oldest first.
   --

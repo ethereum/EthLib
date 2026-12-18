@@ -251,12 +251,12 @@ private theorem latestValidHash_of_newPayloadOnChain {transition : TransitionCon
 /-- A new invalid block on a known valid parent has that parent as latest valid hash.
 
 The hash is zero when the parent is from before Paris. -/
-private theorem Grounded.latestValidHash_record_valid {hash : Hash32}
+private theorem Grounded.latestValidHash_recordBlock_valid {hash : Hash32}
     {blk : (fork : Fork) × Block fork Transaction} {p : KnownBlock}
     {post : Execution.State.State} (hg : node.Grounded)
     (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
     (hp : node.blocks[blk.2.header.parentHash]? = some p) (hpv : p.validity = .valid post) :
-    latestValidHash (node.record hash ⟨blk, none, .invalid⟩).payloadTree hash =
+    latestValidHash (node.recordBlock hash ⟨blk, none, .invalid⟩).payloadTree hash =
       some (if p.toRecentBlock.fork < .paris then 0 else blk.2.header.parentHash) := by
   -- The parent is valid, so it is not the new block.
   have hne : blk.2.header.parentHash ≠ hash := by
@@ -264,17 +264,17 @@ private theorem Grounded.latestValidHash_record_valid {hash : Hash32}
     rw [h] at hp
     have := hFresh p hp
     simp [hpv, Validity.isAccepted] at this
-  have hp' : (node.record hash ⟨blk, none, .invalid⟩).blocks[blk.2.header.parentHash]? =
+  have hp' : (node.recordBlock hash ⟨blk, none, .invalid⟩).blocks[blk.2.header.parentHash]? =
       some p := by
-    rw [record_lookup_of_ne _ _ hne]
+    rw [recordBlock_lookup_of_ne _ _ hne]
     exact hp
-  have hd : (node.record hash ⟨blk, none, .invalid⟩).InvalidDescent [hash]
+  have hd : (node.recordBlock hash ⟨blk, none, .invalid⟩).InvalidDescent [hash]
       blk.2.header.parentHash :=
-    ⟨⟨blk, none, .invalid⟩, by simp [Node.record], rfl, rfl, post,
+    ⟨⟨blk, none, .invalid⟩, by simp [Node.recordBlock], rfl, rfl, post,
       validPostState_eq_some_iff.mpr ⟨p, hp', hpv⟩⟩
   have hn : ([hash] ++ [blk.2.header.parentHash]).Nodup := by
     simp [Ne.symm hne]
-  have hl : latestValidOnChain (node.record hash ⟨blk, none, .invalid⟩).payloadTree hash =
+  have hl : latestValidOnChain (node.recordBlock hash ⟨blk, none, .invalid⟩).payloadTree hash =
       some blk.2.header.parentHash := hd.latestValidOnChain hn
   have hpow := hg.pow_iff _ p hp
   unfold Engine.latestValidHash
@@ -290,11 +290,11 @@ private theorem Grounded.latestValidHash_record_valid {hash : Hash32}
     simp [payloadTree_lookup, hp', KnownPayload.isPow, KnownBlock.toKnownPayload, hNone, hlt]
 
 /-- A new invalid block on a known invalid parent has the latest valid hash of that parent. -/
-private theorem Grounded.latestValidHash_record_invalid {hash : Hash32}
+private theorem Grounded.latestValidHash_recordBlock_invalid {hash : Hash32}
     {blk : (fork : Fork) × Block fork Transaction} {p : KnownBlock} (hg : node.Grounded)
     (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
     (hp : node.blocks[blk.2.header.parentHash]? = some p) (hpi : p.validity = .invalid) :
-    latestValidHash (node.record hash ⟨blk, none, .invalid⟩).payloadTree hash =
+    latestValidHash (node.recordBlock hash ⟨blk, none, .invalid⟩).payloadTree hash =
       latestValidHash node.payloadTree blk.2.header.parentHash := by
   obtain ⟨rest, v, hd, hn⟩ := hg.descent _ p hp hpi
   -- A block that is not accepted is not the new block, so it keeps its entry.
@@ -304,17 +304,18 @@ private theorem Grounded.latestValidHash_record_invalid {hash : Hash32}
     rw [hFresh c hc] at ha
     cases ha
   have hk : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →
-      (node.record hash ⟨blk, none, .invalid⟩).blocks[x]? = some c := fun x c hc ha => by
-    rw [record_lookup_of_ne _ _ (hne x c hc ha)]
+      (node.recordBlock hash ⟨blk, none, .invalid⟩).blocks[x]? = some c := fun x c hc ha => by
+    rw [recordBlock_lookup_of_ne _ _ (hne x c hc ha)]
     exact hc
-  have hd' : (node.record hash ⟨blk, none, .invalid⟩).InvalidDescent
+  have hd' : (node.recordBlock hash ⟨blk, none, .invalid⟩).InvalidDescent
       (hash :: blk.2.header.parentHash :: rest) v :=
-    ⟨⟨blk, none, .invalid⟩, by simp [Node.record], rfl, rfl, InvalidDescent.mono hk hd⟩
+    ⟨⟨blk, none, .invalid⟩, by simp [Node.recordBlock], rfl, rfl, InvalidDescent.mono hk hd⟩
   have hn' : (hash :: (blk.2.header.parentHash :: rest) ++ [v]).Nodup := by
     refine List.nodup_cons.mpr ⟨fun hm => ?_, hn⟩
     obtain ⟨d, hd'', hda⟩ := InvalidDescent.not_accepted hd _ hm
     exact hne _ _ hd'' hda rfl
-  have h1 : latestValidOnChain (node.record hash ⟨blk, none, .invalid⟩).payloadTree hash = some v :=
+  have h1 :
+      latestValidOnChain (node.recordBlock hash ⟨blk, none, .invalid⟩).payloadTree hash = some v :=
     hd'.latestValidOnChain hn'
   have h2 : latestValidOnChain node.payloadTree blk.2.header.parentHash = some v :=
       hd.latestValidOnChain hn
@@ -412,7 +413,7 @@ theorem newPayloadStep_latestValidHash {checked : CheckedBlock version} {hash : 
             simp only at hl
             rw [hl]
             simp only [recordExecution, ↓reduceIte]
-            exact (hg.latestValidHash_record_valid (blk := ⟨checked.fork, checked.block⟩)
+            exact (hg.latestValidHash_recordBlock_valid (blk := ⟨checked.fork, checked.block⟩)
               (p := ⟨blk, pow, .valid post⟩) hFresh hp rfl).symm
       · simp at h
     · simp at h
@@ -420,7 +421,7 @@ theorem newPayloadStep_latestValidHash {checked : CheckedBlock version} {hash : 
       rename_i blk pow hp
       simp only [Prod.mk.injEq, Except.ok.injEq, PayloadStatus.mk.injEq] at h
       obtain ⟨⟨⟨-, rfl⟩, -⟩, rfl⟩ := h
-      exact (hg.latestValidHash_record_invalid (blk := ⟨checked.fork, checked.block⟩)
+      exact (hg.latestValidHash_recordBlock_invalid (blk := ⟨checked.fork, checked.block⟩)
         (p := ⟨blk, pow, .invalid⟩) hFresh hp rfl).symm
     · simp at h
   · simp only [Classical.not_forall] at hFresh

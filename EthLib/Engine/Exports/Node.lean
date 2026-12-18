@@ -74,7 +74,7 @@ def nodeCall (setup : TrustedSetup) (node : Node) (request : Json) : Result (Jso
   --
   -- Its network ID is the chain ID, and a node that gives no chain view raises.
   if method.startsWith "eth_" then
-    let some view := node.view node.config.chainId.toNat setup
+    let some view := node.chainView node.config.chainId.toNat setup
       | rejectArgument none "the node gives no chain view"
     -- Its response is the whole response object of that API.
     --

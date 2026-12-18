@@ -5198,6 +5198,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, two functions of the execution node of the Engine API get names that say what they give ([#6705](https://github.com/ethereum/EthLib/pull/6705)).
+  Their definitions and the statements of their lemmas are unchanged, and no Python name changes.
+  - `Engine.Node.view` → `Engine.Node.chainView` (`Engine/Node/View.lean`): the JSON-RPC chain view of the node.
+  - `Engine.Node.record` → `Engine.Node.recordBlock` (`Engine/Node.lean`): the node that also knows a block, beside `recordExecution`.
+  - The lemmas of the namespace `Engine.Node` whose names hold an old name follow.
+    `mem_view_iff`, `mem_view_of_validPostState`, `canonical_hashes_of_view`, `lookup_of_mem_view` and `view_of_ofAnchor` (`Engine/Proofs/Node/View.lean`) become `mem_chainView_iff`, `mem_chainView_of_validPostState`, `canonical_hashes_of_chainView`, `lookup_of_mem_chainView` and `chainView_of_ofAnchor`.
+    `view_isSome` (`Engine/Proofs/Node/Replay.lean`) becomes `chainView_isSome`, and `record_lookup_of_ne` (`Engine/Proofs/Node.lean`) becomes `recordBlock_lookup_of_ne`.
 - In Lean, the EIP-2718 transaction type is a type of its own instead of a raw byte ([#6697](https://github.com/ethereum/EthLib/pull/6697), closes [#6680](https://github.com/ethereum/EthLib/issues/6680)).
   `TxType` (new, `Execution/Transactions/Types.lean`) has a constructor for the legacy type and for each of the types 1 to 4.
   `TxType.toByte` gives the byte of a type, `TxType.ofByte?` reads a byte back, and `TxType.since` gives the fork that adds a type.

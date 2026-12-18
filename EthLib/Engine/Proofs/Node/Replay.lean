@@ -65,13 +65,13 @@ theorem validRecord_isSome {config : ChainConfig} {transition : TransitionConfig
 It assumes that the node knows no block under the parent hash of the starting block.
 
 Such a block would close a cycle of block hashes. -/
-theorem view_isSome {config : ChainConfig} {transition : TransitionConfiguration}
+theorem chainView_isSome {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start : Node}
     (hStart : Node.ofAnchor config transition anchor post total = some start)
     (hr : Reachable start node)
     (hRoot : node.blocks[anchor.header.parentHash]? = none)
     (networkId : Nat) (setup : TrustedSetup) :
-    (node.view networkId setup).isSome := by
+    (node.chainView networkId setup).isSome := by
   have hv := hr.validParents (validParents_of_ofAnchor hStart)
   have hRec : ∀ x s, node.validPostState x = some s → (node.validRecord x).isSome :=
     fun _ _ h => validRecord_isSome hStart hr hRoot h
@@ -101,7 +101,7 @@ theorem view_isSome {config : ChainConfig} {transition : TransitionConfiguration
     obtain ⟨r, hr, -⟩ := exists_mem_of_mapM hc hHead
     rintro rfl
     simp at hr
-  unfold view
+  unfold chainView
   simp only [hc, hd, bind, Option.bind_some, hne, ↓reduceDIte, Option.isSome_some]
 
 /-- The record of a valid block, with its receipts and logs, is the same in every later node. -/

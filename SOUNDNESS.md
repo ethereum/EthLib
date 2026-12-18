@@ -9547,20 +9547,20 @@ The source requires no single answer for such a child outside the terminal case,
 A node starts from one block; a total difficulty below the difficulty of a block of proof of work gives no node.
 The node keeps the state after every valid block, so it never refuses a reorganization with `-38006`.
 The node starts from a block whose header commits to an empty body, which it keeps as that block's body.
-`Node.view` (`Engine/Node/View.lean`) gives the chain view of the node that the execution JSON-RPC API reads.
+`Node.chainView` (`Engine/Node/View.lean`) gives the chain view of the node that the execution JSON-RPC API reads.
 Its canonical chain is the chain of the head, and the other valid blocks are off that chain.
 Each block runs its body again on the chain of its parent, for its receipts and its logs.
 The RPC export runs a body with the same function (`BlockRecord.ofRun`).
-`mem_view_iff` (`Proofs/Node/View.lean`) shows that the view holds exactly the valid blocks of the node.
-`lookup_of_mem_view` shows that each is the kept block, with the kept state after it.
-`canonical_hashes_of_view` shows that its canonical chain is the chain of the head, so the theorems on the tags of the last forkchoice update apply to it.
-There is no view when a body fails to run again; `view_of_ofAnchor` shows that a node that starts from a block has a view, for a block whose header hash is not its own parent hash.
+`mem_chainView_iff` (`Proofs/Node/View.lean`) shows that the view holds exactly the valid blocks of the node.
+`lookup_of_mem_chainView` shows that each is the kept block, with the kept state after it.
+`canonical_hashes_of_chainView` shows that its canonical chain is the chain of the head, so the theorems on the tags of the last forkchoice update apply to it.
+There is no view when a body fails to run again; `chainView_of_ofAnchor` shows that a node that starts from a block has a view, for a block whose header hash is not its own parent hash.
 A body that ran once runs again on a node reached from a starting block (`validRecord_isSome`, `Proofs/Node/Replay.lean`).
 The chain that ends at a valid block stays the same in every later node (`Reachable.chainAt_eq`, `Proofs/Node/Ancestry.lean`), so the record of a valid block, with its receipts and logs, is the same in every later node (`Reachable.validRecord_eq`).
-Such a node has a view under any network ID and trusted setup (`view_isSome`).
+Such a node has a view under any network ID and trusted setup (`chainView_isSome`).
 These theorems assume that the last node they read knows no block under the parent hash of its starting block.
 The node records a block only when it knows its parent, so a block under that hash would close a cycle of block hashes, which EthLib cannot rule out without an assumption on Keccak.
-The assumption also excludes a starting block whose header hash is its own parent hash, as `view_of_ofAnchor` does.
+The assumption also excludes a starting block whose header hash is its own parent hash, as `chainView_of_ofAnchor` does.
 Step 4 of payload validation asks that validation be idempotent: a payload answered `VALID` never becomes `INVALID`, nor the reverse.
 Each step keeps every block that the node knows as valid or invalid, and the configuration (`newPayloadStep_lookup`, `forkchoiceUpdatedStep_lookup`, `newPayloadStep_config`).
 So every node that the steps reach from a node keeps them too (`Reachable.lookup`, `Reachable.validPostState`, `Reachable.invalid`, `Reachable.config`).
