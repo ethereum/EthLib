@@ -5434,6 +5434,7 @@ Not yet released.
   `ValidatorPqRefreshReady`, `processValidatorPqRegistrationRequest_handoff`, `processValidatorPqRegistrationRequest_registrations_ok` and `pq_registration_deposit_lifecycle` assume that the request names no target.
   At the upgrade to PQ a consolidation gives no key, so its validator counts as unregistered: `validatorPqData_getElem?`, `validatorPqData_getElem?_eq_some` and `validatorPqData_getElem?_of_mem` state that the registration names itself as target.
   The 22 consolidation cases of `tests/consensus/heze_pq_registration` now run.
+
 - From Hegotá on the PQ branch, SETSELFDELEGATE runs in init code and the creation deposits the indicator, by [EIP-7851 at 870c91f2](https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate) ([#6707](https://github.com/ethereum/EthLib/pull/6707), closes [#6684](https://github.com/ethereum/EthLib/issues/6684)).
   The instruction halted in an account under construction.
   It now costs 100 gas there, as in a frame that init code enters with DELEGATECALL or CALLCODE, and records a pending indicator.
