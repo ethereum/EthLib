@@ -35,7 +35,7 @@ def listRemoteKeysJson (keys : List SignerDefinition) : Json :=
 
 /-- The call `GET /eth/v1/remotekeys`, with HTTP 200, which leaves the state as it was. -/
 def getRemoteKeys (state : KeyState) : Response × KeyState :=
-  (⟨200, listRemoteKeysJson (listRemoteKeys state)⟩, state)
+  ({ status := 200, body := listRemoteKeysJson (listRemoteKeys state) }, state)
 
 /-! ## Importing -/
 
@@ -111,7 +111,7 @@ def postRemoteKeys (state : KeyState) (body : Json) : Response × KeyState :=
   | .ok definitions =>
     let (statuses, state) := importRemoteKeys state definitions
     -- The source: HTTP 200, with the statuses under data.
-    (⟨200, importResponseJson statuses⟩, state)
+    ({ status := 200, body := importResponseJson statuses }, state)
 
 /-- The call `DELETE /eth/v1/remotekeys` on the body of a request, and the state after it.
 
@@ -123,6 +123,7 @@ def deleteRemoteKeysCall (state : KeyState) (body : Json) : Response × KeyState
   | .ok request =>
     let (statuses, state) := deleteRemoteKeys state request.pubkeys
     -- The source: HTTP 200, with the statuses under data; it should never be 404.
-    (⟨200, Json.mkObj [("data", .arr (statuses.map deleteStatusJson).toArray)]⟩, state)
+    ({ status := 200, body := Json.mkObj [("data", .arr (statuses.map deleteStatusJson).toArray)] },
+        state)
 
 end EthLib.Consensus.KeymanagerApi

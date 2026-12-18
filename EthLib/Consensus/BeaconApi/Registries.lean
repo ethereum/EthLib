@@ -125,7 +125,7 @@ structure ValidatorBalanceResponse where
 
 instance : SszType ValidatorBalanceResponse :=
   .container ["index", "balance"] (fun r => (r.index, r.balance))
-    (fun (index, balance) => ⟨index, balance⟩)
+    (fun (index, balance) => { index, balance })
 
 instance : ApiSpelling ValidatorBalanceResponse := .unmarked
 
@@ -142,7 +142,7 @@ structure ValidatorIdentityResponse where
 instance : SszType ValidatorIdentityResponse :=
   .container ["index", "pubkey", "activation_epoch"]
     (fun r => (r.index, r.pubkey, r.activationEpoch))
-    (fun (index, pubkey, activationEpoch) => ⟨index, pubkey, activationEpoch⟩)
+    (fun (index, pubkey, activationEpoch) => { index, pubkey, activationEpoch })
 
 instance : ApiSpelling ValidatorIdentityResponse := .unmarked
 

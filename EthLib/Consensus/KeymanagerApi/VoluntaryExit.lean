@@ -98,24 +98,26 @@ def postVoluntaryExit (chain : Option ChainView) (keys : KeyState) (pubkey : BLS
     (query : String) : Response :=
   -- The source: HTTP 404 means that the key was not found on the server.
   if (keys.localKey? pubkey).isNone then
-    ⟨404, errorResponseJson ⟨"The key was not found on the server"⟩⟩ else
+    { status := 404, body := errorResponseJson ⟨"The key was not found on the server"⟩ } else
   match chain with
   -- EthLib's choice: a client with no view of the chain cannot sign, an internal error.
-  | none => ⟨500, errorResponseJson ⟨"the client has no view of the chain"⟩⟩
+  | none => { status := 500, body := errorResponseJson ⟨"the client has no view of the chain"⟩ }
   | some view =>
     match queryEpoch query with
     -- The source: a malformed request gets HTTP 400.
     | .error _ => badRequest "the epoch of the query does not read"
     | .ok epoch =>
       match signVoluntaryExit view.config view.state keys pubkey epoch with
-      | .error .unknownKey => ⟨404, errorResponseJson ⟨"The key was not found on the server"⟩⟩
+      | .error .unknownKey =>
+        { status := 404, body := errorResponseJson ⟨"The key was not found on the server"⟩ }
       -- EthLib's choice: a key with no validator in the state gets HTTP 400.
       | .error .notValidator => badRequest "no validator of the chain has the key"
-      | .error .signing => ⟨500, errorResponseJson ⟨"the exit could not be signed"⟩⟩
+      | .error .signing =>
+        { status := 500, body := errorResponseJson ⟨"the exit could not be signed"⟩ }
       | .ok signed =>
         match signedVoluntaryExitJson signed with
         -- The source: HTTP 200, with the signed voluntary exit under data.
-        | .ok document => ⟨200, Json.mkObj [("data", document)]⟩
-        | .error _ => ⟨500, errorResponseJson ⟨"the exit could not be written"⟩⟩
+        | .ok document => { status := 200, body := Json.mkObj [("data", document)] }
+        | .error _ => { status := 500, body := errorResponseJson ⟨"the exit could not be written"⟩ }
 
 end EthLib.Consensus.KeymanagerApi

@@ -79,7 +79,7 @@ def getBid (payload : ExecutionPayload preset fork) (value : U256) (pubkey : BLS
   -- Constructing the bid: the header of the payload, its lists replaced by their roots.
   --
   -- Then the commitments and the requests as given, the value, and the key of the builder.
-  return ⟨← payload.header, blobKzgCommitments, executionRequests, value, pubkey⟩
+  return { header := ← payload.header, blobKzgCommitments, executionRequests, value, pubkey }
 
 /-- Why a proposer refuses a bid. -/
 inductive BidError where

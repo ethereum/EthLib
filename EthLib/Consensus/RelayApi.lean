@@ -123,7 +123,7 @@ structure ValidatorsResponseEntry where
 instance : SszType ValidatorsResponseEntry :=
   .container ["slot", "validator_index", "entry"]
     (fun e => (e.slot, e.validatorIndex, e.entry))
-    (fun (slot, validatorIndex, entry) => ⟨slot, validatorIndex, entry⟩)
+    (fun (slot, validatorIndex, entry) => { slot, validatorIndex, entry })
 
 /-- The JSON writes the slot and the index as decimal strings, as `Uint64` values of the API. -/
 instance : BeaconApi.ApiSpelling ValidatorsResponseEntry := .unmarked
@@ -170,7 +170,7 @@ def scheduledEntries (proposerSchedule : Slot → Option ValidatorIndex)
       let key ← keyOf index
       let entry ← registry.find? key
       -- Each entry includes the slot and the validator with the duty.
-      some ⟨slot, index, entry⟩
+      some { slot, validatorIndex := index, entry }
     else none
 
 /-- From Fulu: the list of validators that a relay serves, by the lookahead of its state.
@@ -210,8 +210,18 @@ instance : SszType BidTraceV2 :=
       b.trace.value, b.blockNumber, b.numTx))
     (fun (slot, parentHash, blockHash, builderPubkey, proposerPubkey, proposerFeeRecipient,
         gasLimit, gasUsed, value, blockNumber, numTx) =>
-      ⟨⟨slot, parentHash, blockHash, builderPubkey, proposerPubkey, proposerFeeRecipient,
-        gasLimit, gasUsed, value⟩, blockNumber, numTx⟩)
+      { trace :=
+          { slot
+            parentHash
+            blockHash
+            builderPubkey
+            proposerPubkey
+            proposerFeeRecipient
+            gasLimit
+            gasUsed
+            value }
+        blockNumber
+        numTx })
 
 /-- The JSON writes the integers as decimal strings, as `Uint64` and `Uint256` values of the API. -/
 instance : BeaconApi.ApiSpelling BidTraceV2 := .unmarked
@@ -283,7 +293,7 @@ def ofJson (document : Lean.Json) : Except Err BidTraceV2WithTimestamp := do
   let some timestampMs := (document.getObjVal? "timestamp_ms").toOption
     | throw (.missingField "timestamp_ms")
   let bid ← BeaconApi.ofApiJson BidTraceV2 (.obj ((fields.erase "timestamp_ms").erase "timestamp"))
-  return ⟨bid, ← readInt64 timestamp, ← readInt64 timestampMs⟩
+  return { bid, timestamp := ← readInt64 timestamp, timestampMs := ← readInt64 timestampMs }
 
 end BidTraceV2WithTimestamp
 
@@ -394,12 +404,12 @@ The key is the text of the `pubkey` query parameter. -/
 def getValidatorRegistration (registry : Registry) (pubkey : Option String) : RegistrationAnswer :=
   match pubkey with
   -- The parameter is required: without it, 400, with the message of the source's example.
-  | none => .badRequest ⟨400, "missing pubkey argument", none⟩
+  | none => .badRequest { code := 400, message := "missing pubkey argument", stacktraces := none }
   | some text =>
     -- A key is `0x` and 96 hex digits, so 48 bytes.
     match parseHexBytes 48 text with
     -- A key that does not read gets 400, with a message of EthLib's, since the source gives none.
-    | none => .badRequest ⟨400, "invalid pubkey argument", none⟩
+    | none => .badRequest { code := 400, message := "invalid pubkey argument", stacktraces := none }
     | some key =>
       -- The latest registration that the relay holds for the key.
       match registry.find? ⟨key⟩ with
