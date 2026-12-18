@@ -2221,7 +2221,7 @@ private theorem run_partial_paid_split
         | block _ _ _ _ => exact Nat.le_add_right _ _
       exact cardPrior.trans (Nat.mul_le_mul_right _ mono)
 
-/-- Validators paid a pending partial withdrawal are at most early due entries plus late sweeps. -/
+/-- Pending partial withdrawals pay no more validators than early due entries plus late sweeps. -/
 theorem run_partial_paid_card_le_any_fork
     (high horizon : Nat) {x y : ForkedBeaconState preset}
     -- The branch `tail` from `x` to `y` starts at Electra or later.
@@ -2317,7 +2317,7 @@ theorem run_partial_paid_card_le_any_fork
       · simpa [reached] using scaled
     exact (Finset.card_union_le _ _).trans (Nat.add_le_add earlyCard lateBound)
 
-/-- Validators paid a pending partial withdrawal are at most early due entries plus late sweeps. -/
+/-- Pending partial withdrawals pay no more validators than early due entries plus late sweeps. -/
 theorem run_partial_paid_card_le
     -- The slot fact of the a priori bound.
     (_slot_no_withdrawals : ∀ {u v : ForkedBeaconState preset}

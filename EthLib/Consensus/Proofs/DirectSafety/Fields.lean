@@ -268,7 +268,7 @@ theorem quorum_count {g a : ForkedBeaconState preset} (run : Run config checks g
     {high : Nat} (enough : EnoughStake run high) (call : QuorumCall run)
     -- The target is at most `high`.
     (within : call.target.epoch.toNat ≤ high) :
-    -- Twice the active stake at the cached state is at most three times the stake of the keys.
+    -- Twice the active stake at the cached state is at most three times the stake of the voters.
     2 * Models.stake (effectiveWeight call.cached) (activeKeys call.cached) ≤
       3 * Models.stake (effectiveWeight call.cached) call.voters :=
   call.passes.stake_le (call.toEpochCall.pubkeysDistinct genesis) (enough call.toEpochCall

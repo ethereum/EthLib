@@ -338,7 +338,7 @@ theorem change_le_forkDrift_of_chainSteps {forked after last : ForkedBeaconState
     (guard : Apriori.forkGuardAt config x high)
     -- Assume the epoch is at least the current epoch of `x`.
     (later : (getCurrentEpoch x.state).toNat ≤ epoch.toNat) :
-    -- The reference weight, `x`'s balances on its unslashed set, on the joiners of the epoch's set.
+    -- The joiners of the set weigh zero under the reference weight: a join counts as a gain.
     stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
         (activeSetAt last.state epoch.toNat \ unslashedSetAt x.state) +
       -- Twice the reference weight of `x` on the unslashed validators of `x` that leave the set.
@@ -391,7 +391,7 @@ theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root
         (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
         -- The checkpoint is at that epoch.
         c.epoch = epoch.toNat ∧
-      -- For any run that ends at that state, which the caller cannot choose: a run reaches `x`.
+      -- Take any run from `g` to `x`; the state it continues to is fixed by membership.
       ∀ {g x : ForkedBeaconState preset} (_shared : Run config checks g x)
         -- A branch continues that run from `x` to that state.
         (_tail : Run config checks x forked)
@@ -413,7 +413,7 @@ theorem change_le_forkDrift_of_mem_justifyingBalances {β : Type*} {block : Root
         (_guard : Apriori.forkGuardAt config x high)
         -- Assume the epoch of the checkpoint is at least the current epoch of `x`.
         (_after : (getCurrentEpoch x.state).toNat ≤ c.epoch),
-        -- The reference weight, `x`'s balances on its unslashed set, on the joiners of the set.
+        -- The joiners of the set weigh zero under the reference weight: a join counts as a gain.
         stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
             (activeSetAt last.state c.epoch \ unslashedSetAt x.state) +
           -- Twice the reference weight of `x` on its unslashed validators that leave that set.

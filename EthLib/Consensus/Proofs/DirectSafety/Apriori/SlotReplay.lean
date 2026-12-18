@@ -1242,7 +1242,7 @@ private theorem processDeposit_electra_shape {fork : Fork} {a b : BeaconState pr
     (electra : .pectra ≤ fork)
     -- The fork is before Heze.
     {before : fork < .hegota}
-    -- A deposit of the block.
+    -- Take a deposit `dep` of the block.
     {dep : Deposit}
     -- Processing the deposit `dep` takes `a` to `b`.
     (ok : processDeposit config checks before a dep = .ok b)
@@ -1253,7 +1253,7 @@ private theorem processDeposit_electra_shape {fork : Fork} {a b : BeaconState pr
       b.pendingConsolidations electra = a.pendingConsolidations electra ∧
       b.earliestConsolidationEpoch electra = a.earliestConsolidationEpoch electra ∧
       b.consolidationBalanceToConsume electra = a.consolidationBalanceToConsume electra ∧
-      -- Every validator and every balance is unchanged.
+      -- Either every validator and every balance is unchanged.
       ((b.validators.data = a.validators.data ∧ b.balances.data = a.balances.data) ∨
         -- Or one validator `w` is appended, with balance 0 and effective balance 0.
         ∃ w : Validator, b.validators.data = a.validators.data.push w ∧
@@ -1286,7 +1286,7 @@ theorem operationReplay_deposit {x : ForkedBeaconState preset} {high : Nat}
     {before : fork < .hegota}
     -- A deposit `dep`, the states `a` and `b`, and the credit and the debit of its event.
     (dep : Deposit) (a b : BeaconState preset fork) (credit debit : Nat)
-    -- The credit is the amount before Electra and 0 from Electra, and the debit is 0.
+    -- The credit and the debit are 0: from Electra the amount waits in the pending deposits.
     (_limits : (pure (if fork < .pectra then dep.data.amount.toNat else 0, 0) :
       Except TransitionError (Nat × Nat)) = .ok (credit, debit))
     -- Processing the deposit `dep` takes `a` to `b`.

@@ -723,15 +723,15 @@ theorem departure_charges_le_funded_window {g x y : ForkedBeaconState preset}
         (if x.fork < .pectra then max 1 (countChurn (config := config) x high) *
           -- That churn is taken at the largest balance.
           preset.MAX_EFFECTIVE_BALANCE.toNat else 0) +
-      -- Each epoch where the exit queue is open adds the exit rate.
+      -- Each epoch where the exit queue is open adds the exit rate, the funded churn from Electra.
       exitHorizon (config := config) x high *
-        -- From Electra at `x` it is the funded activation and exit churn, before it the fixed cap.
+        -- Before Electra at `x`, that rate is `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
         exitRate (config := config) x high events +
       -- Each epoch where the consolidation queue is open adds the consolidation rate.
       consolidationHorizon (config := config) x high *
-        -- That rate bounds the churn of each step from the active stake the funded window allows.
+        -- That rate bounds a step's churn from the stake at `x` and the funding the window allows.
         consolidationRate (preset := preset) (config := config)
-          -- It is the funded stake, or a registry bound below a two-epoch withdrawal delay.
+          -- Below a 2-epoch delay it is the registry window times `MAX_EFFECTIVE_BALANCE_ELECTRA`.
           (activeStakeWindow (config := config) x high events) :=
   -- No exit of the run lands before the earliest exit epoch at `x`, whose epochs are full.
   departure_charges_le_funded_windowWith shared tail genesis caps divisors false (fun _ => early)
@@ -3421,7 +3421,7 @@ private theorem intervalLoss_SlashingSite.debit {a b : ForkedBeaconState preset}
 theorem _root_.EthLib.Consensus.Step.block_balanceEvents_slashed_nondebit {fork : Fork}
     -- Two states `s` and `t` of one fork, and an execution engine.
     {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
-    -- No fork upgrade is due at `s` for the signed block `signed`.
+    -- Take a signed block `signed` of the fork; no fork upgrade is due at `s`.
     {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
     -- The signed block takes `s` to `t`, with the execution engine.
     {ok : applySignedBlock config checks engine s signed true = .ok t}
@@ -3703,7 +3703,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites_any_fork
     (step : Step config checks x y)
     -- The state `x` has the properties that each valid block keeps.
     (holds : Invariant x.state)
-    -- The activation balance is at most the largest effective balance of Electra.
+    -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {events : List (BalanceEvent preset)}
     -- The replay of the step gives the balance events `events`.
@@ -3744,7 +3744,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites_any_fork
             ∀ i : ValidatorIndex, (x.fork < .glamsterdam ∨ isBuilderIndex i = false) →
               actualBalanceAt e.after i.toNat =
                 actualBalanceAt e.before i.toNat - withdrawnFrom expected.withdrawals i)) ∧
-      -- A consolidation request event either leaves the balance at each index.
+      -- A consolidation request event either keeps the balance at each index.
       (e.source = .excess → ∀ i, actualBalanceAt e.after i = actualBalanceAt e.before i ∨
         -- Or it caps that balance at the activation balance.
         (actualBalanceAt e.after i =
@@ -3915,7 +3915,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
     (early : y.fork < .glamsterdam)
     -- The state `x` has the properties that each valid block keeps.
     (holds : Invariant x.state)
-    -- The activation balance is at most the largest effective balance of Electra.
+    -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {events : List (BalanceEvent preset)}
     -- The replay of the step gives the balance events `events`.
@@ -3948,7 +3948,7 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
             -- Then the balance at each index drops by those withdrawals.
             ∀ i : ValidatorIndex, actualBalanceAt e.after i.toNat =
               actualBalanceAt e.before i.toNat - withdrawnFrom expected.withdrawals i)) ∧
-      -- A consolidation request event either leaves the balance at each index.
+      -- A consolidation request event either keeps the balance at each index.
       (e.source = .excess → ∀ i, actualBalanceAt e.after i = actualBalanceAt e.before i ∨
         -- Or it caps that balance at the activation balance.
         (actualBalanceAt e.after i =
@@ -4985,7 +4985,7 @@ private theorem intervalLoss_departure_bound {g x y : ForkedBeaconState preset}
   exact intervalLoss_event_nondebit shared pre genesis high epochBound
     prior priorOk i v middle found middleFound middleFlag event eventMember source
 
-/-- Each charge of a key active at `x` falls below its effective balance by at most its loss. -/
+/-- A charge of a key active at `x` drops below its effective balance at `x` by at most its loss. -/
 theorem _root_.EthLib.Consensus.Run.departureDrop_le_keyLoss {g x y : ForkedBeaconState preset}
     -- A run reaches `x` from `g`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
@@ -5003,13 +5003,15 @@ theorem _root_.EthLib.Consensus.Run.departureDrop_le_keyLoss {g x y : ForkedBeac
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     -- The predicate `keep` chooses the exit epochs that count.
     (keep : Nat → Prop) [DecidablePred keep] :
-    -- The drop is at most a sum over the kept charges, each the effective balance before its exit.
+    -- The drop is at most a sum over the charges whose exit epoch `keep` selects.
     tail.departureDrop keep ≤ ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
       -- The term of a charge depends on whether its key is active in the current epoch of `x`.
       if ((x.state.validators.data[c.index]?).map fun v =>
           isActiveValidator v (getCurrentEpoch x.state)) = some true
-      -- An active key adds its loss, and any other key keeps its own term of the drop.
-      then keyLoss x c.index events else effectiveAt x c.index - c.amount).sum := by
+      -- An active key adds its loss.
+      then keyLoss x c.index events
+      -- Another key adds its effective balance at `x` less the one before its exit is assigned.
+      else effectiveAt x c.index - c.amount).sum := by
   have ⟨_, _, _, _, initialized⟩ := genesis
   refine List.sum_le_sum fun c member => ?_
   have charged := (List.mem_filter.mp member).1

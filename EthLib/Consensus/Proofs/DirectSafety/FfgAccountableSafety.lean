@@ -160,7 +160,7 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
     (from_x : (getCurrentEpoch x.state).toNat ≤ min c₁.epoch c₂.epoch)
     -- Assume both checkpoints lie at or before `high`.
     (to_high : max c₁.epoch c₂.epoch ≤ high)
-    -- Assume a run from `x` reaches each state of the window.
+    -- Assume a run from `x` reaches each state of the window, which follows `x` on the chain.
     (runTo : ∀ forked, WindowState config checks first last (min c₁.epoch c₂.epoch)
       (max c₁.epoch c₂.epoch) forked → Run config checks x forked)
     -- Assume that from Gloas the registry of each such state has at most `2^40` keys.
@@ -219,14 +219,16 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
         (justifyingBalances config checks block first last) genesisBlock votes r ∧
       -- The unslashed active stake of `x` is at most three times a slashable stake, plus an error.
       stake (fun i => balanceAt x.state i.toNat) (unslashedSetAt x.state) ≤
-        -- The slashable stake is of those active at both epochs, by `last`, and unslashed at `x`.
+        -- It counts the slashable validators active at `l` and `r` at `last`, unslashed at `x`.
         3 * stake (fun i => balanceAt x.state i.toNat)
           ({v ∈ activeSetAt last.state l.epoch ∩ activeSetAt last.state r.epoch |
             Models.Ffg.Slashable votes v} ∩ unslashedSetAt x.state) +
-        -- The error doubles the drift, `slashed`, and twice the queues of `x`, `inherited`, `rise`.
+        -- The error is `2 * (drift + slashed + 2 * (queues + inherited + rise))`.
         2 * (Apriori.forkDrift (config := config) x high + slashed +
+          -- Each queue term is the larger of its cap plus `big` and its balance to consume at `x`.
           2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
             max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
+            -- The error ends with `inherited` and `rise`; the bound says little when it is large.
             inherited + rise)) := by
   let V₀ := unslashedSetAt x.state
   let w₀ := supported V₀ (fun i => balanceAt x.state i.toNat)

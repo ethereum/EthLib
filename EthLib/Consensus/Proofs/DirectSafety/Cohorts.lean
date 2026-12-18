@@ -1100,7 +1100,7 @@ theorem windowActivations_le {x z : ForkedBeaconState preset}
         v.activationEpoch != FAR_FUTURE_EPOCH) ≤ bound 0)
     -- Each epoch, `bound` grows by at least the churn limit of `bound t` active validators.
     (grows : ∀ t, bound t + cohortCap config (bound t) ≤ bound (t + 1)) :
-    -- It counts the validators assigned an activation epoch at `z`, without those exited at `x`.
+    -- The count is of the validators assigned an activation epoch at `z`, less those exited at `x`.
     ((Finset.range z.state.validators.data.size).filter fun i =>
       (z.state.validators.data[i]?).any (·.activationEpoch != FAR_FUTURE_EPOCH) &&
         -- Exited at `x` means an activation epoch assigned and an exit epoch at most that of `x`.

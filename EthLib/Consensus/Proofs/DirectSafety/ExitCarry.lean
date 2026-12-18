@@ -554,9 +554,9 @@ theorem source_safety_of_weakSubjectivityPeriod_of_settled
       period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
     -- Two lists of balance events exist, one for each run from `x`.
     ∃ eventsA eventsB,
-      -- The balance replay of the run to `a`, up to the finalized epoch of `b`, gives `eventsA`.
+      -- The replay of the run to `a`, by one epoch past the finalized epoch of `b`, is `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
-      -- The balance replay of the run to `b`, up to its finalized epoch, gives `eventsB`.
+      -- The replay of the run to `b`, by one epoch past its finalized epoch, is `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
       -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
       (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤

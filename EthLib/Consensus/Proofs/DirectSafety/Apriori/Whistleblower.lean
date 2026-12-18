@@ -65,7 +65,7 @@ private theorem slashing_step_support {config : Config} {checks : SignatureCheck
     {x y : ForkedBeaconState preset} (step : Step config checks x y)
     -- The state `x` has the properties that each valid block keeps.
     (holds : Invariant x.state)
-    -- The activation balance is at most the cap of a compounding validator.
+    -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The balance events of the step are `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
@@ -109,7 +109,7 @@ private theorem slashing_run_count_le {config : Config} {checks : SignatureCheck
     (tail : Run config checks x y)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    -- The activation balance is at most the cap of a compounding validator.
+    -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -159,7 +159,7 @@ private theorem slashing_run_charge_le {config : Config} {checks : SignatureChec
     (tail : Run config checks x y)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    -- The activation balance is at most the cap of a compounding validator.
+    -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -189,7 +189,7 @@ private theorem slashing_run_support {config : Config} {checks : SignatureChecks
     (tail : Run config checks x y)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    -- The activation balance is at most the cap of a compounding validator.
+    -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The window bound `high`, a set of indices `keys`, and a charge for each index.
     (high : Nat) (keys : Finset Nat) (charge : Nat → Nat)
@@ -266,7 +266,7 @@ theorem slashing_credits_le {config : Config} {checks : SignatureChecks}
     (tail : Run config checks x y)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    -- The activation balance is at most the cap of a compounding validator.
+    -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -911,7 +911,7 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
     (shared : Run config checks g ⟨fork, s⟩)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    -- The activation balance is at most the cap of a compounding validator.
+    -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
@@ -1108,7 +1108,7 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
     (genesis : Genesis (config := config) (checks := checks) g)
     -- A step from `u` to `v`.
     (step : Step config checks u v)
-    -- The activation balance is at most the cap of a compounding validator.
+    -- `MIN_ACTIVATION_BALANCE` is at most `MAX_EFFECTIVE_BALANCE_ELECTRA`.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The state `u` is from Electra.
     (electra : .pectra ≤ u.fork)
@@ -1142,7 +1142,7 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
     (final : v.state.validators.data = updated.validators.data)
     -- The current epoch of `v` is one past that of `u`.
     (nextEpoch : (getCurrentEpoch v.state).toNat = (getCurrentEpoch u.state).toNat + 1) :
-    -- The pass consumes the effective balances of its unslashed sources, and that sum is bounded.
+    -- The pass consumes effective balances of unslashed sources summing to at most the bound below.
     consumedConsolidations deposited middle electra ≤
       -- The bound is the weight at `u` of the positions in the slashable base at `u`, not at `v`.
       ∑ i ∈ Finset.range u.state.validators.data.size,

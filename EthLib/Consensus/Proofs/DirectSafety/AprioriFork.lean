@@ -167,7 +167,7 @@ theorem AccountableOrHashEvidence.aprioriWith {g x a b : ForkedBeaconState prese
         3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           -- The drift is the a priori drift of the window with the flag.
           2 * driftWith (config := config) gloas x high ∨
-      -- Otherwise the two runs from `g` contain hash evidence.
+      -- Or the two runs from `g` together contain hash evidence.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   by_cases guard : aprioriGuardAtWith config gloas x high
   · rcases evidence with bound | hashes
@@ -211,7 +211,7 @@ theorem AccountableOrHashEvidence.aprioriFork {g x a b : ForkedBeaconState prese
         3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           -- The drift is that of the window, with the Gloas flag that the window sets.
           2 * forkDrift (config := config) x high ∨
-      -- Otherwise the two runs from `g` contain hash evidence.
+      -- Or the two runs from `g` together contain hash evidence.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   by_cases guard : forkGuardAt config x high
   · rcases evidence with bound | hashes

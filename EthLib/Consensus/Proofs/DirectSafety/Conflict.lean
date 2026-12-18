@@ -180,7 +180,7 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
       two.target.epoch.toNat ≤ j.epoch.toNat ∧
       -- The common voters of the two quorums are slashable.
       ∀ key ∈ one.voters ∩ two.voters, Slashable left right key) ∨
-      -- Otherwise SHA-256 collides in the root of a header or a state of the runs, or one is zero.
+      -- Or SHA-256 collides in the root of a header or a state of the runs, or such a root is zero.
       HashEvidence (left.hashObjects ++ right.hashObjects) := by
   classical
   let f := va.state.finalizedCheckpoint
@@ -280,7 +280,7 @@ theorem conflicting_fields_quorums {g a b : ForkedBeaconState preset}
       a.state.finalizedCheckpoint.epoch.toNat ≤ two.targetEpoch ∧ two.targetEpoch ≤ j.epoch.toNat ∧
       -- The common voters of the two calls are slashable.
       ∀ key ∈ one.voters ∩ two.voters, Slashable left right key) ∨
-      -- Otherwise SHA-256 collides in the root of a header or a state of the runs, or one is zero.
+      -- Or SHA-256 collides in the root of a header or a state of the runs, or such a root is zero.
       HashEvidence (left.hashObjects ++ right.hashObjects) := by
   rcases view_conflicting_fields_quorums left right parameters genesis .realized .realized j field
       ordered conflict with ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, overlap⟩ | hashes
