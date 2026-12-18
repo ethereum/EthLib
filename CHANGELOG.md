@@ -5215,7 +5215,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `readPayloadHeader` returns `PayloadHeader`, with fields `declaredLength`, `maxCompressedLength` and `afterHeader`, in place of `UInt64 × UInt64 × List UInt8` (`Networking/ReqResp/Encoding.lean`, [#6773](https://github.com/ethereum/EthLib/pull/6773)).
+- In Lean, `readPayloadHeader` returns `PayloadHeader`, with fields `declaredLength`, `maxCompressedLength` and `afterPrefix`, in place of `UInt64 × UInt64 × List UInt8` (`Networking/ReqResp/Encoding.lean`, [#6773](https://github.com/ethereum/EthLib/pull/6773)).
   The decoders read the same bytes, `readPayloadHeader_eq_ok_iff` states the same fact with the structure, and no Python name changes.
 - In Lean, the four parts of the expected withdrawals return a named structure instead of a triple ([#6772](https://github.com/ethereum/EthLib/pull/6772)).
   `getBuilderWithdrawals`, `getPendingPartialWithdrawals`, `getBuildersSweepWithdrawals` and `getValidatorsSweepWithdrawals` return `WithdrawalsPart`, with fields `withdrawals`, `withdrawalIndex` and `processedCount`, in place of `Array Withdrawal × WithdrawalIndex × Nat` (`Consensus/Transition/Withdrawals.lean`).

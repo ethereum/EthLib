@@ -44,7 +44,7 @@ def readPayload (maxPayloadSize typeMin typeBound : UInt64) (bs : List UInt8) :
   let header ← readPayloadHeader maxPayloadSize typeMin typeBound bs
   let declared := header.declaredLength
   let compressedBound := header.maxCompressedLength
-  let rest := header.afterHeader
+  let rest := header.afterPrefix
   -- The reader reads the framed stream from those bytes alone, until they hold `n` bytes.
   --
   -- A chunk that runs past them is cut, and the reader rejects it.

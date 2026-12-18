@@ -53,7 +53,7 @@ It returns that length, the bound on the compressed bytes for it, and the bytes 
 theorem readPayloadHeader_eq_ok_iff {maxPayloadSize typeMin typeBound declared b : UInt64}
     {bs rest : List UInt8} :
     readPayloadHeader maxPayloadSize typeMin typeBound bs =
-        .ok { declaredLength := declared, maxCompressedLength := b, afterHeader := rest } ↔
+        .ok { declaredLength := declared, maxCompressedLength := b, afterPrefix := rest } ↔
       decode (split bs).1 = .ok declared ∧ declared ≤ min typeBound maxPayloadSize ∧
         typeMin ≤ declared ∧ maxCompressedLen declared = .ok b ∧ rest = (split bs).2 := by
   unfold readPayloadHeader

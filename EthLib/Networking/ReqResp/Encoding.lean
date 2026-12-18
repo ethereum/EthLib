@@ -155,10 +155,10 @@ deriving DecidableEq, Repr
 structure PayloadHeader where
   /-- The length of the SSZ bytes that the prefix declares. -/
   declaredLength : UInt64
-  /-- The most compressed bytes that may follow the prefix, `32 + n + n / 6` for a length `n`. -/
+  /-- The most compressed bytes to read after the prefix: `32 + n + n / 6` for its length `n`. -/
   maxCompressedLength : UInt64
   /-- The bytes after the prefix: the framed stream, and any bytes after it. -/
-  afterHeader : List UInt8
+  afterPrefix : List UInt8
   deriving DecidableEq, Repr
 
 /-- A payload's declared length, the bound on its compressed bytes, and the bytes after its header.
@@ -183,7 +183,7 @@ def readPayloadHeader (maxPayloadSize typeMin typeBound : UInt64) (bs : List UIn
   return {
     declaredLength := declared
     maxCompressedLength := compressedBound
-    afterHeader := rest }
+    afterPrefix := rest }
 
 /-- The SSZ bytes of a payload, given the payload cap and the encoding bounds of its SSZ type.
 
@@ -198,7 +198,7 @@ def decodePayload (maxPayloadSize typeMin typeBound : UInt64) (bs : ByteArray) :
   let header ← readPayloadHeader maxPayloadSize typeMin typeBound bs.data.toList
   let declared := header.declaredLength
   let compressedBound := header.maxCompressedLength
-  let rest := header.afterHeader
+  let rest := header.afterPrefix
   if compressedBound.toNat < rest.length then
     throw (.compressedTooLong rest.length compressedBound.toNat)
   -- The stream is read until it holds `n` bytes.
