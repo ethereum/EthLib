@@ -16,9 +16,11 @@ They keep the validator keys, the builder data and the owners of the registratio
 
 Each registration they add or replace is the one that a request names, as [EIP-8483] allows.
 
+A consolidation names another validator as its target, and registers zero data.
+
 A validator gets one only before its exit starts, from the address of its execution credentials.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#replacing-instead-of-dropping-existing-registrations
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#replacing-instead-of-dropping-existing-registrations
 -/
 
 @[expose] public section
@@ -81,6 +83,181 @@ theorem processParentPqRegistrations_eq {requests : ExecutionRequests preset for
     subst computed
     exact refl _
 
+/-! ## The registration that a validator request writes -/
+
+/-- The registration of a validator request: its data, or zero data for a consolidation.
+
+Without a target, no registration of another validator has the key of the data.
+
+A target is an active validator other than the one of the request, registered for itself.
+
+The sweep threshold of a consolidation is zero. -/
+theorem validatorPqRegistration?_cases {validators : Array Validator}
+    {registrations : Array ValidatorPQRegistration} {slot : Slot} {epoch : Epoch}
+    {index : ValidatorIndex} {request : ValidatorPQRegistrationRequest}
+    {registration : ValidatorPQRegistration}
+    -- The request gives `registration`.
+    (computed : validatorPqRegistration? validators registrations slot epoch index request =
+      .ok (some registration)) :
+    -- The request names no target, and no other validator has the key of its data.
+    (consolidationTarget request.pqData = none ∧
+        (registrations.any fun r =>
+          r.validatorIndex != index && pqKey r.pqData == pqKey request.pqData) = false ∧
+        -- The validator registers the data for itself.
+        registration = ⟨index, request.pqData, index, request.sweepThreshold, slot⟩) ∨
+      ∃ (target : Cryptography.Bls.BLSPubkey) (position : Fin validators.size)
+        (targetIndex : ValidatorIndex),
+        -- The request names a target, the validator at that position.
+        consolidationTarget request.pqData = some target ∧
+        validators.findFinIdx? (·.pubkey == target) = some position ∧
+        Uint64.ofNatChecked position.val = .ok targetIndex ∧
+        -- The target is another validator, and the sweep threshold is zero.
+        targetIndex ≠ index ∧ request.sweepThreshold = 0 ∧
+        -- The target is active, and has registered for itself.
+        isActiveValidator validators[position] epoch = true ∧
+        (registrations.any fun r =>
+          r.validatorIndex == targetIndex && r.targetIndex == targetIndex) = true ∧
+        -- The validator registers zero data with the target.
+        registration = ⟨index, Vector.replicate 80 0, targetIndex, 0, slot⟩ := by
+  unfold validatorPqRegistration? at computed
+  cases target : consolidationTarget request.pqData with
+  | none =>
+    simp only [target, pure, Except.pure] at computed
+    split at computed
+    · cases computed
+    · rename_i fresh
+      cases computed
+      exact .inl ⟨rfl, Bool.eq_false_iff.mpr fresh, rfl⟩
+  | some key =>
+    simp only [target] at computed
+    cases found : validators.findFinIdx? (·.pubkey == key) with
+    | none => simp [found, pure, Except.pure] at computed
+    | some position =>
+      cases converted : Uint64.ofNatChecked position.val with
+      | error e =>
+        simp [found, converted, bind, Except.bind, liftAccessor, liftArith,
+          Except.mapError] at computed
+      | ok targetIndex =>
+        simp only [found, converted, bind, Except.bind, liftAccessor, liftArith, Except.mapError,
+          pure, Except.pure] at computed
+        cases other : (targetIndex == index)
+        rotate_left
+        · simp only [other, ↓reduceIte] at computed
+          cases computed
+        simp only [other, Bool.false_eq_true, ↓reduceIte] at computed
+        cases zero : (request.sweepThreshold == 0)
+        · simp only [zero, Bool.false_eq_true, ↓reduceIte] at computed
+          cases computed
+        simp only [zero, ↓reduceIte] at computed
+        cases active : isActiveValidator validators[position] epoch
+        · simp only [active, Bool.false_eq_true, ↓reduceIte] at computed
+          cases computed
+        simp only [active, ↓reduceIte] at computed
+        cases registered : registrations.any fun r =>
+            r.validatorIndex == targetIndex && r.targetIndex == targetIndex
+        · simp only [registered, Bool.false_eq_true, ↓reduceIte] at computed
+          cases computed
+        simp only [registered, ↓reduceIte] at computed
+        cases computed
+        exact .inr ⟨key, position, targetIndex, rfl, found, converted,
+          fun h => by simp [h] at other, beq_iff_eq.mp zero, active, registered, rfl⟩
+
+/-- A validator PQ registration request keeps the state, or writes one registration of its owner.
+
+That validator has not started to exit, and its execution credentials name the source address.
+
+The registration replaces the one of its validator, or joins the end. -/
+theorem processValidatorPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧ fork < .pq}
+    {request : ValidatorPQRegistrationRequest}
+    -- The request gives `after`.
+    (h : processValidatorPqRegistrationRequest state heze request = .ok after) :
+    -- The request keeps the state.
+    after = state ∨
+      -- Or it writes a registration of the validator at a position, with an index.
+      ∃ (pos : Fin state.validators.data.size) (index : ValidatorIndex)
+        (registration : ValidatorPQRegistration),
+        -- The key of the request finds the validator at that position, with that index.
+        findValidatorByPubkey state request.validatorPubkey = some pos ∧
+          Uint64.ofNatChecked pos.val = .ok index ∧
+          -- The validator has not started to exit, and its credentials name the source address.
+          state.validators.data[pos].exitEpoch = FAR_FUTURE_EPOCH ∧
+          hasExecutionWithdrawalCredential state.validators.data[pos] = true ∧
+          credentialAddress state.validators.data[pos].withdrawalCredentials =
+            request.sourceAddress ∧
+          -- The request gives that registration for the validator.
+          validatorPqRegistration? state.validators.data (state.validatorPqRegistrations heze).data
+            state.slot (getCurrentEpoch state) index request = .ok (some registration) ∧
+          -- It joins the end, when the validator has none.
+          ((state.validatorPqRegistrations heze).data.findFinIdx?
+                (·.validatorIndex == index) = none ∧
+              after = { state with validatorPqRegistrations := fun _ =>
+                ⟨(state.validatorPqRegistrations heze).data.push registration⟩ } ∨
+            -- Or it replaces the one of the validator.
+            ∃ f : Fin (state.validatorPqRegistrations heze).data.size,
+              (state.validatorPqRegistrations heze).data.findFinIdx?
+                  (·.validatorIndex == index) = some f ∧
+                after = { state with validatorPqRegistrations := fun _ =>
+                  ⟨(state.validatorPqRegistrations heze).data.set f registration⟩ }) := by
+  dsimp only [processValidatorPqRegistrationRequest] at h
+  cases hfind : findValidatorByPubkey state request.validatorPubkey with
+  | none =>
+    rw [hfind] at h
+    dsimp only [bind, Except.bind, pure, Except.pure] at h
+    exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+  | some pos =>
+    rw [hfind] at h
+    dsimp only at h
+    cases hidx : Uint64.ofNatChecked pos.val with
+    | error _ =>
+      rw [hidx] at h
+      dsimp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind] at h
+      cases h
+    | ok validatorIndex =>
+      rw [hidx] at h
+      dsimp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure,
+        Except.pure] at h
+      cases hexit : (state.validators.data[pos].exitEpoch == FAR_FUTURE_EPOCH)
+      · simp only [hexit, Bool.false_eq_true, ↓reduceIte] at h
+        exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+      simp only [hexit, ↓reduceIte] at h
+      cases hcomp : hasExecutionWithdrawalCredential (state.validators.data[pos])
+      · simp only [hcomp, Bool.false_eq_true, ↓reduceIte] at h
+        exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+      simp only [hcomp, ↓reduceIte] at h
+      cases haddr : (credentialAddress state.validators.data[pos].withdrawalCredentials ==
+          request.sourceAddress)
+      · simp only [haddr, Bool.false_eq_true, ↓reduceIte] at h
+        exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+      simp only [haddr, ↓reduceIte] at h
+      cases hreg : validatorPqRegistration? state.validators.data
+          (state.validatorPqRegistrations heze).data state.slot (getCurrentEpoch state)
+          validatorIndex request with
+      | error _ =>
+        rw [hreg] at h
+        cases h
+      | ok written =>
+        rw [hreg] at h
+        cases written with
+        | none =>
+          dsimp only at h
+          exact Or.inl ((Except.ok.injEq _ _).mp h).symm
+        | some registration =>
+          dsimp only at h
+          cases hslot :
+              (state.validatorPqRegistrations heze).data.findFinIdx?
+                (fun x => x.validatorIndex == validatorIndex) with
+          | none =>
+            rw [hslot] at h
+            dsimp only at h
+            exact Or.inr ⟨pos, validatorIndex, registration, rfl, hidx, beq_iff_eq.mp hexit,
+              hcomp, beq_iff_eq.mp haddr, hreg, Or.inl ⟨hslot, ((Except.ok.injEq _ _).mp h).symm⟩⟩
+          | some found =>
+            rw [hslot] at h
+            dsimp only at h
+            exact Or.inr ⟨pos, validatorIndex, registration, rfl, hidx, beq_iff_eq.mp hexit,
+              hcomp, beq_iff_eq.mp haddr, hreg,
+              Or.inr ⟨found, hslot, ((Except.ok.injEq _ _).mp h).symm⟩⟩
+
 /-- A key outside a list of entries is the key of no entry, when no entry has that key. -/
 private theorem key_not_mem {α β : Type} [BEq β] [LawfulBEq β] {keys : α → β} {list : Array α}
     {item : α} (fresh : ¬(list.any fun x => keys x == keys item) = true) :
@@ -123,76 +300,109 @@ private theorem nodup_map_push {α β : Type} [BEq β] [LawfulBEq β] {keys : α
   simp only [List.map_cons, List.map_nil, List.mem_singleton] at named
   exact fun equal => key_not_mem fresh (named ▸ equal ▸ mem)
 
+/-- The key that keeps the registrations of validators apart.
+
+A registration for itself has the first 36 bytes of its data, and a consolidation its validator. -/
+def ValidatorPQRegistration.distinctKey (registration : ValidatorPQRegistration) :
+    Bytes36 ⊕ ValidatorIndex :=
+  if registration.targetIndex = registration.validatorIndex then .inl (pqKey registration.pqData)
+  else .inr registration.validatorIndex
+
 /-- No registration of another validator has the key of the given registration. -/
 private def KeyFree (list : Array ValidatorPQRegistration) (item : ValidatorPQRegistration) :
     Prop :=
-  ¬(list.any fun registration => registration.validatorIndex != item.validatorIndex &&
-    pqKey registration.pqData == pqKey item.pqData) = true
-
-/-- If no other validator has the key of a registration, registrations of others have other keys.
-
-Two positions of the list can hold one owner, so the index, not the position, is compared. -/
-private theorem pqKey_ne_of_keyFree {list : Array ValidatorPQRegistration}
-    {item : ValidatorPQRegistration} (fresh : KeyFree list item) {j : Nat} (inside : j < list.size)
-    (other : list[j].validatorIndex ≠ item.validatorIndex) :
-    pqKey list[j].pqData ≠ pqKey item.pqData := fun same =>
-  fresh (Array.any_iff_exists.mpr ⟨j, inside, Nat.zero_le _, by simp [inside, other, same]⟩)
+  ∀ (j : Nat) (inside : j < list.size), list[j].validatorIndex ≠ item.validatorIndex →
+    list[j].distinctKey ≠ item.distinctKey
 
 /-- Writing a registration over that of its owner keeps the keys distinct.
 
 The owners must be distinct, and no other validator may have the new key. -/
 private theorem keys_nodup_set_found {list : Array ValidatorPQRegistration}
     {found : Fin list.size} {item : ValidatorPQRegistration}
-    (keys : (list.toList.map (pqKey ·.pqData)).Nodup)
+    (keys : (list.toList.map (·.distinctKey)).Nodup)
     (owners : (list.toList.map (·.validatorIndex)).Nodup)
     (hit : list.findFinIdx? (·.validatorIndex == item.validatorIndex) = some found)
     (fresh : KeyFree list item) :
-    ((list.set found item found.isLt).toList.map (pqKey ·.pqData)).Nodup := by
+    ((list.set found item found.isLt).toList.map (·.distinctKey)).Nodup := by
   have own : list[found].validatorIndex = item.validatorIndex := by
     simpa using (Array.findFinIdx?_eq_some_iff.mp hit).1
-  by_cases kept : pqKey list[found].pqData = pqKey item.pqData
+  by_cases kept : list[found].distinctKey = item.distinctKey
   -- The request keeps the key at that position, so the list of keys does not change.
   · rw [Array.toList_set, List.map_set]
-    have unchanged : (list.toList.map (pqKey ·.pqData)).set found (pqKey item.pqData) =
-        list.toList.map (pqKey ·.pqData) := by
-      have inside : found.val < (list.toList.map (pqKey ·.pqData)).length := by simp
-      have read : (list.toList.map (pqKey ·.pqData))[found.val] = pqKey item.pqData := by
+    have unchanged : (list.toList.map (·.distinctKey)).set found item.distinctKey =
+        list.toList.map (·.distinctKey) := by
+      have inside : found.val < (list.toList.map (·.distinctKey)).length := by simp
+      have read : (list.toList.map (·.distinctKey))[found.val] = item.distinctKey := by
         simpa using kept
       rw [← read]
       exact List.set_getElem_self inside
     rw [unchanged]
     exact keys
   -- Otherwise no registration has the new key.
-  -- No other validator has it, and the old data of the validator had another key.
-  refine nodup_map_set (keys := fun r : ValidatorPQRegistration => pqKey r.pqData) keys
+  --
+  -- No other validator has it, and the old registration of the validator had another key.
+  refine nodup_map_set (keys := fun r : ValidatorPQRegistration => r.distinctKey) keys
     fun hit => ?_
   obtain ⟨j, inside, -, same⟩ := Array.any_iff_exists.mp hit
-  have same : pqKey list[j].pqData = pqKey item.pqData := by simpa using same.2
+  have same : list[j].distinctKey = item.distinctKey := by simpa using same.2
   by_cases other : list[j].validatorIndex = item.validatorIndex
   -- Two positions with one owner are one position, since the owners are distinct.
   · have equal : j = found.val := owners.eq_of_getElem_eq (by simpa using inside) (by simp)
       (by simpa using other.trans own.symm)
     subst equal
     exact kept same
-  · exact pqKey_ne_of_keyFree fresh inside other same
+  · exact fresh j inside other same
 
 /-- Appending the registration of a validator that has none keeps the keys distinct.
 
 No other validator may have its key. -/
 private theorem keys_nodup_push_missing {list : Array ValidatorPQRegistration}
-    {item : ValidatorPQRegistration} (keys : (list.toList.map (pqKey ·.pqData)).Nodup)
+    {item : ValidatorPQRegistration} (keys : (list.toList.map (·.distinctKey)).Nodup)
     (miss : list.findFinIdx? (·.validatorIndex == item.validatorIndex) = none)
     (fresh : KeyFree list item) :
-    ((list.push item).toList.map (pqKey ·.pqData)).Nodup := by
-  refine nodup_map_push (keys := fun r : ValidatorPQRegistration => pqKey r.pqData) keys
+    ((list.push item).toList.map (·.distinctKey)).Nodup := by
+  refine nodup_map_push (keys := fun r : ValidatorPQRegistration => r.distinctKey) keys
     fun hit => ?_
   obtain ⟨j, inside, -, same⟩ := Array.any_iff_exists.mp hit
   rw [Array.findFinIdx?_eq_none_iff] at miss
   have other : list[j].validatorIndex ≠ item.validatorIndex := fun equal =>
     miss list[j] (Array.getElem_mem inside) (by simp [equal])
-  exact pqKey_ne_of_keyFree fresh inside other (by simpa using same.2)
+  exact fresh j inside other (by simpa using same.2)
 
-/-- A validator PQ registration request keeps the first 36 bytes of the registered data distinct.
+/-- The registration of a validator request names its validator, the slot, and a fresh key. -/
+private theorem validatorPqRegistration?_keyFree {validators : Array Validator}
+    {registrations : Array ValidatorPQRegistration} {slot : Slot} {epoch : Epoch}
+    {index : ValidatorIndex} {request : ValidatorPQRegistrationRequest}
+    {registration : ValidatorPQRegistration}
+    -- The request gives `registration`.
+    (computed : validatorPqRegistration? validators registrations slot epoch index request =
+      .ok (some registration)) :
+    -- The registration names the validator of the request.
+    registration.validatorIndex = index ∧
+      -- It records the slot.
+      registration.slot = slot ∧
+      -- No registration of another validator has its key.
+      KeyFree registrations registration := by
+  rcases validatorPqRegistration?_cases computed with
+    ⟨-, fresh, rfl⟩ | ⟨-, -, targetIndex, -, -, -, other, -, -, -, rfl⟩
+  -- A registration for itself has the key of its data, which no other validator has.
+  · refine ⟨rfl, rfl, fun j inside owner same => ?_⟩
+    simp only [ValidatorPQRegistration.distinctKey, ↓reduceIte] at same
+    split at same
+    · rename_i self
+      refine absurd fresh (Bool.not_eq_false _ |>.mpr ?_)
+      exact Array.any_iff_exists.mpr ⟨j, inside, Nat.zero_le _, by
+        simp only [bne_iff_ne, ne_eq, Bool.and_eq_true, beq_iff_eq]
+        exact ⟨inside, by simpa using owner, Sum.inl.inj same⟩⟩
+    · cases same
+  -- A consolidation has its validator as its key, which no other registration has.
+  · refine ⟨rfl, rfl, fun j inside owner same => ?_⟩
+    simp only [ValidatorPQRegistration.distinctKey, other, ↓reduceIte] at same
+    split at same
+    · cases same
+    · exact owner (Sum.inr.inj same)
+
+/-- A validator PQ registration request keeps the keys of the registrations distinct.
 
 So if no two registrations share a key or a validator, no two validators come to hold one PQ key.
 
@@ -200,22 +410,18 @@ A validator may send its own key again, so two registrations of one validator co
 theorem processValidatorPqRegistrationRequest_keys_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
     {request : ValidatorPQRegistrationRequest}
     (computed : processValidatorPqRegistrationRequest state heze request = .ok after)
-    (distinct : ((state.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup)
+    (distinct : ((state.validatorPqRegistrations heze).data.toList.map (·.distinctKey)).Nodup)
     (owners : ((state.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup) :
-    ((after.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup := by
-  unfold processValidatorPqRegistrationRequest at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' split at computed
-  all_goals cases computed
-  all_goals try dsimp only
-  all_goals first
-    | with_reducible exact distinct
-    -- The request writes over the registration of its validator.
-    | (rename_i fresh _ _ hit
-       exact keys_nodup_set_found distinct owners hit fresh)
-    -- The request appends a registration for a validator that has none.
-    | (rename_i fresh _ miss
-       exact keys_nodup_push_missing distinct miss fresh)
+    ((after.validatorPqRegistrations heze).data.toList.map (·.distinctKey)).Nodup := by
+  rcases processValidatorPqRegistrationRequest_cases computed with
+    rfl | ⟨-, index, registration, -, -, -, -, -, written, ⟨miss, rfl⟩ | ⟨f, hit, rfl⟩⟩
+  · exact distinct
+  · obtain ⟨own, -, fresh⟩ := validatorPqRegistration?_keyFree written
+    subst own
+    exact keys_nodup_push_missing distinct miss fresh
+  · obtain ⟨own, -, fresh⟩ := validatorPqRegistration?_keyFree written
+    subst own
+    exact keys_nodup_set_found distinct owners hit fresh
 
 /-- A builder PQ registration request keeps the registered data of builders distinct. -/
 theorem processBuilderPqRegistrationRequest_data_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
@@ -270,19 +476,15 @@ theorem processValidatorPqRegistrationRequest_indices_nodup {heze : .hegota ≤ 
     (computed : processValidatorPqRegistrationRequest state heze request = .ok after)
     (distinct : ((state.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup) :
     ((after.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup := by
-  unfold processValidatorPqRegistrationRequest at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' split at computed
-  all_goals cases computed
-  all_goals try dsimp only
-  all_goals first
-    | with_reducible exact distinct
-    | (refine nodup_map_set_found (keys := fun r : ValidatorPQRegistration => r.validatorIndex)
-         distinct ?_
-       assumption)
-    | (refine nodup_map_push_missing (keys := fun r : ValidatorPQRegistration => r.validatorIndex)
-         distinct ?_
-       assumption)
+  rcases processValidatorPqRegistrationRequest_cases computed with
+    rfl | ⟨-, index, registration, -, -, -, -, -, written, ⟨miss, rfl⟩ | ⟨f, hit, rfl⟩⟩
+  · exact distinct
+  · obtain ⟨rfl, -⟩ := validatorPqRegistration?_keyFree written
+    exact nodup_map_push_missing (keys := fun r : ValidatorPQRegistration => r.validatorIndex)
+      distinct miss
+  · obtain ⟨rfl, -⟩ := validatorPqRegistration?_keyFree written
+    exact nodup_map_set_found (keys := fun r : ValidatorPQRegistration => r.validatorIndex)
+      distinct hit
 
 /-- A builder PQ registration request keeps at most one registration for each builder key. -/
 theorem processBuilderPqRegistrationRequest_pubkeys_nodup {heze : .hegota ≤ fork ∧ fork < .pq}
@@ -323,12 +525,14 @@ theorem removeBuilderPqRegistration_nodup {heze : .hegota ≤ fork ∧ fork < .p
 
 /-- The registrations from Heze hold distinct keys and distinct owners.
 
-For validators the key is the first 36 bytes of the data, and for builders it is all 40 bytes.
+For a validator registered for itself the key is the first 36 bytes of the data.
+
+For a consolidation it is the validator, and for builders it is all 40 bytes of the data.
 
 The PQ fork keeps only the first 36 bytes of a builder's data, so two builders can share a key. -/
 def PqRegistrationsDistinct (state : BeaconState preset fork)
     (heze : .hegota ≤ fork ∧ fork < .pq) : Prop :=
-  ((state.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup ∧
+  ((state.validatorPqRegistrations heze).data.toList.map (·.distinctKey)).Nodup ∧
     ((state.validatorPqRegistrations heze).data.toList.map (·.validatorIndex)).Nodup ∧
     ((state.builderPqRegistrations heze).data.toList.map (·.pqData)).Nodup ∧
     ((state.builderPqRegistrations heze).data.toList.map (·.builderPubkey)).Nodup
@@ -359,109 +563,6 @@ theorem processParentPqRegistrations_distinct {requests : ExecutionRequests pres
   exact second (first distinct)
 
 /-! ## Where the registrations of a payload come from -/
-
-/-- A validator PQ registration request keeps the state, or writes one registration of its owner.
-
-That validator has not started to exit, and its execution credentials name the source address.
-
-The registration replaces the one of its validator, or joins the end. -/
-theorem processValidatorPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧ fork < .pq}
-    {request : ValidatorPQRegistrationRequest}
-    (h : processValidatorPqRegistrationRequest state heze request = .ok after) :
-    after = state ∨
-      ∃ (pos : Fin state.validators.data.size) (index : ValidatorIndex),
-        findValidatorByPubkey state request.validatorPubkey = some pos ∧
-          Uint64.ofNatChecked pos.val = .ok index ∧
-          state.validators.data[pos].exitEpoch = FAR_FUTURE_EPOCH ∧
-          hasExecutionWithdrawalCredential state.validators.data[pos] = true ∧
-          credentialAddress state.validators.data[pos].withdrawalCredentials =
-            request.sourceAddress ∧
-          (after = { state with validatorPqRegistrations := fun _ =>
-              ⟨(state.validatorPqRegistrations heze).data.push
-                ⟨index, request.pqData, index, request.sweepThreshold, state.slot⟩⟩ } ∨
-            ∃ f : Fin (state.validatorPqRegistrations heze).data.size,
-              (state.validatorPqRegistrations heze).data.findFinIdx?
-                  (·.validatorIndex == index) = some f ∧
-                after = { state with validatorPqRegistrations := fun _ =>
-                  ⟨(state.validatorPqRegistrations heze).data.set f
-                    ⟨index, request.pqData, index, request.sweepThreshold, state.slot⟩⟩ }) := by
-  dsimp only [processValidatorPqRegistrationRequest] at h
-  cases hfind : findValidatorByPubkey state request.validatorPubkey with
-  | none =>
-    rw [hfind] at h
-    dsimp only [bind, Except.bind, pure, Except.pure] at h
-    exact Or.inl ((Except.ok.injEq _ _).mp h).symm
-  | some pos =>
-    rw [hfind] at h
-    dsimp only at h
-    cases hidx : Uint64.ofNatChecked pos.val with
-    | error _ =>
-      rw [hidx] at h
-      dsimp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind] at h
-      cases h
-    | ok validatorIndex =>
-      rw [hidx] at h
-      dsimp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure,
-        Except.pure] at h
-      by_cases hexit :
-          (state.validators.data[pos].exitEpoch == FAR_FUTURE_EPOCH) = true
-      · rw [hexit] at h
-        simp only [↓reduceIte] at h
-        by_cases hcomp :
-            hasExecutionWithdrawalCredential (state.validators.data[pos]) = true
-        · rw [hcomp] at h
-          simp only [↓reduceIte] at h
-          by_cases haddr :
-              (credentialAddress state.validators.data[pos].withdrawalCredentials ==
-                request.sourceAddress) = true
-          · rw [haddr] at h
-            simp only [↓reduceIte] at h
-            by_cases hany :
-                ((state.validatorPqRegistrations heze).data.any fun registration =>
-                  registration.validatorIndex != validatorIndex &&
-                    pqKey registration.pqData == pqKey request.pqData) = true
-            · rw [hany] at h
-              simp only [↓reduceIte] at h
-              exact Or.inl ((Except.ok.injEq _ _).mp h).symm
-            · have hanyF :
-                  ((state.validatorPqRegistrations heze).data.any fun registration =>
-                    registration.validatorIndex != validatorIndex &&
-                      pqKey registration.pqData == pqKey request.pqData) = false :=
-                Bool.eq_false_iff.mpr hany
-              rw [hanyF] at h
-              simp only [Bool.false_eq_true, ↓reduceIte] at h
-              cases hslot :
-                  (state.validatorPqRegistrations heze).data.findFinIdx?
-                    (fun x => x.validatorIndex == validatorIndex) with
-              | none =>
-                rw [hslot] at h
-                dsimp only at h
-                exact Or.inr ⟨pos, validatorIndex, rfl, hidx, beq_iff_eq.mp hexit, hcomp,
-                  beq_iff_eq.mp haddr, Or.inl ((Except.ok.injEq _ _).mp h).symm⟩
-              | some found =>
-                rw [hslot] at h
-                dsimp only at h
-                exact Or.inr ⟨pos, validatorIndex, rfl, hidx, beq_iff_eq.mp hexit, hcomp,
-                  beq_iff_eq.mp haddr, Or.inr ⟨found, hslot, ((Except.ok.injEq _ _).mp h).symm⟩⟩
-          · have haddrF :
-                (credentialAddress state.validators.data[pos].withdrawalCredentials ==
-                  request.sourceAddress) = false :=
-              Bool.eq_false_iff.mpr haddr
-            rw [haddrF] at h
-            simp only [Bool.false_eq_true, ↓reduceIte] at h
-            exact Or.inl ((Except.ok.injEq _ _).mp h).symm
-        · have hcompF :
-              hasExecutionWithdrawalCredential (state.validators.data[pos]) = false :=
-            Bool.eq_false_iff.mpr hcomp
-          rw [hcompF] at h
-          simp only [Bool.false_eq_true, ↓reduceIte] at h
-          exact Or.inl ((Except.ok.injEq _ _).mp h).symm
-      · have hexitF :
-            (state.validators.data[pos].exitEpoch == FAR_FUTURE_EPOCH) = false :=
-          Bool.eq_false_iff.mpr hexit
-        rw [hexitF] at h
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        exact Or.inl ((Except.ok.injEq _ _).mp h).symm
 
 /-- A builder PQ registration request keeps the state, or writes the registration of its key.
 
@@ -551,20 +652,44 @@ private theorem mem_set_of_ne {α : Type} {xs : Array α} {i : Nat} {hi : i < xs
   have hij : i ≠ j := fun same => ne (by subst same; rfl)
   exact Array.mem_iff_getElem.mpr ⟨j, by simpa using hj, Array.getElem_set_ne hi hj hij⟩
 
-/-- A registration that a validator request writes: the data of the request, for its validator.
+/-- A registration that a validator request writes, for its validator, at the slot of the state.
 
-Its key finds that validator first, which has not started to exit.
+It holds the data of the request for the validator itself, or zero data for a consolidation.
+
+A consolidation names another validator, active at the epoch, that its last 48 bytes find first.
+
+The key of the request finds the validator first, which has not started to exit.
 
 The execution credentials of the validator name the source address of the request.
 
-The check that no other validator holds the key is in the distinct keys above. -/
+The checks that no other validator holds the key, and that the target registered, are above. -/
 def ValidatorPqRegistrationFrom (state : BeaconState preset fork)
     (request : ValidatorPQRegistrationRequest) (registration : ValidatorPQRegistration) : Prop :=
-  registration.pqData = request.pqData ∧
+  -- The registration records the slot of the state.
+  (registration.slot = state.slot ∧
+    -- The request names no target, and the registration holds its data for the validator itself.
+    (consolidationTarget request.pqData = none ∧ registration.pqData = request.pqData ∧
+        registration.targetIndex = registration.validatorIndex ∧
+        registration.sweepThreshold = request.sweepThreshold ∨
+      -- Or the request names a target, which the key finds first.
+      ∃ target, consolidationTarget request.pqData = some target ∧
+        (findValidatorByPubkey state target).map (·.val) = some registration.targetIndex.toNat ∧
+        -- The target is another validator, active at the epoch of the state.
+        registration.targetIndex ≠ registration.validatorIndex ∧
+        (∃ targetValidator,
+          state.validators.data[registration.targetIndex.toNat]? = some targetValidator ∧
+            isActiveValidator targetValidator (getCurrentEpoch state) = true) ∧
+        -- The registration has zero data, and the sweep thresholds are zero.
+        registration.pqData = Vector.replicate 80 0 ∧ registration.sweepThreshold = 0 ∧
+        request.sweepThreshold = 0)) ∧
+    -- The key of the request finds the validator first.
     (findValidatorByPubkey state request.validatorPubkey).map (·.val) =
       some registration.validatorIndex.toNat ∧
+    -- The validator has not started to exit.
     ∃ validator, state.validators.data[registration.validatorIndex.toNat]? = some validator ∧
-      validator.exitEpoch = FAR_FUTURE_EPOCH ∧ hasExecutionWithdrawalCredential validator = true ∧
+      validator.exitEpoch = FAR_FUTURE_EPOCH ∧
+      -- Its execution credentials name the source address of the request.
+      hasExecutionWithdrawalCredential validator = true ∧
       credentialAddress validator.withdrawalCredentials = request.sourceAddress
 
 /-- With the same validator registry, a public key finds the same position. -/
@@ -575,17 +700,28 @@ private theorem findValidatorByPubkey_val_of_validators_eq {s u : BeaconState pr
   cases hv : s.validators
   rw [h, hv]
 
-/-- A registration that a request writes reads only the validators of the state. -/
+/-- A registration that a request writes reads only the slot and the validators of the state. -/
 private theorem ValidatorPqRegistrationFrom.of_validators_eq {s u : BeaconState preset fork}
-    (same : u.validators = s.validators) {request : ValidatorPQRegistrationRequest}
-    {registration : ValidatorPQRegistration}
+    (slot : u.slot = s.slot) (same : u.validators = s.validators)
+    {request : ValidatorPQRegistrationRequest} {registration : ValidatorPQRegistration}
     (written : ValidatorPqRegistrationFrom u request registration) :
     ValidatorPqRegistrationFrom s request registration := by
-  obtain ⟨data, found, validator, at_, exit, execution, source⟩ := written
-  refine ⟨data, (findValidatorByPubkey_val_of_validators_eq same _).symm.trans found, validator,
-    ?_, exit, execution, source⟩
-  rw [← same]
-  exact at_
+  obtain ⟨⟨at_slot, shape⟩, found, validator, at_, exit, execution, source⟩ := written
+  refine ⟨⟨at_slot.trans slot, ?_⟩, (findValidatorByPubkey_val_of_validators_eq same _).symm.trans
+    found, validator, ?_, exit, execution, source⟩
+  · rcases shape with self | ⟨target, named, targetFound, other, ⟨targetValidator, at_, active⟩,
+      rest⟩
+    · exact .inl self
+    · refine .inr ⟨target, named,
+        (findValidatorByPubkey_val_of_validators_eq same _).symm.trans targetFound, other,
+        ⟨targetValidator, ?_, ?_⟩, rest⟩
+      · rw [← same]
+        exact at_
+      · unfold getCurrentEpoch at active ⊢
+        rw [← slot]
+        exact active
+  · rw [← same]
+    exact at_
 
 /-- A validator PQ registration request writes only the registration of its validator.
 
@@ -603,15 +739,28 @@ theorem processValidatorPqRegistrationRequest_provenance {heze : .hegota ≤ for
           (findValidatorByPubkey state request.validatorPubkey).map (·.val) =
             some e.validatorIndex.toNat) := by
   rcases processValidatorPqRegistrationRequest_cases computed with
-    rfl | ⟨pos, index, found, hidx, exit, execution, source, written⟩
+    rfl | ⟨pos, index, registration, found, hidx, exit, execution, source, given, written⟩
   · exact ⟨fun _ he => .inl he, fun _ he => .inl he⟩
   have hidxNat : index.toNat = pos.val := (Uint64.ofNatChecked_ok_iff.mp hidx).2
   -- The written registration is the one of the validator that the key finds.
-  have from_ : ValidatorPqRegistrationFrom state request
-      ⟨index, request.pqData, index, request.sweepThreshold, state.slot⟩ :=
-    ⟨rfl, by rw [found, hidxNat]; rfl, state.validators.data[pos],
-      by rw [hidxNat]; exact Array.getElem?_eq_getElem pos.isLt, exit, execution, source⟩
-  rcases written with rfl | ⟨f, slot, rfl⟩
+  have from_ : ValidatorPqRegistrationFrom state request registration := by
+    have owner : registration.validatorIndex = index := (validatorPqRegistration?_keyFree given).1
+    refine ⟨⟨(validatorPqRegistration?_keyFree given).2.1, ?_⟩,
+      by rw [owner, found, hidxNat]; rfl, state.validators.data[pos],
+      by rw [owner, hidxNat]; exact Array.getElem?_eq_getElem pos.isLt, exit, execution, source⟩
+    rcases validatorPqRegistration?_cases given with
+      ⟨named, -, rfl⟩ | ⟨target, position, targetIndex, named, targetFound, converted, other, zero,
+        active, -, rfl⟩
+    · exact .inl ⟨named, rfl, rfl, rfl⟩
+    · have targetNat : targetIndex.toNat = position.val :=
+        (Uint64.ofNatChecked_ok_iff.mp converted).2
+      have targetFound : findValidatorByPubkey state target = some position := targetFound
+      refine .inr ⟨target, named, by rw [targetFound, targetNat]; rfl, other,
+        ⟨state.validators.data[position], ?_, active⟩, rfl, rfl, zero⟩
+      rw [targetNat]
+      exact Array.getElem?_eq_getElem position.isLt
+  have owner : registration.validatorIndex = index := (validatorPqRegistration?_keyFree given).1
+  rcases written with ⟨-, rfl⟩ | ⟨f, slot, rfl⟩
   · refine ⟨fun e he => ?_, fun e he => .inl (Array.mem_push.mpr (.inl he))⟩
     rcases Array.mem_push.mp he with he | rfl
     · exact .inl he
@@ -697,7 +846,7 @@ private theorem foldlM_processValidatorPqRegistrationRequest_provenance
   refine ⟨slot, same, builders, fun e he => ?_, fun e he => ?_⟩
   · rcases stepFresh e he with he | written
     · exact fresh e he
-    · exact .inr ⟨r, member, written.of_validators_eq same⟩
+    · exact .inr ⟨r, member, written.of_validators_eq slot same⟩
   · rcases kept e he with he | named
     · rcases stepKept e he with he | found
       · exact .inl he

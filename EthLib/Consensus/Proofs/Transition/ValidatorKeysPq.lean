@@ -43,14 +43,22 @@ def LegacyKeyCollision (keys : List BLSPubkey) : Prop :=
   ∃ one ∈ keys, ∃ other ∈ keys, one ≠ other ∧
     computeLegacyXmssPubkey one.bytes = computeLegacyXmssPubkey other.bytes
 
-/-- An index with PQ data has a registration that gives it that data.
+/-- An index with PQ data has a registration that gives it that data, for itself.
 
 Its key is the legacy key of no validator of the state. -/
 theorem validatorPqData_getElem?_eq_some {pre : BeaconState preset .hegota}
     {index : ValidatorIndex} {data : Vector UInt8 80}
+    -- The index has the PQ data `data`.
     (found : (validatorPqData pre)[index]? = some data) :
+    -- A registration of the state gives it.
     ∃ registration ∈ (pre.validatorPqRegistrations ⟨Nat.le_refl _, by decide⟩).data,
-      registration.validatorIndex = index ∧ registration.pqData = data ∧
+      -- It names the index.
+      registration.validatorIndex = index ∧
+        -- It is for its validator itself.
+        registration.targetIndex = registration.validatorIndex ∧
+        -- It holds the data.
+        registration.pqData = data ∧
+        -- Its key is the legacy key of no validator.
         ∀ validator ∈ pre.validators.data,
           (computeLegacyXmssPubkey validator.pubkey.bytes).bytes ≠ pqKey data := by
   rw [validatorPqData_getElem?] at found
@@ -60,27 +68,33 @@ theorem validatorPqData_getElem?_eq_some {pre : BeaconState preset .hegota}
   have member := Array.mem_reverse.mp (Array.mem_of_find?_eq_some hr)
   simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_eq_eq_not, Bool.not_true,
     Array.any_eq_false] at holds
-  refine ⟨r, member, holds.1, rfl, fun validator inside same => ?_⟩
+  refine ⟨r, member, holds.1, holds.2.1, rfl, fun validator inside same => ?_⟩
   obtain ⟨i, small, rfl⟩ := Array.mem_iff_getElem.mp inside
-  exact holds.2 i small same
+  exact holds.2.2 i small same
 
-/-- If no two registrations name one validator, a registration gives its validator its data.
+/-- If no two registrations name one validator, one for itself gives its validator its data.
 
 Its key must not be the legacy key of any validator of the state. -/
 theorem validatorPqData_getElem?_of_mem {pre : BeaconState preset .hegota}
+    -- No two registrations name one validator.
     (owners : ((pre.validatorPqRegistrations ⟨Nat.le_refl _, by decide⟩).data.toList.map
       (·.validatorIndex)).Nodup)
+    -- The registration is one of the state.
     {registration : ValidatorPQRegistration}
     (member : registration ∈ (pre.validatorPqRegistrations ⟨Nat.le_refl _, by decide⟩).data)
+    -- It is for its validator itself.
+    (self : registration.targetIndex = registration.validatorIndex)
+    -- Its key is the legacy key of no validator.
     (fresh : ∀ validator ∈ pre.validators.data,
       (computeLegacyXmssPubkey validator.pubkey.bytes).bytes ≠ pqKey registration.pqData) :
+    -- Its validator gets its data.
     (validatorPqData pre)[registration.validatorIndex]? = some registration.pqData := by
   cases found : (validatorPqData pre)[registration.validatorIndex]? with
   | some data =>
     -- The registration that gives the data names the same validator, so it is this one.
     --
     -- No two registrations name one validator.
-    obtain ⟨other, otherMember, index, rfl, -⟩ := validatorPqData_getElem?_eq_some found
+    obtain ⟨other, otherMember, index, -, rfl, -⟩ := validatorPqData_getElem?_eq_some found
     rw [List.inj_on_of_nodup_map owners (Array.mem_toList_iff.mpr otherMember)
       (Array.mem_toList_iff.mpr member) index]
   | none =>
@@ -88,8 +102,8 @@ theorem validatorPqData_getElem?_of_mem {pre : BeaconState preset .hegota}
     refine absurd rfl (validatorPqData_getElem?_eq_none.mp found registration ?_)
     unfold getValidatorPqRegistrations
     refine Array.mem_filter.mpr ⟨member, ?_⟩
-    simp only [Array.contains_map, Bool.not_eq_eq_eq_not, Bool.not_true, Array.any_eq_false,
-      beq_iff_eq]
+    simp only [self, beq_self_eq_true, Bool.true_and, Array.contains_map, Bool.not_eq_eq_eq_not,
+      Bool.not_true, Array.any_eq_false, beq_iff_eq]
     intro i inside equal
     exact fresh _ (Array.getElem_mem inside) (congrArg XMSSPubkey.bytes equal).symm
 
@@ -143,13 +157,13 @@ theorem upgradeToPq_pubkeysDistinct {pre : BeaconState preset .hegota}
   have owner : ∀ p (_ : p < pre.validators.data.size) data,
       (validatorPqData pre)[p.toUInt64]? = some data →
         ∃ r ∈ (pre.validatorPqRegistrations ⟨Nat.le_refl _, by decide⟩).data.toList,
-          r.validatorIndex = p.toUInt64 ∧ r.pqData = data ∧
+          r.validatorIndex = p.toUInt64 ∧ r.targetIndex = r.validatorIndex ∧ r.pqData = data ∧
             ∀ (q : Nat) (hq : q < pre.validators.data.size),
               (⟨pqKey data⟩ : XMSSPubkey) ≠
                 computeLegacyXmssPubkey pre.validators.data[q].pubkey.bytes := by
     intro p _ data found
-    obtain ⟨r, member, index, rData, fresh⟩ := validatorPqData_getElem?_eq_some found
-    refine ⟨r, Array.mem_toList_iff.mpr member, index, rData, fun q hq equal => ?_⟩
+    obtain ⟨r, member, index, self, rData, fresh⟩ := validatorPqData_getElem?_eq_some found
+    refine ⟨r, Array.mem_toList_iff.mpr member, index, self, rData, fun q hq equal => ?_⟩
     exact fresh _ (Array.getElem_mem hq) (congrArg XMSSPubkey.bytes equal).symm
   unfold PubkeysDistinct validatorKeys
   rw [same, List.Nodup, List.pairwise_iff_getElem]
@@ -162,11 +176,12 @@ theorem upgradeToPq_pubkeysDistinct {pre : BeaconState preset .hegota}
     rcases (migrated q hq').pubkey_cases with ⟨dq, foundQ, keyQ⟩ | ⟨foundQ, keyQ⟩ <;>
     rw [keyP, keyQ] at equal <;> have inner := requestPubkey_injective equal
   · -- Two registered validators hold the keys of two registrations with different owners.
-    obtain ⟨rp, memberP, indexP, dataP, -⟩ := owner p hp' dp foundP
-    obtain ⟨rq, memberQ, indexQ, dataQ, -⟩ := owner q hq' dq foundQ
-    have keys : pqKey rp.pqData = pqKey rq.pqData := by
-      rw [dataP, dataQ]
-      exact congrArg XMSSPubkey.bytes inner
+    obtain ⟨rp, memberP, indexP, selfP, dataP, -⟩ := owner p hp' dp foundP
+    obtain ⟨rq, memberQ, indexQ, selfQ, dataQ, -⟩ := owner q hq' dq foundQ
+    -- Both are registrations for themselves, so their keys are the keys of their data.
+    have keys : rp.distinctKey = rq.distinctKey := by
+      simp only [ValidatorPQRegistration.distinctKey, selfP, selfQ, ↓reduceIte, dataP, dataQ]
+      exact congrArg (Sum.inl ∘ XMSSPubkey.bytes) inner
     have sameR := List.inj_on_of_nodup_map registrations.1 memberP memberQ keys
     have indices : p.toUInt64 = q.toUInt64 := by rw [← indexP, ← indexQ, sameR]
     have := congrArg UInt64.toNat indices
@@ -174,9 +189,9 @@ theorem upgradeToPq_pubkeysDistinct {pre : BeaconState preset .hegota}
       Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at this
     omega
   · -- A registered key is the legacy key of no validator.
-    obtain ⟨-, -, -, -, notLegacy⟩ := owner p hp' dp foundP
+    obtain ⟨-, -, -, -, -, notLegacy⟩ := owner p hp' dp foundP
     exact notLegacy q hq' inner
-  · obtain ⟨-, -, -, -, notLegacy⟩ := owner q hq' dq foundQ
+  · obtain ⟨-, -, -, -, -, notLegacy⟩ := owner q hq' dq foundQ
     exact notLegacy p hp' inner.symm
   · -- Two unregistered validators hold different keys, which derive different legacy keys.
     refine collision ⟨_, ?_, _, ?_, before p q hp' hq' lt, inner⟩

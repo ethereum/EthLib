@@ -16,7 +16,7 @@ A batch of two values can change the state again on replay, so the condition is 
 
 [EIP-8483][eip-8483] lets a builder register a PQ value that no builder holds yet.
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section

@@ -31,7 +31,9 @@ Its execution credentials name the source address.
 
 The first registration of `index` is at `position`.
 
-No registration holds the new key, the one of the validator included. -/
+No registration holds the new key, the one of the validator included.
+
+The request names no target. -/
 def ValidatorPqRefreshReady (state : BeaconState preset fork)
     (heze : .hegota ≤ fork ∧ fork < .pq) (position : Nat) (index : ValidatorIndex)
     (request : ValidatorPQRegistrationRequest) : Prop :=
@@ -44,8 +46,9 @@ def ValidatorPqRefreshReady (state : BeaconState preset fork)
         request.sourceAddress) ∧
     (state.validatorPqRegistrations heze).data.findIdx? (·.validatorIndex == index) =
       some position ∧
-    ∀ entry ∈ (state.validatorPqRegistrations heze).data,
-      pqKey entry.pqData ≠ pqKey request.pqData
+    (∀ entry ∈ (state.validatorPqRegistrations heze).data,
+      pqKey entry.pqData ≠ pqKey request.pqData) ∧
+    consolidationTarget request.pqData = none
 
 /-- A refresh: the position it writes, its validator and its request. -/
 private abbrev Refresh := Nat × ValidatorIndex × ValidatorPQRegistrationRequest
@@ -68,7 +71,7 @@ private theorem refreshReplace_of_ready {s : BeaconState preset fork}
     (h : refreshReady s forkRange item) :
     processValidatorPqRegistrationRequest s forkRange item.2.2 =
       .ok (refreshReplace s forkRange item) := by
-  obtain ⟨⟨p, found, cast, live, execCred, owner⟩, selected, fresh⟩ := h
+  obtain ⟨⟨p, found, cast, live, execCred, owner⟩, selected, fresh, target⟩ := h
   simp only [Fin.getElem_fin] at live execCred owner
   rw [Array.findIdx?_eq_map_findFinIdx?_val, Option.map_eq_some_iff] at selected
   obtain ⟨position, hit, index⟩ := selected
@@ -81,9 +84,9 @@ private theorem refreshReplace_of_ready {s : BeaconState preset fork}
     exact fresh entry (by simpa using member) (beq_iff_eq.mp (Bool.and_eq_true_iff.mp same).2)
   have bound : item.1 < (s.validatorPqRegistrations forkRange).data.size :=
     index ▸ position.isLt
-  unfold processValidatorPqRegistrationRequest
-  simp [found, cast, liftAccessor, liftArith, Except.mapError, live, execCred, owner, unused, hit,
-    refreshReplace, index, Array.setIfInBounds, bound, bind, Except.bind, pure]
+  unfold processValidatorPqRegistrationRequest validatorPqRegistration?
+  simp [found, cast, liftAccessor, liftArith, Except.mapError, live, execCred, owner, target,
+    unused, hit, refreshReplace, index, Array.setIfInBounds, bound, bind, Except.bind, pure]
   rfl
 
 /-- A refresh keeps the validator of every registration. -/
@@ -120,7 +123,7 @@ private theorem refreshReady_after_replace {s : BeaconState preset fork}
     (ha : refreshReady s forkRange a) (hb : refreshReady s forkRange b)
     (apart : refreshIndependent a b) :
     refreshReady (refreshReplace s forkRange a) forkRange b := by
-  refine ⟨hb.1, ?_, ?_⟩
+  refine ⟨hb.1, ?_, ?_, hb.2.2.2⟩
   · have same := congrArg
       (fun indices : Array ValidatorIndex => indices.findIdx? (· == b.2.1))
       (indices_after_refreshReplace ha)
@@ -129,7 +132,7 @@ private theorem refreshReady_after_replace {s : BeaconState preset fork}
     change entry ∈ (s.validatorPqRegistrations forkRange).data.setIfInBounds a.1
       ⟨a.2.1, a.2.2.pqData, a.2.1, a.2.2.sweepThreshold, s.slot⟩ at member
     rcases Array.mem_or_eq_of_mem_setIfInBounds member with old | new
-    · exact hb.2.2 entry old
+    · exact hb.2.2.1 entry old
     · cases new
       exact apart.2
 
@@ -252,18 +255,26 @@ theorem foldlM_processValidatorPqRegistrationRequest_perm
 
 /-! ## A key handed from one validator to another -/
 
-/-- An authorized request whose key another validator holds keeps the state. -/
+/-- An authorized request, naming no target, whose key another validator holds keeps the state. -/
 private theorem processValidatorPqRegistrationRequest_of_held {s : BeaconState preset fork}
     {heze : .hegota ≤ fork ∧ fork < .pq} {request : ValidatorPQRegistrationRequest}
     {index : ValidatorIndex}
+    -- The key of the request finds a validator with `index`, which passes the checks.
     (authorized : ∃ p : Fin s.validators.data.size,
       findValidatorByPubkey s request.validatorPubkey = some p ∧
         ofNatChecked p.val = .ok index ∧
         s.validators.data[p].exitEpoch = FAR_FUTURE_EPOCH ∧
         hasExecutionWithdrawalCredential s.validators.data[p] = true ∧
         credentialAddress s.validators.data[p].withdrawalCredentials = request.sourceAddress)
+    -- The request names no target.
+    (target : consolidationTarget request.pqData = none)
+    -- A registration of the state, `entry`.
     {entry : ValidatorPQRegistration} (member : entry ∈ (s.validatorPqRegistrations heze).data)
-    (other : entry.validatorIndex ≠ index) (same : pqKey entry.pqData = pqKey request.pqData) :
+    -- It names another validator.
+    (other : entry.validatorIndex ≠ index)
+    -- It has the key of the request.
+    (same : pqKey entry.pqData = pqKey request.pqData) :
+    -- The request keeps the state.
     processValidatorPqRegistrationRequest s heze request = .ok s := by
   obtain ⟨p, found, cast, live, execCred, owner⟩ := authorized
   simp only [Fin.getElem_fin] at live execCred owner
@@ -272,9 +283,9 @@ private theorem processValidatorPqRegistrationRequest_of_held {s : BeaconState p
         pqKey registration.pqData == pqKey request.pqData) = true := by
     rw [← Array.any_toList]
     exact List.any_eq_true.mpr ⟨entry, by simpa using member, by simp [other, same]⟩
-  unfold processValidatorPqRegistrationRequest
-  simp [found, cast, liftAccessor, liftArith, Except.mapError, live, execCred, owner, used, bind,
-    Except.bind, pure, Except.pure]
+  unfold processValidatorPqRegistrationRequest validatorPqRegistration?
+  simp [found, cast, liftAccessor, liftArith, Except.mapError, live, execCred, owner, target, used,
+    bind, Except.bind, pure, Except.pure]
 
 /-- A validator `b` takes the key that a validator `a` gives up by refreshing its registration.
 
@@ -295,6 +306,8 @@ theorem processValidatorPqRegistrationRequest_handoff {s : BeaconState preset fo
         s.validators.data[p].exitEpoch = FAR_FUTURE_EPOCH ∧
         hasExecutionWithdrawalCredential s.validators.data[p] = true ∧
         credentialAddress s.validators.data[p].withdrawalCredentials = acquire.sourceAddress)
+    -- The request of `b` names no target.
+    (target : consolidationTarget acquire.pqData = none)
     (slotted : (s.validatorPqRegistrations heze).data.findIdx? (·.validatorIndex == b) =
       some slotB)
     -- The registration of `a` holds the key that `b` asks for, and no other one does.
@@ -320,12 +333,12 @@ theorem processValidatorPqRegistrationRequest_handoff {s : BeaconState preset fo
   obtain ⟨bound, owner, -⟩ := Array.findIdx?_eq_some_iff_getElem.mp ready.2.1
   have oldKey := (held slotA bound).mpr rfl
   -- Before the refresh, `a` holds that key, so the request of `b` is skipped.
-  have skipped := processValidatorPqRegistrationRequest_of_held authorized
+  have skipped := processValidatorPqRegistrationRequest_of_held authorized target
     (Array.getElem_mem bound) (beq_iff_eq.mp owner ▸ apart) oldKey
   -- After it, no registration holds that key, and `b` keeps its registration at `slotB`.
   have readyB : ValidatorPqRefreshReady (refreshReplace s heze (slotA, a, release)) heze slotB b
       acquire := by
-    refine ⟨authorized, ?_, fun entry member => ?_⟩
+    refine ⟨authorized, ?_, fun entry member => ?_, target⟩
     · have same := congrArg (fun indices : Array ValidatorIndex => indices.findIdx? (· == b))
         (indices_after_refreshReplace (item := (slotA, a, release)) ready)
       simpa only [Array.findIdx?_map, Function.comp_def, slotted] using same
@@ -338,7 +351,7 @@ theorem processValidatorPqRegistrationRequest_handoff {s : BeaconState preset fo
       · -- The new key of `a` is not the key of `b`, since the old one of `a` is that key.
         rename_i here
         subst here
-        exact fun same => ready.2.2 _ (Array.getElem_mem bound) (oldKey.trans same.symm)
+        exact fun same => ready.2.2.1 _ (Array.getElem_mem bound) (oldKey.trans same.symm)
       · rename_i here
         exact fun same => here ((held j within).mp same).symm
   have second : processValidatorPqRegistrationRequest (refreshReplace s heze (slotA, a, release))

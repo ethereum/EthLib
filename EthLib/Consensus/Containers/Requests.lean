@@ -170,9 +170,7 @@ instance : SszType ValidatorPQRegistrationRequest :=
 
 /-- From Heze: the PQ data that the state holds for a validator.
 
-A registration whose target is another validator is a consolidation into it, with zero data.
-
-EthLib does not write such a registration yet. -/
+A registration whose target is another validator is a consolidation into it, with zero data. -/
 structure ValidatorPQRegistration where
   /-- The validator. -/
   validatorIndex : ValidatorIndex

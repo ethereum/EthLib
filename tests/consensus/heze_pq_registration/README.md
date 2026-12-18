@@ -12,7 +12,7 @@ A validator request holds 80 bytes of PQ data and a sweep threshold, and a build
 Each registration records the slot of its latest write, and a validator registration also records its target and its sweep threshold.
 
 In 22 validator cases the first 32 bytes of the PQ data are zero, so the request is a consolidation.
-EthLib does not apply consolidation requests yet, so `bindings/python/tests/consensus/test_heze_pq_registration.py` skips those cases and runs every other case.
+`bindings/python/tests/consensus/test_heze_pq_registration.py` runs every case.
 
 `<preset>/heze/ssz_static/` holds static SSZ cases of the 12 Heze containers that hold PQ registrations.
 The release that `tests/consensus/ssz_static/` copies gives these containers the earlier layout of the PQ data.

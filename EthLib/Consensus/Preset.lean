@@ -14,7 +14,7 @@ The parameters at a fork take, for each such value, the field in force at that f
 
 The values of Gloas come from EIP-7732 and EIP-8282, in Last Call on 2026-11-03.
 
-The values of Heze come from [EIP-8483], a Draft on 2026-12-07.
+The values of Heze come from [EIP-8483], a Draft on 2026-12-16.
 
 EIP-8530, a Draft on 2026-12-05, fixes 16 committees per slot and an inclusion delay of two slots.
 
@@ -22,7 +22,7 @@ The other values of PQ are provisional, since no EIP fixes them yet.
 
 From Gloas the list types declare their limits, so no preset bounds the size of a message for them.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consensus-layer
 -/
 
 @[expose] public section
