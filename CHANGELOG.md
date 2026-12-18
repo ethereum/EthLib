@@ -17,8 +17,8 @@ Not yet released.
   `parseHexGroup_map_toUpper` and `parseHexGroup_zero_cons` (new, same file) show that uppercase and a leading zero keep that group.
   `splitDoubleColon_intercalate`, `splitDoubleColon_intercalate_append`, `splitDoubleColon_intercalate_colon` and `parseGroups_intercalate` (new, `Networking/Proofs/Encoding/IpAddress.lean`) state the split and the read for non-empty fields without colons.
   The four existing lemmas about `joinGroups` follow from them.
-  The four lemmas about hexadecimal groups follow from them.
-  The lemmas about hexadecimal groups now follow from them.
+  No existing statement changes.
+
 - In Lean, with the mainnet preset, an adversary of `q` hash queries finds two different beacon states of one root, at a fork before Gloas, with probability at most `(q + 4 * 10516278374531)^2 / 2^256` ([#6768](https://github.com/ethereum/EthLib/pull/6768), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `prEvent_wins_beaconState_le_mainnet` (new, `Consensus/Proofs/StateRandomOracle.lean`) states it.
   The root of such a state takes at most 10516278374531 hashes, the count at Fulu.
