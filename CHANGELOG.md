@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, under a preset with a nonempty logs bloom whose sync committee holds 89478485 keys or more, the SSZ answer of every light client bootstrap is the error with code 500 ([#6776](https://github.com/ethereum/EthLib/pull/6776), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
+  `apiSszOr500_bootstrap_of_large` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states it.
+  The committee then takes `2^32` bytes or more, and SSZ refuses such a part.
+  No existing statement changes.
+
 - In Lean, while a discv5 challenge is pending and the node has the peer's public key, a handshake packet keeps the state and gets no answer exactly when it fails to open under that challenge ([#6775](https://github.com/ethereum/EthLib/pull/6775), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `receiveHandshake_eq_self_iff` (new, `Networking/Proofs/Discv5/Node.lean`) states it.
   So a replay after a new challenge is ignored exactly when it fails to open under that challenge.

@@ -11004,10 +11004,10 @@ It applies `versioned_eq_error_iff` (`Consensus/Proofs/BeaconApi/Responses.lean`
 `bootstrapResponse_error` combines it with `bootstrapFor_error`: each refusal of the JSON answer is the error with code 404 that names the root.
 Both assume a preset with a nonempty logs bloom and sync committee, as the laws of SSZ for the light client containers do.
 In SSZ, `SszType.serialize_ok_or_overflow` (`Serialization/Proofs/Ssz/Typed/Class.lean`) shows that writing a value of a lawful type fails only when a composite part reaches `2^32` bytes.
-The keys of a sync committee reach that size when it holds more than `2^32 / 48` keys.
+A sync committee reaches that size from 89478485 keys: 48 bytes for each key and 48 for the aggregate key.
 The SSZ answer of the bootstrap (`Consensus/Exports/BeaconApiLightClient.lean`) writes it with a check of that size for each composite part.
 So under a preset with such a sync committee, the SSZ answer of a served bootstrap gets code 500.
-No theorem states that case.
+`apiSszOr500_bootstrap_of_large` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states that case, for every bootstrap of such a preset with a nonempty logs bloom.
 `lightClientBootstrap_maxSize_lt` shows that on the mainnet and minimal presets every encoding of a bootstrap stays below that size, at every fork.
 On mainnet the bound is 25680 bytes at Electra and Fulu.
 `apiSszOr500_bootstrapFor_eq_error_iff` then shows that on those presets the SSZ answer refuses exactly when the bootstrap does, so a served bootstrap never gets code 500 in SSZ.
