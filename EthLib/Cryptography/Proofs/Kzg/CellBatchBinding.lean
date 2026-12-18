@@ -160,7 +160,7 @@ def interpolationValue (x shift : Fr) (evals : CosetEvals) : Fr :=
 
 /-- The sum of the interpolations of the check, scaled by the powers of the challenge. -/
 theorem sumInterp_spec (x : Fr) :
-    -- For every list `L` of entries (a coset shift, values, a scalar), a start sum and a result.
+    -- The claim is for every list `L` of entries (shift, values, scalar), start sum and result.
     ∀ (L : List (Fr × CosetEvals × Fr)) (init acc : PolynomialCoeff),
       -- The start sum has `FIELD_ELEMENTS_PER_CELL` coefficients, which is 64.
       init.size = FIELD_ELEMENTS_PER_CELL →

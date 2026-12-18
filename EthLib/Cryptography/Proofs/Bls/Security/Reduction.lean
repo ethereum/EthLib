@@ -281,11 +281,11 @@ omit [DecidableEq M] [SampleableType F] in
 /-- Queries that each act as one hash call answer a list with each item's scalar times `g2`. -/
 theorem mem_support_mapM_hash {ι : Type} {spec : OracleSpec ι} {S α β γ : Type}
     [DecidableEq α]
-    -- An implementation of the queries on states of type `S`.
+    -- The value `impl` implements the queries on states of type `S`.
     (impl : QueryImpl spec (StateT S ProbComp))
-    -- The query `mkQuery k` of each item `k`, its hash input `keyOf k`, and a generator `g2`.
+    -- Each item `k` has the query `mkQuery k` and hash input `keyOf k`; `g2` is a generator.
     (mkQuery : γ → OracleComp spec G₂) (keyOf : γ → α) (g₂ : G₂)
-    -- The hash part of the state, and the rest of the state.
+    -- The function `get` reads the hash part of the state, and `other` reads the rest.
     (get : S → State F α) (other : S → β)
     -- Each query acts as one hash call of the input of its item, as follows.
     (hstep : ∀ k st w, w ∈ support ((simulateQ impl (mkQuery k)).run st) →
@@ -600,7 +600,7 @@ theorem State.map_view_hash (g₂ : G₂) (x : M) (st : State F M) :
 theorem State.viewHash_comm
     -- A generator `g2`, two inputs, and a map from inputs to scalars with its count of calls.
     (g₂ : G₂) (x y : M) (v : (M → Option F) × ℕ) :
-    -- The first program hashes `x` then `y`, and returns both answers and the final map.
+    -- The first program hashes `x` then `y`, and returns both answers and the final map and count.
     (do
       let p ← State.viewHash g₂ x v
       let q ← State.viewHash g₂ y p.2
@@ -611,7 +611,7 @@ theorem State.viewHash_comm
       let q ← State.viewHash g₂ y v
       -- The second program then hashes `x` on the map after `y`.
       let p ← State.viewHash g₂ x q.2
-      -- The second program returns the answer for `x`, then for `y`, and the final map.
+      -- The second program returns the answer for `x`, then for `y`, and the final map and count.
       pure ((p.1, q.1), p.2)) := by
   obtain ⟨m, c⟩ := v
   by_cases hxy : x = y

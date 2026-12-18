@@ -149,17 +149,17 @@ theorem keccak256Indifferentiable : Keccak256Indifferentiable :=
 
 /-- **A random-oracle bound on Keccak-256 holds over a uniform permutation.** -/
 theorem keccak256_realProb_le_spongeBound
-    -- A game against the permutation and the hash, and a cost `N`.
+    -- The game `game` may ask the coins, the permutation and the hash, and `N` is a cost.
     {game : OracleComp (GameSpec State ByteArray (Vector UInt8 DIGEST_LEN_256)) Bool} {N : ℕ}
     -- The game costs at most `N`.
     (hN : WithinCost keccak256Cost game N)
-    -- A chance `δ`.
+    -- The value `δ` is a bound on a chance.
     {δ : ℝ≥0∞}
     -- With each simulator that asks once per call, its random-oracle image wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ) (S : QueryImpl (PermSpec State)
       (StateT σ (OracleComp (RomSpec ByteArray (Vector UInt8 DIGEST_LEN_256))))),
       AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
-    -- The game wins with chance at most `δ` plus the closed form of Bertoni et al. at `N`.
+    -- In the real world the game wins with chance at most `δ` plus Bertoni et al.'s bound at `N`.
     realProb (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg)) game ≤
       δ + spongeBound 1088 512 N :=
   keccak256_realProb_le keccak256Indifferentiable hN hδ

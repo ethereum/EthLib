@@ -47,15 +47,15 @@ variable [XorOp Dg] [XorOp E] [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
 
 /-- **The walk follows the target pairs**, when they form a partial function covering it. -/
 theorem detWalk_spec
-    -- The test of a used path, and the value `vf` of each path.
+    -- The function `used` tests whether a path is used, and `vf` gives the value of each path.
     (used : List (Dg × E) → Bool) (vf : List (Dg × E) → SpongeState Dg E C)
-    -- The target pairs `G`.
+    -- The relation `G` holds exactly of the target pairs.
     (G : SpongeState Dg E C × SpongeState Dg E C → Prop)
     -- The target pairs form a partial function.
     (hfun : ∀ x y y', G (x, y) → G (x, y') → y = y')
-    -- A list `A₀` of pairs.
+    -- The list `A₀` holds pairs of states.
     (A₀ : PermCache (SpongeState Dg E C)) :
-    -- The blocks `bs`, the prefix `pre`, the start `s`, the recorded pairs `A` and the draws `us`.
+    -- The claim is for all blocks `bs`, prefix `pre`, start `s`, recorded pairs `A` and draws `us`.
     ∀ (bs pre : List (Dg × E)) (s : SpongeState Dg E C) (A : PermCache (SpongeState Dg E C))
       (us : List (SpongeState Dg E C)),
       -- The target holds the recorded pairs.

@@ -382,7 +382,7 @@ theorem of_mem_support_dlogImpl_keyOnlyRunQ
     -- The scheme, the test of the image, the forger, the key `X` and a starting state `s`.
     (scheme : Scheme F G A M) (inImage : A → Bool)
     (adversary : KeyOnlyAdversary F G A M) (X : G) (s : DLogState F A)
-    -- An outcome `z` of a run.
+    -- The value `z` is an outcome: a forgery, the result of its check, and a state.
     {z : ((M × F × F) × Bool) × DLogState F A}
     -- The outcome `z` is possible for the run of the forger and its check, from `s`.
     (hz : z ∈ support

@@ -277,15 +277,15 @@ private theorem add_components
     (hs1 : s1 = y1 * z2 * z22)
     -- `s2 = y2 z1 z11` is the second y coordinate at the common scale.
     (hs2 : s2 = y2 * z1 * z11)
-    -- `h = u2 - u1`.
+    -- The value `h` is `u2 - u1`, the difference of the scaled x coordinates.
     (hh : h = u2 - u1)
-    -- `i = (2 h)^2`.
+    -- The value `i` is `(2 h)^2`.
     (hi : i = (h + h) * (h + h))
-    -- `j = h i`.
+    -- The value `j` is `h i`.
     (hj : j = h * i)
-    -- `r = 2 (s2 - s1)`.
+    -- The value `r` is `2 (s2 - s1)`, twice the difference of the scaled y coordinates.
     (hr : r = s2 - s1 + (s2 - s1))
-    -- `v = u1 i`.
+    -- The value `v` is `u1 i`.
     (hv : v = u1 * i)
     -- `xp = r^2 - j - 2 v` is the x coordinate that the formulas output.
     (hxp : xp = r * r - j - (v + v))

@@ -265,7 +265,7 @@ private theorem foldlM_aggregate
     {α : Type} (pt : α → G2) (sc : α → Fr)
     -- The point of each item represents its scalar.
     (hpt : ∀ x, G2.Represents (pt x) (sc x))
-    -- A list of items, an accumulator `acc` and a scalar `a`.
+    -- The list `l` holds the items, and the accumulator `acc` and the scalar `a` are given.
     (l : List α) {acc : G2} {a : Fr}
     -- The accumulator `acc` represents `a`.
     (hacc : G2.Represents acc a) :

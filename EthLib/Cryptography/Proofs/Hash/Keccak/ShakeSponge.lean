@@ -868,7 +868,7 @@ theorem shake256_320_realProb_le_spongeBound
     {game : OracleComp (GameSpec State ByteArray (Vector UInt8 DIGEST_LEN_320)) Bool} {N : ℕ}
     -- The game costs at most `N`, at one permutation call per 136-byte block.
     (hN : WithinCost keccak256Cost game N)
-    -- A chance `δ`.
+    -- The value `δ` is a bound on a chance.
     {δ : ℝ≥0∞}
     -- With each simulator that asks once per call, its random-oracle image wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ) (S : QueryImpl (PermSpec State)

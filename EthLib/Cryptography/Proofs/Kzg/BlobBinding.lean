@@ -91,7 +91,7 @@ theorem natDegree_blobOpeningError_le {F : Type*} [Field F] {f g : F[X]} {n : Na
 theorem verifyBlobKzgProof_binding {s : TrustedSetup} {τ : Fr}
     -- The setup is well formed for the secret `τ`.
     (hs : s.WellFormed τ)
-    -- A blob, the bytes of its commitment and proof, their converted values and decoded points.
+    -- These are the blob, its commitment and proof bytes, their conversions, `poly`, `C` and `P`.
     {blob : Blob} {commitmentBytes proofBytes : Bytes48}
     {commitment : KZGCommitment} {proof : KZGProof} {poly : Polynomial} {C P : G1}
     -- The cases carry meaning only when an algebraic adversary outputs `f` and `g` without `τ`.
@@ -130,7 +130,7 @@ theorem verifyBlobKzgProof_binding {s : TrustedSetup} {τ : Fr}
         -- And `h` has degree at most `FIELD_ELEMENTS_PER_BLOB`.
         (blobOpeningError f g ((interpolant poly).eval (computeChallenge blob commitment))
           (computeChallenge blob commitment)).natDegree ≤ FIELD_ELEMENTS_PER_BLOB ∧
-        -- And `τ` is a root of `h`; for other `f`, `g`, as constants, it only restates the check.
+        -- And `τ` is a root of `h`, which only restates the check for `f`, `g` built from `τ`.
         (blobOpeningError f g ((interpolant poly).eval (computeChallenge blob commitment))
           (computeChallenge blob commitment)).eval τ = 0 := by
   have hsubdeg (a b : Fr[X]) (ha : a.natDegree < FIELD_ELEMENTS_PER_BLOB)

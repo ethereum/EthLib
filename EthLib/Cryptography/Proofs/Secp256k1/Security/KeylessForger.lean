@@ -74,7 +74,7 @@ private theorem mem_keyCandidates [DecidableEq F] [DecidableEq M]
     (hsemi : scheme.SemiInjective)
     -- The normal form keeps or negates `s`.
     (hnorm : scheme.NormalizeSign)
-    -- The key `x`, the forgery `(m, t, s)`, a message `m'`, the signing cache, `σ'` and `β`.
+    -- The key `x`, forgery `(m, t, s)`, message `m'`, cache, answer `σ'` and value `β` are given.
     {x t s : F} {m m' : M} {cache : Cache F M} {σ' : Option (F × F)} {β : A}
     -- The scalar `t` is nonzero.
     (ht : t ≠ 0)

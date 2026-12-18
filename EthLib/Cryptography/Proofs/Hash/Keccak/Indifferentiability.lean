@@ -81,7 +81,7 @@ theorem keccak256_realProb_le
     {game : OracleComp (GameSpec State ByteArray (Vector UInt8 DIGEST_LEN_256)) Bool} {N : ℕ}
     -- The game costs at most `N`.
     (hN : WithinCost keccak256Cost game N)
-    -- A chance `δ`.
+    -- The value `δ` is a bound on a chance.
     {δ : ℝ≥0∞}
     -- With each simulator that asks once per call, its random-oracle image wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ) (S : QueryImpl (PermSpec State)

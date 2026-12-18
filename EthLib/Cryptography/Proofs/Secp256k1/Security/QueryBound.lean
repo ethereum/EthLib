@@ -42,7 +42,7 @@ theorem isQueryBoundP_simulateQ_run_of_weighted_step
     [DecidablePred r] {q : ι' → Prop} [DecidablePred q]
     -- The simulation, and the program.
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))} {oa : OracleComp spec α}
-    -- The two query bounds `n` and `k`, and the weight `w`.
+    -- The numbers `n` and `k` are the two query bounds, and `w` is the weight.
     {n k w : ℕ}
     -- The program makes at most `n` queries of the first kind.
     (hp : IsQueryBoundP oa p n)

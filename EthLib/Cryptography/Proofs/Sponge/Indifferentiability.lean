@@ -52,7 +52,7 @@ theorem prEvent_real_le_ideal_of_diff_le {α : Type}
     {oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α} {N : ℕ}
     -- The calls of the game cost at most `N` in total, on every run.
     (hN : WithinCost (fun m => (P.pad m).length) oa N)
-    -- A bound `δ` on the chance of a differing answer.
+    -- The value `δ` bounds the chance of a differing answer.
     {δ : ℝ≥0∞}
     -- The ideal side of the combined game gets a differing answer with chance at most `δ`.
     (hδ : Pr{let z ← (simulateQ (foldIdeal P iv) oa).run
@@ -61,6 +61,7 @@ theorem prEvent_real_le_ideal_of_diff_le {α : Type}
     (p : α → Prop) :
     -- The chance of `p` in the real world, which draws a uniform permutation, is at most this.
     Pr{let π ← $ᵗ (Equiv.Perm (SpongeState Dg E C))
+       -- The game runs with `π` and the sponge on `π` as its oracles, and outputs `a`.
        let a ← simulateQ (realImpl (spongeHash P iv) π) oa}[p a] ≤
       -- The chance of `p` in the ideal world, which runs the simulator from `iv`.
       Pr{let a ← (simulateQ (Msg →ₒ Dg).romImpl
@@ -86,7 +87,7 @@ theorem prEvent_ideal_le_real_of_diff_le {α : Type}
     {oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α} {N : ℕ}
     -- The calls of the game cost at most `N` in total, on every run.
     (hN : WithinCost (fun m => (P.pad m).length) oa N)
-    -- A bound `δ` on the chance of a differing answer.
+    -- The value `δ` bounds the chance of a differing answer.
     {δ : ℝ≥0∞}
     -- The ideal side of the combined game gets a differing answer with chance at most `δ`.
     (hδ : Pr{let z ← (simulateQ (foldIdeal P iv) oa).run
@@ -140,6 +141,7 @@ theorem prEvent_real_le_ideal {α : Type}
     (p : α → Prop) :
     -- The chance of `p` in the real world, which draws a uniform permutation, is at most this.
     Pr{let π ← $ᵗ (Equiv.Perm (SpongeState Dg E C))
+       -- The game runs with `π` and the sponge on `π` as its oracles, and outputs `a`.
        let a ← simulateQ (realImpl (spongeHash P iv) π) oa}[p a] ≤
       -- The chance of `p` in the ideal world, which runs the simulator from `iv`.
       Pr{let a ← (simulateQ (Msg →ₒ Dg).romImpl

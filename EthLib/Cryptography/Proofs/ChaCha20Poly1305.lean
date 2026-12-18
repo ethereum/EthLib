@@ -151,7 +151,7 @@ private theorem testBit_clampMask (i : Nat) :
 
 /-- Every bit of `r`, RFC 8439 §2.5. -/
 theorem testBit_clampR (key : Key) (i : Nat) :
-    -- Bit `i` is bit `i % 8` of byte `i / 8`, so it is bit `i % 32` of word `i / 32`.
+    -- Bit `i` of the clamped `r` is bit `i % 8` of byte `i / 8`, and bit `i % 32` of word `i / 32`.
     (clampR key).testBit i
       -- A bit below 128 that the clamp keeps is the bit of the key's low half.
       = ((Base.ByteOrder.ofLE (Vector.ofFn fun j : Fin 16 => key[j.val]'(by omega))).testBit i
@@ -341,7 +341,7 @@ theorem encrypt_eq_ok_iff (key : Key) (nonce : Nonce) (aad plaintext ciphertext 
         tag = poly1305
           -- The Poly1305 key is the first 32 bytes of block 0, RFC 8439 §2.6.
           (Vector.ofFn fun i : Fin 32 => (block key 0 nonce)[i.val]'(by omega))
-          -- The message is the AAD and the ciphertext, each padded to 16 bytes, then the lengths.
+          -- The AAD and the ciphertext, each padded to a multiple of 16 bytes, precede the lengths.
           (aad ++ pad16 aad ++ ciphertext ++ pad16 ciphertext ++
             -- The lengths are 8 bytes each, least significant first.
             Base.bytesOfVector (Base.ByteOrder.toLE 8 aad.size) ++

@@ -82,7 +82,7 @@ theorem tsum_ite_le_prEvent_add {β : Type} (oa : ProbComp β) (bad : β → Pro
       gcongr
       exact mul_le_of_le_one_left' (tsum_prEvent_le_one oa)
 
-/-- **The union bound with a potential on the budget and the state**, weighing each end of a run. -/
+/-- **The union bound with a potential on budget and state**: weighted ends are at most `Φ b s`. -/
 theorem tsum_le_of_isQueryBound {B : Type} {impl : QueryImpl spec (StateT σ ProbComp)}
     {canQuery : ι → B → Prop} {cost : ι → B → B} (inv : B → σ → Prop) (bad : σ → Prop)
     [DecidablePred bad]
@@ -95,7 +95,7 @@ theorem tsum_le_of_isQueryBound {B : Type} {impl : QueryImpl spec (StateT σ Pro
     -- A good state after a query meets the invariant of the budget after it.
     (hinv : ∀ t b s, canQuery t b → inv b s → ¬bad s →
       ∀ z ∈ support ((impl t).run s), ¬bad z.2 → inv (cost t b) z.2)
-    -- From a good state, the outcomes of a query that the budget allows weigh at most `Φ b s`.
+    -- From a good state of the invariant, the outcomes of an allowed query weigh at most `Φ b s`.
     (hstep : ∀ t b s, canQuery t b → inv b s → ¬bad s →
       ∑' z, Pr{let y ← (impl t).run s}[y = z] *
         -- A bad outcome weighs one, and a good one its potential after the query.

@@ -295,9 +295,9 @@ private theorem K_toList : K.toList =
 
 /-- Sixteen rounds one word at a time end on the window sixteen words later. -/
 private theorem roundsList_sixteen
-    -- Sixteen round constants.
+    -- The values `c0` to `c15` are sixteen round constants.
     (c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 : UInt32)
-    -- The rest of the constants, a window of words and a state.
+    -- The list `rest` holds the other constants, `w` is a window of words and `s` is a state.
     (rest : List UInt32) (w : Window) (s : State) :
     -- On the left, the rounds run over the sixteen constants and the rest, from `w` and `s`.
     roundsList (c0 :: c1 :: c2 :: c3 :: c4 :: c5 :: c6 :: c7 :: c8 :: c9 :: c10 :: c11 :: c12 ::
