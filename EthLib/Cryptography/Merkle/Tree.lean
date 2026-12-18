@@ -39,27 +39,27 @@ namespace Position
 
 /-- The parent of a node, one level up. -/
 def parent (p : Position) : Position :=
-  ⟨p.level + 1, p.index / 2⟩
+  { level := p.level + 1, index := p.index / 2 }
 
 /-- The sibling of a node: the other child of its parent, with the low bit of the index flipped. -/
 def sibling (p : Position) : Position :=
-  ⟨p.level, p.index ^^^ 1⟩
+  { level := p.level, index := p.index ^^^ 1 }
 
 /-- The left child of a node above the leaves.
 
 At level 0 it is the node at level 0 and at twice the index, which is not a child. -/
 def left (p : Position) : Position :=
-  ⟨p.level - 1, 2 * p.index⟩
+  { level := p.level - 1, index := 2 * p.index }
 
 /-- The right child of a node above the leaves.
 
 At level 0 it is the node at level 0 and at twice the index plus 1, which is not a child. -/
 def right (p : Position) : Position :=
-  ⟨p.level - 1, 2 * p.index + 1⟩
+  { level := p.level - 1, index := 2 * p.index + 1 }
 
 /-- The ancestor of a node `k` levels up. -/
 def ancestor (p : Position) (k : Nat) : Position :=
-  ⟨p.level + k, p.index / 2 ^ k⟩
+  { level := p.level + k, index := p.index / 2 ^ k }
 
 /-- A node is an ancestor of another when it sits zero or more levels above it, on its path. -/
 def IsAncestor (a p : Position) : Prop :=
@@ -107,7 +107,7 @@ def node.go (leaves : Nat → m α) : (level j : Nat) → m α
     -- A tree that tweaks every hash by its position reads it here, as hash-based signatures do.
     --
     -- A tree that hashes every node alike ignores the position.
-    hash ⟨level + 1, j⟩ left right
+    hash { level := level + 1, index := j } left right
 
 /-- The node at a position.
 
@@ -117,7 +117,7 @@ def node (leaves : Nat → m α) (p : Position) : m α :=
 
 /-- The root of the tree of height `h`: its node at level `h` and index 0. -/
 def root (leaves : Nat → m α) (h : Nat) : m α :=
-  node hash leaves ⟨h, 0⟩
+  node hash leaves { level := h, index := 0 }
 
 /-! ## Built trees
 
@@ -178,7 +178,7 @@ def siblings (leaves : Nat → m α) : (p : Position) → (n : Nat) → m (Vecto
 
 /-- The path of leaf `j` in the tree of height `h`, from the leaf up. -/
 def path (leaves : Nat → m α) (h j : Nat) : m (Vector α h) :=
-  siblings hash leaves ⟨0, j⟩ h
+  siblings hash leaves { level := 0, index := j } h
 
 /-! ## Climbing
 

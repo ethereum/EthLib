@@ -158,7 +158,8 @@ theorem snd_mem_knownC {σ : SimState Dg E C} {e : SpongeState Dg E C × SpongeS
 /-- Recording a pair adds the capacities of its two ends. -/
 theorem mem_knownC_cons {σ : SimState Dg E C} {x y : SpongeState Dg E C}
     {VC : List (SpongeState Dg E C × List (Dg × E))} {k : C} :
-    k ∈ knownC iv ⟨(x, y) :: σ.edges, VC⟩ ↔ k ∈ knownC iv σ ∨ k = x.2 ∨ k = y.2 := by
+    k ∈ knownC iv { edges := (x, y) :: σ.edges, chains := VC } ↔
+      k ∈ knownC iv σ ∨ k = x.2 ∨ k = y.2 := by
   simp only [mem_knownC, List.mem_cons]
   constructor
   · rintro (h | ⟨e, he | he, h⟩)

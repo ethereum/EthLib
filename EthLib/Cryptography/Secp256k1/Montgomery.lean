@@ -93,7 +93,8 @@ structure CancellationConstants where
 
 The compiler can use a wide multiply when it reads the factors at runtime.
 -/
-@[noinline] def cancellationConstants : CancellationConstants := ⟨complement, inverseComplement⟩
+@[noinline] def cancellationConstants : CancellationConstants :=
+  { factor := complement, inverse := inverseComplement }
 
 /-- Return the high word of `q * (2^32 + 977)`. -/
 @[inline] def mulHighComplement (q : UInt64) : UInt64 := mulHigh q cancellationConstants.factor
@@ -198,7 +199,7 @@ private theorem red_spec (mulHi : UInt64 → UInt64 → UInt64)
 
 
 /-- The low and high words of an unsigned product. -/
-@[inline] def wordProduct (a b : UInt64) : Pair := ⟨a * b, mulHigh a b⟩
+@[inline] def wordProduct (a b : UInt64) : Pair := { lo := a * b, hi := mulHigh a b }
 
 private theorem reduction_from_add {lo top out carry p c : Nat}
     (hpc : p + c = 2^256) (hout : out < 2^256)
@@ -445,10 +446,11 @@ def ProductColumn.val (c : ProductColumn) : Nat :=
   let lo := c.lo + p.lo
   let mid := c.mid + p.hi
   let word := mid + yes (lo < c.lo)
-  ⟨lo, word, c.hi + yes (mid < c.mid) + yes (word < mid)⟩
+  { lo, mid := word, hi := c.hi + yes (mid < c.mid) + yes (word < mid) }
 
 /-- Move to the next column: the carries become its words. -/
-@[inline] def ProductColumn.next (c : ProductColumn) : ProductColumn := ⟨c.mid, c.hi, 0⟩
+@[inline] def ProductColumn.next (c : ProductColumn) : ProductColumn :=
+  { lo := c.mid, mid := c.hi, hi := 0 }
 
 private theorem wordProduct_value (a b : UInt64) :
     (wordProduct a b).lo.toNat + wordRadix * (wordProduct a b).hi.toNat = a.toNat * b.toNat := by
@@ -598,8 +600,8 @@ theorem reduceWideProduct_spec (low high : Acc4)
 
 /-- Add two copies of a product after doubling it once. -/
 @[inline] def ProductColumn.addDouble (c : ProductColumn) (p : Pair) : ProductColumn :=
-  let d := (⟨p.lo, p.hi, 0⟩ : ProductColumn).add p
-  let sum := c.add ⟨d.lo, d.mid⟩
+  let d := ({ lo := p.lo, mid := p.hi, hi := 0 } : ProductColumn).add p
+  let sum := c.add { lo := d.lo, hi := d.mid }
   {sum with hi := sum.hi + d.hi}
 
 private theorem ProductColumn.double_spec (c : ProductColumn) (a b : UInt64)
@@ -630,7 +632,7 @@ private theorem ProductColumn.double_spec (c : ProductColumn) (a b : UInt64)
 
 /-- Add a precomputed column to the carry from the preceding column. -/
 @[inline] def ProductColumn.addColumn (c t : ProductColumn) : ProductColumn :=
-  let r := c.add ⟨t.lo, t.mid⟩
+  let r := c.add { lo := t.lo, hi := t.mid }
   {r with hi := r.hi + t.hi}
 
 private theorem ProductColumn.addColumn_spec (c t : ProductColumn)
@@ -651,7 +653,7 @@ private theorem ProductColumn.addColumn_spec (c t : ProductColumn)
 Sum each of the three middle columns before adding the carry from the preceding column.
 -/
 @[inline] def squareColumns (a : Acc4) : Acc4 × Acc4 :=
-  let zero : ProductColumn := ⟨0, 0, 0⟩
+  let zero : ProductColumn := { lo := 0, mid := 0, hi := 0 }
   let c0 := zero.add (wordProduct a.w0 a.w0)
   let c1 := c0.next.addDouble (wordProduct a.w0 a.w1)
   let p2 := (zero.addDouble (wordProduct a.w0 a.w2)).add (wordProduct a.w1 a.w1)
@@ -780,7 +782,8 @@ theorem squareColumns_bound (a : Acc4) (ha : lowValue a < Fp.modulus) :
   exact Nat.mul_lt_mul'' ha ha
 
 /-- The inverse of the complement modulo two words, stored as a pair. -/
-@[noinline] def inverseComplementPair : Pair := ⟨inverseComplement, 0xbcb223fedc24a059⟩
+@[noinline] def inverseComplementPair : Pair :=
+  { lo := inverseComplement, hi := 0xbcb223fedc24a059 }
 
 /-- The high word of a two-word quotient multiplied by the complement.
 
@@ -803,7 +806,7 @@ The canceled input word records whether the carry into that word overflowed.
 @[inline] def inverseQuotientPair (x y : UInt64) : Pair :=
   let i := inverseComplementPair
   let p := wordProduct x i.lo
-  ⟨p.lo, x * i.hi + y * i.lo + p.hi⟩
+  { lo := p.lo, hi := x * i.hi + y * i.lo + p.hi }
 
 /-- Cancel two low words at a time.
 
@@ -854,8 +857,9 @@ private theorem pair_product_expansion (r x y a b : Nat) :
 
 private theorem inversePair_model (x y i0 i1 : UInt64) :
     let p := wordProduct x i0
-    let q : Pair := ⟨p.lo, x*i1 + y*i0 + p.hi⟩
-    pairValue q = (pairValue ⟨x, y⟩ * pairValue ⟨i0, i1⟩) % wordRadix^2 := by
+    let q : Pair := { lo := p.lo, hi := x*i1 + y*i0 + p.hi }
+    pairValue q =
+        (pairValue { lo := x, hi := y } * pairValue { lo := i0, hi := i1 }) % wordRadix^2 := by
   let p := wordProduct x i0
   let a := x.toNat*i1.toNat
   let b := y.toNat*i0.toNat
@@ -878,7 +882,7 @@ private theorem inverseComplementPair_mod :
 
 private theorem inverseQuotientPair_mod (x y : UInt64) :
     pairValue (inverseQuotientPair x y) * complement.toNat % wordRadix^2 =
-      pairValue ⟨x, y⟩ := by
+      pairValue { lo := x, hi := y } := by
   let m := wordRadix^2
   let u := pairValue ⟨x, y⟩
   let q := pairValue ⟨inverseComplementPair.lo, inverseComplementPair.hi⟩
@@ -893,8 +897,8 @@ private theorem inverseQuotientPair_mod (x y : UInt64) :
       rw [hi, Nat.mul_one, Nat.mod_eq_of_lt (pairValue_lt ⟨x,y⟩)]
 
 private theorem redQuotientHigh_spec (q : Pair) (x y : UInt64)
-    (hq : pairValue q * complement.toNat % wordRadix^2 = pairValue ⟨x,y⟩) :
-    pairValue q * complement.toNat = pairValue ⟨x,y⟩ +
+    (hq : pairValue q * complement.toNat % wordRadix^2 = pairValue { lo := x, hi := y }) :
+    pairValue q * complement.toNat = pairValue { lo := x, hi := y } +
       wordRadix^2 * (redQuotientHigh q.hi y).toNat := by
   let p := wordProduct q.hi complement
   let n := q.lo.toNat * complement.toNat
@@ -1048,7 +1052,7 @@ theorem reduceWideInverse_spec (low high : Acc4)
 
 Sum the three middle columns independently. -/
 @[inline] def multiplyColumns (a b : Acc4) : Acc4 × Acc4 :=
-  let zero : ProductColumn := ⟨0, 0, 0⟩
+  let zero : ProductColumn := { lo := 0, mid := 0, hi := 0 }
   let p2 := (zero.add (wordProduct a.w0 b.w2)).add (wordProduct a.w1 b.w1)
     |>.add (wordProduct a.w2 b.w0)
   let p3 := (zero.add (wordProduct a.w0 b.w3)).add (wordProduct a.w1 b.w2)
@@ -1694,7 +1698,7 @@ private theorem halveRaw_val (x : Raw) :
 @[inline] def subtractWordProduct (p : Pair) (w cin : UInt64) : Pair :=
   let sum := p.lo + cin
   let hi := p.hi + yes (sum < p.lo)
-  ⟨w - sum, hi + yes (w < sum)⟩
+  { lo := w - sum, hi := hi + yes (w < sum) }
 
 /-- Add the radix to the signed accumulator so its bounds use natural numbers. -/
 def bias (w : Acc4) : Acc4 := { w with top := w.top + 1 }
@@ -1821,17 +1825,17 @@ private theorem fusedFinish_raw_eq_signedFast (t : Acc4)
 /-- Subtract the negative column and incoming borrow from one word. -/
 @[inline] def subtractColumnCarry (pos neg carry : UInt64) : Pair :=
   let a := pos - neg
-  ⟨a - carry, yes (pos < neg) + yes (a < carry)⟩
+  { lo := a - carry, hi := yes (pos < neg) + yes (a < carry) }
 
 /-- Cancel one low difference word and compute the borrow for the next word. -/
 @[inline] def cancelDifferenceColumn (pos neg carry : UInt64) : Pair :=
   let d := subtractColumnCarry pos neg carry
   let q := d.lo * cancellationConstants.inverse
-  ⟨q, mulHighComplement q + d.hi⟩
+  { lo := q, hi := mulHighComplement q + d.hi }
 
 /-- Add one word of the Montgomery quotient to a high product column. -/
 @[inline] def addColumnQuotient (c : ProductColumn) (word : UInt64) : ProductColumn :=
-  c.add ⟨word, 0⟩
+  c.add { lo := word, hi := 0 }
 
 private theorem subtractColumnCarry_spec (pos neg carry : UInt64) :
     (subtractColumnCarry pos neg carry).lo.toNat + neg.toNat + carry.toNat =
@@ -2144,7 +2148,7 @@ private theorem addColumnQuotient_zero (col : ProductColumn) : addColumnQuotient
 
 private theorem productWithQuotient_columns (a b : Raw) (q : Acc4) :
     -- Columns 0 to 3 add the word products of `a` and `b` of each weight, on top of any carries.
-    let c0 := ((⟨0,0,0⟩ : ProductColumn)).add (wordProduct a.w0 b.w0)
+    let c0 := (({ lo := 0, mid := 0, hi := 0 } : ProductColumn)).add (wordProduct a.w0 b.w0)
     let c1 := (c0.next.add (wordProduct a.w0 b.w1)).add (wordProduct a.w1 b.w0)
     let c2 :=
       (((c1.next).add (wordProduct a.w0 b.w2)).add (wordProduct a.w1 b.w1)).add (wordProduct
@@ -2230,8 +2234,8 @@ The high columns absorb the quotient words and the remaining borrow.
 The top word holds the signed carry in two's complement.
 -/
 @[inline] def scanProductDiff (a b c d : Raw) : Acc4 :=
-  let p0 := ((⟨0,0,0⟩ : ProductColumn)).add (wordProduct a.w0 b.w0)
-  let n0 := ((⟨0,0,0⟩ : ProductColumn)).add (wordProduct c.w0 d.w0)
+  let p0 := (({ lo := 0, mid := 0, hi := 0 } : ProductColumn)).add (wordProduct a.w0 b.w0)
+  let n0 := (({ lo := 0, mid := 0, hi := 0 } : ProductColumn)).add (wordProduct c.w0 d.w0)
   let q0 := cancelDifferenceColumn p0.lo n0.lo 0
   let p1 := ((p0.next).add (wordProduct a.w0 b.w1)).add (wordProduct a.w1 b.w0)
   let n1 := ((n0.next).add (wordProduct c.w0 d.w1)).add (wordProduct c.w1 d.w0)

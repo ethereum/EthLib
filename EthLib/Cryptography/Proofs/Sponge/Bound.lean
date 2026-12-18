@@ -339,11 +339,17 @@ theorem prEvent_pathValue_cap_le (β : List (Dg × E)) (c : ACache Msg Dg E C) (
 omit [Fintype C] in
 /-- The step of the simulator at a new rooted state asks the value of its path. -/
 theorem visFwd_run_rooted {σ : SimState Dg E C} {x s : SpongeState Dg E C} {β : List (Dg × E)}
+    -- `x` has no pair yet, and `s` with the path `β` is the first rooted state of its capacity.
     (hy : σ.edges.lookup x = none) (hch : chainOf σ.chains x = some (s, β))
     (u : SpongeState Dg E C) (c : ACache Msg Dg E C) :
+    -- The forward step at `x`, run with the random oracle on the cache `c`,
     (simulateQ (ASpec Msg Dg E C).romImpl (visFwd P x u σ)).run c =
-      (fun w => ((w.1, (⟨(x, w.1) :: σ.edges, (w.1, β ++ [blockTo s x]) :: σ.chains⟩ :
-        SimState Dg E C), some (β ++ [blockTo s x], w.1)), w.2)) <$>
+      -- answers `w.1`, records the pair `(x, w.1)` and `w.1` as rooted, and reports its path.
+      (fun w => ((w.1,
+          ({ edges := (x, w.1) :: σ.edges
+             chains := (w.1, β ++ [blockTo s x]) :: σ.chains } : SimState Dg E C),
+          some (β ++ [blockTo s x], w.1)), w.2)) <$>
+        -- `w` is the oracle's answer to the path `β` and the block of `x`, with the new cache.
         (simulateQ (ASpec Msg Dg E C).romImpl (pathValue P (β ++ [blockTo s x]))).run c := by
   simp only [visFwd, hy, hch]
   rw [simulateQ_bind, StateT.run_bind]

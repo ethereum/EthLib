@@ -114,7 +114,7 @@ def secondPreimageGame [DecidableEq R] (leaves : Nat → R) (h : Nat)
     ((List.range (2 ^ h)).mapM (path queryNode (fun j => pure (leaves j)) h)) _
   let (j, b, t) ← adversary honestRoot honestPaths
   if j < 2 ^ h then
-    let reached ← liftComp (climb queryNode ⟨0, j⟩ b t.toList) _
+    let reached ← liftComp (climb queryNode { level := 0, index := j } b t.toList) _
     let honestPath ← liftComp (path queryNode (fun j => pure (leaves j)) h j) _
     return decide (reached = honestRoot ∧ (b, t) ≠ (leaves j, honestPath))
   else return false

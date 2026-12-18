@@ -84,9 +84,9 @@ theorem visCons_cons {σ : SimState Dg E C} (hV : VisCons σ) {x y : SpongeState
     {VC : List (SpongeState Dg E C × List (Dg × E))}
     (hx : x ∉ σ.edges.map Prod.fst) (hy : y ∉ σ.edges.map Prod.snd)
     (hVC : VC = σ.chains ∨ ∃ β, VC = (y, β) :: σ.chains ∧ y.2 ∉ σ.chains.map fun p => p.1.2)
-    (hnew : RootedEdge ⟨(x, y) :: σ.edges, VC⟩ (x, y) ∨ ∀ p ∈ VC, p.1.2 ≠ x.2)
+    (hnew : RootedEdge { edges := (x, y) :: σ.edges, chains := VC } (x, y) ∨ ∀ p ∈ VC, p.1.2 ≠ x.2)
     (hold : ∀ e ∈ σ.edges, ∀ p ∈ VC, p ∉ σ.chains → p.1.2 ≠ e.1.2) :
-    VisCons ⟨(x, y) :: σ.edges, VC⟩ := by
+    VisCons { edges := (x, y) :: σ.edges, chains := VC } := by
   have hsub : ∀ p ∈ σ.chains, p ∈ VC := by
     rcases hVC with rfl | ⟨β, rfl, -⟩
     · exact fun p hp => hp

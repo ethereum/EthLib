@@ -72,10 +72,11 @@ def findPositionCollision [DecidableEq α] (leaves : Nat → Id α) (h : Nat) (p
   | some x, level + 1 =>
     let top : Position × α × α := (p.ancestor t.length, x)
     let root : Position × α × α :=
-      (⟨level + 1, 0⟩, (node hash leaves ⟨level, 0⟩).run, (node hash leaves ⟨level, 1⟩).run)
+      ({ level := level + 1, index := 0 }, (node hash leaves { level, index := 0 }).run,
+          (node hash leaves { level, index := 1 }).run)
     if top.1 ≠ root.1 ∧
         (hash top.1 top.2.1 top.2.2).run = (hash root.1 root.2.1 root.2.2).run then
-      some ⟨top, root⟩
+      some { x := top, y := root }
     else none
   | _, _ => none
 
@@ -97,7 +98,7 @@ theorem findPositionCollision_valid [DecidableEq α] (leaves : Nat → Id α) (h
 /-- The search finds nothing on a climb of the honest shape: from `j < 2^h`, with `h` siblings. -/
 theorem findPositionCollision_of_length [DecidableEq α] (leaves : Nat → Id α) {h j : Nat}
     (hj : j < 2 ^ h) (b : α) (t : List α) (ht : t.length = h) :
-    findPositionCollision hash leaves h ⟨0, j⟩ b t = none := by
+    findPositionCollision hash leaves h { level := 0, index := j } b t = none := by
   unfold findPositionCollision
   split
   · -- The last call is at level `h` and index `j / 2^h = 0`: the root's position.
@@ -109,8 +110,9 @@ theorem findPositionCollision_of_length [DecidableEq α] (leaves : Nat → Id α
 Against a verifier that checks the length, its content is the bound `j < 2^h`. -/
 theorem climb_root_position [DecidableEq α] (leaves : Nat → Id α) {h j : Nat} (b : α)
     (t : List α) (hh : h ≠ 0) (ht : t ≠ [])
-    (reach : (climb hash ⟨0, j⟩ b t).run = (root hash leaves h).run) :
-    (t.length = h ∧ j < 2 ^ h) ∨ (findPositionCollision hash leaves h ⟨0, j⟩ b t).isSome := by
+    (reach : (climb hash { level := 0, index := j } b t).run = (root hash leaves h).run) :
+    (t.length = h ∧ j < 2 ^ h) ∨
+        (findPositionCollision hash leaves h { level := 0, index := j } b t).isSome := by
   obtain ⟨level, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hh
   obtain ⟨x, hx, hclimb⟩ := climb_eq_hash_getLast hash t ⟨0, j⟩ b ht
   -- The climb's last call is at the root's position, or at another one.
@@ -147,10 +149,10 @@ theorem findPositionCollision_injective [DecidableEq α]
 /-- A climb that reaches the root is the honest opening, or a second preimage, or a collision. -/
 theorem climb_root_honest [DecidableEq α] (leaves : Nat → Id α) {h j : Nat} (b : α)
     (t : List α) (hh : h ≠ 0) (ht : t ≠ [])
-    (reach : (climb hash ⟨0, j⟩ b t).run = (root hash leaves h).run) :
+    (reach : (climb hash { level := 0, index := j } b t).run = (root hash leaves h).run) :
     (j < 2 ^ h ∧ t.length = h ∧ b = (leaves j).run ∧ t = (path hash leaves h j).run.toList) ∨
-      (findSecondPreimage hash leaves ⟨0, j⟩ b t).isSome ∨
-      (findPositionCollision hash leaves h ⟨0, j⟩ b t).isSome := by
+      (findSecondPreimage hash leaves { level := 0, index := j } b t).isSome ∨
+      (findPositionCollision hash leaves h { level := 0, index := j } b t).isSome := by
   rcases climb_root_position hash leaves b t hh ht reach with ⟨hlength, hj⟩ | hsome
   · -- In range, the ancestor of leaf `j` on level `h` is the root.
     have hnode : (climb hash ⟨0, j⟩ b t).run
@@ -173,7 +175,8 @@ The verifier must then check `j < 2^h` and the length.
 /-- With a hash that ignores the position, a climb reads only its index modulo `2^n`. -/
 theorem climb_const_congr (combine : α → α → Id α) :
     ∀ (s : List α) (l l' i i' : Nat) (a : α), i % 2 ^ s.length = i' % 2 ^ s.length →
-      (climb (fun _ => combine) ⟨l, i⟩ a s).run = (climb (fun _ => combine) ⟨l', i'⟩ a s).run := by
+      (climb (fun _ => combine) { level := l, index := i } a s).run =
+          (climb (fun _ => combine) { level := l', index := i' } a s).run := by
   intro s
   induction s with
   | nil => intro l l' i i' a _; rfl
@@ -194,14 +197,14 @@ theorem climb_const_congr (combine : α → α → Id α) :
 
 /-- With a hash that ignores the position, index `j + 2^n` climbs as index `j`. -/
 theorem climb_const_shift (combine : α → α → Id α) (j : Nat) (a : α) (s : List α) :
-    (climb (fun _ => combine) ⟨0, j + 2 ^ s.length⟩ a s).run
-      = (climb (fun _ => combine) ⟨0, j⟩ a s).run :=
+    (climb (fun _ => combine) { level := 0, index := j + 2 ^ s.length } a s).run
+      = (climb (fun _ => combine) { level := 0, index := j } a s).run :=
   climb_const_congr combine s 0 0 _ _ a (by simp)
 
 /-- With a hash that ignores the position, the path of leaf `j` also opens index `j + 2^h`. -/
 theorem climb_const_shift_root (combine : α → α → Id α) (leaves : Nat → Id α) {h j : Nat}
     (hj : j < 2 ^ h) :
-    (climb (fun _ => combine) ⟨0, j + 2 ^ h⟩ (leaves j).run
+    (climb (fun _ => combine) { level := 0, index := j + 2 ^ h } (leaves j).run
         (path (fun _ => combine) leaves h j).run.toList).run
       = (root (fun _ => combine) leaves h).run := by
   have := climb_const_shift combine j (leaves j).run (path (fun _ => combine) leaves h j).run.toList
@@ -211,8 +214,9 @@ theorem climb_const_shift_root (combine : α → α → Id α) (leaves : Nat →
 /-- With a hash that ignores the position, node `(k, i)` opens as leaf `i` with `h - k` siblings. -/
 theorem climb_const_interior (combine : α → α → Id α) (leaves : Nat → Id α) {k h i : Nat}
     (hk : k ≤ h) (hi : i < 2 ^ (h - k)) :
-    (climb (fun _ => combine) ⟨0, i⟩ (node (fun _ => combine) leaves ⟨k, i⟩).run
-        (siblings (fun _ => combine) leaves ⟨k, i⟩ (h - k)).run.toList).run
+    (climb (fun _ => combine) { level := 0, index := i }
+        (node (fun _ => combine) leaves { level := k, index := i }).run
+        (siblings (fun _ => combine) leaves { level := k, index := i } (h - k)).run.toList).run
       = (root (fun _ => combine) leaves h).run := by
   -- The climb never reads the level.
   rw [climb_const_congr combine _ 0 k i i _ rfl, climb_siblings,
@@ -225,8 +229,8 @@ theorem climb_const_interior (combine : α → α → Id α) (leaves : Nat → I
 So the collision across positions is free for such a hash. -/
 theorem findPositionCollision_const_shift [DecidableEq α] (combine : α → α → Id α)
     (leaves : Nat → Id α) {h j : Nat} (hh : h ≠ 0) (hj : j < 2 ^ h) :
-    (findPositionCollision (fun _ => combine) leaves h ⟨0, j + 2 ^ h⟩ (leaves j).run
-      (path (fun _ => combine) leaves h j).run.toList).isSome := by
+    (findPositionCollision (fun _ => combine) leaves h { level := 0, index := j + 2 ^ h }
+      (leaves j).run (path (fun _ => combine) leaves h j).run.toList).isSome := by
   have ht : (path (fun _ => combine) leaves h j).run.toList ≠ [] := by
     rw [ne_eq, ← List.length_eq_zero_iff, Vector.length_toList]
     exact hh
