@@ -84,7 +84,7 @@ From Hegotá, SETSELFDELEGATE stores an indicator of [EIP-7851][eip7851] under i
 
 Its marker differs from that of EIP-7702, so the stored code is no delegation of EIP-7702.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 -/
 def DelegationsHaveNonce (fork : Fork) (tx : TransactionState) : Prop :=
   (fork < .hegota → DelegationHashesHaveNonce tx) ∧ (.hegota ≤ fork → DelegationCodesHaveNonce tx)
@@ -1068,7 +1068,7 @@ theorem RebuildState.depositCode {block : BlockState} {snapshot : TransactionSta
     (h : depositCode fork snapshot evm = .ok after) :
     RebuildState fork block after.state ∧ KeepsNonceOrCode snapshot after.state := by
   refine ⟨?_, keepsNonceOrCode_depositCode hk (vevm.parent.trans vsnap.parent.symm) hnonce h⟩
-  rcases depositCode_cases_rules h with hrest | hsame | ⟨hrules, hset⟩
+  rcases depositCode_cases_rules h with hrest | hsame | ⟨hrules, hset⟩ | ⟨codeHash, -, hs⟩
   · rw [hrest]
     exact vsnap.restoreTxState vevm
   · rw [hsame]
@@ -1080,6 +1080,11 @@ theorem RebuildState.depositCode {block : BlockState} {snapshot : TransactionSta
     | true =>
       exact absurd (getElem?_zero_of_isValidDelegation hv)
         (hrules.2 (Nat.le_trans (by decide) hfork))
+  -- A pending indicator goes to the account of the creation, whose nonce is positive.
+  · rw [hs]
+    have v := vevm.adoptCode_of (address := evm.message.currentTarget) (codeHash := codeHash)
+      (.inl hnonce) fun h0 => by omega
+    exact ⟨⟨v.parent, v.code, v.plain, v.clears, v.delegations⟩, v.created⟩
 
 /-- Starting the state of a call keeps the rebuild property. -/
 theorem RebuildState.startState {block : BlockState} {tx : TransactionState}

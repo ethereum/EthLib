@@ -930,7 +930,10 @@ private theorem depositCode_refund {snapshot : TransactionState} {evm after : Ev
     (after.state = evm.state.restoreTxState snapshot ∧ after.error ≠ none) ∨
       (evm.error = none ∧ after.error = none ∧ after.substate = evm.substate ∧
         (after.state = evm.state ∨
-          evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state)) := by
+          evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∨
+          ∃ codeHash, after.state =
+            (evm.state.adoptCode evm.message.currentTarget codeHash).clearPendingCode
+              evm.message.currentTarget)) := by
   unfold depositCode at h
   dsimp only at h
   split at h
@@ -939,6 +942,14 @@ private theorem depositCode_refund {snapshot : TransactionState} {evm after : Ev
     exact .inl ⟨rfl, Option.isSome_iff_ne_none.mp hs⟩
   rename_i hok
   have hnone : evm.error = none := by simpa using hok
+  split at h
+  · -- A deposit of an indicator fails, or points the account to it.
+    cases h
+    rcases depositIndicator_eq _ evm _ with ⟨_, -, he⟩ | ⟨-, _, -, he⟩
+    · rw [he]
+      exact .inl ⟨rfl, by simp⟩
+    · rw [he]
+      exact .inr ⟨hnone, hnone, rfl, .inr (.inr ⟨_, rfl⟩)⟩
   split at h
   · cases h
     exact .inl ⟨rfl, by simp⟩
@@ -955,7 +966,7 @@ private theorem depositCode_refund {snapshot : TransactionState} {evm after : Ev
     exact .inl ⟨rfl, by simp⟩
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  exact .inr ⟨hnone, hnone, rfl, .inr (Base.mapError_ok_iff.mp hst)⟩
+  exact .inr ⟨hnone, hnone, rfl, .inr (.inl (Base.mapError_ok_iff.mp hst))⟩
 
 /-- From Spurious Dragon, a creation ends as it should, once its init code ends as a call does. -/
 theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
@@ -998,10 +1009,16 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
         (nonceOrCodeClearedSlots after.state = nonceOrCodeClearedSlots evm.state ∧
           after.state.createdAccounts = evm.state.createdAccounts ∧
           TransactionState.SameOutside [evm.message.currentTarget] evm.state after.state) := by
-      rcases hs with hs | hs
+      rcases hs with hs | hs | ⟨codeHash, hs⟩
       · exact .inl hs
       · exact .inr ⟨nonceOrCodeSlots_setCode slotsOf_clearedSlots hnonce_evm hs,
           TransactionState.createdAccounts_setCode hs, TransactionState.sameOutside_setCode hs⟩
+      -- So does an indicator, at an account with a nonce.
+      · rw [hs]
+        exact .inr ⟨nonceOrCodeSlots_adoptCode_of slotsOf_clearedSlots (.inl hnonce_evm)
+            (.inr hnonce_evm),
+          TransactionState.createdAccounts_adoptCode _ _ _,
+          TransactionState.sameOutside_adoptCode _ _ _⟩
     have hafter : fillableRefund fork message.txEnv after.state ≤
         fillableRefund fork message.txEnv evm.state := by
       rcases hwrite with hs | ⟨hslots, hcr, hso⟩

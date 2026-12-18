@@ -140,7 +140,7 @@ def transactionMessage {fork : Fork} (env : BlockEnvironment fork)
   let start (data : ByteArray) (codeAddress : Option Address) (code : ByteArray) : Message fork :=
     { blockEnv := env, txEnv, caller := sender, target := tx.to, currentTarget := target, gas,
       value := tx.value, data, codeAddress, code, depth := 0, shouldTransferValue := true,
-      isStatic := false, disablePrecompiles := false }
+      isStatic := false, disablePrecompiles := false, creating := tx.to.isNone }
   match tx.to with
   -- A call passes the data of the transaction, and its code address is its recipient.
   --
@@ -189,7 +189,7 @@ A message that succeeds ends a top-level frame, so from Hegotá it writes the pe
 
 That is [EIP-7851][eip7851].
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 -/
 def CallOutput.ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
     (touched : Std.ExtTreeSet Address) : CallOutput :=

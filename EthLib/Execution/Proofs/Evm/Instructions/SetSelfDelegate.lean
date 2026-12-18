@@ -12,9 +12,11 @@ This file proves what SETSELFDELEGATE does.
 
 It halts in a static frame.
 
-After it pays its access, it halts when the account holds no indicator, and for the zero delegate.
+After it pays its access, it halts for the zero delegate, and when the account holds no indicator.
 
-Otherwise it pays its write, when the indicator changes.
+An account that is being created holds none and does not halt.
+
+Otherwise it pays its write, when the indicator changes and the account is not being created.
 
 It keeps memory and every account, and ends the frame.
 
@@ -26,7 +28,7 @@ The write of the pending indicators gives each account its indicator, and clears
 
 [EIP-7851][eip7851] adds the instruction at Hegotá.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 -/
 
 @[expose] public section
@@ -63,20 +65,34 @@ theorem setselfdelegateStep_of_isStatic {evm : Evm fork Meter}
 
 /-- A SETSELFDELEGATE that does not halt pops a word, pays its access and finds an indicator.
 
+The account may hold empty code instead when it is being created.
+
 The delegate is not the zero address.
 
-It then pays the write, when the indicator changes.
+It then pays the write, when the indicator changes and the account is not being created.
 
 It ends the frame with no output, and with the indicator of the delegate recorded as pending. -/
 theorem setselfdelegateStep_eq_ok {evm after : Evm fork Meter}
+    -- The instruction succeeded.
     (h : setselfdelegateStep fork evm = .ok after) :
+    -- The frame is not static.
     evm.message.isStatic = false ∧
+      -- The pop of the delegate succeeded.
       ∃ word popped charged code paid, popWord evm = .ok (word, popped) ∧
+        -- The access gas was paid.
         chargeGas popped SETSELFDELEGATE_ACCESS_GAS = .ok charged ∧
+        -- The code of the account was read.
         accountCode charged charged.message.currentTarget = .ok code ∧
-        isDelegation fork code = true ∧ toAddressMasked word ≠ NULL_ADDRESS ∧
-        chargeGas charged (selfDelegateWriteGas charged.state charged.message.currentTarget code
-          (ecdsaDisabledIndicator (toAddressMasked word))) = .ok paid ∧
+        -- The account is being created with empty code, or holds an indicator.
+        (charged.message.creating = true ∧ code.isEmpty = true ∨
+          isDelegation fork code = true) ∧
+        -- The delegate is not the zero address.
+        toAddressMasked word ≠ NULL_ADDRESS ∧
+        -- The write gas was paid, except for an account being created.
+        chargeGas charged (if charged.message.creating then 0 else
+          selfDelegateWriteGas charged.state charged.message.currentTarget code
+            (ecdsaDisabledIndicator (toAddressMasked word))) = .ok paid ∧
+        -- The frame records the indicator and ends with no output.
         after = { paid with
           state := selfDelegateState paid.state paid.message.currentTarget (toAddressMasked word)
           output := .empty
@@ -98,8 +114,13 @@ theorem setselfdelegateStep_eq_ok {evm after : Evm fork Meter}
     next hz =>
       obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      exact ⟨word, e1, e2, code, e3, h1, h2, hc, by simpa using hd, hz, h3,
+      refine ⟨word, e1, e2, code, e3, h1, h2, hc, ?_, hz, h3,
         by rw [(chargeGas_sameContext h3).message]⟩
+      revert hd
+      generalize e2.message.creating = creating
+      generalize code.isEmpty = empty
+      generalize isDelegation fork code = delegation
+      cases creating <;> cases empty <;> cases delegation <;> simp
 
 /-- SETSELFDELEGATE keeps memory. -/
 theorem memory_setselfdelegateOpStep {op : Op}

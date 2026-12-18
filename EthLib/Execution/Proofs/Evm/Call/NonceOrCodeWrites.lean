@@ -291,7 +291,7 @@ theorem keepsNonceOrCode_depositCode {snapshot : TransactionState} {evm after : 
     (hnonce : 1 ≤ (evm.state.getAccount evm.message.currentTarget).nonce)
     (h : depositCode fork snapshot evm = .ok after) :
     KeepsNonceOrCode snapshot after.state := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
   · -- The restored state has the accounts of the snapshot.
     rw [hs]
     exact (sameWrites_restoreTxState evm.state snapshot).keepsNonceOrCode hp
@@ -299,6 +299,9 @@ theorem keepsNonceOrCode_depositCode {snapshot : TransactionState} {evm after : 
     exact hk
   · -- The code goes to the address of the creation, whose nonce is positive.
     exact hk.trans (keepsNonceOrCode_setCode hnonce hs)
+  · -- So does an indicator, whose pending code hash is then cleared.
+    rw [hs]
+    exact hk.trans (keepsNonceOrCode_adoptCode_of (codeHash := codeHash) (.inr hnonce))
 
 /-- The start state of a message keeps each nonce or code. -/
 theorem keepsNonceOrCode_startState (message : Message fork) (state : TransactionState) :

@@ -2,7 +2,7 @@
 
 # Every expected value comes from the text of EIP-7851 in this commit.
 # Repository: ethereum/EIPs
-# Commit: 4ac9c0fd0002975c199cfdecc49f9c025d036bd6
+# Commit: 870c91f28b184b0d2202b796a16a3b32ec56d355
 
 from typing import Final
 
@@ -34,6 +34,10 @@ from .hegota import (
 # EIP-7851, Parameters.
 SETSELFDELEGATE_ACCESS_GAS: Final = 100
 SETSELFDELEGATE_WRITE_GAS: Final = 9_000
+
+# EIP-8037: the cost per state byte, and the hash cost per word of deposited code.
+CPSB: Final = 1_530
+CODE_HASH_PER_WORD: Final = 6
 
 # The authority, which holds a delegation indicator, another delegate, and three contracts.
 AUTHORITY: Final = b"\xaa" * 20
@@ -129,13 +133,139 @@ def test_set_halts(to: bytes, pre: bytes, named: bytes, code: bytes) -> None:
     assert account_of(result, to).code == code
 
 
-def test_set_halts_in_an_account_under_construction() -> None:
-    # EIP-7851, SETSELFDELEGATE: an account under construction holds no delegation indicator.
-    # The init code: PUSH20 the new delegate, SETSELFDELEGATE.
-    init = bytes.fromhex("73" + NEW_DELEGATE.hex() + "a7")
-    result = run(call(b"", gas=GAS_LIMIT, data=init), state())
+# Creations pay for a new account in state gas, so they get more gas than calls.
+CREATE_GAS_LIMIT: Final = 1_000_000
+
+# A creation transaction of the sender, at nonce 0, creates this account.
+CREATED: Final = keccak256(rlp.encode([SENDER, b""]))[12:]
+
+# Init code that names the new delegate: PUSH20 the new delegate, SETSELFDELEGATE.
+SET_IN_INIT: Final = bytes.fromhex("73" + NEW_DELEGATE.hex() + "a7")
+
+
+def _create(init: bytes, *accounts: Account) -> transactions.Run:
+    """A creation transaction of the sender with this init code, over these accounts."""
+    return run(call(b"", gas=CREATE_GAS_LIMIT, data=init), state(*accounts))
+
+
+def test_set_in_init_code_deposits_the_indicator() -> None:
+    # EIP-7851, SETSELFDELEGATE: an account being created deposits the pending indicator.
+    result = _create(SET_IN_INIT)
+    assert result.succeeded is True
+    assert account_of(result, CREATED).code == DISABLED + NEW_DELEGATE
+
+
+def test_set_in_init_code_cost() -> None:
+    # EIP-7851, SETSELFDELEGATE: in an account being created, the instruction costs the access.
+    # EIP-7851, SETSELFDELEGATE: the deposit is that of 23 bytes of code under EIP-8037.
+    # The other init code has JUMPDEST, which costs 1 gas, in place of SETSELFDELEGATE.
+    # Both are one non-zero byte, so the transactions cost the same before execution.
+    with_set = _create(SET_IN_INIT)
+    without = _create(bytes.fromhex("73" + NEW_DELEGATE.hex() + "5b"))
+    assert (with_set.succeeded, without.succeeded) == (True, True)
+    assert account_of(without, CREATED).code == b""
+    deposit = CODE_HASH_PER_WORD + 23 * CPSB
+    assert with_set.gas_used - without.gas_used == SETSELFDELEGATE_ACCESS_GAS - 1 + deposit
+
+
+@pytest.mark.parametrize("missing, succeeded", [(0, True), (1, False)], ids=["paid", "short"])
+def test_set_in_init_code_without_gas_for_the_deposit(missing: int, succeeded: bool) -> None:
+    # EIP-7851, SETSELFDELEGATE: the creation fails when the gas left cannot pay the deposit.
+    # The other init code has JUMPDEST, which costs 1 gas, in place of SETSELFDELEGATE.
+    without = _create(bytes.fromhex("73" + NEW_DELEGATE.hex() + "5b"))
+    deposit = CODE_HASH_PER_WORD + 23 * CPSB
+    limit = without.gas_used + SETSELFDELEGATE_ACCESS_GAS - 1 + deposit - missing
+    result = run(call(b"", gas=limit, data=SET_IN_INIT), state())
+    assert result.succeeded is succeeded
+    # A failed creation leaves no account behind.
+    created = [code for found, _, _, code, _ in result.accounts if found == CREATED]
+    assert created == ([DISABLED + NEW_DELEGATE] if succeeded else [])
+
+
+def _init_through(opcode: str, end: str) -> bytes:
+    """Init code that sends the new delegate to the forwarder with this call opcode, then ends."""
+    # CALLCODE and CALL take a value, of 0; DELEGATECALL takes none.
+    value = "" if opcode == "f4" else "6000"
+    # PUSH32 the word, PUSH1 0, MSTORE.
+    store = "7f" + word(NEW_DELEGATE).hex() + "600052"
+    # Return size 0 and offset 0, data size 32 and offset 0, then the value.
+    arguments = "6000 6000 6020 6000" + value
+    # PUSH20 the forwarder, GAS, the call, POP.
+    send = "73" + INNER.hex() + "5a" + opcode + "50"
+    return bytes.fromhex(store + arguments + send + end)
+
+
+def _forwarder(end: str) -> Account:
+    """A contract that runs the library on its call data with DELEGATECALL, then ends."""
+    code = bytes.fromhex(
+        # Size 32, offset 0, destination 0, then CALLDATACOPY.
+        "6020 6000 6000 37"
+        # Return size 0 and offset 0, data size 32 and offset 0.
+        "6000 6000 6020 6000"
+        # PUSH20 the library, GAS, DELEGATECALL, POP.
+        "73" + LIBRARY.hex() + "5a f4 50" + end
+    )
+    return Account(INNER, code)
+
+
+# EIP-7851, SETSELFDELEGATE: DELEGATECALL and CALLCODE from init code stay in the new account.
+# So the instruction records an indicator in the frame that they enter.
+# A frame entered with CALL runs for the callee, a regular contract, so the instruction halts.
+# A frame that reverts discards the indicator recorded within it.
+@pytest.mark.parametrize(
+    "opcode, end, code",
+    [
+        ("f4", "00", DISABLED + NEW_DELEGATE),
+        ("f2", "00", DISABLED + NEW_DELEGATE),
+        ("f1", "00", b""),
+        # PUSH1 0, PUSH1 0, REVERT.
+        ("f4", "60006000fd", b""),
+    ],
+    ids=["delegatecall", "callcode", "call", "delegatecall-reverts"],
+)
+def test_set_in_a_frame_of_the_init_code(opcode: str, end: str, code: bytes) -> None:
+    library = Account(LIBRARY, SET_FROM_CALLDATA)
+    result = _create(_init_through(opcode, "00"), _forwarder(end), library)
+    assert result.succeeded is True
+    assert account_of(result, CREATED).code == code
+
+
+def test_later_set_in_init_code_replaces_the_pending_indicator() -> None:
+    # EIP-7851, SETSELFDELEGATE: several executions replace each other, so the last one counts.
+    # The init code records the new delegate through DELEGATECALL, then names the old delegate.
+    init = _init_through("f4", "73" + DELEGATE.hex() + "a7")
+    result = _create(init, _forwarder("00"), Account(LIBRARY, SET_FROM_CALLDATA))
+    assert result.succeeded is True
+    assert account_of(result, CREATED).code == DISABLED + DELEGATE
+
+
+def test_returned_data_with_a_pending_indicator_halts() -> None:
+    # EIP-7851, SETSELFDELEGATE: init code that returns data while an indicator is pending fails.
+    # PUSH1 1, PUSH1 0, RETURN: one byte of returned data.
+    init = _init_through("f4", "6001 6000 f3")
+    result = _create(init, _forwarder("00"), Account(LIBRARY, SET_FROM_CALLDATA))
     assert result.succeeded is False
-    assert result.gas_used == GAS_LIMIT
+    assert result.gas_used == CREATE_GAS_LIMIT
+
+
+def test_deposited_indicator_is_visible_at_once() -> None:
+    # EIP-7851, SETSELFDELEGATE: the deposited indicator is visible once the creation completes.
+    factory = bytes.fromhex(
+        # PUSH22 the init code, PUSH1 0, MSTORE: it fills bytes 10 to 31 of memory.
+        "75" + SET_IN_INIT.hex() + "600052"
+        # Size 22, offset 10, value 0, CREATE.
+        "6016 600a 6000 f0"
+        # DUP1, PUSH1 0, SSTORE: the address goes to slot 0.
+        "80 6000 55"
+        # EXTCODESIZE, PUSH1 1, SSTORE: the size of its code goes to slot 1.
+        "3b 6001 55"
+    )
+    result = run(call(CALLER, gas=CREATE_GAS_LIMIT), state(Account(CALLER, factory)))
+    assert result.succeeded is True
+    storage = account_of(result, CALLER).storage
+    created = storage[0].to_bytes(20, "big")
+    assert storage[1] == 23
+    assert account_of(result, created).code == DISABLED + NEW_DELEGATE
 
 
 def test_static_context_halts() -> None:

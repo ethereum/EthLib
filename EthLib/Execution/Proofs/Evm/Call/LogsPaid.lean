@@ -342,6 +342,10 @@ private theorem potential_depositCode [LawfulGasMeter Meter] {snapshot : Transac
     rfl
   split at h
   · cases h
+    rcases depositIndicator_eq _ evm _ with ⟨_, -, he⟩ | ⟨-, _, -, he⟩
+    all_goals rw [he]
+  split at h
+  · cases h
     rfl
   split at h
   · cases h

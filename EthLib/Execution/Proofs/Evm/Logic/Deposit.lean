@@ -13,10 +13,13 @@ The rules from Glamsterdam hold for every gas meter, and the others for one coun
 
 Sources: [EIP-170][eip170], [EIP-3541][eip3541], [EIP-7954][eip7954] and [EIP-8037][eip8037].
 
+The deposit of an indicator follows [EIP-7851][eip7851].
+
 EIP-7954 and EIP-8037 are in Last Call.
 
 [eip170]: https://eips.ethereum.org/EIPS/eip-170#specification
 [eip3541]: https://eips.ethereum.org/EIPS/eip-3541#specification
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 [eip7954]: https://eips.ethereum.org/EIPS/eip-7954#specification
 [eip8037]: https://eips.ethereum.org/EIPS/eip-8037#parameter-changes
 -/
@@ -30,6 +33,12 @@ open EthLib.Execution.State (TransactionState)
 open GasCosts
 
 variable {fork : Fork}
+
+/-- Before Hegotá, no indicator is pending for the account of a creation. -/
+theorem pendingIndicator_of_lt {Meter : Type} [GasMeter Meter] (hheg : fork < .hegota)
+    (evm : Evm fork Meter) : pendingIndicator fork evm = none := by
+  have hh : ¬fork ≥ .hegota := fun h => Nat.not_le_of_lt hheg h
+  simp [pendingIndicator, hh]
 
 /-- From Berlin to before Glamsterdam, a frame with no error deposits its output as code.
 
@@ -52,25 +61,31 @@ theorem depositCode_of_ok (hfork : .berlin ≤ fork) (hglam : fork < .glamsterda
           gas := evm.gas - evm.output.size * CODE_DEPOSIT_PER_BYTE, state := state' } := by
   have hng : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
   have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
+  have hnp : pendingIndicator fork evm = none :=
+    pendingIndicator_of_lt (Nat.lt_of_lt_of_le hglam (by decide)) evm
   obtain ⟨state', hset⟩ := State.TransactionState.setCode_isOk fork evm.state
     evm.message.currentTarget evm.output
   refine ⟨state', hset, ?_⟩
   have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun ⟨h1, h2⟩ => hprefix h1 h2
-  simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, Nat.not_lt.mpr hgas,
+  simp [depositCode, herr, hnp, hp, hng, chargeCodeDeposit, GasMeter.charge, Nat.not_lt.mpr hgas,
     maxCodeSize_eq, hsd, Nat.not_lt.mpr hsize, hset, Except.mapError, bind, Except.bind,
     pure, Except.pure]
 
 /-- From London, an output that starts with `0xEF` fails to deposit.
 
+From Hegotá, this holds when no indicator is pending for the account.
+
 The frame then has the state from before the creation, no gas, no output and that error. -/
 theorem depositCode_of_prefix (hfork : .london ≤ fork) {snapshot : TransactionState}
     {evm : Evm fork Nat} (herr : evm.error = none)
+    -- EIP-7851 deposits a pending indicator in place of the output.
+    (hpending : pendingIndicator fork evm = none)
     (hprefix : evm.output[0]? = some 0xef) :
     depositCode fork snapshot evm = .ok { evm with
       state := evm.state.restoreTxState snapshot, gas := 0, output := .empty,
       error := some .invalidContractPrefix } := by
   have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
-  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hpending]
   simp [hprefix, hfork, hby, GasMeter.exhaust]
 
 /-- From Berlin to before Glamsterdam, an output too long or too dear fails to deposit.
@@ -94,22 +109,26 @@ theorem depositCode_of_outOfGas (hfork : .berlin ≤ fork) (hglam : fork < .glam
   have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
   have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
   have hho : Fork.homestead ≤ fork := Nat.le_trans (by decide) hfork
+  have hnp : pendingIndicator fork evm = none :=
+    pendingIndicator_of_lt (Nat.lt_of_lt_of_le hglam (by decide)) evm
   have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun ⟨h1, h2⟩ => hprefix h1 h2
   by_cases hg : evm.gas < evm.output.size * CODE_DEPOSIT_PER_BYTE
-  · simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, hby, hho,
+  · simp [depositCode, herr, hnp, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, hby, hho,
       GasMeter.exhaust]
   · have hs : 24576 < evm.output.size := hbad.resolve_right hg
-    simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, maxCodeSize_eq,
+    simp [depositCode, herr, hnp, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, maxCodeSize_eq,
       hsd, hs, hby, GasMeter.exhaust]
 
 /-- From Glamsterdam, an output of more than 65536 bytes fails to deposit, before any charge.
 
-The output does not start with `0xEF`.
+The output does not start with `0xEF`, and from Hegotá no indicator is pending for the account.
 
 The frame halts out of gas, with the state from before the creation and no output. -/
 theorem depositCode_of_maxCodeSize_lt {Meter : Type} [GasMeter Meter]
     (hglam : .glamsterdam ≤ fork) {snapshot : TransactionState} {evm : Evm fork Meter}
     (herr : evm.error = none) (hprefix : evm.output[0]? ≠ some 0xef)
+    -- EIP-7851 deposits a pending indicator in place of the output.
+    (hpending : pendingIndicator fork evm = none)
     -- The limit of 65536 bytes is from EIP-7954.
     (hsize : 65536 < evm.output.size) :
     depositCode fork snapshot evm = .ok { evm with
@@ -120,17 +139,19 @@ theorem depositCode_of_maxCodeSize_lt {Meter : Type} [GasMeter Meter]
   have hoversize : (maxCodeSize fork).any (· < evm.output.size) = true := by
     rw [maxCodeSize_eq, ite_eq_left hglam, Option.any_some, decide_eq_true_eq]
     exact hsize
-  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hpending,
     ite_eq_right hp, ite_eq_left (And.intro hglam hoversize), ite_eq_left hby]
 
 /-- From Glamsterdam, an output of at most 65536 bytes deposits once its charge succeeds.
 
-The output does not start with `0xEF`.
+The output does not start with `0xEF`, and from Hegotá no indicator is pending for the account.
 
 The deposit takes the meter after the charge and sets the code of the current account. -/
 theorem depositCode_of_chargeCodeDeposit_ok {Meter : Type} [GasMeter Meter]
     (hglam : .glamsterdam ≤ fork) {snapshot : TransactionState} {evm : Evm fork Meter}
     (herr : evm.error = none) (hprefix : evm.output[0]? ≠ some 0xef)
+    -- EIP-7851 deposits a pending indicator in place of the output.
+    (hpending : pendingIndicator fork evm = none)
     (hfit : evm.output.size ≤ 65536) {gas' : Meter}
     (hcharge : chargeCodeDeposit fork evm.gas evm.output.size = .ok gas') :
     ∃ state', evm.state.setCode fork evm.message.currentTarget evm.output = .ok state' ∧
@@ -144,9 +165,29 @@ theorem depositCode_of_chargeCodeDeposit_ok {Meter : Type} [GasMeter Meter]
     exact Nat.not_lt.mpr hfit
   have hskip : ¬(fork ≥ .glamsterdam ∧ (maxCodeSize fork).any (· < evm.output.size)) :=
     fun h => hfits h.2
-  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hpending,
     ite_eq_right hp, ite_eq_right hskip, hcharge, ite_eq_right hfits, hset,
     Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- From Hegotá, a creation whose init code leaves an indicator pending deposits that indicator.
+
+Its output is not deposited, so EIP-3541 and the limit on code size do not apply. -/
+theorem depositCode_of_pendingIndicator {Meter : Type} [GasMeter Meter]
+    {snapshot : TransactionState} {evm : Evm fork Meter} (herr : evm.error = none)
+    {codeHash : Base.Hash32} (hpending : pendingIndicator fork evm = some codeHash) :
+    depositCode fork snapshot evm = .ok (depositIndicator fork snapshot evm codeHash) := by
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hpending]
+
+/-- The deposit of an indicator fails when the init code returned data, by EIP-7851.
+
+The frame then has the state from before the creation, no gas, no output and that error. -/
+theorem depositIndicator_of_output {Meter : Type} [GasMeter Meter]
+    {snapshot : TransactionState} {evm : Evm fork Meter} {codeHash : Base.Hash32}
+    (houtput : evm.output.isEmpty = false) :
+    depositIndicator fork snapshot evm codeHash = { evm with
+      state := evm.state.restoreTxState snapshot, gas := GasMeter.exhaust evm.gas,
+      output := .empty, error := some .selfDelegateWithOutput } := by
+  simp [depositIndicator, houtput]
 
 /-- From Glamsterdam, the deposit charge succeeds exactly when the meter can pay both parts.
 

@@ -197,13 +197,14 @@ private theorem messagePaid_create {message : Message fork} {state prepared : Tr
     cases h : evm.error <;> simp_all
   simp only [endedPayer, hn', ↓reduceIte] at rp rpaid
   -- A failed deposit rolls the pool back to the baseline, leaves no gas, and passes on no payer.
-  have failed : ∀ e : EvmError, MessageStatePaid allowance message state substate meter
-      { evm with
-        state := evm.state.restoreTxState state
-        gas := GasMeter.exhaust evm.gas
-        output := if fork ≥ .byzantium then .empty else evm.output
-        error := some e } := by
-    intro e _
+  have failed : ∀ (e : EvmError) (output : ByteArray),
+      MessageStatePaid allowance message state substate meter
+        { evm with
+          state := evm.state.restoreTxState state
+          gas := GasMeter.exhaust evm.gas
+          output
+          error := some e } := by
+    intro e _ _
     simp only [endedPayer, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
     refine ⟨rb, Nat.zero_le _, Nat.le_refl _, ?_⟩
     show _ + 8160 * 0 ≤ min evm.gas.baseline evm.gas.baseline + _ + _
@@ -211,21 +212,37 @@ private theorem messagePaid_create {message : Message fork} {state prepared : Tr
     have := Nat.min_le_right meter.pool meter.baseline
     omega
   split at h
-  · cases h
-    exact failed _ hn
+  · -- A deposit of an indicator fails as any deposit, or pays for its 23 bytes.
+    cases h
+    rcases depositIndicator_eq _ evm _ with ⟨e, -, he⟩ | ⟨-, gas, hc, he⟩
+    all_goals rw [he]
+    · exact failed _ _ hn
+    · obtain ⟨hb, s, c, hq, hg, hsc⟩ := chargeCodeDeposit_paid hc
+      have hpe : ∀ s, payerSet { evm with gas := gas, state := s } = payerSet evm := fun _ => rfl
+      simp only [endedPayer, hn', ↓reduceIte, hpe]
+      refine ⟨hb.trans rb, by omega, rp, ?_⟩
+      rw [hb]
+      rw [rb] at rpaid
+      generalize allowance * substatePayer substate = x at *
+      generalize allowance * payerSet evm = y at *
+      have : 8160 * gas.gasLeft + 8160 * c = 8160 * evm.gas.gasLeft := by omega
+      omega
   split at h
   · cases h
-    exact failed _ hn
+    exact failed _ _ hn
+  split at h
+  · cases h
+    exact failed _ _ hn
   split at h
   · cases h
     split
-    · exact failed _ hn
+    · exact failed _ _ hn
     · exact ⟨rb, rg, by simp only [endedPayer, hn', ↓reduceIte]; exact rp,
         by simp only [endedPayer, hn', ↓reduceIte]; exact rpaid⟩
   rename_i gas hc
   split at h
   · cases h
-    exact failed _ hn
+    exact failed _ _ hn
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   cases h
   obtain ⟨hb, s, c, hq, hg, hsc⟩ := chargeCodeDeposit_paid hc

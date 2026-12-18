@@ -9,17 +9,17 @@ public import EthLib.Execution.Evm.Measure
 
 SETSELFDELEGATE: delegate the current account and disable its ECDSA key, from Hegotá.
 
-The account must already hold a delegation indicator, of EIP-7702 or of EIP-7851.
+The account must hold a delegation indicator, of EIP-7702 or EIP-7851, unless it is being created.
 
-The new indicator is pending: the end of the top-level frame writes it.
+The new indicator is pending: the end of the top-level frame writes it, or the creation deposits it.
 
-Until then, every frame and every call sees the code that the account held before.
+Until then, every frame and every call sees the code that an existing account held before.
 
 The instruction ends its frame, as RETURN with no output does.
 
 That is [EIP-7851][eip7851], with the fork of [hegota-devnet-0][devnet].
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 [devnet]: https://notes.ethereum.org/@ethpandaops/hegota-devnet-0
 -/
 
@@ -61,11 +61,9 @@ def selfDelegateWriteGas (state : TransactionState) (authority : Address)
 
 The recorded indicator replaces any earlier one, and a revert of the frame undoes it.
 
-It halts before the pop in a static frame.
+It halts in a static frame and for the zero delegate.
 
-After the charge, it halts when the raw code of the current account is no delegation indicator.
-
-It halts for the zero delegate too. -/
+It halts for an account with no indicator too, unless the account is being created. -/
 def setselfdelegateStep (fork : Fork) (evm : Evm fork Meter) :
     Except EvmError (Evm fork Meter) := do
   -- A static frame halts, before the pop.
@@ -78,17 +76,24 @@ def setselfdelegateStep (fork : Fork) (evm : Evm fork Meter) :
   -- The authority is the current account, and its code is the raw code in the state.
   let authority := evm.message.currentTarget
   let code ← accountCode evm authority
-  -- Code that is no delegation indicator halts: a contract, an empty account, a creation.
-  if !isDelegation fork code then throw .selfDelegateWithoutDelegation
+  -- Code that is no delegation indicator halts: a contract or an empty account.
+  --
+  -- An account that is being created has empty code, and does not halt.
+  if !(evm.message.creating && code.isEmpty) && !isDelegation fork code then
+    throw .selfDelegateWithoutDelegation
   -- The zero delegate halts.
   else if delegate = NULL_ADDRESS then throw .selfDelegateToZero
   else
     -- `SETSELFDELEGATE_WRITE_GAS` when the indicator differs from the pending one, or the code.
+    --
+    -- An account that is being created pays it with the deposit of its code instead.
     let indicator := ecdsaDisabledIndicator delegate
-    let evm ← chargeGas evm (selfDelegateWriteGas evm.state authority code indicator)
+    let write := if evm.message.creating then 0 else
+      selfDelegateWriteGas evm.state authority code indicator
+    let evm ← chargeGas evm write
     -- `0xef0101 || delegate_address` becomes the pending indicator of the authority.
     --
-    -- The state keeps its code at once, under its hash, for the write at the end of the frame.
+    -- The state keeps its code at once, under its hash, for its write or its deposit.
     let state := selfDelegateState evm.state authority delegate
     -- The frame ends successfully with empty return data, as RETURN with a zero-length region.
     return { evm with state, output := .empty, running := false }

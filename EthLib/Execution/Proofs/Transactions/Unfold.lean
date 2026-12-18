@@ -117,7 +117,8 @@ theorem transactionMessage_eq {fork : Fork} {env : BlockEnvironment fork}
       .ok { blockEnv := env, txEnv, caller := sender, target := tx.to, currentTarget := target,
             gas, value := tx.value, data := if tx.to.isSome then tx.data else .empty,
             codeAddress := tx.to, code := if tx.to.isSome then .empty else tx.data, depth := 0,
-            shouldTransferValue := true, isStatic := false, disablePrecompiles := false } := by
+            shouldTransferValue := true, isStatic := false, disablePrecompiles := false,
+            creating := tx.to.isNone } := by
   unfold transactionMessage
   cases tx.to <;> rfl
 

@@ -79,7 +79,7 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
     evm.state.incrementNonce fork evm.message.currentTarget = .ok state → R evm { evm with state }
   /-- From Hegotá, the record of an indicator of EIP-7851 by SETSELFDELEGATE keeps the relation.
 
-  The account of the frame holds a delegation indicator.
+  The account of the frame holds a delegation indicator, or it is being created.
 
   The record stores the indicator of the delegate under its hash.
 
@@ -89,7 +89,8 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
   selfDelegate : .hegota ≤ fork →
     ∀ (evm : Evm fork Meter) (delegate : Address) (code : ByteArray),
     evm.state.getCode (evm.state.getAccount evm.message.currentTarget).codeHash = .ok code →
-    isDelegation fork code = true → delegate ≠ NULL_ADDRESS →
+    (evm.message.creating = true ∧ code.isEmpty = true ∨ isDelegation fork code = true) →
+      delegate ≠ NULL_ADDRESS →
     R evm { evm with state := selfDelegateState evm.state evm.message.currentTarget delegate }
 
 /-- The rules for a relation `R` of two frames to hold of every step other than SELFDESTRUCT.
@@ -221,7 +222,8 @@ theorem setselfdelegateStep (rules : FrameStepRules fork R) {evm after : Evm for
   have e23 := chargeGas_sameContext h3
   -- The record of the indicator, then the end of the frame.
   have key := rules.selfDelegate hfork e3 (toAddressMasked word) code
-    (by rw [e23.state, e23.message]; exact Base.mapError_ok_iff.mp hc) hd hz
+    (by rw [e23.state, e23.message]; exact Base.mapError_ok_iff.mp hc)
+    (by rw [e23.message]; exact hd) hz
   exact rules.trans (rules.static (.of_sameContext c3)) (rules.trans key
     (rules.static (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)))
 

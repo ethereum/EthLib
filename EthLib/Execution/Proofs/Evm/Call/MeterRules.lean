@@ -98,6 +98,20 @@ theorem depositCode (rules : MeterRules Q) {snapshot : TransactionState}
   split at h
   · cases h
     exact rules.refl evm.gas
+  have deposit {size : Nat} {gas : Meter} (hc : chargeCodeDeposit fork evm.gas size = .ok gas) :
+      Q evm.gas gas := by
+    unfold chargeCodeDeposit at hc
+    split at hc
+    · obtain ⟨_, h1, h2⟩ := Base.bind_ok_iff.mp hc
+      exact rules.trans (rules.charge h1) (rules.chargeState h2)
+    · exact rules.charge hc
+  split at h
+  · -- A deposit of an indicator fails, or pays for its 23 bytes.
+    cases h
+    rcases depositIndicator_eq _ evm _ with ⟨e, -, he⟩ | ⟨-, gas, hc, he⟩
+    all_goals rw [he]
+    · exact rules.exhaust evm.gas
+    · exact deposit hc
   split at h
   · cases h
     exact rules.exhaust evm.gas
@@ -115,11 +129,7 @@ theorem depositCode (rules : MeterRules Q) {snapshot : TransactionState}
     exact rules.exhaust evm.gas
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  unfold chargeCodeDeposit at hc
-  split at hc
-  · obtain ⟨_, h1, h2⟩ := Base.bind_ok_iff.mp hc
-    exact rules.trans (rules.charge h1) (rules.chargeState h2)
-  · exact rules.charge hc
+  exact deposit hc
 
 /-- Every successful call and creation relates its starting meter to the frame that ends it. -/
 theorem processMessage_and (rules : MeterRules Q) [LawfulGasMeter Meter] (n : Nat) :

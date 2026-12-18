@@ -554,6 +554,18 @@ private theorem noAbort_depositCode [LawfulGasMeter Meter] {snapshot : Transacti
   · cases h
     exact start
   split at h
+  · -- A deposit of an indicator fails for returned data or for lack of gas.
+    cases h
+    rcases depositIndicator_eq _ evm _ with ⟨e, he, hd⟩ | ⟨-, _, -, hd⟩
+    all_goals rw [hd]
+    · intro e' he'
+      cases he'
+      rcases he with ⟨-, rfl⟩ | ⟨-, hc⟩
+      · rfl
+      · rw [chargeCodeDeposit_error hc]
+        rfl
+    · exact start
+  split at h
   · cases h
     intro e he
     cases he

@@ -527,6 +527,10 @@ theorem aborts_of_process_eq_error [LawfulGasMeter Meter] (n : Nat) :
           cases h
           unfold depositCode at hdep
           dsimp only at hdep
+          split at hdep
+          · cases hdep
+          split at hdep
+          · cases hdep
           repeat' split at hdep
           all_goals first
             | (cases hdep; done)
@@ -537,21 +541,101 @@ theorem aborts_of_process_eq_error [LawfulGasMeter Meter] (n : Nat) :
 
 /-! ## The deposit of code -/
 
+omit [GasMeter Meter] in
+/-- An indicator pending for the account of a creation is from Hegotá, and recorded for it. -/
+theorem pendingIndicator_eq_some {evm : Evm fork Meter} {codeHash : Hash32}
+    (h : pendingIndicator fork evm = some codeHash) :
+    .hegota ≤ fork ∧ evm.state.pendingCode[evm.message.currentTarget]? = some codeHash := by
+  unfold pendingIndicator at h
+  split at h
+  · exact ⟨‹_›, h⟩
+  · cases h
+
+/-- A deposit of an indicator fails for returned data or for lack of gas, or deploys it.
+
+A failure puts back the snapshot, leaves no gas and no output, and records its error.
+
+A deposit needs empty output, pays for 23 bytes, and points the account to the stored indicator.
+
+The indicator is then no longer pending. -/
+theorem depositIndicator_eq (snapshot : TransactionState) (evm : Evm fork Meter)
+    (codeHash : Hash32) :
+    -- A failure, for returned data or, with no data, for lack of gas.
+    (∃ e, (evm.output.isEmpty = false ∧ e = .selfDelegateWithOutput ∨
+        evm.output.isEmpty = true ∧ chargeCodeDeposit fork evm.gas DELEGATION_SIZE = .error e) ∧
+      depositIndicator fork snapshot evm codeHash = { evm with
+        state := evm.state.restoreTxState snapshot, gas := GasMeter.exhaust evm.gas,
+        output := .empty, error := some e }) ∨
+    -- A deposit, after the charge for 23 bytes.
+    (evm.output.isEmpty = true ∧ ∃ gas,
+      chargeCodeDeposit fork evm.gas DELEGATION_SIZE = .ok gas ∧
+      depositIndicator fork snapshot evm codeHash = { evm with gas, state :=
+        ((evm.state.adoptCode evm.message.currentTarget codeHash).clearPendingCode
+          evm.message.currentTarget) }) := by
+  unfold depositIndicator
+  dsimp only
+  by_cases hout : evm.output.isEmpty = true
+  · simp only [hout, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    split
+    · rename_i e he
+      exact .inl ⟨e, .inr ⟨trivial, he⟩, rfl⟩
+    · rename_i gas hc
+      exact .inr ⟨trivial, gas, hc, rfl⟩
+  · simp only [hout, Bool.not_false, ↓reduceIte]
+    exact .inl ⟨_, .inl ⟨trivial, rfl⟩, rfl⟩
+
+/-- A deposit of an indicator keeps the substate and the memory of the init code.
+
+Its state is the snapshot restored, or points the account to the indicator, no longer pending. -/
+theorem depositIndicator_cases (snapshot : TransactionState) (evm : Evm fork Meter)
+    (codeHash : Hash32) :
+    -- The substate is kept.
+    (depositIndicator fork snapshot evm codeHash).substate = evm.substate ∧
+      -- The memory is kept.
+      (depositIndicator fork snapshot evm codeHash).memory = evm.memory ∧
+      -- The state is the snapshot restored after a failure.
+      ((depositIndicator fork snapshot evm codeHash).state = evm.state.restoreTxState snapshot ∨
+        -- Or the account takes the indicator, which is no longer pending.
+        (depositIndicator fork snapshot evm codeHash).state =
+          (evm.state.adoptCode evm.message.currentTarget codeHash).clearPendingCode
+            evm.message.currentTarget) := by
+  rcases depositIndicator_eq snapshot evm codeHash with ⟨_, -, h⟩ | ⟨-, _, -, h⟩ <;> rw [h]
+  · exact ⟨rfl, rfl, .inl rfl⟩
+  · exact ⟨rfl, rfl, .inr rfl⟩
+
 /-- A successful deposit of code keeps the substate and the memory of the frame of the init code.
 
 Its state is the snapshot restored, the state of that frame, or that state with the code set.
 
-The code is the output of the frame, at its current target. -/
+The code is the output of the frame.
+
+From Hegotá, the account may instead point to an indicator pending for it, no longer pending. -/
 theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Meter}
+    -- The deposit succeeded.
     (h : depositCode fork snapshot evm = .ok after) :
+    -- The substate and the memory are kept.
     after.substate = evm.substate ∧ after.memory = evm.memory ∧
+      -- The state is the snapshot restored, or the state of the init code.
       (after.state = evm.state.restoreTxState snapshot ∨ after.state = evm.state ∨
-        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) := by
+        -- Or the output is written as code.
+        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∨
+        -- Or the account takes the pending indicator, which is then cleared.
+        ∃ codeHash, pendingIndicator fork evm = some codeHash ∧
+          after.state = (evm.state.adoptCode evm.message.currentTarget codeHash).clearPendingCode
+            evm.message.currentTarget) := by
   unfold depositCode at h
   dsimp only at h
   split at h
   · cases h
     exact ⟨rfl, rfl, .inl rfl⟩
+  split at h
+  · rename_i codeHash hp
+    cases h
+    obtain ⟨hs, hm, hc⟩ := depositIndicator_cases snapshot evm codeHash
+    refine ⟨hs, hm, ?_⟩
+    rcases hc with hc | hc
+    · exact .inl hc
+    · exact .inr (.inr (.inr ⟨codeHash, hp, hc⟩))
   split at h
   · cases h
     exact ⟨rfl, rfl, .inl rfl⟩
@@ -568,7 +652,7 @@ theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Me
     exact ⟨rfl, rfl, .inl rfl⟩
   obtain ⟨st, hst, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  exact ⟨rfl, rfl, .inr (.inr (Base.mapError_ok_iff.mp hst))⟩
+  exact ⟨rfl, rfl, .inr (.inr (.inl (Base.mapError_ok_iff.mp hst)))⟩
 
 /-- A code address that the transaction maps to a precompile of the fork names that precompile. -/
 theorem precompileAddress_of_precompiles {message : Message fork} {code precompile : Address}

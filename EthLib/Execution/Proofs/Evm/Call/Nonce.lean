@@ -261,12 +261,16 @@ The frame that ends the init code must have those nonces and the block of that s
 theorem nonceLe_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
     (hle : NonceLe snapshot evm.state) (hp : evm.state.parent = snapshot.parent)
     (h : depositCode fork snapshot evm = .ok after) : NonceLe snapshot after.state := by
-  rcases (depositCode_cases h).2.2 with hs | hs | hs
+  rcases (depositCode_cases h).2.2 with hs | hs | hs | ⟨codeHash, hpending, hs⟩
   · rw [hs]
     exact nonceLe_restoreTxState hp
   · rw [hs]
     exact hle
   · exact hle.trans (nonceLe_setCode hs)
+  -- Clearing a pending code hash keeps the nonces.
+  · have := hle.trans (nonceLe_adoptCode evm.state evm.message.currentTarget codeHash)
+    rw [hs]
+    exact this
 
 /-- The state that a message starts its frame from has every nonce of the state it is sent from. -/
 theorem nonceLe_startState (message : Message fork) (state : TransactionState) :

@@ -438,11 +438,20 @@ def setCode (fork : Fork) (tx : TransactionState) (address : Address) (code : By
 
 From Hegotá, SETSELFDELEGATE records it, and a later step writes it, by [EIP-7851][eip7851].
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 -/
 def setPendingCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
     TransactionState :=
   { tx with pendingCode := tx.pendingCode.insert address codeHash }
+
+/-- Clear the pending code hash of an address, which a creation deposits as its code.
+
+From Hegotá, [EIP-7851][eip7851] has the creation consume it, before the end of the frame.
+
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
+-/
+def clearPendingCode (tx : TransactionState) (address : Address) : TransactionState :=
+  { tx with pendingCode := tx.pendingCode.erase address }
 
 /-- Point an address to code that the state already holds, by its code hash.
 
@@ -450,7 +459,7 @@ A hash that is already its code hash writes nothing, and so does an address with
 
 [EIP-7851][eip7851] writes a pending indicator so, at no gas and with no way to fail.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 -/
 def adoptCode (tx : TransactionState) (address : Address) (codeHash : Hash32) :
     TransactionState :=

@@ -29,7 +29,7 @@ Where each code is under its own hash, that fails only for an explicit collision
 
 A transaction and a block keep each account that holds an indicator, in their own files.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#specification
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#specification
 -/
 
 @[expose] public section

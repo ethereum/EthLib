@@ -80,6 +80,8 @@ inductive EvmError where
   | impureInstruction (code : UInt8)
   /-- A message calls a protocol verifier, which only a proof frame evaluates. -/
   | protocolVerifierCall (address : Base.Address)
+  /-- A creation returns data while SETSELFDELEGATE has an indicator pending for its account. -/
+  | selfDelegateWithOutput
   deriving DecidableEq
 
 /-- A constructor of the error, named in full, applied to its arguments. -/
@@ -119,6 +121,7 @@ def EvmError.reprPrec : EvmError → Nat → Std.Format
   | .impureInstruction code, p => evmErrorFormat "impureInstruction" [namedArg "code" code] p
   | .protocolVerifierCall address, p =>
     evmErrorFormat "protocolVerifierCall" [namedArg "address" address] p
+  | .selfDelegateWithOutput, p => evmErrorFormat "selfDelegateWithOutput" [] p
 
 instance : Repr EvmError := ⟨EvmError.reprPrec⟩
 

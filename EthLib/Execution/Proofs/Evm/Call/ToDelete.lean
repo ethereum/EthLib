@@ -212,6 +212,10 @@ theorem message_depositCode {snapshot : TransactionState} {evm after : Evm fork 
     rfl
   split at h
   · cases h
+    rcases depositIndicator_eq _ evm _ with ⟨_, -, he⟩ | ⟨-, _, -, he⟩
+    all_goals rw [he]
+  split at h
+  · cases h
     rfl
   split at h
   · cases h
@@ -232,11 +236,13 @@ theorem createdAccounts_depositCode {snapshot : TransactionState} {evm after : E
     after.state.createdAccounts = evm.state.createdAccounts ∧ after.substate = evm.substate := by
   obtain ⟨hsub, -, hstate⟩ := depositCode_cases h
   refine ⟨?_, hsub⟩
-  rcases hstate with hs | hs | hs
+  rcases hstate with hs | hs | hs | ⟨codeHash, hpending, hs⟩
   · rw [hs]
     rfl
   · rw [hs]
   · exact TransactionState.createdAccounts_setCode hs
+  · rw [hs]
+    exact TransactionState.createdAccounts_adoptCode _ _ _
 
 /-- From Cancun, every call and creation that returns a frame keeps the created accounts.
 

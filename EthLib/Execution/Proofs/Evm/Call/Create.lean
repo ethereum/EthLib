@@ -332,6 +332,14 @@ theorem depositCode_size_le (h : fork ≥ .glamsterdam) {snapshot : TransactionS
     rename_i failed
     simp_all
   split at hd
+  · -- A deposit of an indicator needs empty output.
+    cases hd
+    rcases depositIndicator_eq _ evm _ with ⟨e, -, he⟩ | ⟨hout, -⟩
+    · rw [he] at ok
+      simp at ok
+    · have hz : evm.output.size = 0 := by simpa [ByteArray.isEmpty] using hout
+      omega
+  split at hd
   · cases hd
     simp at ok
   split at hd

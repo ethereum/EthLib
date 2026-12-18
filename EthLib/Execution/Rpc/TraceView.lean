@@ -116,6 +116,7 @@ def stepErrorText : EvmError → String
   | .selfDelegateToZero => "self delegate to the zero address"
   | .impureInstruction _ => "instruction outside the pure context"
   | .protocolVerifierCall _ => "call to a protocol verifier"
+  | .selfDelegateWithOutput => "self delegate with returned code"
 
 /-- Memory as words of 32 bytes, the last one padded with zeros. -/
 def memoryWords (memory : ByteArray) : List Json :=

@@ -209,6 +209,14 @@ theorem depositCode_restores {snapshot : TransactionState} {evm after : Evm fork
     rename_i herr
     exact .inl ⟨rfl, by simpa [Option.isSome_iff_ne_none] using herr⟩
   split at h
+  · -- A deposit of an indicator fails, or points the account to it and keeps the supply.
+    cases h
+    rcases depositIndicator_eq _ evm _ with ⟨_, -, he⟩ | ⟨-, _, -, he⟩
+    · rw [he]
+      exact .inl ⟨rfl, nofun⟩
+    · rw [he]
+      exact .inr ⟨rfl, TransactionState.supply_adoptCode _ _ _⟩
+  split at h
   · cases h
     exact .inl ⟨rfl, nofun⟩
   split at h

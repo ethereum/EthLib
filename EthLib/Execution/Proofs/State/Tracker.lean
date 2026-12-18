@@ -741,6 +741,17 @@ theorem createdAccounts_moveEther {fork : Fork} {tx tx' : TransactionState}
 
 /-! ## Pending code hashes -/
 
+/-- Clearing a pending code hash keeps every account. -/
+@[simp] theorem getAccountOptional_clearPendingCode (tx : TransactionState)
+    (address other : Address) :
+    (tx.clearPendingCode address).getAccountOptional other = tx.getAccountOptional other :=
+  rfl
+
+/-- Clearing a pending code hash keeps every account, read with its default. -/
+@[simp] theorem getAccount_clearPendingCode (tx : TransactionState) (address other : Address) :
+    (tx.clearPendingCode address).getAccount other = tx.getAccount other :=
+  rfl
+
 /-- An adoption of code changes nothing, or sets the code hash of an existing account. -/
 theorem adoptCode_cases (tx : TransactionState) (address : Address) (codeHash : Hash32) :
     tx.adoptCode address codeHash = tx ∨

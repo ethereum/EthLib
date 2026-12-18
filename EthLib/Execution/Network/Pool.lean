@@ -13,7 +13,7 @@ The rules for admitting a transaction from a peer to the local pool.
 From Hegotá, [EIP-7851, Validation][eip7851] rejects a transaction signed by a disabled ECDSA key.
 
 [eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transaction-encoding-and-validity
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#validation
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#validation
 -/
 
 @[expose] public section

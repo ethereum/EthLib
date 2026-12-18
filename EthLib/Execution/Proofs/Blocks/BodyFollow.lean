@@ -51,7 +51,7 @@ It binds nothing before Hegotá.
 
 It is an assumption on Keccak-256: it fails only for an explicit collision.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 -/
 def IndicatorsApartIn {fork : Fork} (chain : BlockChain) (block : Block fork Transaction) : Prop :=
   .hegota ≤ fork → ∀ hashes, recentHashes chain.recent = .ok hashes →

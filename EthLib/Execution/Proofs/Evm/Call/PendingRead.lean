@@ -14,7 +14,7 @@ So a message keeps every account with a pending code hash among the reads.
 
 The instruction follows [EIP-7851][eip7851].
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#setselfdelegate
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#setselfdelegate
 -/
 
 @[expose] public section
@@ -190,12 +190,21 @@ theorem processMessage_pendingRead [LawfulGasMeter Meter] (n : Nat) :
     refine ⟨hle.trans (readsLe_depositCode hd), fun hc hpr => ?_⟩
     have he : PendingRead evm.state := hm.2 ((readsLe_prepareCreation hp).accountReads _ hc)
       (PendingRead.of_readsLe (readsLe_prepareCreation hp) (pendingCode_prepareCreation hp) hpr)
-    rcases (depositCode_cases hd).2.2 with hs | hs | hs
+    rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
     · rw [hs]
       exact PendingRead.of_readsLe (tx := state) ⟨hle.accountReads, hle.storageReads⟩ rfl hpr
     · rw [hs]
       exact he
     · exact PendingRead.of_readsLe (readsLe_setCode hs)
         (TransactionState.pendingCode_setCode hs) he
+    -- The deposit of an indicator keeps the reads, and clears one pending code hash.
+    · rw [hs]
+      obtain ⟨-, -, -, -, -, -, hreads, -, hpc⟩ :=
+        TransactionState.adoptCode_fields evm.state evm.message.currentTarget codeHash
+      intro x hx
+      have hx : x ∈ evm.state.pendingCode := hpc ▸ (Std.ExtTreeMap.mem_erase.mp hx).2
+      show x ∈ (evm.state.adoptCode _ _).accountReads
+      rw [hreads]
+      exact he x hx
 
 end EthLib.Execution.Evm

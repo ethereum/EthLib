@@ -180,7 +180,10 @@ inductive RunBurns (fork : Fork) (Meter : Type) [GasMeter Meter] :
       (run : RunBurns fork Meter (.call message prepared substate meter) evm log)
       (deposit : depositCode fork state evm = .ok after)
       (kept : after.state = evm.state ∨
-        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state) :
+        evm.state.setCode fork evm.message.currentTarget evm.output = .ok after.state ∨
+        ∃ codeHash, after.state =
+          (evm.state.adoptCode evm.message.currentTarget codeHash).clearPendingCode
+            evm.message.currentTarget) :
       RunBurns fork Meter (.create message state substate meter) after log
 
 /-- The frames that a run from `start` reaches, by the same steps as a certificate. -/
@@ -354,10 +357,15 @@ theorem RunBurns.supply {start : BurnStart fork Meter} {ended : Evm fork Meter} 
   | @createKeep message state preparedState substate meter evm after log prepared _ _ kept ih =>
     have startSupply := supply_prepareCreation prepared
     have ih := ih nopay
-    rcases kept with kept | coded
+    rcases kept with kept | coded | ⟨codeHash, adopted⟩
     · rw [kept]
       exact ih.trans startSupply
     · rw [TransactionState.supply_setCode coded]
+      exact ih.trans startSupply
+    · have hsupply : ((evm.state.adoptCode evm.message.currentTarget codeHash).clearPendingCode
+          evm.message.currentTarget).supply = evm.state.supply :=
+        TransactionState.supply_adoptCode _ _ _
+      rw [adopted, hsupply]
       exact ih.trans startSupply
 
 /-- Two certified runs from the same start end in the same frame. -/
@@ -592,10 +600,11 @@ theorem processMessage_runBurns [LawfulGasMeter Meter] (n : Nat) :
       obtain ⟨⟨log, run⟩, hp⟩ := hm
       have hp' := hp.trans (parent_prepareCreation hprep)
       refine ⟨?_, (parent_depositCode hd).trans hp'⟩
-      rcases (depositCode_cases hd).2.2 with rolled | kept | coded
+      rcases (depositCode_cases hd).2.2 with rolled | kept | coded | ⟨codeHash, -, adopted⟩
       · exact ⟨_, .createRollback hprep run hd rolled hp'⟩
       · exact ⟨_, .createKeep hprep run hd (.inl kept)⟩
-      · exact ⟨_, .createKeep hprep run hd (.inr coded)⟩)
+      · exact ⟨_, .createKeep hprep run hd (.inr (.inl coded))⟩
+      · exact ⟨_, .createKeep hprep run hd (.inr (.inr ⟨codeHash, adopted⟩))⟩)
     n
   exact ⟨fun message state substate meter held hn ended h =>
       (key.1 message state substate meter held hn ended h).1,

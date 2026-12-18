@@ -536,6 +536,14 @@ theorem setPendingCode (h : AgreesOn account slot code tx other) (address : Addr
   obtain ⟨aw, sw, cw, ca, sc, ts, ar, sr, pc⟩ := h.tracker
   exact ⟨aw, sw, cw, ca, sc, ts, ar, sr, by simp [TransactionState.setPendingCode, pc]⟩
 
+/-- Clearing a pending code hash in both states preserves agreement. -/
+theorem clearPendingCode (h : AgreesOn account slot code tx other) (address : Address) :
+    AgreesOn account slot code (tx.clearPendingCode address)
+      (other.clearPendingCode address) := by
+  refine ⟨h.parent, ?_⟩
+  obtain ⟨aw, sw, cw, ca, sc, ts, ar, sr, pc⟩ := h.tracker
+  exact ⟨aw, sw, cw, ca, sc, ts, ar, sr, by simp [TransactionState.clearPendingCode, pc]⟩
+
 /-- Adopting a code hash at a written or agreed address preserves agreement. -/
 theorem adoptCode (h : AgreesOn account slot code tx other)
     {address : Address} (ha : address ∈ tx.accountWrites ∨ account address) (codeHash : Hash32) :

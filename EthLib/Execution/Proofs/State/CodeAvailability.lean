@@ -517,6 +517,15 @@ theorem pendingCodesValid_setCode {fork : Fork} {state state' : TransactionState
   exact pendingCodesValid_of_held pending (fun _ available => exists_getCode_setCode h available)
     valid
 
+/-- Clearing the pending code hash of an account keeps the others valid. -/
+theorem pendingCodesValid_clearPendingCode {state : TransactionState} (address : Address)
+    (valid : PendingCodesValid state) : PendingCodesValid (state.clearPendingCode address) := by
+  intro other codeHash pending
+  simp only [TransactionState.clearPendingCode, Std.ExtTreeMap.getElem?_erase] at pending
+  split at pending
+  · cases pending
+  · exact valid other codeHash pending
+
 /-- A touch of an account keeps the pending code hashes valid. -/
 theorem pendingCodesValid_touchAccount {state : TransactionState} (address : Address)
     (valid : PendingCodesValid state) : PendingCodesValid (state.touchAccount address) := by

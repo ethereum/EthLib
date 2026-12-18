@@ -30,7 +30,7 @@ So an indicator once held stays held, and the key stays disabled, block after bl
 
 [EIP-7851][eip7851] makes a disabled key final.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#specification
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#specification
 -/
 
 @[expose] public section

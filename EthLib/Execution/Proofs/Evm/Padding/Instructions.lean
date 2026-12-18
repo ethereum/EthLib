@@ -47,7 +47,7 @@ theorem setselfdelegateStep_swapsCode :
   rcases hc : accountCode { evm with stack := st, gas := g } evm.message.currentTarget with e | c
   · simp only [Padding.error_bind_eq, Padding.map_error_eq]
   simp only [EthLib.Base.ok_bind]
-  by_cases hd : (!isDelegation fork c) = true
+  by_cases hd : (!(evm.message.creating && c.isEmpty) && !isDelegation fork c) = true
   · simp only [hd, ite_true]
     rfl
   simp only [hd, Bool.false_eq_true, ite_false]
@@ -55,9 +55,10 @@ theorem setselfdelegateStep_swapsCode :
   · simp only [hz, ite_true]
     rfl
   simp only [hz, ite_false]
-  -- The write reads only the state, so both frames pay the same.
-  rcases hw : GasMeter.charge g (selfDelegateWriteGas evm.state evm.message.currentTarget c
-      (ecdsaDisabledIndicator (Base.toAddressMasked w))) with e | g'
+  -- The write reads only the state and the message, so both frames pay the same.
+  rcases hw : GasMeter.charge g (if evm.message.creating then 0 else
+      selfDelegateWriteGas evm.state evm.message.currentTarget c
+        (ecdsaDisabledIndicator (Base.toAddressMasked w))) with e | g'
   · simp only [Padding.error_bind_eq, Padding.map_error_eq]
   · simp only [EthLib.Base.ok_bind, EthLib.Base.map_ok]
 

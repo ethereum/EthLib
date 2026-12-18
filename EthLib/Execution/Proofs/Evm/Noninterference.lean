@@ -1203,12 +1203,15 @@ private theorem selfdestructStep_keeps :
 /-- What SETSELFDELEGATE does once it has popped, paid and read the code of its account. -/
 private def selfDelegateTail (fork : Base.Fork) (word : U256) (code : ByteArray)
     (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) :=
-  if !isDelegation fork code then throw .selfDelegateWithoutDelegation
+  if !(evm.message.creating && code.isEmpty) && !isDelegation fork code then
+    throw .selfDelegateWithoutDelegation
   else if toAddressMasked word = NULL_ADDRESS then throw .selfDelegateToZero
   else do
     let authority := evm.message.currentTarget
     let indicator := ecdsaDisabledIndicator (toAddressMasked word)
-    let evm ← chargeGas evm (selfDelegateWriteGas evm.state authority code indicator)
+    let write := if evm.message.creating then 0 else
+      selfDelegateWriteGas evm.state authority code indicator
+    let evm ← chargeGas evm write
     let state := selfDelegateState evm.state authority (toAddressMasked word)
     return { evm with state, output := .empty, running := false }
 
@@ -1280,13 +1283,12 @@ private theorem setselfdelegateStep_keeps :
   · simp only [bind, Except.bind]
     exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
   simp only [Base.ok_bind, selfDelegateTail]
-  -- Code that is no indicator halts both frames.
-  by_cases hd : isDelegation fork bytes = true
-  rotate_left
-  · have hnd : (!isDelegation fork bytes) = true := by simpa using hd
-    simp only [hnd, ↓reduceIte]
+  -- Code that is no indicator halts both frames, unless the account is being created.
+  by_cases hd : (!(f2.message.creating && bytes.isEmpty) && !isDelegation fork bytes) = true
+  · simp only [hd, ↓reduceIte]
     exact ⟨fun _ h _ => h, fun _ h => by simp [throw, throwThe, MonadExceptOf.throw] at h⟩
-  have hnd : (!isDelegation fork bytes) = false := by simpa using hd
+  have hnd : (!(f2.message.creating && bytes.isEmpty) && !isDelegation fork bytes) = false := by
+    simpa using hd
   simp only [hnd, Bool.false_eq_true, ↓reduceIte]
   by_cases hz : toAddressMasked word = NULL_ADDRESS
   · simp only [hz, ↓reduceIte]
@@ -1299,9 +1301,11 @@ private theorem setselfdelegateStep_keeps :
         (ecdsaDisabledIndicator (toAddressMasked word)) := by
     unfold selfDelegateWriteGas selfDelegateChanges
     rw [hag.tracker.pendingCode]
-  rw [hgas, chargeGas_withState f2 s]
-  rcases hw : chargeGas f2 (selfDelegateWriteGas f2.state f2.message.currentTarget bytes
-      (ecdsaDisabledIndicator (toAddressMasked word))) with er | g
+  simp only [hgas]
+  rw [chargeGas_withState f2 s]
+  rcases hw : chargeGas f2 (if f2.message.creating then 0 else
+      selfDelegateWriteGas f2.state f2.message.currentTarget bytes
+        (ecdsaDisabledIndicator (toAddressMasked word))) with er | g
   · refine ⟨fun err h _ => ?_, fun a1 h _ => ?_⟩
     · simp only [Functor.map, Except.map, bind, Except.bind] at h ⊢
       exact h

@@ -259,11 +259,13 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
       .of_keptOrWiped (keptOrWiped_prepareCreation hp) hkr
     have hdle := readsLe_depositCode hd
     refine ⟨(parent_depositCode hd).trans hparent, (hle.trans hrl).trans hdle, ?_⟩
-    rcases (depositCode_cases hd).2.2 with hs | hs | hs
+    rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
     · exact .inl (.of_eq fun key => by rw [hs, getStorage_restoreTxState hparent])
     · rw [hs]
       exact init
     · exact init.trans (.inl (keptOrWiped_setCode hs)) hdle
+    · rw [hs] at hdle ⊢
+      exact init.trans (.inl (keptOrWiped_adoptCode _ codeHash)) hdle
 
 /-- A successful call keeps or wipes the storage of `address`, unless it reads the account.
 

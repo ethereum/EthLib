@@ -28,7 +28,7 @@ No indicator may have the hash of the empty code.
 
 [EIP-7851][eip7851] makes a disabled key final.
 
-[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#specification
+[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#specification
 -/
 
 @[expose] public section
@@ -341,7 +341,7 @@ private theorem indicatorsCreate_depositCode (nonempty : IndicatorsNotEmpty)
   have hne : address ≠ message.currentTarget := fun he => target (he ▸ hold)
   have hold' : HoldsIndicator evm.state address :=
     hm.1.1 address ((sameCodes_prepareCreation hp).keeps address hold)
-  rcases (depositCode_cases hd).2.2 with hs | hs | hs
+  rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
   · rw [hs]
     exact (sameCodes_restoreTxState hparent).keeps address hold
   · rw [hs]
@@ -359,6 +359,15 @@ private theorem indicatorsCreate_depositCode (nonempty : IndicatorsNotEmpty)
         rw [← hk]
         exact nonempty delegate
       · exact ⟨code, (TransactionState.getCode_setCode_of_ne hs hk).trans hcode⟩
+  · -- The deposit of an indicator points the account of the creation only, and stores no code.
+    rw [hs, hm.2]
+    obtain ⟨delegate, hhash, code, hcode⟩ := hold'
+    refine ⟨delegate, ?_, code, ?_⟩
+    · show ((evm.state.adoptCode message.currentTarget codeHash).getAccount address).codeHash = _
+      unfold TransactionState.getAccount
+      rw [TransactionState.getAccountOptional_adoptCode_of_ne _ _ hne]
+      exact hhash
+    · exact (Transactions.getCode_adoptCode _ _ _ _).trans hcode
 
 /-- Every call and creation keeps each indicator, by strong induction on the gas of the message.
 
