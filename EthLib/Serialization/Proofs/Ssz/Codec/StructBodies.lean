@@ -159,13 +159,21 @@ private theorem fillSlots_nil (slots : List FixedPartSlot) (h : bodyStarts slots
 
 /-- The bytes of the fields are the fields cut slot by slot, once the offsets are checked. -/
 theorem structBodies_eq_takeSlots (data : Bytes) (slots : List FixedPartSlot) (leading : Nat) :
+    -- The bytes of the fields are what the steps below give.
     structBodies data slots leading = (do
+      -- The offsets are the body starts that the slots name, in order.
       let offsets := bodyStarts slots
+      -- With no offset, the input holds the slots only.
       if offsets.isEmpty then
+        -- An input whose length is not `leading` fails.
         if data.size != leading then throw (.scope leading data.size)
+        -- Otherwise each slot gives the bytes it holds in place.
         return slots.map FixedPartSlot.held
+      -- A first offset other than `leading` fails.
       if offsets.headD 0 != leading then throw (.firstOffset leading (offsets.headD 0))
+      -- The offsets are checked against the input length and give the span of each body.
       let spans ← offsetSpans offsets data.size
+      -- The slots are then cut one by one, each body over its span.
       takeSlots data slots spans) := by
   rw [structBodies]
   symm

@@ -137,13 +137,18 @@ theorem getBranchIndices_eq {index : Nat} {branch : List Nat}
   exact ⟨built.symm, positive, deep⟩
 
 /-- A climb reaches its last ancestor when each step agrees with its parent. -/
-theorem climbBranch_folds_on_path (node : Nat → Bytes) (index : Nat) :
+theorem climbBranch_folds_on_path
+    -- `node` reads the nodes by generalized index, and `index` is the index climbed from.
+    (node : Nat → Bytes) (index : Nat) :
+    -- This holds for every count of steps and every starting level.
     ∀ count level,
+      -- Each step from `level` before `level + count` hashes ancestor and sibling to the parent.
       (∀ step, level ≤ step → step < level + count →
         (if gindexBit index step then
           combine (node (gindexSibling (index >>> step))) (node (index >>> step))
         else combine (node (index >>> step)) (node (gindexSibling (index >>> step))))
           = node (index >>> (step + 1))) →
+      -- The climb from the ancestor at `level` past `count` siblings ends `count` levels higher.
       climbBranch index level (node (index >>> level))
         ((List.range count).map fun step => node (gindexSibling (index >>> (level + step))))
         = node (index >>> (level + count)) := by

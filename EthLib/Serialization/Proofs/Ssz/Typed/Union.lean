@@ -97,13 +97,23 @@ instance {α β : Type} [SszType α] [LawfulSszType α] [SszOptions β] [LawfulS
       | ok b => simp [ofChoice, read, Functor.map, Except.map]
 
 /-- A compatible union is lawful when its selectors are legal and its conversions are inverse. -/
-theorem LawfulSszType.compatibleUnion {σ β : Type} [SszOptions β] [LawfulSszOptions β]
+theorem LawfulSszType.compatibleUnion
+    -- Fix a union type and the sum of its options, whose options are lawful.
+    {σ β : Type} [SszOptions β] [LawfulSszOptions β]
+    -- Fix the selectors, and the conversions from the union to its options and back.
     {selectors : List Nat} {options : σ → β} {build : β → σ}
+    -- There is one selector per option.
     (paired : selectors.length = (descs β).length)
+    -- The selectors are not empty, have no repeat, and each lies from 1 to 127.
     (selected : selectors ≠ [] ∧ selectors.Nodup ∧
       ∀ selector ∈ selectors, minSelector ≤ selector ∧ selector ≤ maxSelector)
+    -- Every two options merkleize alike.
     (compatible : Desc.optionsCompatible selectors (descs β) = .ok ())
-    (left : ∀ s, build (options s) = s) (right : ∀ b, options (build b) = b) :
+    -- Converting to the options and back gives the union value.
+    (left : ∀ s, build (options s) = s)
+    -- Converting back and then to the options gives the option value.
+    (right : ∀ b, options (build b) = b) :
+    -- The union with these selectors and conversions is lawful.
     @LawfulSszType σ (SszType.compatibleUnion selectors paired options build) := by
   letI := SszType.compatibleUnion selectors paired options build
   obtain ⟨present, distinct, ranged⟩ := selected

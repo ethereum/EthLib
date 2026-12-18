@@ -64,18 +64,24 @@ theorem verifyMerkleMultiproof_eq_false_of_root_size_ne {leaves proof : List Byt
   rintro rfl
   exact wrong (calculateMultiMerkleRootUnchecked_size ok leafWidths proofWidths)
 
-/-- A multiproof reports the first failure of the leaf count, indices, proof length or widths.
-
-The width check reads all leaves before any helper. -/
-theorem verifyMerkleMultiproof_eq_error_iff {leaves proof : List Bytes}
+/-- A multiproof reports the first failure of the leaf count, indices, proof length or widths. -/
+theorem verifyMerkleMultiproof_eq_error_iff
+    -- Fix the leaves, the proof nodes, the claimed indices, the root and the error.
+    {leaves proof : List Bytes}
     {indices : List Nat} {root : Bytes} {fault : Err} :
+    -- The multiproof check fails with `fault` exactly when the case below holds.
     verifyMerkleMultiproof leaves proof indices root = .error fault ↔
+      -- When the leaf count differs from the index count, `fault` is the leaf count error.
       if leaves.length ≠ indices.length then .leafCount indices.length leaves.length = fault
       else match getHelperIndices indices with
+        -- Otherwise, when the helper indices fail, `fault` is their error.
         | .error e => e = fault
         | .ok helpers =>
+          -- Otherwise, when the proof and helper counts differ, `fault` is the proof length error.
           if proof.length ≠ helpers.length then .proofLength helpers.length proof.length = fault
+          -- Otherwise some node is not one chunk, searched in all leaves before the proof nodes.
           else ∃ node, (leaves ++ proof).find? (fun n => n.size != bytesPerChunk) = some node ∧
+            -- And `fault` is the width error of the first such node.
             .count bytesPerChunk node.size = fault := by
   by_cases count : leaves.length = indices.length
   · -- Every index check precedes the proof length check.

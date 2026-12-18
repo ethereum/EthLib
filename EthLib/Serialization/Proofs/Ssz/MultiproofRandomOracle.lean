@@ -82,16 +82,21 @@ def MultiproofWins (outcome : MultiproofOutcome) : Prop :=
     outcome.claim.secondLeaves.length = outcome.claim.indices.length ∧
     ∃ root, outcome.firstRoot = some root ∧ outcome.secondRoot = some root
 
-/-- A replayed rebuild is the rebuild with the table, and caches every message it hashes.
-
-It needs the table to agree with the cache. -/
-theorem rebuild_go_of_replay_queryHash {cache : HashOracle.QueryCache}
-    {f : QueryImpl HashOracle Id} (hf : cache.AgreesWithFn f) {l j : Nat}
-    {nodes : List (Cryptography.Merkle.Position × Bytes)} {result : Option Bytes}
+/-- A replayed rebuild is the rebuild with the table, and caches every message it hashes. -/
+theorem rebuild_go_of_replay_queryHash
+    -- Fix a cache and a full answer table of the oracle.
+    {cache : HashOracle.QueryCache} {f : QueryImpl HashOracle Id}
+    -- Every answer the cache holds is the answer of the table.
+    (hf : cache.AgreesWithFn f)
+    -- Fix a level, an index at that level, the nodes given and a result.
+    {l j : Nat} {nodes : List (Cryptography.Merkle.Position × Bytes)} {result : Option Bytes}
+    -- The rebuild with oracle calls, answered from the cache alone, returns `result`.
     (hrun : simulateQ cache.toPartialImpl
       (Cryptography.Merkle.rebuild.go (fun _ => combineM queryHash) nodes l j) = some result) :
+    -- The result is the rebuild with the node hash of the table.
     result = (Cryptography.Merkle.rebuild.go (fun _ => combineM (m := Id) (tableHash f))
         nodes l j).run ∧
+      -- The cache holds the table's answer for every pair of children that this rebuild hashes.
       ∀ x ∈ (((Cryptography.Merkle.rebuild.go (Cryptography.Merkle.recordingHash
         (fun _ => combineM (m := Id) (tableHash f)) fun _ a b => a ++ b) nodes l j).run
           []).run).2, cache x = some (f x) := by
@@ -236,19 +241,19 @@ theorem experimentWith_extractMultiproofs_queryBound (size : Nat)
       (fun t => t.isRight = true) (q + 2 * (size - 1)) :=
   experimentWith_queryBound hq (extractMultiproofs_queryBound size)
 
-/-- Two different lists of leaves of one request with one root, at probability at most `Q^2 / N`.
-
-`Q` bounds the oracle calls of the whole experiment, repeats included, and `N` counts the digests.
-
-The oracle cache starts empty, and the adversary's private sampling is not counted. -/
-theorem prEvent_multiproofWins_le [SampleableType Hash32] (size : Nat)
-    (adversary : OracleComp (unifSpec + HashOracle) MultiproofClaim) {Q : Nat}
+/-- Two different leaf lists of one request with one root, at probability at most `Q^2 / N`. -/
+theorem prEvent_multiproofWins_le [SampleableType Hash32]
+    -- Fix a bound on the indices and helper indices of a request, an adversary and a bound `Q`.
+    (size : Nat) (adversary : OracleComp (unifSpec + HashOracle) MultiproofClaim) {Q : Nat}
+    -- The experiment makes at most `Q` hash oracle calls, repeats included, sampling not counted.
     (hQ : IsQueryBoundP (experimentWith (extractMultiproofs queryHash size) adversary)
       (fun t => t.isRight = true) Q) :
-    -- The roots are rebuilt with the oracle as the node hash.
+    -- The oracle hashes the nodes, and its cache starts empty.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractMultiproofs queryHash size) adversary)).run ∅}[
-        MultiproofWins z.1] ≤ Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+        MultiproofWins z.1] ≤
+      -- A win has probability at most `Q^2 / N`, with `N` digests.
+      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractMultiproofs queryHash size) MultiproofWins
     collision_of_extractMultiproofs adversary hQ
@@ -270,23 +275,24 @@ theorem prEvent_multiproofWins_le_of_adversary (size : Nat)
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
 
-/-- With SHA-256 as the node hash, two accepted multiproofs of different leaves win.
-
-A win need not be accepted, since the extraction ignores helper nodes beyond their count.
-
-The step from SHA-256 to the oracle is the idealisation of the model, not a theorem. -/
+/-- With SHA-256 as the node hash, two accepted multiproofs of different leaves win. -/
 theorem multiproofWins_sha256_of_verify {size : Nat} {claim : MultiproofClaim}
-    {helpers : List Nat} {root : Bytes} (built : getHelperIndices claim.indices = .ok helpers)
+    {helpers : List Nat} {root : Bytes}
+    -- The helper indices of the request are `helpers`.
+    (built : getHelperIndices claim.indices = .ok helpers)
     -- The request has at most `size` indices and helper indices.
     (small : claim.indices.length + helpers.length ≤ size)
-    -- Both multiproofs answer the request with the same root, and their leaves differ.
+    -- The leaves of the two multiproofs differ.
     (differ : claim.firstLeaves ≠ claim.secondLeaves)
+    -- The first multiproof passes the multiproof check against `root`.
     (first : verifyMerkleMultiproof (claim.firstLeaves.map fun node => ⟨node.toArray⟩)
       (claim.firstProof.map fun node => ⟨node.toArray⟩) claim.indices root = .ok true)
+    -- The second multiproof passes the multiproof check against the same `root`.
     (second : verifyMerkleMultiproof (claim.secondLeaves.map fun node => ⟨node.toArray⟩)
       (claim.secondProof.map fun node => ⟨node.toArray⟩) claim.indices root = .ok true) :
-    -- The roots of the outcome are rebuilt with SHA-256, not with the oracle.
+    -- The roots of the outcome are rebuilt with SHA-256; the step to the oracle is an idealisation.
     MultiproofWins (extractMultiproofs (m := Id) Cryptography.Hash.Sha256.hash size claim).run := by
+  -- The converse fails: a win need not be accepted, as the extraction ignores extra helper nodes.
   obtain ⟨-, -, built₁⟩ := (verifyMerkleMultiproof_eq_true_iff ..).mp first
   obtain ⟨-, -, built₂⟩ := (verifyMerkleMultiproof_eq_true_iff ..).mp second
   obtain ⟨other, otherIndices, leafCount₁, -, rebuilt₁⟩ :=

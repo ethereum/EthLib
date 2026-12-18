@@ -138,21 +138,26 @@ theorem layoutPosition_ok {active : List Bool} {ordinal position : Nat} :
   unfold layoutPosition
   cases activePosition active ordinal <;> simp
 
-/--
-Two layouts that agree place a field of one name at one position.
-
-That is what keeps a field addressable at the same node as later fields are appended.
--/
-theorem layoutsAgree_named_field_position {budget : Nat}
+/-- Two layouts that agree place a field of one name at one position. -/
+theorem layoutsAgree_named_field_position
+    -- Fix a budget, and the active positions, field names and field types of two layouts.
+    {budget : Nat}
     {leftActive rightActive : List Bool} {leftNames rightNames : List String}
     {leftFields rightFields : List Desc}
+    -- The two layouts agree.
     (agree : layoutsAgree budget leftActive leftNames leftFields
       rightActive rightNames rightFields = true)
+    -- Fix a field number and a position in each layout, and a field name.
     {leftOrdinal rightOrdinal leftPosition rightPosition : Nat} {name : String}
+    -- The left layout places field `leftOrdinal` at `leftPosition`.
     (leftPlaced : layoutPosition leftActive leftOrdinal = .ok leftPosition)
+    -- The right layout places field `rightOrdinal` at `rightPosition`.
     (rightPlaced : layoutPosition rightActive rightOrdinal = .ok rightPosition)
+    -- Field `leftOrdinal` of the left layout is named `name`.
     (leftNamed : leftNames[leftOrdinal]? = some name)
+    -- Field `rightOrdinal` of the right layout is named `name` too.
     (rightNamed : rightNames[rightOrdinal]? = some name) :
+    -- The two positions are equal, so the field keeps its node as later fields are appended.
     leftPosition = rightPosition :=
   layoutsAgree_name_position agree
     (placedOrdinals_mem (layoutPosition_ok.mp leftPlaced) leftNamed)
@@ -160,14 +165,19 @@ theorem layoutsAgree_named_field_position {budget : Nat}
 
 
 /-- Two different progressive containers are compatible exactly when their layouts agree. -/
-theorem compatibleAt_progressiveContainer {budget : Nat}
+theorem compatibleAt_progressiveContainer
+    -- Fix a budget, and the active positions, field names and field types of two containers.
+    {budget : Nat}
     {leftActive rightActive : List Bool} {leftNames rightNames : List String}
     {leftFields rightFields : List Desc}
+    -- The two progressive containers are compatible at `budget + 1`.
     (compatible : compatibleAt (budget + 1)
         (.progressiveContainer leftActive leftNames leftFields)
         (.progressiveContainer rightActive rightNames rightFields) = true)
+    -- The two containers differ.
     (distinct : Desc.progressiveContainer leftActive leftNames leftFields
         ≠ .progressiveContainer rightActive rightNames rightFields) :
+    -- Their layouts agree at `budget`.
     layoutsAgree budget leftActive leftNames leftFields
       rightActive rightNames rightFields = true := by
   -- Neither shape spells a byte array, so the comparison reaches the layout rule.

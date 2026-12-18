@@ -179,13 +179,23 @@ theorem messages_size (tree : CommitmentTree) (complete : tree.Complete) :
   messages_size_of_width _ Cryptography.Hash.Sha256.hash_size tree complete
 
 /-- Equal parent roots either preserve both children or expose their distinct hash inputs. -/
-theorem fork_binding {hash : ByteArray → ByteArray}
+theorem fork_binding
+    -- Fix the node hash and the four child computations.
+    {hash : ByteArray → ByteArray}
     {left right otherLeft otherRight : CommitmentTree}
+    -- Every leaf of the first parent is one 32-byte chunk.
     (complete : (fork left right).Complete)
+    -- Every leaf of the other parent is one 32-byte chunk.
     (otherComplete : (fork otherLeft otherRight).Complete)
+    -- The two parents have one root.
     (same : (fork left right).root hash = (fork otherLeft otherRight).root hash)
+    -- Every digest of the hash has 32 bytes, which holds by default for SHA-256.
     (width : ∀ x, (hash x).size = 32 := by exact EthLib.Cryptography.Hash.Sha256.hash_size) :
-    (left.root hash = otherLeft.root hash ∧ right.root hash = otherRight.root hash) ∨
+    -- Either the two left children have one root.
+    (left.root hash = otherLeft.root hash ∧
+      -- And the two right children have one root.
+      right.root hash = otherRight.root hash) ∨
+      -- Or a message of each parent differs from the other and has the same digest.
       Collision (.fork left right) (.fork otherLeft otherRight) hash := by
   -- Two equal 64-byte concatenations split uniquely at byte 32.
   -- Unequal ones witness a collision.

@@ -41,25 +41,35 @@ theorem SszType.encodeUint_eq (width n : Nat) (below : n < 2 ^ (8 * width)) :
     encodeUint width n = Ssz.serialize (.uint width) (.uint n) := by
   simp [encodeUint, Ssz.serialize, below]
 
-/--
-An integer type is lawful when its numbers are exactly those below the bound of its width.
-
-The width must be one of the six that SSZ defines.
-
-The root, the bytes and the decoding must be the untyped ones.
--/
-theorem LawfulSszType.ofUint {α : Type} [SszType α] {width : Nat} (toNat : α → Nat)
-    (ofNat : Nat → α) (declared : desc α = .uint width)
+/-- An integer type is lawful when its numbers are exactly those below the bound of its width. -/
+theorem LawfulSszType.ofUint
+    -- Fix a type with an SSZ instance, a byte width, and maps to and from numbers.
+    {α : Type} [SszType α] {width : Nat} (toNat : α → Nat)
+    (ofNat : Nat → α)
+    -- The SSZ type is the unsigned integer of that width.
+    (declared : desc α = .uint width)
+    -- The width is one of the six that SSZ defines.
     (sized : [1, 2, 4, 8, 16, 32].contains width = true)
-    (written : ∀ a, toValue a = .uint (toNat a)) (read : ofValue (α := α) = ofUint width ofNat)
-    (bounded : ∀ a, toNat a < 2 ^ (8 * width)) (left : ∀ a, ofNat (toNat a) = a)
+    -- A value stands for the untyped integer of its number.
+    (written : ∀ a, toValue a = .uint (toNat a))
+    -- An untyped value is read as an integer of the width, through the map from numbers.
+    (read : ofValue (α := α) = ofUint width ofNat)
+    -- The number of every value is below `2 ^ (8 * width)`.
+    (bounded : ∀ a, toNat a < 2 ^ (8 * width))
+    -- The map from numbers undoes the map to numbers.
+    (left : ∀ a, ofNat (toNat a) = a)
+    -- The map to numbers undoes the map from numbers below `2 ^ (8 * width)`.
     (right : ∀ n, n < 2 ^ (8 * width) → toNat (ofNat n) = n)
+    -- The root is the untyped root.
     (rooted : ∀ a : α, SszType.root a = Ssz.hashTreeRoot (desc α) (toValue a) := by intro; rfl)
+    -- The bytes are the untyped bytes.
     (encoded : ∀ a : α, SszType.encode a = Ssz.serialize (desc α) (toValue a) := by
       intro; rfl)
+    -- The decoding is the untyped decoding, then the reading of the untyped value.
     (decoded : ∀ data : ByteArray,
       SszType.decode data = (do ofValue (α := α) (← Ssz.deserialize (desc α) data)) := by
       intro; rfl) :
+    -- The type is lawful.
     LawfulSszType α where
   wellFormed := by simp only [declared, Desc.wellFormed, sized, ↓reduceIte]
   fits a := by rw [declared, written]; exact .uint (bounded a)

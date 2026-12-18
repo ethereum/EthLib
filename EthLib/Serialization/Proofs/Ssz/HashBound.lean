@@ -214,25 +214,33 @@ private theorem fixedLeaf_ownCalls {shape : Desc} {value : Value} {layout : Merk
     serialize_size_of_basic basic wrote, Option.isSome_none]
   simp [chunksForBytes]
 
-/-- A sequence takes the hashes of its tree and mixed-in word, plus the count of each value.
-
-Basic values pack into the nodes of their bytes, and any other value takes a position.
-
-It assumes that the type of a value that is not basic has the count `calls`. -/
+/-- A sequence takes the hashes of its tree and mixed-in word, plus the count of each value. -/
 private theorem sequenceLayout_hashBound {element : Desc} {values : List Value}
+    -- Fix the declared positions if any, the mixed-in word if any, a layout and a count.
     {positions : Option Nat} {mixin : Option Bytes} {layout : MerkleLayout} {calls : Nat}
+    -- The sequence lays out as `layout`.
     (laid : sequenceLayout element values positions mixin = .ok layout)
+    -- The type of a value that is not basic has the count `calls`.
     (own : element.isBasic = false → element.hashBound = some calls) :
+    -- The hashes of the layout itself and the counts of its nested values sum as follows.
     layout.ownCalls + layout.leaves.nestedCalls =
+      -- Basic values pack into the nodes of their bytes.
       (if element.isBasic then
         (match positions with
+          -- Declared positions give a bounded tree over the nodes of their bytes.
           | some capacity => boundedCalls (chunksForBytes (capacity * element.itemLength))
+          -- No declared positions give four hashes per node of the bytes of the values.
           | none => 4 * chunksForBytes (values.length * element.itemLength))
+      -- Any other value takes a position, and each value adds the count `calls`.
       else
         (match positions with
+          -- Declared positions give a bounded tree over them.
           | some capacity => boundedCalls capacity
+          -- No declared positions give four hashes per value.
           | none => 4 * values.length) + values.length * calls) +
+        -- A mixed-in word adds one hash.
         mixin.isSome.toNat ∧
+    -- The type of each nested value of the layout has a count.
     ∀ slots, layout.leaves = .nested slots →
       ∀ child inner, some (child, inner) ∈ slots → child.hashBound.isSome := by
   unfold sequenceLayout at laid
@@ -558,21 +566,23 @@ end CommitmentTree
 
 variable {hash : ByteArray → ByteArray}
 
-/-- The trees of the positions of a layout hash at most the counts of their types.
-
-There is one tree per position.
-
-It assumes that the type of each nested value has a count. -/
+/-- The trees of the positions of a layout hash at most the counts of their types. -/
 private theorem mapM_slotTrees (budget : Nat)
+    -- A tree built within `budget` from a value whose type has a count hashes at most that count.
     (ih : ∀ (shape : Desc) (value : Value) (tree : CommitmentTree) (calls : Nat),
       shape.hashBound = some calls → valueTreeAt budget shape value = .ok tree →
         (tree.messages hash).length ≤ calls) :
+    -- This holds for any positions of a layout and any trees.
     ∀ (slots : List (Option (Desc × Value))) (trees : List CommitmentTree),
+      -- The type of each nested value has a count.
       (∀ child inner, some (child, inner) ∈ slots → child.hashBound.isSome) →
+      -- Each position builds its tree, a zero leaf when it holds no value.
       (slots.mapM fun slot => match slot with
           | none => Except.ok (CommitmentTree.leaf zeroChunk)
           | some (shape, value) => valueTreeAt budget shape value) = .ok trees →
+      -- There is one tree per position.
       trees.length = slots.length ∧
+        -- The trees hash at most the sum of the counts of the positions.
         (trees.map fun tree => (tree.messages hash).length).sum ≤ (slots.map slotHashBound).sum
   | [], trees, _, built => by
     simp only [List.mapM_nil, Pure.pure, Except.pure, Except.ok.injEq] at built

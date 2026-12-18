@@ -236,12 +236,20 @@ private theorem map_set_same {α β : Type} {f : α → β} {entries : List α} 
 
 /-- Replacing a field by one with the same root leaves the struct root unchanged. -/
 theorem hashTreeRoot_container_congr {names : List String} {fields : List Desc}
+    -- Fix the values, a position, the old and new field types and values, and a root.
     {values : List Value} {position : Nat} {nested replacement : Desc} {held replaced : Value}
     {root : Bytes}
+    -- There are as many values as fields.
     (paired : fields.length = values.length)
-    (declared : fields[position]? = some nested) (carried : values[position]? = some held)
+    -- The field at `position` has type `nested`.
+    (declared : fields[position]? = some nested)
+    -- The value at `position` is `held`.
+    (carried : values[position]? = some held)
+    -- The old field value has root `root`.
     (rooted : hashTreeRoot nested held = .ok root)
+    -- The new field value has the same root `root`.
     (same : hashTreeRoot replacement replaced = .ok root) :
+    -- The struct with the new field at `position` has the root of the original struct.
     hashTreeRoot (.container names (fields.set position replacement))
         (.seq (values.set position replaced))
       = hashTreeRoot (.container names fields) (.seq values) := by
@@ -254,23 +262,23 @@ theorem hashTreeRoot_container_congr {names : List String} {fields : List Desc}
   exact map_set_same (original := some (nested, held))
     (by simp [List.getElem?_zip_eq_some, declared, carried]) (by simp [slotRoot, rooted, same])
 
-/--
-A field replaced by its own root gives the same struct root.
-
-A party holding only that root computes the root a party holding the field computes.
-
-A proof about anything inside the field therefore verifies against either value.
-
-Deeper summaries follow by replacing inside the field first, then the field itself.
--/
+/-- A field replaced by its own root gives the same struct root. -/
 theorem hashTreeRoot_summary {names : List String} {fields : List Desc} {values : List Value}
+    -- Fix a position, the type and value of the field there, and a root.
     {position : Nat} {nested : Desc} {held : Value} {root : Bytes}
+    -- There are as many values as fields.
     (paired : fields.length = values.length)
-    (declared : fields[position]? = some nested) (carried : values[position]? = some held)
+    -- The field at `position` has type `nested`.
+    (declared : fields[position]? = some nested)
+    -- The value at `position` is `held`.
+    (carried : values[position]? = some held)
+    -- The field value has root `root`.
     (rooted : hashTreeRoot nested held = .ok root) :
+    -- With the field replaced by its root, the struct keeps its root, whichever a party holds.
     hashTreeRoot (.container names (fields.set position (.byteVector bytesPerChunk)))
         (.seq (values.set position (.bytes root)))
       = hashTreeRoot (.container names fields) (.seq values) :=
+  -- So proofs inside the field verify against either value; deeper summaries replace inside first.
   hashTreeRoot_container_congr paired declared carried rooted
     (hashTreeRoot_chunk (hashTreeRoot_size _ _ _ rooted))
 
@@ -287,12 +295,20 @@ private theorem placeSlots_refused {fault : Err} :
 
 /-- Replacing a field of a progressive struct by one with the same root leaves its root unchanged. -/
 theorem hashTreeRoot_progressiveContainer_congr {active : List Bool} {names : List String}
+    -- Fix field types and values, a position, old and new field types and values, and a root.
     {fields : List Desc} {values : List Value} {position : Nat} {nested replacement : Desc}
     {held replaced : Value} {root : Bytes}
+    -- There are as many values as fields.
     (paired : fields.length = values.length)
-    (declared : fields[position]? = some nested) (carried : values[position]? = some held)
+    -- The field at `position` has type `nested`.
+    (declared : fields[position]? = some nested)
+    -- The value at `position` is `held`.
+    (carried : values[position]? = some held)
+    -- The old field value has root `root`.
     (rooted : hashTreeRoot nested held = .ok root)
+    -- The new field value has the same root `root`.
     (same : hashTreeRoot replacement replaced = .ok root) :
+    -- The progressive struct with the new field at `position` keeps its root.
     hashTreeRoot (.progressiveContainer active names (fields.set position replacement))
         (.seq (values.set position replaced))
       = hashTreeRoot (.progressiveContainer active names fields) (.seq values) := by
@@ -429,18 +445,19 @@ theorem hashTreeRoot_progressiveContainer_roots {active : List Bool} {names : Li
     all_goals simp [merkleLayout, layoutSlots, counted, paired, paired ▸ fitted, Bind.bind,
       Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/--
-Replacing the payload of a union by one with the same root leaves its root unchanged.
-
-The payload is read against the option its selector names.
-
-So the summary declares the new type in that option's place.
--/
+/-- Replacing the payload of a union by one with the same root leaves its root unchanged. -/
 theorem hashTreeRoot_union_congr {selectors : List Nat} {options : List Desc}
+    -- Fix a selector, its option position, the old and new payload types and values, and a root.
     {selector slot : Nat} {nested replacement : Desc} {held replaced : Value} {root : Bytes}
-    (indexed : selectors.idxOf? selector = some slot) (declared : options[slot]? = some nested)
+    -- The selector first appears in the list of selectors at position `slot`.
+    (indexed : selectors.idxOf? selector = some slot)
+    -- The payload is read against the option its selector names, of type `nested`.
+    (declared : options[slot]? = some nested)
+    -- The old payload has root `root`.
     (rooted : hashTreeRoot nested held = .ok root)
+    -- The new payload has the same root `root`.
     (same : hashTreeRoot replacement replaced = .ok root) :
+    -- With the new type in that option's place and the new payload, the union keeps its root.
     hashTreeRoot (.compatibleUnion selectors (options.set slot replacement))
         (.union selector replaced)
       = hashTreeRoot (.compatibleUnion selectors options) (.union selector held) := by
