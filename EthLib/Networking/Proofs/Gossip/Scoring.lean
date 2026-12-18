@@ -745,4 +745,68 @@ theorem scored_receiveRpc_eq
           rpc r.router).2 :=
   ⟨rfl, rfl⟩
 
+
+/-- Penalizing peers in a promise list without `q` leaves `q`'s entry unchanged. -/
+private theorem entry_foldl_penalize_of_not_mem {q : PeerId} :
+    ∀ (l : List (PeerId × MessageId × Nat)) (s : ScoreState),
+      (∀ e ∈ l, e.1 ≠ q) →
+      (l.foldl (fun st e => st.modify e.1 (·.penalize)) s).entry q = s.entry q := by
+  intro l
+  induction l with
+  | nil => intro s _; rfl
+  | cons e l ih =>
+    intro s h
+    simp only [List.foldl_cons]
+    rw [ih _ (fun x hx => h x (List.mem_cons_of_mem e hx))]
+    exact entry_modify_ne s (Ne.symm (h e List.mem_cons_self)) _
+
+/-- Penalizing peers never changes the promise list itself. -/
+private theorem promises_foldl_penalize :
+    ∀ (l : List (PeerId × MessageId × Nat)) (s : ScoreState),
+      (l.foldl (fun st e => st.modify e.1 (·.penalize)) s).promises = s.promises := by
+  intro l
+  induction l with
+  | nil => intro s; rfl
+  | cons e l ih =>
+    intro s
+    simp only [List.foldl_cons]
+    rw [ih]
+    rfl
+
+/-- Exact `RetainScore` retention boundary and post-expiry promise erasure.
+
+Reconnecting at `t₁` after disconnecting at `t₀` keeps counters iff `t₁ < t₀ + c.retainScoreMs`.
+
+Decaying at or after expiry erases the peer entry and its IWANT promises before `breakPromises`. -/
+theorem disconnect_connect_and_decay_breakPromises
+    -- The scoring choices, score state, peer, IP address, and disconnect/reconnect times.
+    (c : ScoringChoices) (st : ScoreState) (q : PeerId) (ip : ByteArray) (t₀ t₁ : Nat) :
+    -- Reconnecting keeps counters strictly before expiry and resets them at or after expiry.
+    ((st.disconnect c t₀ q).connect t₁ q ip).entry q =
+      { counters := if t₁ < t₀ + c.retainScoreMs then (st.entry q).counters else {},
+        ip := some ip, expires := none } ∧
+    -- After an expired decay, `breakPromises` leaves the peer entry default and promises absent.
+    (t₀ + c.retainScoreMs ≤ t₁ →
+      (((st.disconnect c t₀ q).decay c t₁).breakPromises t₁).entry q = {} ∧
+      ∀ e ∈ (((st.disconnect c t₀ q).decay c t₁).breakPromises t₁).promises,
+        e.1 ≠ q) := by
+  have hd := disconnect_entry c t₀ q st
+  constructor
+  · unfold ScoreState.connect
+    rw [entry_setEntry]
+    simp only [↓reduceIte]
+    by_cases h : t₁ < t₀ + c.retainScoreMs <;> simp [hd, h]
+  · intro hexp
+    have hdecay := decay_expired c t₁ (st.disconnect c t₀ q)
+      (q := q) (t := t₀ + c.retainScoreMs) (by rw [hd]) hexp
+    obtain ⟨hentry, hprom⟩ := hdecay
+    unfold ScoreState.breakPromises
+    constructor
+    · rw [entry_foldl_penalize_of_not_mem _ _
+        (fun e he => hprom e (List.mem_filter.1 he).1)]
+      exact hentry
+    · intro e he
+      rw [promises_foldl_penalize] at he
+      exact hprom e (List.mem_filter.1 he).1
+
 end EthLib.Networking.Proofs.Gossip.Scoring
