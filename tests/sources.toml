@@ -135,21 +135,18 @@ directories = [
   "bindings/python/tests/state/dao",
 ]
 
-# The EIP-8141 and EIP-8250 hash vectors with claims that carry their two length bytes.
-# Their signature hash is Keccak-256, as EthLib still computes it.
-[repositories."ethereum/EIPs, EIP-8141 claim lengths"]
-commit = "17e50434e1fa956e166e6904da52d7d704b8ed87"
-directories = ["bindings/python/tests/eth/frame_hashes"]
-
 # The EIP texts of the Hegotá execution rules that bindings/python/tests/transactions checks.
 # The commit holds EIP-8141, and the EIP-7851 values that test_eip8141.py reads.
 [repositories."ethereum/EIPs, Hegota rules"]
 commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
 
-# The EIP-8141 text in which SELFDESTRUCT reverts in a frame transaction.
-# bindings/python/tests/transactions/test_eip8141_selfdestruct.py checks it.
-[repositories."ethereum/EIPs, EIP-8141 SELFDESTRUCT"]
+# The EIP-8141 text of hegota-devnet-1, with its SHAKE256 signature hash.
+# Its EIP-8141 and EIP-8250 hash vectors are in bindings/python/tests/eth/frame_hashes.
+# bindings/python/tests/transactions/test_eip8141_selfdestruct.py checks its SELFDESTRUCT rule.
+# bindings/python/tests/transactions/test_eip8141_claim_resolution.py checks its resolved claims.
+[repositories."ethereum/EIPs, EIP-8141 devnet-1"]
 commit = "e20631d9bdb1971a07c4670519237f5477c8d6cf"
+directories = ["bindings/python/tests/eth/frame_hashes"]
 
 # The EIP-8151 text with the precompile base of 2800 gas at Hegotá.
 # bindings/python/tests/transactions/test_eip8151.py checks it.

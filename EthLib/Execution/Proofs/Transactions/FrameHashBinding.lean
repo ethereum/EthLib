@@ -9,9 +9,11 @@ import EthLib.Execution.Proofs.FrameTransactions.Claims
 /-!
 # Proofs: the hash of a frame transaction binds the transaction
 
-Two frame transactions with one hash are equal, or one call of Keccak-256 in the hash collides.
+Two frame transactions with one hash are equal, or one call of a hash inside it collides.
 
-Two with one signature hash agree on all but their proofs, or Keccak-256 collides.
+Two with one signature hash agree on all but their proof bytes, or the SHAKE256 hash collides.
+
+That holds for the 32-byte hash and for the 40-byte one.
 
 A frame transaction and one of another kind with one hash give a collision of Keccak-256.
 
@@ -19,8 +21,8 @@ The witness hash binds the proofs that the signature hash elides, so no rule of 
 
 The sources are the [Signature Hash][sig] and [Transaction Hash][tx] sections of EIP-8141.
 
-[sig]: https://github.com/ethereum/EIPs/blob/17e50434e1fa956e166e6904da52d7d704b8ed87/EIPS/eip-8141.md#signature-hash
-[tx]: https://github.com/ethereum/EIPs/blob/17e50434e1fa956e166e6904da52d7d704b8ed87/EIPS/eip-8141.md#transaction-hash
+[sig]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#signature-hash
+[tx]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#transaction-hash
 -/
 
 @[expose] public section
@@ -196,10 +198,14 @@ theorem frames_eq_or_proof_collision : ∀ {fs1 fs2 : List Frame},
 theorem exists_encode_of_frameSignatureHash {tx : FrameTransaction} {s : Hash32}
     (h : frameSignatureHash tx = .ok s) :
     ∃ p, encode (tx.itemWith elidedFrameItem) = .ok p ∧
-      keccak256 (typedBytes FRAME_TX_TYPE p) = s := by
+      frameSigningHash (typedBytes FRAME_TX_TYPE p) = s := by
   unfold frameSignatureHash at h
-  obtain ⟨p, hp, hs⟩ := bind_ok_iff.mp h
-  exact ⟨p, hp, Except.ok.inj hs⟩
+  obtain ⟨h40, h40ok, hs⟩ := map_ok_iff.mp h
+  unfold frameSignatureHash40 at h40ok
+  obtain ⟨p, hp, h40eq⟩ := bind_ok_iff.mp h40ok
+  refine ⟨p, hp, ?_⟩
+  rw [← hs, ← Except.ok.inj h40eq]
+  rfl
 
 /-- A transaction hash is the hash of the typed encoding of the signature and witness hashes. -/
 theorem exists_encode_of_frameTransactionHash {tx : FrameTransaction} {d : Hash32}
@@ -212,7 +218,7 @@ theorem exists_encode_of_frameTransactionHash {tx : FrameTransaction} {d : Hash3
   obtain ⟨p, hp, hd⟩ := bind_ok_iff.mp h
   exact ⟨s, hs, p, hp, Except.ok.inj hd⟩
 
-/-- Two frame transactions with one signature hash have one elided item, or Keccak-256 collides.
+/-- Two frame transactions with one signature hash have one elided item, or the hash collides.
 
 The elided item keeps every field and every frame, with each proof replaced by its length. -/
 theorem frameSignatureHash_binding {tx1 tx2 : FrameTransaction} {s : Hash32}
@@ -221,10 +227,11 @@ theorem frameSignatureHash_binding {tx1 tx2 : FrameTransaction} {s : Hash32}
       ∃ p1 p2 : ByteArray,
         encode (tx1.itemWith elidedFrameItem) = .ok p1 ∧
         encode (tx2.itemWith elidedFrameItem) = .ok p2 ∧
-        Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2) := by
+        Trie.IsCollision frameSigningHash
+          (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2) := by
   obtain ⟨p1, hp1, hs1⟩ := exists_encode_of_frameSignatureHash hash1
   obtain ⟨p2, hp2, hs2⟩ := exists_encode_of_frameSignatureHash hash2
-  -- Equal inputs to Keccak-256, or a collision.
+  -- Equal inputs to the hash, or a collision.
   by_cases hsig : typedBytes FRAME_TX_TYPE p1 = typedBytes FRAME_TX_TYPE p2
   case neg => exact .inr ⟨p1, p2, hp1, hp2, hsig, hs1.trans hs2.symm⟩
   have hpp := typedBytes_injective _ hsig
@@ -232,9 +239,34 @@ theorem frameSignatureHash_binding {tx1 tx2 : FrameTransaction} {s : Hash32}
   -- RLP is injective, so the elided items agree.
   exact .inl (encode_injective _ _ _ hp1 hp2)
 
+/-- Two frame transactions with one 40-byte signature hash have one elided item, or it collides.
+
+A zero message of 40 bytes signs this hash, so it rests on all 40 bytes, not on the prefix. -/
+theorem frameSignatureHash40_binding {tx1 tx2 : FrameTransaction} {s : Vector UInt8 40}
+    (hash1 : frameSignatureHash40 tx1 = .ok s) (hash2 : frameSignatureHash40 tx2 = .ok s) :
+    tx1.itemWith elidedFrameItem = tx2.itemWith elidedFrameItem ∨
+      ∃ p1 p2 : ByteArray,
+        encode (tx1.itemWith elidedFrameItem) = .ok p1 ∧
+        encode (tx2.itemWith elidedFrameItem) = .ok p2 ∧
+        -- Two distinct inputs with one 40-byte SHAKE256 output.
+        typedBytes FRAME_TX_TYPE p1 ≠ typedBytes FRAME_TX_TYPE p2 ∧
+        frameSigningHash40 (typedBytes FRAME_TX_TYPE p1) =
+          frameSigningHash40 (typedBytes FRAME_TX_TYPE p2) := by
+  unfold frameSignatureHash40 at hash1 hash2
+  obtain ⟨p1, hp1, hs1⟩ := bind_ok_iff.mp hash1
+  obtain ⟨p2, hp2, hs2⟩ := bind_ok_iff.mp hash2
+  -- Equal inputs to the hash, or a collision.
+  by_cases hsig : typedBytes FRAME_TX_TYPE p1 = typedBytes FRAME_TX_TYPE p2
+  case neg =>
+    exact .inr ⟨p1, p2, hp1, hp2, hsig, (Except.ok.inj hs1).trans (Except.ok.inj hs2).symm⟩
+  have hpp := typedBytes_injective _ hsig
+  subst hpp
+  -- RLP is injective, so the elided items agree.
+  exact .inl (encode_injective _ _ _ hp1 hp2)
+
 /-! ## The collisions -/
 
-/-- The collisions of Keccak-256 inside the hash of a frame transaction, between `tx1` and `tx2`.
+/-- The collisions of a hash inside the hash of a frame transaction, between `tx1` and `tx2`.
 
 Each is on two distinct inputs of one call, the first from `tx1` and the second from `tx2`.
 
@@ -246,11 +278,11 @@ def FrameHashCollision (tx1 tx2 : FrameTransaction) : Prop :=
     encode (.list [Codec.toItem s1, Codec.toItem (frameWitnessHash tx1)]) = .ok p1 ∧
     encode (.list [Codec.toItem s2, Codec.toItem (frameWitnessHash tx2)]) = .ok p2 ∧
     Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2)) ∨
-  -- EIP-8141, Signature Hash: the call on the type byte and the transaction, its proofs elided.
+  -- EIP-8141, Signature Hash: SHAKE256 on the type byte and the transaction, its proofs elided.
   (∃ p1 p2 : ByteArray,
     encode (tx1.itemWith elidedFrameItem) = .ok p1 ∧
     encode (tx2.itemWith elidedFrameItem) = .ok p2 ∧
-    Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2)) ∨
+    Trie.IsCollision frameSigningHash (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2)) ∨
   -- EIP-8141, Transaction Hash: the witness hash, on the digests of the proofs, joined in order.
   Trie.IsCollision keccak256
     (((tx1.frames.filter (·.mode = .proof)).map fun f => keccak256 f.proof).foldl
@@ -281,7 +313,7 @@ theorem not_frameHashCollision_self (tx : FrameTransaction) : ¬FrameHashCollisi
 
 /-! ## The binding -/
 
-/-- Two frame transactions with one hash are equal, or Keccak-256 collides inside the hash.
+/-- Two frame transactions with one hash are equal, or a hash collides inside the hash.
 
 No rule of validity is needed. -/
 theorem frameTransactionHash_binding {tx1 tx2 : FrameTransaction} {d : Hash32}

@@ -346,8 +346,8 @@ theorem Valid.exists_frameSignatureHash {v : ChainView} {checkSeal : Bool}
   rw [hget] at hnext
   -- Its inclusion check ran the static rules, which compute the signature hash.
   obtain ⟨included, -, hinc, -⟩ := Blocks.applyFrameTransaction_eq_ok hnext
-  exact ⟨_, (validateFrameTransaction_ok
-    (validateFrameTransaction_of_check (checkFrameInclusion_ok hinc).1)).2.2.2.2.2.2.2.1⟩
+  exact ⟨_, frameSignatureHash_of_validate
+    (validateFrameTransaction_of_check (checkFrameInclusion_ok hinc).1)⟩
 
 /-- In a valid view, take a canonical block after the lowest.
 

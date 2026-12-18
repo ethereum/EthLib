@@ -1,6 +1,6 @@
 # Source: ethereum/lean-sphincs at e03316dff00781c6e11a9ddaba15d3f6b63a87d5
 # No case is a copy: the Python reference of the scheme at that commit wrote them, as format.md says.
-445ae6ed57ca00cda2d87fb83a8aa0afbfb437473a6ac647854d2c736f4e8545  sign/sign_frame_signature_hash/data.yaml
+bf250b397e807e48b18793219f5122db273e34461c6e17c175a838b178847c6e  sign/sign_frame_signature_hash/data.yaml
 b8d67ca8707798509b1a4ef21ca798f040c2cafc4121008cfcafb5d570dee035  verify/verify_long_signature/data.yaml
 1e32f9496a279af56138abdb9f9d026b8e3ef96fb3c486f2cdab06af9023f924  verify/verify_short_message/data.yaml
 037e248a268d25442b5e605e81d93b8a4368d2ba0e38a55555dd708f5465ce6f  verify/verify_short_public_key/data.yaml

@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
 public import EthLib.Execution.Transactions.FrameInclusion
 import EthLib.Base.Proofs.Address
+import EthLib.Execution.Proofs.FrameTransactions.Claims
 import EthLib.Execution.Proofs.Transactions.FrameInclusion
 import EthLib.Execution.Proofs.Transactions.FrameValidity
 
@@ -37,6 +38,12 @@ open EthLib.Execution.FrameTransactions
 open EthLib.Execution.State
 
 /-! ## The claims of a transaction -/
+
+/-- A claim that the data holds keeps its length once resolved, a zero 40-byte message too. -/
+theorem FrameTxEnv.size_resolvedClaim (env : FrameTxEnv) {data : ByteArray}
+    (fits : claimLength data ≤ data.size) :
+    (env.resolvedClaim data).size = claimLength data :=
+  size_resolveClaim fits (by simp [bytesOfVector, ByteArray.size])
 
 /-- A query on claims answers true exactly when a proof frame of the transaction has the claim.
 

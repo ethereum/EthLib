@@ -256,6 +256,11 @@ def FrameTransaction.resolveTarget (tx : FrameTransaction) (frame : Frame) : Add
 def claimWord (bytes : ByteArray) (offset : Nat) : U256 :=
   BitVec.ofNat 256 (ByteOrder.ofBE (bytes.extract offset (offset + 32)).data.toList)
 
+/-- The canonical 32-byte signature hash: the first 32 bytes of the 40-byte one. -/
+def signatureHashPrefix (hash40 : Vector UInt8 40) : Hash32 :=
+  -- EIP-8141, Signature Hash: `compute_sig_hash_40(tx)[:32]`.
+  Vector.ofFn fun i => hash40[i.val]
+
 /-! ## Claims
 
 [EIP-8141][eip-8141] encodes a claim as `k ‖ m ‖ key ‖ msg`.

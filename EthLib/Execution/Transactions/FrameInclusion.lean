@@ -86,7 +86,7 @@ def checkFrameInclusion {fork : Fork} (chainId : UInt64) (env : BlockEnvironment
 /-- What the frames of a transaction that may enter its block see at every call depth. -/
 def FrameIncluded.env {fork : Fork} (included : FrameIncluded fork) (tx : FrameTransaction) :
     Evm.FrameTxEnv :=
-  { tx, signatureHash := included.validation.signatureHash
+  { tx, signatureHash40 := included.validation.signatureHash40
     legacyNonce := included.legacyNonce
     standardGasLimit := included.validation.standardGasLimit
     maxCost := included.fees.maxCost }

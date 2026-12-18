@@ -9,6 +9,7 @@ from ethlib.cryptography import keccak
 from ethlib.errors import TransactionError
 from ethlib.execution import transactions
 from ethlib.serialization import rlp
+from frame_transactions import signature_hash_40
 from json_values import as_list, as_str, load
 from raising import raises
 
@@ -25,6 +26,7 @@ class Vector:
     name: str
     raw: bytes
     sig_hash: bytes
+    wide_sig_hash: bytes
     proof_digests: list[bytes]
     witness_hash: bytes
     tx_hash: bytes
@@ -51,6 +53,7 @@ def _vectors(eip: int) -> list[Vector]:
             name=as_str(entry, "name"),
             raw=_bytes(as_str(entry, "rawTransaction")),
             sig_hash=_bytes(as_str(entry, "sigHash")),
+            wide_sig_hash=_bytes(as_str(entry, "wideSigHash")),
             proof_digests=[_bytes(as_str(d)) for d in as_list(entry, "proofDigests")],
             witness_hash=_bytes(as_str(entry, "witnessHash")),
             tx_hash=_bytes(as_str(entry, "txHash")),
@@ -77,6 +80,15 @@ def test_transaction_hash(vector: Vector, fork: str) -> None:
     assert keccak.keccak256(b"".join(vector.proof_digests)) == vector.witness_hash
     # Every fork from Hegotá decodes the seven fields, nonce keys or not.
     assert transactions.tx_hash(fork, vector.raw) == vector.tx_hash
+
+
+@pytest.mark.parametrize("vector", CASES, ids=_id)
+def test_signature_hash_40(vector: Vector) -> None:
+    # EIP-8141, Signature Hash: SHAKE256 with 40 bytes of output, and the canonical hash its prefix.
+    fields = rlp.decode(vector.raw[1:])
+    assert isinstance(fields, list)
+    assert signature_hash_40(fields) == vector.wide_sig_hash
+    assert vector.wide_sig_hash[:32] == vector.sig_hash
 
 
 def test_some_vectors_have_nonce_keys() -> None:
