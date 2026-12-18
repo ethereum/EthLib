@@ -127,13 +127,28 @@ theorem lengthAndNumber_encode (width : PacketNumberLength) (length : Varint)
     ↓reduceIte]
 
 /-- Reading an Initial header recovers its fields and leaves the payload untouched. -/
-theorem decodeList_initial (d s t : ByteArray) (rest : List UInt8) (w : PacketNumberLength)
-    (l : Varint) (n : Nat) (hd : d.size ≤ 20) (hs : s.size ≤ 20)
-    (ht : t.size < 2 ^ 62) (hl : numberLength w ≤ l.val)
-    (hn : n < 256 ^ numberLength w) (shortLength : Nat) :
+theorem decodeList_initial
+    -- `d` and `s` are the connection IDs, `t` is the token, and `rest` is any trailing bytes.
+    (d s t : ByteArray) (rest : List UInt8)
+    -- `w` is the packet-number length, `l` the Length field and `n` the packet number.
+    (w : PacketNumberLength) (l : Varint) (n : Nat)
+    -- The destination connection ID has at most 20 bytes.
+    (hd : d.size ≤ 20)
+    -- The source connection ID has at most 20 bytes.
+    (hs : s.size ≤ 20)
+    -- The token length is less than 2^62, so it fits a variable-length integer.
+    (ht : t.size < 2 ^ 62)
+    -- The Length field is at least the byte count of the packet number.
+    (hl : numberLength w ≤ l.val)
+    -- The packet number fits in its selected byte count.
+    (hn : n < 256 ^ numberLength w)
+    -- `shortLength` is the connection ID length of short headers, which a long header does not use.
+    (shortLength : Nat) :
+    -- The bytes are a version 1 Initial header, byte 0 0xc0 plus the length bits, then `rest`.
     decodeList shortLength (longPrefixList (UInt8.ofNat (192 + w.val)) 1 d s ++
       Varint.encodeList ⟨t.size, ht⟩ ++ t.data.toList ++ Varint.encodeList l ++
         (Base.ByteOrder.toBE (numberLength w) n).toList ++ rest) =
+      -- The result is the Initial header with these fields, and `rest` is left unread.
       .ok (.initial d s t w l n, rest) := by
   have hw := w.isLt
   have hf : (UInt8.ofNat (192 + w.val)).toNat = 192 + w.val :=
@@ -153,13 +168,26 @@ theorem decodeList_initial (d s t : ByteArray) (rest : List UInt8) (w : PacketNu
     lengthAndNumber_encode _ _ _ _ hl hn]
 
 /-- Reading a 0-RTT header recovers its fields and leaves the payload untouched. -/
-theorem decodeList_zeroRtt (d s : ByteArray) (rest : List UInt8) (w : PacketNumberLength)
-    (l : Varint) (n : Nat) (hd : d.size ≤ 20) (hs : s.size ≤ 20)
+theorem decodeList_zeroRtt
+    -- `d` and `s` are the connection IDs, and `rest` is any trailing bytes.
+    (d s : ByteArray) (rest : List UInt8)
+    -- `w` is the packet-number length, `l` the Length field and `n` the packet number.
+    (w : PacketNumberLength) (l : Varint) (n : Nat)
+    -- The destination connection ID has at most 20 bytes.
+    (hd : d.size ≤ 20)
+    -- The source connection ID has at most 20 bytes.
+    (hs : s.size ≤ 20)
+    -- The Length field is at least the byte count of the packet number.
     (hl : numberLength w ≤ l.val)
-    (hn : n < 256 ^ numberLength w) (shortLength : Nat) :
+    -- The packet number fits in its selected byte count.
+    (hn : n < 256 ^ numberLength w)
+    -- `shortLength` is the connection ID length of short headers, which a long header does not use.
+    (shortLength : Nat) :
+    -- The bytes are a version 1 0-RTT header, byte 0 0xd0 plus the length bits, then `rest`.
     decodeList shortLength (longPrefixList (UInt8.ofNat (208 + w.val)) 1 d s ++
       Varint.encodeList l ++
         (Base.ByteOrder.toBE (numberLength w) n).toList ++ rest) =
+      -- The result is the 0-RTT header with these fields, and `rest` is left unread.
       .ok (.zeroRtt d s w l n, rest) := by
   have hw := w.isLt
   have hf : (UInt8.ofNat (208 + w.val)).toNat = 208 + w.val :=
@@ -178,13 +206,26 @@ theorem decodeList_zeroRtt (d s : ByteArray) (rest : List UInt8) (w : PacketNumb
     hf4, Fin.eta, lengthAndNumber_encode _ _ _ _ hl hn, ↓reduceIte]
 
 /-- Reading a Handshake header recovers its fields and leaves the payload untouched. -/
-theorem decodeList_handshake (d s : ByteArray) (rest : List UInt8) (w : PacketNumberLength)
-    (l : Varint) (n : Nat) (hd : d.size ≤ 20) (hs : s.size ≤ 20)
+theorem decodeList_handshake
+    -- `d` and `s` are the connection IDs, and `rest` is any trailing bytes.
+    (d s : ByteArray) (rest : List UInt8)
+    -- `w` is the packet-number length, `l` the Length field and `n` the packet number.
+    (w : PacketNumberLength) (l : Varint) (n : Nat)
+    -- The destination connection ID has at most 20 bytes.
+    (hd : d.size ≤ 20)
+    -- The source connection ID has at most 20 bytes.
+    (hs : s.size ≤ 20)
+    -- The Length field is at least the byte count of the packet number.
     (hl : numberLength w ≤ l.val)
-    (hn : n < 256 ^ numberLength w) (shortLength : Nat) :
+    -- The packet number fits in its selected byte count.
+    (hn : n < 256 ^ numberLength w)
+    -- `shortLength` is the connection ID length of short headers, which a long header does not use.
+    (shortLength : Nat) :
+    -- The bytes are a version 1 Handshake header, byte 0 0xe0 plus the length bits, then `rest`.
     decodeList shortLength (longPrefixList (UInt8.ofNat (224 + w.val)) 1 d s ++
       Varint.encodeList l ++
         (Base.ByteOrder.toBE (numberLength w) n).toList ++ rest) =
+      -- The result is the Handshake header with these fields, and `rest` is left unread.
       .ok (.handshake d s w l n, rest) := by
   have hw := w.isLt
   have hf : (UInt8.ofNat (224 + w.val)).toNat = 224 + w.val :=

@@ -230,11 +230,21 @@ theorem decodePayload_append_ne_ok {maxPayloadSize typeMin typeBound : UInt64}
 
 /-- A payload with more compressed bytes than the bound for its declared length is rejected. -/
 theorem decodePayload_compressedTooLong
+    -- The payload cap, the type bounds, the declared length and the bound `b` are any.
     {maxPayloadSize typeMin typeBound declared b : UInt64}
-    {bs : ByteArray} (hv : decode (split bs.data.toList).1 = .ok declared)
-    (hle : declared ≤ min typeBound maxPayloadSize) (hmin : typeMin ≤ declared)
+    -- `bs` is the encoded payload, a varint prefix and then the compressed bytes.
+    {bs : ByteArray}
+    -- The varint prefix of the bytes decodes to the declared length.
+    (hv : decode (split bs.data.toList).1 = .ok declared)
+    -- The declared length is at most the type bound and at most the payload cap.
+    (hle : declared ≤ min typeBound maxPayloadSize)
+    -- The declared length is at least the smallest encoding of the type.
+    (hmin : typeMin ≤ declared)
+    -- The bound on the compressed size of the declared length is `b`.
     (hb : maxCompressedLen declared = .ok b)
+    -- More than `b` bytes follow the prefix.
     (hlong : b.toNat < (split bs.data.toList).2.length) :
+    -- The decoder rejects the payload as too long, with that count of bytes and the bound.
     decodePayload maxPayloadSize typeMin typeBound bs =
       .error (.compressedTooLong (split bs.data.toList).2.length b.toNat) := by
   have hh := readPayloadHeader_eq_ok_iff.mpr ⟨hv, hle, hmin, hb, rfl⟩
@@ -358,18 +368,22 @@ theorem ofByte_toByte_eq_iff (c : ResponseCode) :
       by_cases d : k.toNat = 3 <;> by_cases e : k.toNat < 128 <;> simp [a, b, c, d, e] <;> omega
   | _ => simp [ResponseCode.ofByte, ResponseCode.toByte]
 
-/-- A code byte, the context bytes and payload bytes that decode back make a chunk that decodes.
-
-The payload decodes at the bounds of its code.
-
-On a success those are the bounds of the message type, and otherwise those of an error message. -/
-private theorem decodeResponseChunk_append {contextBytes : Nat}
+/-- A code byte, the context bytes and payload bytes that decode back make a chunk that decodes. -/
+private theorem decodeResponseChunk_append
+    -- `contextBytes` is the count of context bytes of the method.
+    {contextBytes : Nat}
+    -- `maxPayloadSize` is the payload cap, and `typeMin` and `typeBound` are the type bounds.
     {maxPayloadSize typeMin typeBound : UInt64}
+    -- `c` is the chunk, and `p` holds the payload bytes.
     {c : ResponseChunk} {p : ByteArray}
+    -- The code reads back from its byte, so a reserved or request-specific code is in its range.
     (hc : ResponseCode.ofByte c.code.toByte = c.code)
+    -- A success carries the context bytes of the method, and an error carries none.
     (hctx : c.context.size = if c.code = .success then contextBytes else 0)
+    -- `p` decodes to the payload, at the type bounds on a success, else at the error bounds.
     (hd : decodePayload maxPayloadSize (if c.code = .success then typeMin else 0)
       (if c.code = .success then typeBound else MAX_ERROR_MESSAGE_SIZE) p = .ok c.payload) :
+    -- The code byte, the context bytes and the payload bytes decode to the chunk.
     decodeResponseChunk maxPayloadSize contextBytes typeMin typeBound
       (⟨#[c.code.toByte]⟩ ++ c.context ++ p) = .ok c := by
   obtain ⟨code, context, payload⟩ := c
@@ -399,22 +413,26 @@ private theorem decodeResponseChunk_append {contextBytes : Nat}
     | success => contradiction
     | _ => simp [hd, bind, Except.bind, pure, Except.pure]
 
-/-- A response chunk of the uncompressed encoder decodes back.
-
-Its code must be the code of its own byte, which excludes a reserved code outside 4 to 127.
-
-A success carries the context bytes of the method, and an error carries none.
-
-The payload fits the bounds of its code. -/
-theorem decodeResponseChunk_encodeResponseChunkUncompressed {contextBytes : Nat}
+/-- A response chunk of the uncompressed encoder decodes back. -/
+theorem decodeResponseChunk_encodeResponseChunkUncompressed
+    -- `contextBytes` is the count of context bytes of the method.
+    {contextBytes : Nat}
+    -- The payload cap, the bounds of the message type and the chunk `c` are any.
     {maxPayloadSize typeMin typeBound : UInt64} {c : ResponseChunk}
+    -- The payload cap is less than 2^63.
     (hcap : maxPayloadSize.toNat < 2 ^ 63)
+    -- The code reads back from its byte, so a reserved or request-specific code is in its range.
     (hc : ResponseCode.ofByte c.code.toByte = c.code)
+    -- A success carries the context bytes of the method, and an error carries none.
     (hctx : c.context.size = if c.code = .success then contextBytes else 0)
+    -- The payload is at most the payload cap.
     (hp : c.payload.size ≤ maxPayloadSize.toNat)
+    -- The payload is at most the type bound on a success, and at most 256 bytes on an error.
     (ht : c.payload.size ≤
       (if c.code = .success then typeBound else MAX_ERROR_MESSAGE_SIZE).toNat)
+    -- On a success, the payload is at least the smallest encoding of the type.
     (hm : c.code = .success → typeMin.toNat ≤ c.payload.size) :
+    -- The encoded chunk decodes to the chunk.
     decodeResponseChunk maxPayloadSize contextBytes typeMin typeBound
       (encodeResponseChunkUncompressed c) = .ok c := by
   refine decodeResponseChunk_append hc hctx (decodePayload_encodePayloadUncompressed hcap hp ht ?_)
@@ -422,22 +440,26 @@ theorem decodeResponseChunk_encodeResponseChunkUncompressed {contextBytes : Nat}
   · exact hm ‹_›
   · exact Nat.zero_le _
 
-/-- A response chunk of the encoder that compresses decodes back.
-
-Its code must be the code of its own byte, which excludes a reserved code outside 4 to 127.
-
-A success carries the context bytes of the method, and an error carries none.
-
-The payload fits the bounds of its code. -/
-theorem decodeResponseChunk_encodeResponseChunk {contextBytes : Nat}
+/-- A response chunk of the encoder that compresses decodes back. -/
+theorem decodeResponseChunk_encodeResponseChunk
+    -- `contextBytes` is the count of context bytes of the method.
+    {contextBytes : Nat}
+    -- The payload cap, the bounds of the message type and the chunk `c` are any.
     {maxPayloadSize typeMin typeBound : UInt64} {c : ResponseChunk}
+    -- The payload cap is less than 2^63.
     (hcap : maxPayloadSize.toNat < 2 ^ 63)
+    -- The code reads back from its byte, so a reserved or request-specific code is in its range.
     (hc : ResponseCode.ofByte c.code.toByte = c.code)
+    -- A success carries the context bytes of the method, and an error carries none.
     (hctx : c.context.size = if c.code = .success then contextBytes else 0)
+    -- The payload is at most the payload cap.
     (hp : c.payload.size ≤ maxPayloadSize.toNat)
+    -- The payload is at most the type bound on a success, and at most 256 bytes on an error.
     (ht : c.payload.size ≤
       (if c.code = .success then typeBound else MAX_ERROR_MESSAGE_SIZE).toNat)
+    -- On a success, the payload is at least the smallest encoding of the type.
     (hm : c.code = .success → typeMin.toNat ≤ c.payload.size) :
+    -- The encoded chunk decodes to the chunk.
     decodeResponseChunk maxPayloadSize contextBytes typeMin typeBound (encodeResponseChunk c) =
       .ok c := by
   refine decodeResponseChunk_append hc hctx (decodePayload_encodePayload hcap hp ht ?_)
@@ -446,20 +468,22 @@ theorem decodeResponseChunk_encodeResponseChunk {contextBytes : Nat}
   · exact Nat.zero_le _
 
 /-- The bytes that decode to a chunk are its code byte, its context bytes and a payload. -/
-theorem decodeResponseChunk_eq_ok_iff {contextBytes : Nat}
+theorem decodeResponseChunk_eq_ok_iff
+    -- `contextBytes` is the count of context bytes of the method.
+    {contextBytes : Nat}
+    -- `maxPayloadSize` is the payload cap, and `typeMin` and `typeBound` are the type bounds.
     {maxPayloadSize typeMin typeBound : UInt64}
+    -- The bytes `bs` and the chunk `c` are any.
     {bs : ByteArray} {c : ResponseChunk} :
+    -- The bytes decode to the chunk exactly when the facts below hold.
     decodeResponseChunk maxPayloadSize contextBytes typeMin typeBound bs = .ok c ↔
-      -- The code is the code of its own byte, which excludes a reserved code outside 4 to 127.
+      -- The code reads back from its byte, so a reserved or request-specific code is in its range.
       ResponseCode.ofByte c.code.toByte = c.code ∧
         -- A success carries the context bytes of the method, and an error carries none.
         c.context.size = (if c.code = .success then contextBytes else 0) ∧
+        -- The bytes are the code byte, the context bytes and some payload bytes `p`.
         ∃ p : ByteArray, bs = ⟨#[c.code.toByte]⟩ ++ c.context ++ p ∧
-          -- The payload decodes at the bounds of the code.
-          --
-          -- On a success those are the bounds of the message type.
-          --
-          -- Otherwise they are those of an error message.
+          -- `p` decodes to the payload, at the type bounds on a success, else at the error bounds.
           decodePayload maxPayloadSize (if c.code = .success then typeMin else 0)
             (if c.code = .success then typeBound else MAX_ERROR_MESSAGE_SIZE) p =
             .ok c.payload := by

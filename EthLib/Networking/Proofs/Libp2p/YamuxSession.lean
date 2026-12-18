@@ -137,26 +137,43 @@ theorem Counted.put {session : Session} (h : session.Counted) (id : UInt32) (s :
   cases hf : s.finished <;> cases hq : s.pending <;> simp only [hp, hq] at hi <;>
     simp at hi ⊢ <;> omega
 
-/-- One Data or Window Update frame changes the flags of a stream only as its own flags say.
-
-The flags only turn on, and each turns on only for its own side and frame flag. -/
-private theorem apply_spec {remote : Bool} {id : UInt32} {s s' : Stream} {frame : Frame}
+/-- One Data or Window Update frame changes the flags of a stream only as its own flags say. -/
+private theorem apply_spec
+    -- `remote` says whether the peer wrote `frame`, and `s` and `s'` are a stream before and after.
+    {remote : Bool} {id : UInt32} {s s' : Stream} {frame : Frame}
+    -- The frame is a Data or Window Update frame.
     (hkind : frame.kind = .data ∨ frame.kind = .windowUpdate)
+    -- The stream takes the frame and becomes `s'`.
     (h : s.apply remote id frame = .ok s') :
+    -- The side that opened the stream stays.
     s'.localOpened = s.localOpened ∧
+    -- A FIN that this side sent stays sent.
     (s.localClosed = true → s'.localClosed = true) ∧
+    -- A FIN that this side received stays received.
     (s.remoteClosed = true → s'.remoteClosed = true) ∧
+    -- A RST that this side sent stays sent.
     (s.localReset = true → s'.localReset = true) ∧
+    -- A RST that this side received stays received.
     (s.remoteReset = true → s'.remoteReset = true) ∧
+    -- If FIN is marked sent after the frame, it was before, or this side's frame carries FIN.
     (s'.localClosed = true → s.localClosed = true ∨ (remote = false ∧ frame.hasFlag fin = true)) ∧
+    -- If FIN is marked received after the frame, it was before, or the peer's frame carries FIN.
     (s'.remoteClosed = true → s.remoteClosed = true ∨ (remote = true ∧ frame.hasFlag fin = true)) ∧
+    -- If RST is marked sent after the frame, it was before, or this side's frame carries RST.
     (s'.localReset = true → s.localReset = true ∨ (remote = false ∧ frame.hasFlag rst = true)) ∧
+    -- If RST is marked received after the frame, it was before, or the peer's frame carries RST.
     (s'.remoteReset = true → s.remoteReset = true ∨ (remote = true ∧ frame.hasFlag rst = true)) ∧
+    -- A frame of this side with FIN marks the FIN as sent.
     (remote = false → frame.hasFlag fin = true → s'.localClosed = true) ∧
+    -- A frame of the peer with FIN marks the FIN as received.
     (remote = true → frame.hasFlag fin = true → s'.remoteClosed = true) ∧
+    -- A frame of this side with RST marks the RST as sent.
     (remote = false → frame.hasFlag rst = true → s'.localReset = true) ∧
+    -- A frame of the peer with RST marks the RST as received.
     (remote = true → frame.hasFlag rst = true → s'.remoteReset = true) ∧
+    -- The new send window plus the data that this side sends in the frame is at most a bound.
     s'.sendWindow + (if remote = false ∧ frame.kind = .data then frame.length.toNat else 0) ≤
+      -- The bound is the old send window plus the delta of a received Window Update without RST.
       s.sendWindow + (if remote = true ∧ frame.kind = .windowUpdate ∧ frame.hasFlag rst = false
         then frame.length.toNat else 0) := by
   unfold Stream.apply at h
@@ -186,33 +203,65 @@ private theorem apply_acked {remote : Bool} {id : UInt32} {s s' : Stream} {frame
 def opened (session : Session) (remote : Bool) (id : UInt32) : Session :=
   if remote then { session with remoteMax := id } else { session with localMax := id }
 
-/-- An accepted frame leaves the side alone, and falls in one of three cases.
-
-The streams and the marks stay, for a Ping, a Go Away, or a frame of the peer that is dropped.
-
-Or a stream of the table takes the frame without SYN.
-
-Or a SYN opens a new stream above the mark of its writer, which is refused or put. -/
-private theorem step_spec {remote : Bool} {session after : Session} {frame : Frame}
+/-- An accepted frame leaves the side alone, and falls in one of three cases. -/
+private theorem step_spec
+    -- `remote` says whether the peer wrote `frame`, and `session` and `after` are any sessions.
+    {remote : Bool} {session after : Session} {frame : Frame}
+    -- The session accepts the frame and becomes `after`.
     (h : step remote session frame = .ok after) :
+    -- The side stays the client or the server.
     after.isClient = session.isClient ∧
-    ((after.streams = session.streams ∧ after.localMax = session.localMax ∧
-      after.remoteMax = session.remoteMax ∧ after.backlog = session.backlog ∧
+    -- In the first case, the streams stay.
+    ((after.streams = session.streams ∧
+      -- The marks of both sides stay.
+      after.localMax = session.localMax ∧ after.remoteMax = session.remoteMax ∧
+      -- The backlog stays.
+      after.backlog = session.backlog ∧
+      -- The frame is a Ping or a Go Away.
       ((frame.kind = .ping ∨ frame.kind = .goAway) ∨
-        (remote = true ∧ (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧
+        -- Or the peer wrote the frame.
+        (remote = true ∧
+          -- The frame is a Data or Window Update frame.
+          (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧
+          -- Its ID is nonzero and out of the table.
           frame.streamId ≠ 0 ∧ session.find? frame.streamId = none ∧
-          frame.hasFlag syn = false ∧ frame.streamId ≤ session.mark frame.streamId))) ∨
-    (∃ s s', (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧ frame.streamId ≠ 0 ∧
-      session.find? frame.streamId = some s ∧ frame.hasFlag syn = false ∧
+          -- It carries no SYN.
+          frame.hasFlag syn = false ∧
+          -- Its ID is at most the mark of its opener, so the frame is dropped.
+          frame.streamId ≤ session.mark frame.streamId))) ∨
+    -- In the second case, for streams `s` and `s'`, the frame is a Data or Window Update frame.
+    (∃ s s', (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧
+      -- Its ID is nonzero.
+      frame.streamId ≠ 0 ∧
+      -- The table holds `s` at that ID.
+      session.find? frame.streamId = some s ∧
+      -- The frame carries no SYN.
+      frame.hasFlag syn = false ∧
+      -- The stream `s` takes the frame and becomes `s'`.
       s.apply remote frame.streamId frame = .ok s' ∧
+      -- The session puts `s'` in place of `s`.
       after = session.put frame.streamId (some s) s') ∨
-    (∃ s', (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧ frame.streamId ≠ 0 ∧
-      session.find? frame.streamId = none ∧ frame.hasFlag syn = true ∧
-      session.ownsId frame.streamId = !remote ∧ session.mark frame.streamId < frame.streamId ∧
+    -- In the third case, for a stream `s'`, the frame is a Data or Window Update frame.
+    (∃ s', (frame.kind = .data ∨ frame.kind = .windowUpdate) ∧
+      -- Its ID is nonzero.
+      frame.streamId ≠ 0 ∧
+      -- The table lacks that ID.
+      session.find? frame.streamId = none ∧
+      -- The frame carries SYN.
+      frame.hasFlag syn = true ∧
+      -- The ID has the parity of the side that wrote the frame.
+      session.ownsId frame.streamId = !remote ∧
+      -- The ID is above the mark of that side.
+      session.mark frame.streamId < frame.streamId ∧
+      -- A new stream, opened by the writer of the frame, takes the frame and becomes `s'`.
       ({ localOpened := !remote } : Stream).apply remote frame.streamId frame = .ok s' ∧
+      -- The peer wrote the frame, and this side refuses the stream past the ACK backlog.
       ((remote = true ∧ session.refuses frame = true ∧
+          -- The session only raises the mark of the writer to the ID.
           after = opened session remote frame.streamId) ∨
+        -- Or this side wrote the frame, or it does not refuse the stream.
         ((remote = true → session.refuses frame = false) ∧
+          -- The session raises the mark of the writer to the ID and puts `s'` there.
           after = (opened session remote frame.streamId).put frame.streamId none s')))) := by
   have hopened : (opened session remote frame.streamId).refuses frame = session.refuses frame := by
     unfold opened; cases remote <;> rfl
@@ -644,17 +693,24 @@ private theorem sendRoom_le_of_find? {remote : Bool} {session after : Session} {
     · simp only [Bool.false_eq_true, ite_false]; split <;> simp [initialWindow]
     · simp [step_isClosedId h hc]
 
-/-- An accepted frame leaves the room of a stream at most its old value plus a delta.
-
-The delta is that of a Window Update without RST that this side receives on the stream.
-
-The bytes of a Data frame that this side sends on the stream count against the room. -/
-theorem step_window {remote : Bool} {session after : Session} {frame : Frame}
-    (h : step remote session frame = .ok after) (hinv : TableOpen session) (id : UInt32) :
+/-- An accepted frame leaves the room of a stream at most its old value plus a delta. -/
+theorem step_window
+    -- `remote` says whether the peer wrote `frame`, and `session` and `after` are any sessions.
+    {remote : Bool} {session after : Session} {frame : Frame}
+    -- The session accepts the frame and becomes `after`.
+    (h : step remote session frame = .ok after)
+    -- Every stream of the table is unfinished, with a nonzero ID at most its mark.
+    (hinv : TableOpen session)
+    -- `id` is the ID of any stream.
+    (id : UInt32) :
+    -- The first term is the room that this side has on the stream after the frame.
     sendRoom after id +
+        -- The second term is the bytes of a Data frame that this side sends on the stream.
         (if remote = false ∧ frame.kind = .data ∧ frame.streamId = id then frame.length.toNat
           else 0) ≤
+      -- The sum is at most the room before the frame.
       sendRoom session id +
+        -- The right side adds the delta of a Window Update without RST that this side receives.
         (if remote = true ∧ frame.kind = .windowUpdate ∧ frame.streamId = id ∧
             frame.hasFlag rst = false then frame.length.toNat else 0) := by
   by_cases hne : id ≠ frame.streamId
@@ -1158,20 +1214,34 @@ theorem step_data_fin {session : Session} {frame : Frame} {s : Stream}
     simp [step, hk, hz, hs, hsyn, Stream.apply, hack, hfin, hrst, hacked, hopen, hw, bind,
       Except.bind, pure, Except.pure]
 
-/-- A Data frame of the peer with ACK and FIN alone, on a stream that this side opened, is accepted.
-
-It acknowledges the stream, takes its data within the window, then closes the peer's direction.
-
-The stream leaves the table when this side had closed its direction too. -/
-theorem step_ack_fin {session : Session} {frame : Frame} {s : Stream}
-    (hk : frame.kind = .data) (hflags : frame.flags = ack ||| fin) (hz : frame.streamId ≠ 0)
-    (hs : session.find? frame.streamId = some s) (hlocal : s.localOpened = true)
-    (hacked : s.acked = false) (hopen : s.remoteClosed = false)
+/-- A Data frame of the peer with ACK and FIN alone, on a stream this side opened, is accepted. -/
+theorem step_ack_fin
+    -- The session, the frame and the stream `s` are any.
+    {session : Session} {frame : Frame} {s : Stream}
+    -- The frame is a Data frame.
+    (hk : frame.kind = .data)
+    -- Its flags are ACK and FIN alone.
+    (hflags : frame.flags = ack ||| fin)
+    -- Its ID is nonzero.
+    (hz : frame.streamId ≠ 0)
+    -- The table holds the stream `s` at that ID.
+    (hs : session.find? frame.streamId = some s)
+    -- This side opened the stream.
+    (hlocal : s.localOpened = true)
+    -- No ACK has arrived on the stream.
+    (hacked : s.acked = false)
+    -- This side has not received FIN on the stream.
+    (hopen : s.remoteClosed = false)
+    -- The data fits in the window that this side still accepts.
     (hlen : frame.length.toNat ≤ s.recvWindow) :
+    -- The frame is accepted, and the stream leaves the table if this side had sent FIN too.
     step true session frame = .ok (session.put frame.streamId (some s)
       { s with
+        -- The stream is acknowledged.
         acked := true
+        -- The data spends the window that this side accepts.
         recvWindow := s.recvWindow - frame.length.toNat
+        -- The direction of the peer is closed.
         remoteClosed := true }) := by
   have hsyn : frame.hasFlag syn = false := by simp [Frame.hasFlag, hflags]; decide
   have hack : frame.hasFlag ack = true := by simp [Frame.hasFlag, hflags]; decide

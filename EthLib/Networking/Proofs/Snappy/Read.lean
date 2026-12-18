@@ -360,20 +360,27 @@ theorem encodeChunks_nil (chunk : List UInt8 → List UInt8) (n : Nat) :
     encodeChunks chunk [] n = [] := by
   cases n <;> rfl
 
-/-- The reader reads the chunks of the encoder whole, when both fuels are large enough.
-
-The encoder needs at least the data length, and the reader at least the length it writes.
-
-The chunk of each piece of at most 65536 bytes must be a header and a body that decodes to it.
-
-That body must be shorter than 2^24 bytes. -/
-theorem readChunks_encodeChunks {chunk : List UInt8 → List UInt8}
+/-- The reader reads the chunks of the encoder whole, when both fuels are large enough. -/
+theorem readChunks_encodeChunks
+    -- `chunk` writes the chunk of one piece.
+    {chunk : List UInt8 → List UInt8}
+    -- Each piece of at most 65536 bytes has a chunk of the form below.
     (hchunk : ∀ piece : List UInt8, piece.length ≤ maxChunkLength →
+      -- There are a type byte and a body of fewer than 2^24 bytes.
       ∃ (type : UInt8) (body : List UInt8), body.length < 2 ^ 24 ∧
+        -- The chunk is the type, the body length in 3 little-endian bytes, then the body.
         chunk piece = type :: (ByteOrder.toLE 3 body.length).toList ++ body ∧
+        -- The type and the body decode to the piece.
         decodeChunk type body = .ok piece)
-    (data : List UInt8) {n fuel : Nat}
-    (hn : data.length ≤ n) (hfuel : (encodeChunks chunk data n).length ≤ fuel) :
+    -- `data` is the data to encode.
+    (data : List UInt8)
+    -- `n` is the fuel of the encoder, and `fuel` that of the reader.
+    {n fuel : Nat}
+    -- The fuel of the encoder is at least the data length.
+    (hn : data.length ≤ n)
+    -- The fuel of the reader is at least the length of the encoded chunks.
+    (hfuel : (encodeChunks chunk data n).length ≤ fuel) :
+    -- Reading up to the data length gives the data, with no bytes left.
     readChunks data.length (encodeChunks chunk data n) fuel = .ok (⟨data.toArray⟩, []) := by
   induction n generalizing data fuel with
   | zero =>
@@ -419,18 +426,25 @@ theorem readChunks_encodeChunks {chunk : List UInt8 → List UInt8}
             apply ByteArray.ext
             simp only [ByteArray.data_append, piece, List.append_toArray, List.take_append_drop]
 
-/-- The reader reads a stream of the encoder whole: the identifier, then the chunks of the data.
-
-Each chunk must be a header and a body that decodes to its piece, as for the chunks alone.
-
-The fuel of the encoder must be at least the data length.
--/
-theorem readFrames_streamIdentifier_encodeChunks {chunk : List UInt8 → List UInt8}
+/-- The reader reads a stream of the encoder whole: the identifier, then the chunks of the data. -/
+theorem readFrames_streamIdentifier_encodeChunks
+    -- `chunk` writes the chunk of one piece.
+    {chunk : List UInt8 → List UInt8}
+    -- Each piece of at most 65536 bytes has a chunk of the form below.
     (hchunk : ∀ piece : List UInt8, piece.length ≤ maxChunkLength →
+      -- There are a type byte and a body of fewer than 2^24 bytes.
       ∃ (type : UInt8) (body : List UInt8), body.length < 2 ^ 24 ∧
+        -- The chunk is the type, the body length in 3 little-endian bytes, then the body.
         chunk piece = type :: (ByteOrder.toLE 3 body.length).toList ++ body ∧
+        -- The type and the body decode to the piece.
         decodeChunk type body = .ok piece)
-    (data : List UInt8) {n : Nat} (hn : data.length ≤ n) :
+    -- `data` is the data to encode.
+    (data : List UInt8)
+    -- `n` is the fuel of the encoder.
+    {n : Nat}
+    -- The fuel of the encoder is at least the data length.
+    (hn : data.length ≤ n) :
+    -- Reading the identifier and the chunks up to the data length gives the data, no bytes left.
     readFrames data.length (streamIdentifier ++ encodeChunks chunk data n) =
       .ok (⟨data.toArray⟩, []) := by
   have hid : streamIdentifier ++ encodeChunks chunk data n =

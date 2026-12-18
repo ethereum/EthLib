@@ -438,17 +438,27 @@ theorem encodePublicKey_readAuth {staticKey : Fn} {packet : ByteArray}
   obtain ⟨rfl, rfl, rfl⟩ := h
   exact (decodePublicKey_eq_ok_iff.mp hk).2.2
 
-/-- A recipient that answers `auth` returns the static key that `auth` names.
-
-It has read both initiator keys on the curve, not `O`. -/
-theorem exists_readAuth_of_respond {keys : Keys} {sealing : Sealing} {auth ack : ByteArray}
+/-- A recipient that answers `auth` returns the static key that `auth` names. -/
+theorem exists_readAuth_of_respond
+    -- `keys` are the recipient's keys, `sealing` seals its answer, and `auth`, `ack` are packets.
+    {keys : Keys} {sealing : Sealing} {auth ack : ByteArray}
+    -- `remote` is the key and `secrets` the secrets that the recipient returns.
     {remote : Point} {secrets : Secrets}
+    -- The recipient answers `auth` with `ack`, the key `remote` and the secrets.
     (h : respond keys sealing auth = .ok (ack, remote, secrets)) :
+    -- Reading `auth` gives a message, the key `remote` and an ephemeral key.
     ∃ msg remoteEphemeral,
       readAuth keys.staticKey auth = .ok (msg, remote, remoteEphemeral) ∧
+      -- The key `remote` is the key that the field `initiator-pubk` of the message encodes.
       encodePublicKey remote = msg.initiatorPubkey ∧
-      remote.isOnCurve = true ∧ remote ≠ .infinity ∧
-      remoteEphemeral.isOnCurve = true ∧ remoteEphemeral ≠ .infinity := by
+      -- The key `remote` lies on the curve.
+      remote.isOnCurve = true ∧
+      -- The key `remote` is not `O`.
+      remote ≠ .infinity ∧
+      -- The ephemeral key lies on the curve.
+      remoteEphemeral.isOnCurve = true ∧
+      -- The ephemeral key is not `O`.
+      remoteEphemeral ≠ .infinity := by
   unfold respond at h
   cases hr : readAuth keys.staticKey auth with
   | error e => simp [hr, bind, Except.bind] at h

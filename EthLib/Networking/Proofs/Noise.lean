@@ -300,16 +300,23 @@ theorem decryptWithAd_eq_error_of_decrypt {s : CipherState} {aad ciphertext : By
     throw, throwThe, MonadExceptOf.throw]
   simp
 
-/-- A keyed decryption that succeeds ran the AEAD on all but the last 16 bytes, with those as tag.
-
-The AEAD returned the plaintext, and the nonce advanced by one, Noise §5.1. -/
-theorem decrypt_of_decryptWithAd_eq_ok {s next : CipherState} {aad ciphertext plaintext : ByteArray}
+/-- A successful keyed decryption ran the AEAD on all but the last 16 bytes, which are the tag. -/
+theorem decrypt_of_decryptWithAd_eq_ok
+    -- `s` and `next` are cipher states, and `aad`, `ciphertext` and `plaintext` are byte arrays.
+    {s next : CipherState} {aad ciphertext plaintext : ByteArray}
+    -- The cipher state has the key `key`.
     {key : ChaCha20Poly1305.Key} (hk : s.key = some key)
+    -- Decryption succeeds with the next cipher state `next` and the plaintext.
     (h : decryptWithAd s aad ciphertext = .ok (next, plaintext)) :
+    -- The ciphertext holds at least 16 bytes.
     ∃ h16 : 16 ≤ ciphertext.size,
+      -- The AEAD under the key, the nonce of the state and the associated data decrypts.
       ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad
+        -- Its ciphertext is all but the last 16 bytes.
         (ciphertext.extract 0 (ciphertext.size - 16))
+        -- Its tag is the last 16 bytes, and it returns the plaintext.
         (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) = .ok plaintext ∧
+      -- The key stays, and the nonce advances by one (Noise §5.1).
       next = ⟨some key, s.nonce + 1⟩ := by
   by_cases hs : ciphertext.size > 65535
   · rw [decryptWithAd_eq_error_of_size hs] at h
@@ -390,16 +397,24 @@ theorem decryptAndHash_encryptAndHash {s next : SymmetricState} {plaintext messa
 A successful encryption or decryption and hash reads back its output and next state.
 -/
 
-/-- A keyed decryption and hash that succeeds ran the AEAD with the handshake hash as AAD.
-
-The nonce advanced by one, and the ciphertext is then mixed into that hash, Noise §§5.1 and 5.2. -/
-theorem decrypt_of_decryptAndHash_eq_ok {s next : SymmetricState}
-    {ciphertext plaintext : ByteArray} {key : ChaCha20Poly1305.Key} (hk : s.cipher.key = some key)
+/-- A keyed decryption and hash that succeeds ran the AEAD with the handshake hash as AAD. -/
+theorem decrypt_of_decryptAndHash_eq_ok
+    -- `s` and `next` are symmetric states, and the ciphertext, the plaintext and the key are any.
+    {s next : SymmetricState}
+    {ciphertext plaintext : ByteArray} {key : ChaCha20Poly1305.Key}
+    -- The cipher state has the key `key`.
+    (hk : s.cipher.key = some key)
+    -- Decryption and hash succeed with the next symmetric state `next` and the plaintext.
     (h : decryptAndHash s ciphertext = .ok (next, plaintext)) :
+    -- The ciphertext holds at least 16 bytes.
     ∃ h16 : 16 ≤ ciphertext.size,
+      -- The AEAD under the key and the nonce, with the handshake hash as AAD, decrypts.
       ChaCha20Poly1305.decrypt key (cipherNonce s.cipher.nonce) (bytesOfVector s.hash.bytes)
+        -- Its ciphertext is all but the last 16 bytes.
         (ciphertext.extract 0 (ciphertext.size - 16))
+        -- Its tag is the last 16 bytes, and it returns the plaintext.
         (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) = .ok plaintext ∧
+      -- The nonce advances by one, then the ciphertext is mixed into the hash (Noise §§5.1, 5.2).
       next = mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } ciphertext := by
   unfold decryptAndHash at h
   obtain ⟨⟨cipher, p⟩, hd, result⟩ := bind_ok_iff.mp h
