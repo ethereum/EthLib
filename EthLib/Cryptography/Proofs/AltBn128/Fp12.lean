@@ -286,7 +286,7 @@ theorem toQuot_wPow (k : Fin 12) : toQuot (wPow k) = r ^ (k : ℕ) := by
     by_cases h : i = k <;> simp [wPow, h, Fin.ext_iff]
 
 /-- `w^6 = 9 + i`. -/
-theorem w_pow_six : wPow 1 ^ 6 = ofFp2Hom ⟨9, 1⟩ := by
+theorem w_pow_six : wPow 1 ^ 6 = ofFp2Hom { c0 := 9, c1 := 1 } := by
   apply toQuot_injective
   rw [toQuot_pow, toQuot_wPow, ofFp2Hom, RingHom.coe_mk, MonoidHom.coe_mk, OneHom.coe_mk,
     toQuot_ofFp2, show (9 : Fp) - 9 * 1 = 0 by decide, map_zero, map_one]
@@ -298,17 +298,17 @@ instance : Nontrivial Fp12 :=
   ⟨⟨ofFpHom 0, ofFpHom 1, fun h => absurd (congrArg (fun v : Fp12 => v[0]) h) (by decide)⟩⟩
 
 /-- `(9 + i)^((p^4 - 1) / 6)` is not 1, which the kernel computes. -/
-theorem xi_pow_four_ne_one : (⟨9, 1⟩ : Fp2) ^ ((Fp.modulus ^ 4 - 1) / 6) ≠ 1 := by
+theorem xi_pow_four_ne_one : ({ c0 := 9, c1 := 1 } : Fp2) ^ ((Fp.modulus ^ 4 - 1) / 6) ≠ 1 := by
   rw [← Fp2.powNat_eq_pow]
   decide +kernel
 
 /-- `(9 + i)^((p^6 - 1) / 6)` is not 1, which the kernel computes. -/
-theorem xi_pow_six_ne_one : (⟨9, 1⟩ : Fp2) ^ ((Fp.modulus ^ 6 - 1) / 6) ≠ 1 := by
+theorem xi_pow_six_ne_one : ({ c0 := 9, c1 := 1 } : Fp2) ^ ((Fp.modulus ^ 6 - 1) / 6) ≠ 1 := by
   rw [← Fp2.powNat_eq_pow]
   decide +kernel
 
 /-- `(9 + i)^((p^12 - 1) / 6)` is 1, which the kernel computes. -/
-theorem xi_pow_twelve_eq_one : (⟨9, 1⟩ : Fp2) ^ ((Fp.modulus ^ 12 - 1) / 6) = 1 := by
+theorem xi_pow_twelve_eq_one : ({ c0 := 9, c1 := 1 } : Fp2) ^ ((Fp.modulus ^ 12 - 1) / 6) = 1 := by
   rw [← Fp2.powNat_eq_pow]
   decide +kernel
 

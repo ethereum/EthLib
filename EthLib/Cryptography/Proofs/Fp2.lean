@@ -261,9 +261,9 @@ theorem sqrt_eq_some_cases
       -- Then `r` is the real part `a0` times the candidate inverse root of `a0`.
       let r := a.c0 * BaseField.invSqrtCandidate a.c0
       -- If `r * r` equals `a0`, the output is `r`, with a zero imaginary part.
-      (BaseField.beq (r * r) a.c0 = true ∧ c = ⟨r, BaseField.zero⟩) ∨
+      (BaseField.beq (r * r) a.c0 = true ∧ c = { c0 := r, c1 := BaseField.zero }) ∨
         -- Otherwise the output is `r i`, with a zero real part.
-        (BaseField.beq (r * r) a.c0 = false ∧ c = ⟨BaseField.zero, r⟩)) ∨
+        (BaseField.beq (r * r) a.c0 = false ∧ c = { c0 := BaseField.zero, c1 := r })) ∨
     -- Or the imaginary part `a1` is not zero.
     (BaseField.isZero a.c1 = false ∧ ∃ s,
       -- Then the base-field square root of the norm `a0^2 + a1^2` returns `s`.
@@ -277,9 +277,9 @@ theorem sqrt_eq_some_cases
       -- The value `d` is `a1 r t^2 / 2`.
       let d := a.c1 * (r * (t * t) * BaseField.inverse (BaseField.ofNat 2 : F))
       -- If `r * r` equals `u`, the output is `r + d i`.
-      (BaseField.beq (r * r) u = true ∧ c = ⟨r, d⟩) ∨
+      (BaseField.beq (r * r) u = true ∧ c = { c0 := r, c1 := d }) ∨
         -- Otherwise the output is `d + r i`.
-        (BaseField.beq (r * r) u = false ∧ c = ⟨d, r⟩)) := by
+        (BaseField.beq (r * r) u = false ∧ c = { c0 := d, c1 := r })) := by
   -- The statement is generic, so the kernel checks the case analysis on variables only.
   by_cases hz : BaseField.isZero a.c1 = true
   · refine Or.inl ⟨hz, ?_⟩

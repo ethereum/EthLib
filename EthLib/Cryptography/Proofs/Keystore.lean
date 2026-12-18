@@ -475,7 +475,7 @@ theorem readStore_mkObj
       ("cipher", moduleJson "aes-128-ctr" [("iv", .str (hexText iv.toList))]
         (hexText message.toList))])] ++ metadata.fields)) =
       -- It reads back as the store of these values.
-      .ok ⟨kdf, checksum, iv, message, metadata⟩ := by
+      .ok { kdf, checksum, iv, message, metadata } := by
   have read := readMetadata_mkObj (Lean.Json.mkObj [
     ("kdf", kdf.toJson),
     ("checksum", moduleJson "sha256" [] (hexText checksum.toList)),
@@ -492,11 +492,21 @@ theorem readStore_mkObj
 /-- What encryption writes, read back: the derived key and the store with its ciphertext. -/
 theorem readStore_of_encrypt {kdf : Kdf} {iv : Aes.Block} {metadata : Metadata}
     {password : String} {secret : ByteArray} {json : Lean.Json}
+    -- Encryption writes the document `json`.
     (written : encrypt kdf iv metadata password secret = .ok json) :
-    ∃ key, deriveKey (passwordBytes password) kdf = .ok key ∧ ∃ long : 32 ≤ key.size,
-      readStore json = .ok ⟨kdf,
-        passwordChecksum key (Aes.ctr (Aes.ciph .aes128 (aesKey key long)) 128 iv secret), iv,
-        Aes.ctr (Aes.ciph .aes128 (aesKey key long)) 128 iv secret, metadata⟩ := by
+    -- The password derives a key.
+    ∃ key, deriveKey (passwordBytes password) kdf = .ok key ∧
+      -- The key has at least 32 bytes.
+      ∃ long : 32 ≤ key.size,
+      -- The document reads back as a store.
+      readStore json = .ok
+        -- It keeps the key derivation, the initialization vector and the metadata.
+        { kdf, iv, metadata
+          -- Its checksum is the SHA-256 digest of key bytes 16 to 31 and the ciphertext.
+          checksum :=
+            passwordChecksum key (Aes.ctr (Aes.ciph .aes128 (aesKey key long)) 128 iv secret)
+          -- Its message is the secret under AES-128-CTR, keyed by the first 16 bytes of the key.
+          message := Aes.ctr (Aes.ciph .aes128 (aesKey key long)) 128 iv secret } := by
   unfold encrypt at written
   cases derived : deriveKey (passwordBytes password) kdf with
   | error error =>

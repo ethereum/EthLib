@@ -58,7 +58,7 @@ end Fp2
 --
 -- The twist sends `(x, y)` to `(x w^2, y w^3)` on `y^2 = x^3 + 3` over `Fp12`.
 /-- `b2 = 3 / (9 + i)`, the constant of the twist, from EIP-197. -/
-def b2 : Fp2 := Fp2.mul (Fp2.ofFp 3) (Fp2.inv ⟨9, 1⟩)
+def b2 : Fp2 := Fp2.mul (Fp2.ofFp 3) (Fp2.inv { c0 := 9, c1 := 1 })
 
 /-- The numeral `2` of `Fp2`, the element `2` of `Fp`. -/
 instance instOfNatTwo : OfNat Fp2 2 := ⟨Fp2.ofFp 2⟩
@@ -89,10 +89,10 @@ namespace Point2
 EIP-197 writes each coordinate as `c1 i + c0`. -/
 def generator : Point2 :=
   affine
-    ⟨10857046999023057135944570762232829481370756359578518086990519993285655852781,
-      11559732032986387107991004021392285783925812861821192530917403151452391805634⟩
-    ⟨8495653923123431417604973247489272438418190587263600148770280649306958101930,
-      4082367875863433681332203403145435568316851327593401208105741076214120093531⟩
+    { c0 := 10857046999023057135944570762232829481370756359578518086990519993285655852781
+      c1 := 11559732032986387107991004021392285783925812861821192530917403151452391805634 }
+    { c0 := 8495653923123431417604973247489272438418190587263600148770280649306958101930
+      c1 := 4082367875863433681332203403145435568316851327593401208105741076214120093531 }
 
 /-- `k P`, left to right on the non-adjacent form of `k`.
 
@@ -196,7 +196,7 @@ instance : One Fp12 := ⟨one⟩
 def scale (c : Fp) (a : Fp12) : Fp12 := Vector.ofFn fun k => c * a[k]
 
 /-- `w^(p - 1)` as an element of `Fp2`: `(9 + i)^((p - 1) / 6)`, since `w^6 = 9 + i`. -/
-def frobeniusGamma : Fp2 := Fp2.powNat ⟨9, 1⟩ ((Fp.modulus - 1) / 6)
+def frobeniusGamma : Fp2 := Fp2.powNat { c0 := 9, c1 := 1 } ((Fp.modulus - 1) / 6)
 
 /-- The powers `(w^p)^k` for `k < 12`, which are also `(w^k)^p`.
 
@@ -292,10 +292,10 @@ def linefunc (r q : Point2) (xt yt : Fp) : Fp12 :=
   | _, _ => Fp12.one
 
 /-- `w^(2 (p - 1))` as an element of `Fp2`: `(9 + i)^((p - 1) / 3)`, since `w^6 = 9 + i`. -/
-def frobeniusX : Fp2 := Fp2.powNat ⟨9, 1⟩ ((Fp.modulus - 1) / 3)
+def frobeniusX : Fp2 := Fp2.powNat { c0 := 9, c1 := 1 } ((Fp.modulus - 1) / 3)
 
 /-- `w^(3 (p - 1))` as an element of `Fp2`: `(9 + i)^((p - 1) / 2)`. -/
-def frobeniusY : Fp2 := Fp2.powNat ⟨9, 1⟩ ((Fp.modulus - 1) / 2)
+def frobeniusY : Fp2 := Fp2.powNat { c0 := 9, c1 := 1 } ((Fp.modulus - 1) / 2)
 
 /-- The `p`-th power of a twisted point, written back on the twist.
 

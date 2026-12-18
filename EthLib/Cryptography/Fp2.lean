@@ -29,19 +29,19 @@ namespace Fp2
 -- So proofs can run the same code on another base field with the same operations.
 variable {F : Type} [FieldOps F]
 
-@[inline] def zero : Fp2 F := ⟨FieldOps.zero, FieldOps.zero⟩
-@[inline] def one  : Fp2 F := ⟨FieldOps.one, FieldOps.zero⟩
-@[inline] def i    : Fp2 F := ⟨FieldOps.zero, FieldOps.one⟩
+@[inline] def zero : Fp2 F := { c0 := FieldOps.zero, c1 := FieldOps.zero }
+@[inline] def one  : Fp2 F := { c0 := FieldOps.one, c1 := FieldOps.zero }
+@[inline] def i    : Fp2 F := { c0 := FieldOps.zero, c1 := FieldOps.one }
 
-@[inline] def ofFp (x : F) : Fp2 F := ⟨x, FieldOps.zero⟩
+@[inline] def ofFp (x : F) : Fp2 F := { c0 := x, c1 := FieldOps.zero }
 
 -- The numerals `0` and `1` of the extension.
 instance : Zero (Fp2 F) := ⟨zero⟩
 instance : One (Fp2 F) := ⟨one⟩
 
-@[inline] def add (a b : Fp2 F) : Fp2 F := ⟨a.c0 + b.c0, a.c1 + b.c1⟩
-@[inline] def sub (a b : Fp2 F) : Fp2 F := ⟨a.c0 - b.c0, a.c1 - b.c1⟩
-@[inline] def neg (a : Fp2 F)   : Fp2 F := ⟨-a.c0, -a.c1⟩
+@[inline] def add (a b : Fp2 F) : Fp2 F := { c0 := a.c0 + b.c0, c1 := a.c1 + b.c1 }
+@[inline] def sub (a b : Fp2 F) : Fp2 F := { c0 := a.c0 - b.c0, c1 := a.c1 - b.c1 }
+@[inline] def neg (a : Fp2 F)   : Fp2 F := { c0 := -a.c0, c1 := -a.c1 }
 
 /-- The product, by the Karatsuba method of [Devegili et al.][dev], §3, with `β = -1`.
 
@@ -58,7 +58,7 @@ It takes three products of the base field instead of four.
   let v0 := a.c0 * b.c0
   let v1 := a.c1 * b.c1
   -- §3: `c0 = v0 + β v1` and `c1 = (a0 + a1)(b0 + b1) - v0 - v1`.
-  ⟨v0 - v1, (a.c0 + a.c1) * (b.c0 + b.c1) - v0 - v1⟩
+  { c0 := v0 - v1, c1 := (a.c0 + a.c1) * (b.c0 + b.c1) - v0 - v1 }
 
 /-- Squaring, by the complex method of [Devegili et al.][dev], §3, with `β = -1`.
 
@@ -72,10 +72,10 @@ It takes two products of the base field, where the product of two elements takes
   -- §3: `c0 = (a0 + a1)(a0 + β a1) - v0 - β v0`, which is `(a0 + a1)(a0 - a1)` for `β = -1`.
   --
   -- §3: `c1 = 2 v0`.
-  ⟨(a.c0 + a.c1) * (a.c0 - a.c1), t + t⟩
+  { c0 := (a.c0 + a.c1) * (a.c0 - a.c1), c1 := t + t }
 
 /-- The product by an element of the base field, with two products of the base field. -/
-@[inline] def mulFp (a : Fp2 F) (x : F) : Fp2 F := ⟨a.c0 * x, a.c1 * x⟩
+@[inline] def mulFp (a : Fp2 F) (x : F) : Fp2 F := { c0 := a.c0 * x, c1 := a.c1 * x }
 
 instance : Add (Fp2 F) := ⟨add⟩
 instance : Sub (Fp2 F) := ⟨sub⟩
@@ -86,14 +86,14 @@ instance : Neg (Fp2 F) := ⟨neg⟩
 @[inline] def isZero (a : Fp2 F) : Bool := FieldOps.isZero a.c0 && FieldOps.isZero a.c1
 
 /-- Frobenius (complex conjugation): `c0 + c1·i ↦ c0 − c1·i`. -/
-@[inline] def conjugate (a : Fp2 F) : Fp2 F := ⟨a.c0, -a.c1⟩
+@[inline] def conjugate (a : Fp2 F) : Fp2 F := { c0 := a.c0, c1 := -a.c1 }
 
 /-- Multiplicative inverse: `(c0 + c1·i)⁻¹ = (c0 − c1·i) / (c0^2 + c1^2)`, and 0 for 0. -/
 def inverse (a : Fp2 F) : Fp2 F :=
   -- The inverse uses the conjugate, divided by the norm.
   let norm := a.c0 * a.c0 + a.c1 * a.c1   -- in the base field
   let invN := FieldOps.inverse norm
-  ⟨a.c0 * invN, -(a.c1 * invN)⟩
+  { c0 := a.c0 * invN, c1 := -(a.c1 * invN) }
 
 instance : Div (Fp2 F) := ⟨fun a b => a * b.inverse⟩
 
@@ -133,7 +133,7 @@ variable {F : Type} [BaseField F]
 
 The specifications write the constants of `Fp2` this way, as pairs of integers below `p`. -/
 def ofNats (c0 c1 : Nat) : Fp2 F :=
-  ⟨BaseField.ofNat c0, BaseField.ofNat c1⟩
+  { c0 := BaseField.ofNat c0, c1 := BaseField.ofNat c1 }
 
 /-- A square root of `a`, given a square root `s` of its norm `a0^2 + a1^2`.
 
@@ -161,8 +161,8 @@ def sqrtOfNormRoot (a : Fp2 F) (s : F) : Fp2 F :=
     --
     -- Otherwise the candidate `c` squares to `-a0`, and `c i` is a root, since `i^2 = -1`.
     let c := a.c0 * BaseField.invSqrtCandidate a.c0
-    if BaseField.beq (c * c) a.c0 then ⟨c, BaseField.zero⟩
-    else ⟨BaseField.zero, c⟩
+    if BaseField.beq (c * c) a.c0 then { c0 := c, c1 := BaseField.zero }
+    else { c0 := BaseField.zero, c1 := c }
   else
     -- Step 10: `delta <- (a0 + alpha) / 2`, with `alpha = s` the root of the norm.
     let half := BaseField.inverse (BaseField.ofNat 2 : F)
@@ -181,7 +181,7 @@ def sqrtOfNormRoot (a : Fp2 F) (s : F) : Fp2 F :=
     -- When `c^2 = -delta`, `x0 = d` is the root of step 13's `(a0 - alpha) / 2`, and `x1 = c`.
     --
     -- So the root is `d + c i`, with one exponentiation instead of a test and a square root.
-    if BaseField.beq (c * c) u then ⟨c, d⟩ else ⟨d, c⟩
+    if BaseField.beq (c * c) u then { c0 := c, c1 := d } else { c0 := d, c1 := c }
 
 /-- A square root, by the [complex method][source] of Adj and Rodríguez-Henríquez, §V.A.
 

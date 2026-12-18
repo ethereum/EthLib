@@ -110,7 +110,7 @@ section Jacobian
 /-- The Jacobian form of a point: `(x, y, 1)`, or `(1, 1, 0)` at infinity. -/
 def toCoords {F : Type} [OfNat F 0] [OfNat F 1] : Point F → Jacobian.Coords F
   | infinity => .infinity
-  | affine x y => ⟨x, y, 1⟩
+  | affine x y => { x, y, z := 1 }
 
 variable {m : Nat} [NeZero m]
 

@@ -38,7 +38,8 @@ open scoped Fin.CommRing
 /-- The curve `y^2 = x^3 + 3` over `Fp12`. -/
 noncomputable abbrev ambientCurve : WeierstrassCurve.Affine Fp12 := ShortWeierstrass.curve 0 3
 
-private theorem xi_ne_zero : (⟨9, 1⟩ : Fp2) ≠ 0 := fun h => absurd (congrArg Fp2.c1 h) (by decide)
+private theorem xi_ne_zero : ({ c0 := 9, c1 := 1 } : Fp2) ≠ 0 :=
+  fun h => absurd (congrArg Fp2.c1 h) (by decide)
 
 /-- `w` is not zero, since `w^6 = 9 + i` is not. -/
 theorem w_ne_zero : wPow 1 ≠ 0 := by

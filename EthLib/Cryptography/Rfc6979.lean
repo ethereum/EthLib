@@ -55,7 +55,7 @@ def nonceSeed (q x : Nat) (hash : Vector UInt8 32) : NonceState :=
   let k := hmacSha256Bytes k (v ++ ⟨#[0x01]⟩ ++ material)
   -- Step g: `V = HMAC_K(V)`.
   let v := hmacSha256Bytes k v
-  ⟨k, v⟩
+  { key := k, value := v }
 
 /--
 Step h.2 of RFC 6979 §3.2: the next `V`, which is the candidate `T`, since `hlen = qlen`.
@@ -66,14 +66,14 @@ def nonceNext (state : NonceState) : Nat × NonceState :=
   -- Step h.2: `V = HMAC_K(V)`, and `T = V`, since one output already has `qlen` bits.
   let v := hmacSha256Bytes state.key state.value
   -- Step h.3: `k = bits2int(T)`, the big-endian integer of the 32 bytes.
-  (Base.ByteOrder.ofBE v.data.toList, ⟨state.key, v⟩)
+  (Base.ByteOrder.ofBE v.data.toList, { key := state.key, value := v })
 
 /-- Step h.3 of RFC 6979 §3.2 on a rejected candidate: `K = HMAC_K(V | 00)`, `V = HMAC_K(V)`. -/
 def nonceReject (state : NonceState) : NonceState :=
   -- `K = HMAC_K(V || 0x00)`.
   let k := hmacSha256Bytes state.key (state.value ++ ⟨#[0x00]⟩)
   -- `V = HMAC_K(V)`, with the new `K`.
-  ⟨k, hmacSha256Bytes k state.value⟩
+  { key := k, value := hmacSha256Bytes k state.value }
 
 /-- EthLib's bound on the candidates that signing tries; RFC 6979 §3.2 step h has none.
 

@@ -134,7 +134,8 @@ structure State where
   (a b c d e f g h : UInt32)
 
 /-- The initial hash value as a state. -/
-def initial : State := ⟨IV[0], IV[1], IV[2], IV[3], IV[4], IV[5], IV[6], IV[7]⟩
+def initial : State :=
+  { a := IV[0], b := IV[1], c := IV[2], d := IV[3], e := IV[4], f := IV[5], g := IV[6], h := IV[7] }
 
 /-- Sixteen consecutive words `W_t` to `W_(t+15)` of the message schedule. -/
 structure Window where

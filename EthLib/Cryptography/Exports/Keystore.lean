@@ -130,7 +130,7 @@ The arguments are the text, the password, and the memory and work limits of key 
 def decryptOf (args : String × String × Nat × Nat) : Result ByteArray := do
   let (text, password, memory, work) := args
   let value ← jsonOf text
-  toResult none (Keystore.decrypt ⟨memory, work⟩ value password)
+  toResult none (Keystore.decrypt { memory, work } value password)
 
 /-- Decrypt an ERC-2335 JSON keystore and return its secret octets. -/
 @[export eth_keystore_decrypt]

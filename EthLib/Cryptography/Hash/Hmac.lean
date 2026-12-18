@@ -36,11 +36,21 @@ structure HashFunction where
 
 /-- SHA-256, FIPS 180-4 §1: blocks of 64 bytes, outputs of 32 bytes, inputs below 2^61 bytes. -/
 def SHA256 : HashFunction :=
-  ⟨Sha256.BLOCK_SIZE_BYTES, Sha256.DIGEST_SIZE_BYTES, 2 ^ 61, Sha256.hash32, by decide, by decide⟩
+  { blockSize := Sha256.BLOCK_SIZE_BYTES
+    digestSize := Sha256.DIGEST_SIZE_BYTES
+    inputBound := 2 ^ 61
+    hash := Sha256.hash32
+    fits := by decide
+    admitsPads := by decide }
 
 /-- SHA-512, FIPS 180-4 §1: blocks of 128 bytes, outputs of 64 bytes, inputs below 2^125 bytes. -/
 def SHA512 : HashFunction :=
-  ⟨Sha512.BLOCK_SIZE_BYTES, Sha512.DIGEST_SIZE_BYTES, 2 ^ 125, Sha512.hash64, by decide, by decide⟩
+  { blockSize := Sha512.BLOCK_SIZE_BYTES
+    digestSize := Sha512.DIGEST_SIZE_BYTES
+    inputBound := 2 ^ 125
+    hash := Sha512.hash64
+    fits := by decide
+    admitsPads := by decide }
 
 /-- The inner pad byte `ipad`. -/
 def IPAD : UInt8 := 0x36

@@ -54,7 +54,7 @@ deriving DecidableEq
 
 /-- Forget the algebraic representation of an opening. -/
 def Opening.data (o : Opening) : OpeningData :=
-  ⟨o.commitment.bytes, o.z, o.y, o.proof.bytes⟩
+  { commitment := o.commitment.bytes, z := o.z, y := o.y, proof := o.proof.bytes }
 
 /-- The core opening-batch input, with all arrays built from one list. -/
 def OpeningData.toBatch (openings : List OpeningData) : OpeningBatch where
@@ -209,11 +209,11 @@ structure State where
   history : List Reply
 
 /-- The empty random oracle and empty public transcript. -/
-def State.empty : State := ⟨∅, []⟩
+def State.empty : State := { cache := ∅, history := [] }
 
 /-- Add one public query to the transcript. -/
 def State.record (s : State) (request : Request) (answer : Fr) (fresh : Bool) : State :=
-  ⟨s.cache, s.history ++ [⟨request, answer, fresh⟩]⟩
+  { cache := s.cache, history := s.history ++ [{ request, answer, fresh }] }
 
 /-- Answer a request from the actual-input cache, sampling only on a miss. -/
 noncomputable def step (request : Request) : StateT State ProbComp Fr :=
@@ -293,7 +293,7 @@ private theorem State.coherent_miss {s : State} (hs : s.Coherent)
 /-- Every public response is recorded, and prior log entries persist. -/
 theorem step_recorded {request : Request} {s : State} {result : Fr × State}
     (h : result ∈ support ((step request).run s)) :
-    (∃ fresh, ⟨request, result.1, fresh⟩ ∈ result.2.history) ∧
+    (∃ fresh, { request, answer := result.1, fresh } ∈ result.2.history) ∧
       ∀ reply ∈ s.history, reply ∈ result.2.history := by
   cases hc : s.cache request.key with
   | none =>
@@ -387,7 +387,7 @@ def BlobOpening.points (out : List BlobOpening) : List AlgebraicPoint :=
 /-- The opening formed from a blob's decoded values and its oracle challenge. -/
 noncomputable def BlobOpening.toOpening (o : BlobOpening)
     (values : Polynomial) (z : Fr) : Opening :=
-  ⟨o.commitment, z, (interpolant values).eval z, o.proof⟩
+  { commitment := o.commitment, z, y := (interpolant values).eval z, proof := o.proof }
 
 /-- Process one decoded blob before continuing with the remaining inputs. -/
 noncomputable def challengeDecoded (o : BlobOpening)
@@ -438,7 +438,7 @@ noncomputable def verifierQueries (out : List BlobOpening) :
 def QueriedBlobs (s : State) : List BlobOpening → List Opening → Prop
   | [], [] => True
   | out :: outputs, o :: openings =>
-    (∃ fresh, ⟨.blob out.blob out.commitment, o.z, fresh⟩ ∈ s.history) ∧
+    (∃ fresh, { request := .blob out.blob out.commitment, answer := o.z, fresh } ∈ s.history) ∧
       QueriedBlobs s outputs openings
   | _, _ => False
 
@@ -497,7 +497,7 @@ theorem queried_of_mem_support_verifierQueries (out : List BlobOpening)
     (h : (some (openings, r), final) ∈
       support ((simulateQ impl (verifierQueries out)).run s)) :
     QueriedBlobs final out openings ∧
-      ∃ fresh, ⟨.batch openings, r, fresh⟩ ∈ final.history := by
+      ∃ fresh, { request := .batch openings, answer := r, fresh } ∈ final.history := by
   simp only [verifierQueries, simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at h
   obtain ⟨⟨checked, after⟩, hc, h⟩ := h
   cases checked with
