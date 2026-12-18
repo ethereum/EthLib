@@ -292,11 +292,8 @@ theorem supply_le_of_action {config : Config} {checks : SignatureChecks}
     (processRegistryUpdates_balances edge))
   case slashings => exact balanceSum_processSlashings_le edge
   case eth1Reset =>
-    split at edge
-    · rw [processEth1DataReset_frame edge]
-      exact Nat.le_refl _
-    · subst edge
-      exact Nat.le_refl _
+    rw [processEth1DataReset_frame edge]
+    exact Nat.le_refl _
   case pendingConsolidations =>
     split at edge
     · exact Nat.le_of_eq (processPendingConsolidations_kept edge).2

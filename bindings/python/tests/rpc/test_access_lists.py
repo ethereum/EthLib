@@ -224,28 +224,11 @@ def test_forged_access_list_commitment() -> None:
     assert error.value.code == 256
 
 
-def test_future_fork_keeps_past_answers(answers: dict[str, dict[str, Any]]) -> None:
-    """A fork after the head cannot change the access list of a block already executed."""
+def test_unknown_block_fork_is_rejected() -> None:
+    """A block at a fork of no known name cannot be read under the rules of another fork."""
     chain = replay_chain()
-    chain = replace(
-        chain,
-        config={
-            **chain.config,
-            "activations": [*chain.config["activations"], ["hegota", "time", 700]],
-        },
-    )
-    requests = [_request(method, ["0x3c"]) for method in METHODS]
-    responses = chain.serve(requests)
-    for request, text in zip(requests, responses, strict=True):
-        assert text is not None
-        assert json.loads(text) == answers[request]
-
-
-def test_unsupported_block_fork_is_rejected() -> None:
-    """A block at an unspecified fork cannot be read under the last supported fork's rules."""
-    chain = replay_chain()
-    chain = replace(chain, blocks=(("hegota", chain.blocks[0][1]), *chain.blocks[1:]))
-    with raises(rpc.RpcError, "fork hegota not yet specified") as error:
+    chain = replace(chain, blocks=(("osaka2", chain.blocks[0][1]), *chain.blocks[1:]))
+    with raises(rpc.RpcError, "no fork named osaka2") as error:
         chain.serve([_request(METHODS[0], ["latest"])])
     assert error.value.code == 0
 

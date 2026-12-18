@@ -41,8 +41,8 @@ private theorem terminal_of_chainAt {parent : Hash32} {post : Execution.State.St
 /-- From Bellatrix to Gloas, a request that the model accepts on the chain of the head is valid. -/
 theorem newPayloadStep_valid_of_accepts {r : Consensus.NewPayloadRequest preset fork}
     {post : Execution.State.State}
-    -- The fork is Bellatrix or later, and before Hegotá.
-    (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The fork is Bellatrix or later.
+    (hFork : .bellatrix ≤ fork)
     -- The node knows the parent of the payload as valid, with the post-state `post`.
     (hParent : node.validPostState r.executionPayload.parentHash = some post)
     -- The parent of the payload is the head of the fork choice of the node.
@@ -89,8 +89,8 @@ theorem newPayloadStep_valid_of_accepts {r : Consensus.NewPayloadRequest preset 
 /-- From Bellatrix to Gloas, a payload new to a node is valid exactly when the model accepts it. -/
 theorem newPayloadStep_valid_iff_accepts {r : Consensus.NewPayloadRequest preset fork}
     {post : Execution.State.State}
-    -- The fork is Bellatrix or later, and before Hegotá.
-    (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The fork is Bellatrix or later.
+    (hFork : .bellatrix ≤ fork)
     -- The node knows the parent of the payload as valid, with the post-state `post`.
     (hParent : node.validPostState r.executionPayload.parentHash = some post)
     -- The parent of the payload is the head of the fork choice of the node.
@@ -185,7 +185,7 @@ theorem newPayloadStep_valid_of_processExecutionPayload {config : Consensus.Conf
                 latestValidHash := some (body.executionPayload bellatrix).blockHash }
             reason := none } :=
   -- A passing step means that the model on the chain of the head accepts the payload request.
-  newPayloadStep_valid_of_accepts ⟨bellatrix.1, Nat.lt_trans bellatrix.2 (by decide)⟩ hParent
+  newPayloadStep_valid_of_accepts bellatrix.1 hParent
     hHead hTerminal hKnown (Consensus.processExecutionPayload_ok computed).1
 
 end Node

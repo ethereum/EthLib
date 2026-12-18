@@ -1705,10 +1705,8 @@ theorem applyDeposit_new_valid {pubkey : BLSPubkey} {withdrawalCredentials : Byt
       after.balances.data = state.balances.data.push amount := by
   have notElectra : ¬Fork.pectra ≤ fork := fun le =>
     Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (Nat.lt_trans before (by decide)) le)
-  have notHeze : ¬Fork.hegota ≤ fork := fun le =>
-    Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (Nat.lt_trans before (by decide)) le)
   simp only [applyDeposit, notElectra, ↓reduceDIte, applyPendingDeposit, new, valid, bind,
-    Except.bind, ↓reduceIte, notHeze, false_and] at computed
+    Except.bind, ↓reduceIte] at computed
   obtain ⟨run, rfl⟩ := addValidatorToRegistry_ok computed
   -- Before Altair the new balance goes at the size of the balances.
   exact ⟨run.validatorsOk, run.balances_eq_push (run.positionBefore before)⟩
@@ -1731,10 +1729,7 @@ theorem applyPendingDeposit_kept {deposit : PendingDeposit}
       after.eth1DepositIndex = state.eth1DepositIndex ∧ after.eth1Data = state.eth1Data := by
   unfold applyPendingDeposit at computed
   split at computed
-  · split at computed
-    · cases computed
-      exact ⟨id, rfl, rfl⟩
-    simp only [bind, Except.bind] at computed
+  · simp only [bind, Except.bind] at computed
     split at computed
     · cases computed
     split at computed
@@ -1764,53 +1759,12 @@ theorem addValidatorToRegistry_validator {pubkey : BLSPubkey} {withdrawalCredent
   · exact .inr (Option.some.inj found).symm
   · exact .inl found
 
-/-- From Heze, a deposit to a new key with BLS withdrawal credentials changes nothing. -/
-theorem applyPendingDeposit_of_blsCredentials {deposit : PendingDeposit} (heze : .hegota ≤ fork)
-    (new : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) = none)
-    (bls : deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]) :
-    applyPendingDeposit config checks state deposit = .ok state := by
-  simp only [applyPendingDeposit, new, heze, bls, and_self, ↓reduceIte, pure, Except.pure]
-
-/-- From Heze, a credited deposit creates no validator with BLS withdrawal credentials.
-
-Each validator after with BLS credentials is the validator at the same index before. -/
-theorem applyPendingDeposit_blsValidator {deposit : PendingDeposit} (heze : .hegota ≤ fork)
-    (computed : applyPendingDeposit config checks state deposit = .ok after) {i : Nat}
-    {validator : Validator} (found : after.validators.data[i]? = some validator)
-    (bls : validator.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]) :
-    state.validators.data[i]? = some validator := by
-  unfold applyPendingDeposit at computed
-  split at computed
-  · split at computed
-    · cases computed
-      exact found
-    rename_i notBls
-    simp only [bind, Except.bind] at computed
-    split at computed
-    · cases computed
-    split at computed
-    · refine (addValidatorToRegistry_validator computed found).resolve_right fun added => ?_
-      subst added
-      exact notBls ⟨heze, bls⟩
-    · cases computed
-      exact found
-  · simp only [liftAccessor_ok, bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
-    obtain ⟨_, set⟩ := increaseBalance_ok computed
-    obtain ⟨_, rfl⟩ := setBalance_ok set
-    exact found
-
-/-- A pending deposit is droppable at a state under two conditions.
-
-No validator has its key.
-
-Its signature is invalid or, from Heze, it has BLS withdrawal credentials. -/
+/-- A pending deposit is droppable: no validator has its key, and its signature is invalid. -/
 def DepositDroppable (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
     (deposit : PendingDeposit) : Prop :=
   state.validators.data.findIdx? (·.pubkey == deposit.pubkey) = none ∧
-    (isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
-        deposit.amount deposit.signature = .ok false ∨
-      .hegota ≤ fork ∧ deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0])
+    isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
+      deposit.amount deposit.signature = .ok false
 
 /-- A deposit droppable at a state is droppable at an earlier one whose validators all stay. -/
 private theorem DepositDroppable.of_kept {earlier : BeaconState preset fork}
@@ -1826,9 +1780,8 @@ private theorem DepositDroppable.of_kept {earlier : BeaconState preset fork}
 theorem applyPendingDeposit_of_droppable {deposit : PendingDeposit}
     (droppable : DepositDroppable config checks state deposit) :
     applyPendingDeposit config checks state deposit = .ok state := by
-  obtain ⟨new, invalid | ⟨heze, bls⟩⟩ := droppable
-  · simp [applyPendingDeposit, new, invalid, bind, Except.bind, pure, Except.pure]
-  · exact applyPendingDeposit_of_blsCredentials heze new bls
+  obtain ⟨new, invalid⟩ := droppable
+  simp [applyPendingDeposit, new, invalid, bind, Except.bind, pure, Except.pure]
 
 /-- A deposit adds its amount to the sum of the balances, or it is droppable and changes nothing.
 
@@ -1841,10 +1794,6 @@ theorem balanceSum_applyPendingDeposit {deposit : PendingDeposit}
   unfold applyPendingDeposit at computed
   split at computed
   · rename_i unknown
-    split at computed
-    · rename_i bls
-      cases computed
-      exact .inr ⟨rfl, unknown, .inr bls⟩
     simp only [bind_ok_iff] at computed
     obtain ⟨valid, checked, computed⟩ := computed
     split at computed
@@ -1854,7 +1803,7 @@ theorem balanceSum_applyPendingDeposit {deposit : PendingDeposit}
       simp only [pure, Except.pure, Except.ok.injEq] at computed
       simp only [Bool.not_eq_true] at invalid
       subst invalid
-      exact .inr ⟨computed.symm, unknown, .inl checked⟩
+      exact .inr ⟨computed.symm, unknown, checked⟩
   · simp only [liftAccessor_ok, bind_ok_iff] at computed
     obtain ⟨_, _, computed⟩ := computed
     exact .inl (balanceSum_increaseBalance computed)
@@ -1865,10 +1814,7 @@ theorem balanceSum_applyPendingDeposit_le {deposit : PendingDeposit}
     balanceSum after ≤ balanceSum state + deposit.amount.toNat := by
   unfold applyPendingDeposit at computed
   split at computed
-  · split at computed
-    · cases computed
-      exact Nat.le_add_right _ _
-    simp only [bind_ok_iff] at computed
+  · simp only [bind_ok_iff] at computed
     obtain ⟨_, _, computed⟩ := computed
     split at computed
     · exact balanceSum_addValidatorToRegistry_le computed
@@ -1883,8 +1829,6 @@ theorem balanceSum_applyPendingDeposit_le {deposit : PendingDeposit}
 theorem applyPendingDeposit_new_valid {deposit : PendingDeposit}
     -- No validator has the public key of the deposit.
     (new : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) = none)
-    -- From Heze, the withdrawal credentials are not BLS credentials.
-    (notBls : ¬(.hegota ≤ fork ∧ deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]))
     -- The signature of the deposit is valid.
     (valid : isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
       deposit.amount deposit.signature = .ok true)
@@ -1897,7 +1841,7 @@ theorem applyPendingDeposit_new_valid {deposit : PendingDeposit}
         deposit.pubkey deposit.withdrawalCredentials deposit.amount) ∧
       -- The balances get the amount at their end.
       after.balances.data = state.balances.data.push deposit.amount := by
-  simp only [applyPendingDeposit, new, notBls, ↓reduceIte, bind, Except.bind, valid] at computed
+  simp only [applyPendingDeposit, new, ↓reduceIte, bind, Except.bind, valid] at computed
   exact addValidatorToRegistry_push computed holds
 
 /-- A successful deposit to a key that no validator has changes nothing, or adds a validator. -/
@@ -1915,9 +1859,6 @@ theorem applyPendingDeposit_new_cases {deposit : PendingDeposit}
         addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials
           deposit.amount = .ok after := by
   simp only [applyPendingDeposit, new] at computed
-  split at computed
-  · cases computed
-    exact .inl rfl
   simp only [bind_ok_iff] at computed
   obtain ⟨verdict, accepted, computed⟩ := computed
   split at computed
@@ -1930,7 +1871,7 @@ theorem applyPendingDeposit_new_cases {deposit : PendingDeposit}
 theorem applyPendingDeposit_cases {deposit : PendingDeposit}
     -- The pending deposit takes `state` to `after`.
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
-    -- The first case covers a new key with an invalid signature or, from Heze, BLS credentials.
+    -- The first case covers a new key with an invalid signature.
     after = state ∨
     -- The second case is a deposit to a known key.
     (∃ index : ValidatorIndex, increaseBalance state index deposit.amount = .ok after) ∨
@@ -2173,7 +2114,7 @@ Before Fulu the request may record the start index, then its deposit joins the p
 structure DepositRequestRun (state : BeaconState preset fork) (electra : .pectra ≤ fork)
     (request : DepositRequest) where
   /-- The start index of the deposit requests after the request, from Electra to Gloas. -/
-  depositRequestsStartIndex : During .pectra .hegota fork UInt64
+  depositRequestsStartIndex : Since .pectra fork UInt64
   /-- Before Fulu, an unset start index becomes the index of the request, and a set one stays. -/
   depositRequestsStartIndexBefore : fork < .fusaka → ∀ during,
     depositRequestsStartIndex during =
@@ -2271,9 +2212,7 @@ theorem balances_processDepositRequest {electra : .pectra ≤ fork} {request : D
   obtain ⟨_, rfl⟩ := processDepositRequest_ok computed
   rfl
 
-/-- From Fulu, a deposit request keeps the start index of the deposit requests.
-
-From Heze the state holds no start index, so both sides hold nothing. -/
+/-- From Fulu, a deposit request keeps the start index of the deposit requests. -/
 theorem depositRequestsStartIndex_processDepositRequest_of_fusaka {electra : .pectra ≤ fork}
     (fulu : .fusaka ≤ fork) {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
@@ -2283,19 +2222,18 @@ theorem depositRequestsStartIndex_processDepositRequest_of_fusaka {electra : .pe
 
 /-- A deposit succeeds exactly when its data has a root and its Merkle branch checks. -/
 theorem processDeposit_eq_ok_iff
-    -- The fork is before Heze.
-    {before : fork < .hegota} {deposit : Deposit} :
-    -- Before Heze, the deposit takes `state` to `after` exactly when the following holds.
-    processDeposit config checks before state deposit = .ok after ↔
+    {deposit : Deposit} :
+    -- The deposit takes `state` to `after` exactly when the following holds.
+    processDeposit config checks state deposit = .ok after ↔
     -- The root of the deposit data is `leaf`.
     ∃ leaf next, hashTreeRoot deposit.data = .ok leaf ∧
       -- The branch proves `leaf` at the deposit index under the deposit root of `state`.
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-        (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true ∧
+        state.eth1DepositIndex.toNat state.eth1Data.depositRoot = true ∧
       -- The deposit index grows by one, to `next`, without overflow.
-      addChecked (state.eth1DepositIndex before) 1 = .ok next ∧
+      addChecked state.eth1DepositIndex 1 = .ok next ∧
       -- The deposit applies to `state` with the index `next`, and gives `after`.
-      applyDeposit config checks { state with eth1DepositIndex := fun _ => next }
+      applyDeposit config checks { state with eth1DepositIndex := next }
         deposit.data.pubkey deposit.data.withdrawalCredentials deposit.data.amount
         deposit.data.signature = .ok after := by
   simp only [processDeposit, bind_ok_iff, ensure_ok_iff, liftSsz_ok, liftAccessor_ok, liftArith,
@@ -2303,21 +2241,20 @@ theorem processDeposit_eq_ok_iff
 
 /-- A valid deposit lies in the deposit tree, at the next deposit index. -/
 theorem processDeposit_ok
-    -- The fork is before Heze.
-    {before : fork < .hegota} {deposit : Deposit}
-    -- Before Heze, the deposit takes `state` to `after`.
-    (computed : processDeposit config checks before state deposit = .ok after) :
+    {deposit : Deposit}
+    -- The deposit takes `state` to `after`.
+    (computed : processDeposit config checks state deposit = .ok after) :
     -- The root of the deposit data is `leaf`.
     (∃ leaf, hashTreeRoot deposit.data = .ok leaf ∧
       -- The branch proves `leaf` at the deposit index under the deposit root of `state`.
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-        (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true) ∧
+        state.eth1DepositIndex.toNat state.eth1Data.depositRoot = true) ∧
       -- The deposit index grows by one.
-      (after.eth1DepositIndex before).toNat = (state.eth1DepositIndex before).toNat + 1 ∧
+      after.eth1DepositIndex.toNat = state.eth1DepositIndex.toNat + 1 ∧
       -- The index plus one is some index `next`.
-      ∃ next, (state.eth1DepositIndex before).toNat + 1 = next.toNat ∧
+      ∃ next, state.eth1DepositIndex.toNat + 1 = next.toNat ∧
         -- The deposit applies to `state` with the index `next`, and gives `after`.
-        applyDeposit config checks { state with eth1DepositIndex := fun _ => next }
+        applyDeposit config checks { state with eth1DepositIndex := next }
           deposit.data.pubkey deposit.data.withdrawalCredentials deposit.data.amount
           deposit.data.signature = .ok after := by
   obtain ⟨leaf, next, leafOk, valid, summed, applied⟩ := processDeposit_eq_ok_iff.mp computed
@@ -2327,19 +2264,18 @@ theorem processDeposit_ok
   rw [kept]
   simpa using summed
 
-theorem balancesMatch_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after)
+theorem balancesMatch_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after)
     (holds : BalancesMatch state) : BalancesMatch after := by
   obtain ⟨_, _, _, _, applied⟩ := processDeposit_ok computed
   exact balancesMatch_applyDeposit applied holds
 
 /-- A deposit fails exactly when one step fails after the earlier steps pass. -/
 theorem processDeposit_eq_error_iff
-    -- The fork is before Heze.
-    {before : fork < .hegota} {deposit : Deposit}
+    {deposit : Deposit}
     {e : TransitionError} :
-    -- Before Heze, the deposit fails with `e` exactly when one of four cases holds.
-    processDeposit config checks before state deposit = .error e ↔
+    -- The deposit fails with `e` exactly when one of four cases holds.
+    processDeposit config checks state deposit = .error e ↔
     -- The root of the deposit data fails with `se`.
     (∃ se, hashTreeRoot deposit.data = .error se ∧
       -- Then `e` is that error.
@@ -2348,28 +2284,28 @@ theorem processDeposit_eq_error_iff
     (∃ leaf, hashTreeRoot deposit.data = .ok leaf ∧
       -- The branch does not prove `leaf` at the deposit index under the deposit root.
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-        (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = false ∧
+        state.eth1DepositIndex.toNat state.eth1Data.depositRoot = false ∧
       -- Then `e` names the deposit index, `leaf` and the deposit root.
-      e = .invalidDepositProof (state.eth1DepositIndex before) leaf
-        (state.eth1Data before).depositRoot) ∨
+      e = .invalidDepositProof state.eth1DepositIndex leaf
+        state.eth1Data.depositRoot) ∨
     -- Or the root of the deposit data is `leaf`.
     (∃ leaf, hashTreeRoot deposit.data = .ok leaf ∧
       -- The branch proves `leaf` at the deposit index under the deposit root.
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-        (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true ∧
+        state.eth1DepositIndex.toNat state.eth1Data.depositRoot = true ∧
       -- The deposit index is the largest, `2^64 - 1`.
-      (state.eth1DepositIndex before).toNat = 2 ^ 64 - 1 ∧
+      state.eth1DepositIndex.toNat = 2 ^ 64 - 1 ∧
       -- Then `e` is an arithmetic overflow.
       e = .accessor (.arith .overflow)) ∨
     -- Or the root of the deposit data is `leaf`.
     (∃ leaf next, hashTreeRoot deposit.data = .ok leaf ∧
       -- The branch proves `leaf` at the deposit index under the deposit root.
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-        (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true ∧
+        state.eth1DepositIndex.toNat state.eth1Data.depositRoot = true ∧
       -- The deposit index grows by one, to `next`.
-      addChecked (state.eth1DepositIndex before) 1 = .ok next ∧
+      addChecked state.eth1DepositIndex 1 = .ok next ∧
       -- The deposit then fails to apply with the index `next`, with the error `e`.
-      applyDeposit config checks { state with eth1DepositIndex := fun _ => next }
+      applyDeposit config checks { state with eth1DepositIndex := next }
         deposit.data.pubkey deposit.data.withdrawalCredentials deposit.data.amount
         deposit.data.signature = .error e) := by
   simp only [processDeposit, bind_eq_error_iff, mapError_eq_error_iff, liftSsz, liftAccessor,
@@ -2382,10 +2318,10 @@ theorem processDeposit_eq_error_iff
       exists_eq_left', false_or]
     -- The branch check fails, or the index grows.
     cases isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-      (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot
+      state.eth1DepositIndex.toNat state.eth1Data.depositRoot
     · simp only [Bool.false_eq_true, not_false_eq_true, true_and, false_and, or_false]
     · simp only [not_true_eq_false, false_and, false_or, true_and, exists_const]
-      have := UInt64.toNat_lt (state.eth1DepositIndex before)
+      have := UInt64.toNat_lt state.eth1DepositIndex
       rw [addChecked, UInt64.toNat_one]
       split
       -- Below the largest index the increment succeeds, so only the application can fail.
@@ -2398,8 +2334,8 @@ theorem processDeposit_eq_error_iff
         exact ⟨fun overflow => ⟨by omega, overflow⟩, And.right⟩
 
 /-- A successful list of deposits keeps the eth1 data, which holds the deposit root. -/
-theorem foldlM_processDeposit_eth1Data {before : fork < .hegota} {deposits : List Deposit}
-    (computed : deposits.foldlM (processDeposit config checks before) state = .ok after) :
+theorem foldlM_processDeposit_eth1Data {deposits : List Deposit}
+    (computed : deposits.foldlM (processDeposit config checks) state = .ok after) :
     after.eth1Data = state.eth1Data :=
   foldlM_ok_invariant (fun b : BeaconState preset fork => b.eth1Data = state.eth1Data)
     (fun _ _ _ kept ok => by
@@ -2408,11 +2344,11 @@ theorem foldlM_processDeposit_eth1Data {before : fork < .hegota} {deposits : Lis
     rfl computed
 
 /-- A successful list of deposits advances the deposit index by the length of the list. -/
-theorem foldlM_processDeposit_eth1DepositIndex {before : fork < .hegota}
+theorem foldlM_processDeposit_eth1DepositIndex
     {deposits : List Deposit}
-    (computed : deposits.foldlM (processDeposit config checks before) state = .ok after) :
-    (after.eth1DepositIndex before).toNat =
-      (state.eth1DepositIndex before).toNat + deposits.length := by
+    (computed : deposits.foldlM (processDeposit config checks) state = .ok after) :
+    after.eth1DepositIndex.toNat =
+      state.eth1DepositIndex.toNat + deposits.length := by
   induction deposits generalizing state with
   | nil =>
     cases computed
@@ -2426,13 +2362,13 @@ theorem foldlM_processDeposit_eth1DepositIndex {before : fork < .hegota}
 /-- Each deposit of a successful list has a Merkle branch to the initial deposit root.
 
 The branch checks at the initial deposit index plus the position of the deposit in the list. -/
-theorem foldlM_processDeposit_branches {before : fork < .hegota} {deposits : List Deposit}
-    (computed : deposits.foldlM (processDeposit config checks before) state = .ok after) :
+theorem foldlM_processDeposit_branches {deposits : List Deposit}
+    (computed : deposits.foldlM (processDeposit config checks) state = .ok after) :
     ∀ k, ∀ inside : k < deposits.length, ∃ leaf,
       hashTreeRoot deposits[k].data = .ok leaf ∧
       isValidMerkleBranch leaf deposits[k].proof.toList
-        (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) ((state.eth1DepositIndex before).toNat + k)
-        (state.eth1Data before).depositRoot = true := by
+        (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) (state.eth1DepositIndex.toNat + k)
+        state.eth1Data.depositRoot = true := by
   induction deposits generalizing state with
   | nil => exact fun _ inside => absurd inside (Nat.not_lt_zero _)
   | cons deposit rest ih =>
@@ -2547,15 +2483,12 @@ theorem processOperations_deposits
     {body : BeaconBlockBody preset fork}
     -- The operations of the body take `state` to `after`.
     (computed : processOperations config checks state body parentSlot = .ok after) :
-    -- The fork is then before Heze.
-    ∀ before : fork < .hegota,
-      -- The deposit index is at most the deposit count of the eth1 data.
-      (state.eth1DepositIndex before).toNat ≤ (state.eth1Data before).depositCount.toNat ∧
+    -- The deposit index is at most the deposit count of the eth1 data.
+    state.eth1DepositIndex.toNat ≤ state.eth1Data.depositCount.toNat ∧
       -- The body holds `min(MAX_DEPOSITS, count - index)` deposits.
-      (body.deposits before).data.size =
+      body.deposits.data.size =
         min preset.MAX_DEPOSITS.toNat
-          ((state.eth1Data before).depositCount.toNat - (state.eth1DepositIndex before).toNat) := by
-  intro _
+          (state.eth1Data.depositCount.toNat - state.eth1DepositIndex.toNat) := by
   have notElectra : ¬Fork.pectra ≤ fork := Nat.not_le.mpr beforeElectra
   have notFulu : ¬Fork.fusaka ≤ fork := fun le => notElectra (Nat.le_trans (by decide) le)
   unfold processOperations at computed
@@ -2578,8 +2511,8 @@ theorem processOperations_deposits
     omega
 
 /-- From Fulu, the expected number of deposits is zero. -/
-theorem expectedDepositCount_of_fusaka (fulu : .fusaka ≤ fork) {before : fork < .hegota} :
-    expectedDepositCount state before = .ok 0 := by
+theorem expectedDepositCount_of_fusaka (fulu : .fusaka ≤ fork) :
+    expectedDepositCount state = .ok 0 := by
   simp only [expectedDepositCount, fulu, ↓reduceIte]
   rfl
 
@@ -2678,10 +2611,9 @@ theorem processOperations_steps_of_gloas (gloas : .glamsterdam ≤ fork)
 /-- From Fulu, a valid block holds no deposit. -/
 theorem processOperations_no_deposit (fulu : .fusaka ≤ fork) {body : BeaconBlockBody preset fork}
     (computed : processOperations config checks state body parentSlot = .ok after) :
-    ∀ before : fork < .hegota, (body.deposits before).data.size = 0 := by
-  intro before
+    body.deposits.data.size = 0 := by
   by_cases gloas : .glamsterdam ≤ fork
-  · exact Deposits.size_of_gloas gloas (body.deposits before)
+  · exact Deposits.size_of_gloas gloas body.deposits
   unfold processOperations at computed
   simp only [gloas, ↓reduceDIte, bind_ok_iff, ensure_ok_iff] at computed
   rw [expectedDepositCount_of_fusaka fulu] at computed

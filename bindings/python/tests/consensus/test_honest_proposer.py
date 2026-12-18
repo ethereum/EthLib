@@ -234,11 +234,6 @@ def test_verify_must_be_a_bool(verify):
     assert info.value.code == 0
 
 
-def test_no_eth1_vote_at_heze():
-    with raises(ProposerError, "no Eth1 vote at hegota"):
-        consensus.get_eth1_vote("mainnet", "hegota", b"", [])
-
-
 # ---- Pending deposits ------------------------------------------------------------------------
 
 

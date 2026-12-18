@@ -23,7 +23,7 @@ namespace EthLib.Consensus
 
 open Base
 
-/-- The values of a preset, from Phase 0 to Heze. -/
+/-- The values of a preset, from Phase 0 to Gloas. -/
 structure Preset where
   /-- The most committees in one slot. -/
   MAX_COMMITTEES_PER_SLOT : UInt64

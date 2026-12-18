@@ -394,8 +394,8 @@ private theorem kept_processAttestation {attestation : Attestation preset fork} 
     registryLifecycle_processAttestation computed,
     Lives.of_data (by rw [(processAttestation_registry computed).1])⟩
 
-private theorem kept_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before s deposit = .ok t) : Kept s t :=
+private theorem kept_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks s deposit = .ok t) : Kept s t :=
   ⟨(frame_processDeposit computed).toFrame, payloadInputs_processDeposit computed,
     stepKeeps_processDeposit computed, effectiveKept_processDeposit computed,
     registryLifecycle_processDeposit computed, lives_processDeposit computed⟩
@@ -767,9 +767,9 @@ private theorem credited_processAttestation {attestation : Attestation preset fo
 /-- A deposit credits at most one recipient, and takes one index of the deposit contract.
 
 From Electra it credits no balance. -/
-private theorem credited_processDeposit {before : fork < .hegota} {deposit : Deposit}
+private theorem credited_processDeposit {deposit : Deposit}
     (matched : BalancesMatch s)
-    (computed : processDeposit config checks before s deposit = .ok t) :
+    (computed : processDeposit config checks s deposit = .ok t) :
     ∃ keys dep, Credited s t 0 0 ∅ ∅ 0 0 keys dep ∧ keys.card ≤ 1 := by
   obtain ⟨key, amount, ledger, -, queued⟩ := ledger_processDeposit matched computed
   have grow := FlagKeeps.of_below (frame_processDeposit computed).registryGrows
@@ -787,8 +787,7 @@ private theorem credited_processDeposit {before : fork < .hegota} {deposit : Dep
     · simp only [electra, ↓reduceIte, Finset.mem_singleton] at notIn
       simp [notIn]
   · have notElectra : ¬.pectra ≤ fork := Nat.not_le_of_lt early
-    simp only [notElectra, ↓reduceIte, Finset.card_singleton, depositIndexAt, before,
-      ↓reduceDIte, raised]
+    simp only [notElectra, ↓reduceIte, Finset.card_singleton, depositIndexAt, raised]
     omega
   · split <;> simp
 
@@ -840,9 +839,9 @@ private theorem credited_join {x y : BeaconState preset fork}
   exact ⟨_, _, _, _, _, _, _, joined, Finset.card_union_le _ _⟩
 
 /-- The deposits of a block credit at most one recipient each. -/
-private theorem credited_foldlM_deposits {before : fork < .hegota} :
+private theorem credited_foldlM_deposits :
     ∀ {deposits : List Deposit} {a b : BeaconState preset fork}, BalancesMatch a →
-      deposits.foldlM (processDeposit config checks before) a = .ok b →
+      deposits.foldlM (processDeposit config checks) a = .ok b →
       ∃ p c sl o sh keys deposit, Credited a b p c sl ∅ o sh keys deposit ∧
         keys.card ≤ deposits.length
   | [], a, b, _, computed => by
@@ -859,10 +858,8 @@ private theorem credited_foldlM_deposits {before : fork < .hegota} :
     obtain ⟨_, _, _, _, _, _, _, joined, card⟩ := credited_join one two
     exact ⟨_, _, _, _, _, _, _, joined, by simp only [List.length_cons]; omega⟩
 
-/-- Before Heze, the operations before the requests credit like operations. -/
+/-- The operations before the requests credit like operations. -/
 private theorem credited_operationsPrefix {body : BeaconBlockBody preset fork} {parent : Slot}
-    -- The fork is before Heze.
-    {before : fork < .hegota}
     {proposed attested voted deposited exited changed : BeaconState preset fork}
     -- The balances of `s` match its registry.
     (matched : BalancesMatch s)
@@ -876,8 +873,8 @@ private theorem credited_operationsPrefix {body : BeaconBlockBody preset fork} {
     (attestationsOk : body.attestations.data.toList.foldlM
       (processAttestation config checks · parent ·) attested = .ok voted)
     -- The deposits take `voted` to `deposited`.
-    (depositsOk : (body.deposits before).data.toList.foldlM
-      (processDeposit config checks before) voted = .ok deposited)
+    (depositsOk : body.deposits.data.toList.foldlM
+      (processDeposit config checks) voted = .ok deposited)
     -- The voluntary exits take `deposited` to `exited`.
     (exitsOk : body.voluntaryExits.data.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
@@ -886,7 +883,7 @@ private theorem credited_operationsPrefix {body : BeaconBlockBody preset fork} {
     -- They credit like operations, and convert no validator.
     ∃ p c sl o sh keys deposit, Credited s changed p c sl ∅ o sh keys deposit ∧
       -- They credit at most one recipient for each deposit.
-      keys.card ≤ (body.deposits before).data.size := by
+      keys.card ≤ body.deposits.data.size := by
   have matchedAt {x : BeaconState preset fork} {p c sl o sh k dep}
       (held : Credited s x p c sl ∅ o sh k dep) : BalancesMatch x :=
     held.kept.frame.balancesMatch matched
@@ -961,7 +958,6 @@ private theorem credited_processOperations {body : BeaconBlockBody preset fork} 
     refine ⟨_, _, _, _, _, _, _, _, upFive, by simp [gloas], ?_⟩
     simp [electra, upFive.queued electra]
   rename_i notGloas
-  have before : fork < .hegota := Nat.lt_trans (Nat.lt_of_not_le notGloas) (by decide)
   simp only [bind_ok_iff, ensure_ok_iff, ← Array.foldlM_toList] at computed
   obtain ⟨_, _, _, _, a, proposersOk, b, attestersOk, c, attestationsOk, d, depositsOk, e,
     exitsOk, f, changesOk, requestsOk⟩ := computed
@@ -976,15 +972,13 @@ private theorem credited_processOperations {body : BeaconBlockBody preset fork} 
   · simp only [electra, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at requestsOk
     subst requestsOk
     refine ⟨_, _, _, _, _, _, _, _, upSix, by simp [notGloas, electra], ?_⟩
-    have size := (processOperations_deposits (Nat.lt_of_not_le electra) original before).2
+    have size := (processOperations_deposits (Nat.lt_of_not_le electra) original).2
     simp only [electra, ↓reduceIte]
     omega
 
 /-- From Electra and before Gloas, the operations before the consolidations keep compounding. -/
 theorem compoundingKept_beforeConsolidations {body : BeaconBlockBody preset fork}
     {parent : Slot}
-    -- The fork is before Heze.
-    {before : fork < .hegota}
     {proposed attested voted deposited exited changed requested withdrawn :
       BeaconState preset fork}
     -- The fork is before Gloas.
@@ -1003,8 +997,8 @@ theorem compoundingKept_beforeConsolidations {body : BeaconBlockBody preset fork
     (votedOk : body.attestations.data.toList.foldlM
       (processAttestation config checks · parent ·) attested = .ok voted)
     -- The deposits take `voted` to `deposited`.
-    (depositedOk : (body.deposits before).data.toList.foldlM
-      (processDeposit config checks before) voted = .ok deposited)
+    (depositedOk : body.deposits.data.toList.foldlM
+      (processDeposit config checks) voted = .ok deposited)
     -- The voluntary exits take `deposited` to `exited`.
     (exitedOk : body.voluntaryExits.data.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
@@ -1101,9 +1095,9 @@ private theorem steady_processRandao {body : BeaconBlockBody preset fork}
   obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact steady_of_validators rfl rfl
 
-private theorem steady_processEth1Data {before : fork < .hegota}
+private theorem steady_processEth1Data
     {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data before s body = .ok t) : Steady s t :=
+    (computed : processEth1Data s body = .ok t) : Steady s t :=
   ⟨stepKeeps_processEth1Data computed, effectiveKept_data (by
     obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
     rw [← rest])⟩
@@ -1236,19 +1230,16 @@ theorem block_balances {engine : ExecutionEngine preset fork}
     · rw [run.input.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact ⟨∅, Ledger.refl _, Nat.zero_le _, steady_of_validators rfl rfl, rfl,
         IndexKept.refl _⟩
-  -- Before Heze the vote on the deposit contract follows the reveal.
+  -- The vote on the deposit contract follows the reveal.
   have votedStep : Ledger run.input.revealed run.input.result ∅ ∅ 0 0 0 ∧
       Steady run.input.revealed run.input.result ∧
       run.input.result.validators.data = run.input.revealed.validators.data ∧
       IndexKept run.input.revealed run.input.result := by
-    by_cases early : fork < .hegota
-    · have votedOk := run.input.votedOk early
-      refine ⟨ledger_processEth1Data votedOk, steady_processEth1Data votedOk, ?_,
-        indexKept_processEth1Data votedOk⟩
-      obtain ⟨_, _, rest⟩ := processEth1Data_eq votedOk
-      rw [← rest]
-    · rw [StateBeforeOperationsRun.result, run.input.votedSkipped (Nat.le_of_not_lt early)]
-      exact ⟨Ledger.refl _, steady_of_validators rfl rfl, rfl, IndexKept.refl _⟩
+    have votedOk := run.input.votedOk
+    refine ⟨ledger_processEth1Data votedOk, steady_processEth1Data votedOk, ?_,
+      indexKept_processEth1Data votedOk⟩
+    obtain ⟨_, _, rest⟩ := processEth1Data_eq votedOk
+    rw [← rest]
   -- Before Electra no payload of a parent runs, so the steps before the operations keep the index.
   have indexVoted : fork < .pectra → IndexKept s run.input.result := by
     intro early

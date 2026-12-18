@@ -164,20 +164,6 @@ inductive Fork where
 
   [eip-7773]: https://eips.ethereum.org/EIPS/eip-7773 -/
   | glamsterdam
-  /-- Hegotá, Heze with Bogotá, changes both layers.
-
-  [EIP-8081][8081] lists its EIPs.
-
-  On 2026-12-11 it schedules EIP-8015, EIP-8141, EIP-8365 and EIP-8483, and declines EIP-7805.
-
-  On that date all of these EIPs are Drafts, and so is EIP-8081.
-
-  EthLib holds only some of its rules.
-
-  An export whose rules at this fork are missing rejects it as not yet specified.
-
-  [8081]: https://eips.ethereum.org/EIPS/eip-8081 -/
-  | hegota
   deriving DecidableEq, Ord, Repr
 
 namespace Fork
@@ -222,7 +208,6 @@ def name : Fork → String
   | bpo4 => "bpo4"
   | bpo5 => "bpo5"
   | glamsterdam => "glamsterdam"
-  | hegota => "hegota"
 
 /-- The last fork, in the order of the cases.
 
@@ -237,7 +222,7 @@ def last : Fork :=
   -- So do the proofs that each name reads back, and those that the fork upgrades stop.
   --
   -- Then the library does not build.
-  hegota
+  glamsterdam
 
 /-- The fork with a name, if one has it. -/
 def ofName? (s : String) : Option Fork :=

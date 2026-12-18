@@ -69,8 +69,8 @@ theorem consensusBlockValue_balance {config : Config} {checks : SignatureChecks}
     (unslashedByAttesters : ∀ slashing ∈ block.body.attesterSlashings.data,
       block.proposerIndex ∉ slashingIndices slashing)
     -- Before Electra, no deposit of the block may carry the proposer's key.
-    (undeposited : ∀ before : fork < .pectra,
-      ∀ deposit ∈ (block.body.deposits (Nat.lt_trans before (by decide))).data,
+    (undeposited : fork < .pectra →
+      ∀ deposit ∈ (block.body.deposits).data,
         deposit.data.pubkey ≠ validator.pubkey)
     -- From Electra to Fulu, no consolidation request of the block may come from the proposer's key.
     (unswitched : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,

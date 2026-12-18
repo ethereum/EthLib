@@ -142,29 +142,12 @@ theorem startAccessedStorageKeys_of_lt_berlin (h : fork < .berlin) :
   have berlin : ¬Fork.berlin ≤ fork := Nat.not_le_of_lt h
   simp only [startAccessedStorageKeys, berlin, ↓reduceIte]
 
-/-- From Hegotá, a transaction fails to run, since the rules of that fork are not here yet. -/
-theorem processTransaction_of_hegota_le {env : BlockEnvironment fork}
-    {block : State.BlockState} {included : Included} (h : .hegota ≤ fork) :
-    -- So from Hegotá, no caller gets the rules of Glamsterdam.
-    processTransaction env block included tx = .error (.forkNotYetSpecified fork) := by
-  simp only [processTransaction_unfold, h, ↓reduceIte]
-
-/-- A transaction that runs is from a fork before Hegotá. -/
-theorem processTransaction_lt_hegota {env : BlockEnvironment fork} {block : State.BlockState}
-    {included : Included} {out : TransactionOutput}
-    (h : processTransaction env block included tx = .ok out) : fork < .hegota := by
-  refine Nat.lt_of_not_le fun hle => ?_
-  rw [processTransaction_of_hegota_le hle] at h
-  cases h
-
 /-- At Glamsterdam, a transaction runs with the meter of EIP-8037. -/
 theorem processTransaction_of_glamsterdam {env : BlockEnvironment fork}
-    {block : State.BlockState} {included : Included} (h : .glamsterdam ≤ fork)
-    (hlt : fork < .hegota) :
+    {block : State.BlockState} {included : Included} (h : .glamsterdam ≤ fork) :
     processTransaction env block included tx =
       runTransaction StateGasMeter env block included tx := by
-  have hpre : ¬Fork.hegota ≤ fork := Nat.not_le_of_lt hlt
-  simp only [processTransaction_unfold, hpre, h, ↓reduceIte, GE.ge]
+  simp only [processTransaction_unfold, h, ↓reduceIte, GE.ge]
 
 /-! ## The first frame -/
 
@@ -315,8 +298,7 @@ theorem processTransaction_of_lt_glamsterdam {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} (h : fork < .glamsterdam) :
     processTransaction env block included tx = runTransaction Nat env block included tx := by
   have hpre : ¬Fork.glamsterdam ≤ fork := Nat.not_le_of_lt h
-  have hlate : ¬Fork.hegota ≤ fork := fun hh => hpre (Nat.le_trans (by decide) hh)
-  simp only [processTransaction_unfold, hlate, hpre, ↓reduceIte, GE.ge]
+  simp only [processTransaction_unfold, hpre, ↓reduceIte, GE.ge]
 
 /-! ## The meter of the first frame -/
 
@@ -761,8 +743,6 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
     -- The fork is Glamsterdam or later.
     (hGlam : .glamsterdam ≤ fork)
-    -- The fork is before Hegotá.
-    (hlt : fork < .hegota)
     -- The transaction runs to the output `out`.
     (h : processTransaction env block included tx = .ok out) :
     -- By EIP-8037 (reservoir model), gas past the intrinsic gas goes to execution and reservoir.
@@ -803,7 +783,7 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
           calculateTotalBlobGas tx⟩ := by
   obtain ⟨target, bought, message, output, _, hTarget, hBought, hMessage, hOutput, hBlock,
       hSettle, -⟩ :=
-    runTransaction_eq_ok (by rwa [processTransaction_of_glamsterdam hGlam hlt] at h)
+    runTransaction_eq_ok (by rwa [processTransaction_of_glamsterdam hGlam] at h)
   have hLondon : fork ≥ .london := Nat.le_trans (by decide) hGlam
   have hPectra : fork ≥ .pectra := Nat.le_trans (by decide) hGlam
   refine ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, ?_, ?_⟩
@@ -819,18 +799,16 @@ theorem processTransaction_blockGas_blob {env : BlockEnvironment fork}
     (h : processTransaction env block included tx = .ok out) :
     out.blockGas.blob = calculateTotalBlobGas tx := by
   rw [processTransaction_unfold] at h
+  have hBlock : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter],
+      runTransaction Meter env block included tx = .ok out →
+        out.blockGas.blob = calculateTotalBlobGas tx := by
+    intro Meter _ _ hRun
+    obtain ⟨_, _, _, _, _, -, -, -, -, hGas, -⟩ := runTransaction_eq_ok hRun
+    rw [hGas, transactionBlockGas]
+    split <;> rfl
   split at h
-  · cases h
-  · have hBlock : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter],
-        runTransaction Meter env block included tx = .ok out →
-          out.blockGas.blob = calculateTotalBlobGas tx := by
-      intro Meter _ _ hRun
-      obtain ⟨_, _, _, _, _, -, -, -, -, hGas, -⟩ := runTransaction_eq_ok hRun
-      rw [hGas, transactionBlockGas]
-      split <;> rfl
-    split at h
-    · exact hBlock h
-    · exact hBlock h
+  · exact hBlock h
+  · exact hBlock h
 
 /-- Up to BPO5, a transaction that runs adds at most its gas limit to the gas of its block.
 
@@ -870,7 +848,7 @@ theorem processTransaction_gasUsed_le_add {env : BlockEnvironment fork}
     out.gasUsed ≤ out.blockGas.execution + out.blockGas.state := by
   by_cases hGlam : .glamsterdam ≤ fork
   · obtain ⟨_, _, _, output, _, -, -, -, -, hBlock, hSettle, -⟩ := runTransaction_eq_ok
-      (by rwa [processTransaction_of_glamsterdam hGlam (processTransaction_lt_hegota h)] at h)
+      (by rwa [processTransaction_of_glamsterdam hGlam] at h)
     have hSub := gasUsed_sub_le_transactionBlockGas hGlam included.sender tx
       (output.gasLeft + output.reservoir) output.refund output.stateGasUsed
     have hState := transactionBlockGas_state hGlam included.sender tx
@@ -897,8 +875,6 @@ theorem processTransaction_gasUsed_le_gas {env : BlockEnvironment fork}
     rw [settleGas_gasUsed hSettle]
     exact gasUsed_le_gas hMin _ _
   rw [processTransaction_unfold] at h
-  split at h
-  · cases h
   split at h
   · exact hUsed h
   · exact hUsed h
@@ -1077,17 +1053,13 @@ theorem processTransactionWith_inv_of_runTransactionWith (inv : σ → Prop)
         (fun refund => modify (authorize refund)) s = .ok r → inv r.2)
     -- The state `s` satisfies the invariant.
     {s : σ} (start : inv s) {r : TransactionOutput × σ}
-    -- The observed run from `s` gives `r`, which no run does from Hegotá.
+    -- The observed run from `s` gives `r`.
     (run : processTransactionWith (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
     -- The state after the run satisfies the invariant.
     inv r.2 := by
   rw [processTransactionWith] at run
-  by_cases hegota : .hegota ≤ fork
-  · rw [ite_eq_left hegota] at run
-    cases run
-  rw [ite_eq_right hegota] at run
   -- Each fork runs the transaction with one meter.
   by_cases glamsterdam : fork ≥ .glamsterdam
   · rw [ite_eq_left glamsterdam] at run
@@ -1216,7 +1188,7 @@ theorem processTransactionWith_inv_of_firstFrameRuns (inv : σ → Prop)
       ∀ {s r}, inv s → FirstFrameRuns f first s r → inv r.2)
     -- The state `s` satisfies the invariant.
     {s : σ} (start : inv s) {r : TransactionOutput × σ}
-    -- The observed run from `s` gives `r`, which no run does from Hegotá.
+    -- The observed run from `s` gives `r`.
     (run : processTransactionWith (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :

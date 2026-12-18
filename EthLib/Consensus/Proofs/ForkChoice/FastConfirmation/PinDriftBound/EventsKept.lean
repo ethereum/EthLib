@@ -168,15 +168,9 @@ private theorem replay_stage {f : Fork} {k : EpochStage}
           rw [new]
           exact (show BalanceSource.slashings ≠ .deposits by decide)⟩
   · simp only [epochReplayAction] at ok
-    split at ok
-    · obtain ⟨action, same⟩ := PinDrift.Internal.carryBalance_cases ok
-      rename_i h
-      have edge : EpochStage.Edge config checks .eth1Reset p.1 q.1 := by
-        simp only [EpochStage.Edge, h, ↓reduceDIte]; exact action
-      exact ofEdge edge same (sizeOf edge ⟨nofun, nofun, nofun⟩)
-    · simp only [pure, Except.pure, Except.ok.injEq] at ok
-      subst ok
-      exact Grew.refl _
+    obtain ⟨action, same⟩ := PinDrift.Internal.carryBalance_cases ok
+    have edge : EpochStage.Edge config checks .eth1Reset p.1 q.1 := action
+    exact ofEdge edge same (sizeOf edge ⟨nofun, nofun, nofun⟩)
 
 /-- A later state has the exit and withdrawable epochs of an earlier one at its indices. -/
 def ExitsStay {f g : Fork} (s : BeaconState preset f) (t : BeaconState preset g) : Prop :=

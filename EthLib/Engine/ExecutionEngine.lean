@@ -44,18 +44,10 @@ def newPayloadVersion (fork : Fork) : Nat :=
   --
   -- EthLib picks the version from them.
   --
-  -- The Engine API calls the execution side of Hegotá by the name Bogotá.
-  --
-  -- Its only version for Bogotá, in `bogota.md`, takes an inclusion list of EIP-7805.
-  --
-  -- Heze does not hold EIP-7805.
-  --
-  -- So Heze calls no version yet, and no method takes its payloads.
-  if .hegota ≤ fork then 0
   -- The Engine API calls the execution side of Glamsterdam by the name Amsterdam.
   --
   -- Gloas calls version 5, which takes the payloads of Amsterdam.
-  else if .glamsterdam ≤ fork then 5
+  if .glamsterdam ≤ fork then 5
   -- From Electra, Fulu included, up to Gloas: version 4, which takes Prague to Amsterdam, excluded.
   else if .pectra ≤ fork then 4
   -- Deneb calls version 3, which takes the payloads of Cancun.
@@ -105,7 +97,7 @@ def anyPayloadOf (p : Consensus.ExecutionPayload preset fork) : Option AnyPayloa
 
 /-- The JSON parameters of a payload request, for the method the beacon chain calls at its fork. -/
 def newPayloadRequestJson (r : Consensus.NewPayloadRequest preset fork) : Option Lean.Json := do
-  -- Before Bellatrix, and from Heze, the beacon chain calls no version, so there is no request.
+  -- Before Bellatrix the beacon chain calls no version, so there is no request.
   guard (newPayloadVersion fork ≠ 0)
   let p := r.executionPayload
   -- None when the logs Bloom filter of the preset does not have 256 bytes.
@@ -210,9 +202,7 @@ def envelopeBlockHash (envelope : Consensus.ExecutionPayloadEnvelope preset fork
   -- Version 1, step 2: the hash is `Keccak256(RLP(ExecutionBlockHeader))`.
   header.hash.toOption
 
-/-- The execution layer of the beacon chain, on a chain of the execution layer.
-
-From Heze no version of the method takes a payload, so every payload is invalid here. -/
+/-- The execution layer of the beacon chain, on a chain of the execution layer. -/
 def executionEngine (chain : BlockChain) : Consensus.ExecutionEngine preset fork where
   -- Each check reads the block of the payload at the active fork of the chain.
   --

@@ -31,8 +31,8 @@ structure BlockInputLaws (config : Config) (checks : SignatureChecks)
     processBlockExecution config checks engine s body bellatrix = .ok t → R s t
   randao : ∀ {s t} {body : BeaconBlockBody preset fork},
     processRandao config checks s body = .ok t → R s t
-  eth1 : ∀ {s t} {before : fork < .hegota} {body : BeaconBlockBody preset fork},
-    processEth1Data before s body = .ok t → R s t
+  eth1 : ∀ {s t} {body : BeaconBlockBody preset fork},
+    processEth1Data s body = .ok t → R s t
 
 /-- The input of the operations follows the relation from the state before the block. -/
 theorem BlockInputLaws.walk {R : BeaconState preset fork → BeaconState preset fork → Prop}
@@ -41,7 +41,7 @@ theorem BlockInputLaws.walk {R : BeaconState preset fork → BeaconState preset 
     (started : OperationsInput config checks engine state block after) : R state after :=
   started.step_of R laws.refl (fun one two => laws.trans one two)
     (fun _ ok => laws.parentPayload ok) (fun ok => laws.header ok)
-    (fun _ ok => laws.execution ok) (fun ok => laws.randao ok) (fun _ ok => laws.eth1 ok)
+    (fun _ ok => laws.execution ok) (fun ok => laws.randao ok) (fun ok => laws.eth1 ok)
 
 /-- Relations for slashings, attestations, deposits, exits and credential changes. -/
 structure BlockPreRequestLaws (config : Config) (checks : SignatureChecks)
@@ -54,8 +54,8 @@ structure BlockPreRequestLaws (config : Config) (checks : SignatureChecks)
     processAttesterSlashing config checks s slashing = .ok t → R s t
   attestation : ∀ {s t} {parentSlot : Slot} {attestation : Attestation preset fork},
     processAttestation config checks s parentSlot attestation = .ok t → R s t
-  deposit : ∀ {s t} {before : fork < .hegota} {deposit : Deposit},
-    processDeposit config checks before s deposit = .ok t → R s t
+  deposit : ∀ {s t} {deposit : Deposit},
+    processDeposit config checks s deposit = .ok t → R s t
   initiateValidatorExit : ∀ {s t} {index : ValidatorIndex},
     initiateValidatorExit config s index = .ok t → R s t
   setValidatorAt : ∀ {s t position} {old new : Validator} {address : ExecutionAddress},
@@ -128,9 +128,9 @@ theorem processOperations_parts_of
     (suffixRefl : ∀ s, Suffix s s)
     -- The second relation is transitive.
     (suffixTrans : ∀ {s t u}, Suffix s t → Suffix t u → Suffix s u)
-    -- A successful deposit, before Heze, keeps the second relation.
-    (deposit : ∀ {s t} {before : fork < .hegota} {deposit : Deposit},
-      processDeposit config checks before s deposit = .ok t → Suffix s t)
+    -- A successful deposit keeps the second relation.
+    (deposit : ∀ {s t} {deposit : Deposit},
+      processDeposit config checks s deposit = .ok t → Suffix s t)
     -- A successful voluntary exit keeps the second relation.
     (exit : ∀ {s t} {signed : SignedVoluntaryExit},
       processVoluntaryExit config checks s signed = .ok t → Suffix s t)
@@ -169,8 +169,6 @@ theorem blsChange {signed : SignedBLSToExecutionChange}
 
 /-- The operations before the execution requests preserve the relation. -/
 theorem preRequests {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    -- The fork is before Heze.
-    {before : fork < .hegota}
     -- The states `proposers`, `slashings`, `attested`, `deposited` and `exited` after each fold.
     {proposers slashings attested deposited exited : BeaconState preset fork}
     -- The proposer slashings of the body take `state` to `proposers`.
@@ -183,8 +181,8 @@ theorem preRequests {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     (attestedOk : body.attestations.data.toList.foldlM
       (processAttestation config checks · parentSlot ·) slashings = .ok attested)
     -- The deposits take `attested` to `deposited`.
-    (depositedOk : (body.deposits before).data.toList.foldlM
-      (processDeposit config checks before) attested = .ok deposited)
+    (depositedOk : body.deposits.data.toList.foldlM
+      (processDeposit config checks) attested = .ok deposited)
     -- The voluntary exits take `deposited` to `exited`.
     (exitedOk : body.voluntaryExits.data.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)

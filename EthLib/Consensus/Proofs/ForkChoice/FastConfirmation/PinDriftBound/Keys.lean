@@ -1585,8 +1585,8 @@ private theorem addValidatorToRegistry_zero_balance {f : Fork} {s t : BeaconStat
 
 /-- From Electra, a block deposit raises no balance. -/
 private theorem processDeposit_balance_le {f : Fork} {s t : BeaconState preset f}
-    (electra : .pectra ≤ f) {before : f < .hegota} {dep : Deposit}
-    (ok : processDeposit config checks before s dep = .ok t) (i : ℕ) :
+    (electra : .pectra ≤ f) {dep : Deposit}
+    (ok : processDeposit config checks s dep = .ok t) (i : ℕ) :
     actualBalanceAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, s⟩ i := by
   obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok ok
   rcases applyDeposit_cases applied with rfl | ⟨_, middle, pending, rfl | ⟨-, added⟩, -, rfl⟩ |
@@ -1607,8 +1607,8 @@ private theorem blockReplay_invariant {f : Fork}
       e.source ≠ .deposits → e.source ≠ .consolidations → P l → P (l ++ [e]))
     -- The event of a deposit that takes `s` to `t` keeps `P`, and only deposits record that source.
     (deposit : ∀ (l : List (BalanceEvent preset)) (s t : BeaconState preset f)
-      (before : f < .hegota) (dep : Deposit) (credit debit : ℕ), P l →
-      processDeposit config checks before s dep = .ok t →
+      (dep : Deposit) (credit debit : ℕ), P l →
+      processDeposit config checks s dep = .ok t →
       P (l ++ [{ source := .deposits
                  before := ⟨f, s⟩
                  after := ⟨f, t⟩
@@ -1669,7 +1669,7 @@ private theorem blockReplay_invariant {f : Fork}
       (fun pre dep post h ok => by
         obtain ⟨credit, debit, _, actionOk, events⟩ := recordBalance_single ok
         rw [events]
-        exact deposit _ _ _ _ _ _ _ h actionOk)
+        exact deposit _ _ _ _ _ _ h actionOk)
       rewardedQuiet depositOk
     have exitedQuiet := carry depositedQuiet exitOk
     have changedQuiet := carry exitedQuiet changedOk
@@ -1710,7 +1710,7 @@ theorem blockReplay_unconditional {f : Fork} (electra : .pectra ≤ f)
       rcases List.mem_append.mp member with old | new
       · exact held e' old sourceEq
       · exact absurd ((List.mem_singleton.mp new) ▸ sourceEq) notDeposit)
-    (fun l s t _ dep credit debit held computed e' member sourceEq => by
+    (fun l s t dep credit debit held computed e' member sourceEq => by
       rcases List.mem_append.mp member with old | new
       · exact held e' old sourceEq
       · obtain rfl := List.mem_singleton.mp new
@@ -1729,7 +1729,7 @@ theorem blockReplay_noConsolidations {f : Fork}
       rcases List.mem_append.mp member with old | new
       · exact held e' old
       · exact (List.mem_singleton.mp new) ▸ notConsolidation)
-    (fun l s t _ dep credit debit held _ e' member => by
+    (fun l s t dep credit debit held _ e' member => by
       rcases List.mem_append.mp member with old | new
       · exact held e' old
       · obtain rfl := List.mem_singleton.mp new
@@ -1783,12 +1783,9 @@ private theorem gloasBlockReplay_sources {f : Fork} (gloas : .glamsterdam ≤ f)
   obtain ⟨revealed, revealedOk, rest⟩ := bind_ok_iff.mp rest
   have revealedQuiet := carry withdrawnQuiet revealedOk
   obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
-  -- The vote on the deposit contract, before Heze, records nothing.
-  have votedQuiet : ∀ e ∈ voted.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations := by
-    split at votedOk
-    · exact carry revealedQuiet votedOk
-    · cases votedOk
-      exact revealedQuiet
+  -- The vote on the deposit contract records nothing.
+  have votedQuiet : ∀ e ∈ voted.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations :=
+    carry revealedQuiet votedOk
   obtain ⟨proposerSlashed, proposerSlashedOk, rest⟩ := bind_ok_iff.mp rest
   have proposerSlashedQuiet := foldlM_ok_invariant
     (fun p => ∀ e ∈ p.2, e.source ≠ .deposits ∧ e.source ≠ .consolidations)
@@ -1854,10 +1851,11 @@ private theorem epochReplay_quiet {f : Fork} {s : BeaconState preset f}
   intro k member pre after step held
   cases k <;> simp only [epochReplayAction] at step
   case justification | registry => exact quiet_carry held step
-  case inactivity | eth1Reset =>
+  case inactivity =>
     split at step
     · exact quiet_carry held step
     · cases step; exact held
+  case eth1Reset => exact quiet_carry held step
   case rewards =>
     exact replayRewards_induction (fun pre => Quiet pre.2)
       (fun prior ok => quiet_record prior (fun eq => by cases eq) ok)

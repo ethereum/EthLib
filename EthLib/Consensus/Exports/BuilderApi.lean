@@ -484,7 +484,7 @@ def isVersionedBody (fork : Fork) : String → Bool
   | "SignedBuilderBid" => .bellatrix ≤ fork && fork < .glamsterdam
   | "ExecutionPayload" => .bellatrix ≤ fork && fork < .dencun
   | "ExecutionPayloadAndBlobsBundle" => .dencun ≤ fork && fork < .glamsterdam
-  | "SignedExecutionPayloadBid" => .glamsterdam ≤ fork && fork < .hegota
+  | "SignedExecutionPayloadBid" => .glamsterdam ≤ fork
   | _ => false
 
 /-- The version of a versioned body of the Builder API, at a fork. -/

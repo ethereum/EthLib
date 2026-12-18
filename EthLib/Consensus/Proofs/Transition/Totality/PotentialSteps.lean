@@ -967,8 +967,8 @@ theorem potentialRise_randao {epoch : Nat} {s t : BeaconState preset fork}
 
 /-- The vote on the deposit contract of a block does not move the potential. -/
 theorem potentialRise_eth1 {epoch : Nat} {s t : BeaconState preset fork}
-    {before : fork < .hegota} {body : BeaconBlockBody preset fork}
-    (ok : processEth1Data before s body = .ok t) : PotentialRise epoch 0 s t := by
+    {body : BeaconBlockBody preset fork}
+    (ok : processEth1Data s body = .ok t) : PotentialRise epoch 0 s t := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
   exact PotentialRise.of_same (by rw [← rest]) (by rw [← rest]) (by rw [← rest]) (by rw [← rest])
     (by rw [← rest])
@@ -1073,13 +1073,13 @@ theorem applyDeposit_potential {s t : BeaconState preset fork}
 
 /-- A deposit of a block keeps the facts of a block and raises the potential by its amount. -/
 theorem potentialRise_deposit {epoch : Nat} {s t : BeaconState preset fork}
-    {before : fork < .hegota} {deposit : Deposit}
+    {deposit : Deposit}
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (ok : processDeposit config checks before s deposit = .ok t) :
+    (ok : processDeposit config checks s deposit = .ok t) :
     PotentialRise epoch deposit.data.amount.toNat s t := by
   obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok ok
   have facts (matched : BalancesMatch s) := applyDeposit_potential (s := { s with
-    eth1DepositIndex := fun _ => next }) matched applied epoch
+    eth1DepositIndex := next }) matched applied epoch
   intro shape
   obtain ⟨slashings, bound⟩ := facts shape.matched
   exact PotentialRiseOn.of_le (P := PotentialShape epoch) slashings

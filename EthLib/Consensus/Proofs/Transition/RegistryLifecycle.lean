@@ -217,10 +217,8 @@ theorem EpochStage.Edge.records {stage : EpochStage} {s t : BeaconState preset f
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · exact edge ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
   case eth1Reset =>
-    split at edge
-    · rw [processEth1DataReset_frame edge]
-      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · exact edge ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
+    rw [processEth1DataReset_frame edge]
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   case payments =>
     split at edge
     · rw [processBuilderPendingPayments_eq edge]
@@ -414,11 +412,13 @@ theorem EpochStage.Edge.exitQueue {stage : EpochStage} {s t : BeaconState preset
       all_goals exact ⟨rfl, rfl⟩
     · subst edge
       exact ⟨rfl, rfl⟩
+  case eth1Reset =>
+    rw [processEth1DataReset_frame edge]
+    exact ⟨rfl, rfl⟩
   all_goals
     split at edge
     · first
         | rw [processInactivityUpdates_frame edge]
-        | rw [processEth1DataReset_frame edge]
         | rw [processBuilderPendingPayments_eq edge]
         | (simp only [processProposerLookahead, processPtcWindow, bind_ok_iff, pure,
             Except.pure, Except.ok.injEq] at edge
@@ -470,9 +470,9 @@ theorem registryLifecycle_processRandao {body : BeaconBlockBody preset fork}
   obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact .of_data rfl
 
-theorem registryLifecycle_processEth1Data {before : fork < .hegota}
+theorem registryLifecycle_processEth1Data
     {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data before state body = .ok after) : RegistryLifecycle state after := by
+    (computed : processEth1Data state body = .ok after) : RegistryLifecycle state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   exact .of_data (by rw [← rest])
 
@@ -546,12 +546,12 @@ private theorem registryLifecycle_applyDeposit {pubkey : BLSPubkey}
   · exact (registryLifecycle_addValidatorToRegistry added).trans (.of_data rfl)
   · exact registryLifecycle_applyPendingDeposit computed
 
-theorem registryLifecycle_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after) :
+theorem registryLifecycle_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after) :
     RegistryLifecycle state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   exact (RegistryLifecycle.of_data (state := state)
-    (after := { state with eth1DepositIndex := fun _ => next }) rfl).trans
+    (after := { state with eth1DepositIndex := next }) rfl).trans
     (registryLifecycle_applyDeposit applied)
 
 theorem registryLifecycle_processVoluntaryExit {signed : SignedVoluntaryExit}
@@ -717,7 +717,7 @@ theorem OperationsInput.validators_eq {block : BeaconBlock preset fork}
     (fun revealed => by
       obtain ⟨_, rfl⟩ := processRandao_eq revealed
       rfl)
-    (fun _ voted => by
+    (fun voted => by
       obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
       rw [← rest])
 
@@ -1143,9 +1143,6 @@ theorem upgradeNext_rel
     exact of_data (upgradeToFulu_spec upgraded).1
   · obtain ⟨_, upgraded, rfl⟩ := computed
     exact of_data (upgradeToGloas_spec upgraded).1
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    exact of_data (upgradeHezeFields_lists _).1
 
 /-- An upgrade keeps the lifecycle of the validators. -/
 theorem registryLifecycle_upgradeNext {pre : ForkedBeaconState preset}
@@ -1272,12 +1269,12 @@ private theorem applyDeposit {pubkey : BLSPubkey} {credentials : Bytes32} {amoun
       (of_data (state := middle))
   · exact applyPendingDeposit ok
 
-theorem processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (ok : Consensus.processDeposit config checks before state deposit = .ok after) :
+theorem processDeposit {deposit : Deposit}
+    (ok : Consensus.processDeposit config checks state deposit = .ok after) :
     UnassignedKept state after := by
   obtain ⟨_, _, next, _, credited⟩ := processDeposit_ok ok
   exact (of_data (state := state)
-    (t := { state with eth1DepositIndex := fun _ => next })).trans (applyDeposit credited)
+    (t := { state with eth1DepositIndex := next })).trans (applyDeposit credited)
 
 private theorem inactive {v : Validator} (pending : Unassigned v) (e : Epoch) :
     isActiveValidator v e = false := by

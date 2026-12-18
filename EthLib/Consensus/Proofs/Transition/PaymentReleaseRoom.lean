@@ -19,7 +19,7 @@ import EthLib.Consensus.Proofs.Transition.Upgrade
 
 From Gloas the registries of validators and of builders have no limit in their types.
 
-Along a chain from Gloas, also one across the upgrade to Heze, each grows by a bounded amount.
+Along a chain from Gloas, each grows by a bounded amount.
 
 The validators grow only at the end of an epoch, by at most one epoch's pending deposits.
 

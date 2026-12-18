@@ -173,8 +173,6 @@ theorem processTransaction_ne_balanceOverflow {fork : Fork} {env : BlockEnvironm
   have hPrice := le_effectiveGasPrice run.baseFeeOk
   rw [processTransaction_unfold]
   split
-  · nofun
-  split
   · exact runTransaction_ne_balanceOverflow hMin hPrice room address
   · exact runTransaction_ne_balanceOverflow hMin hPrice room address
 

@@ -43,7 +43,6 @@ TIMELINE = [
     ("bpo4", "fulu"),
     ("bpo5", "fulu"),
     ("glamsterdam", "gloas"),
-    ("hegota", None),
 ]
 
 

@@ -48,7 +48,7 @@ theorem mapM_toConsensus_of_stateTransitionWith {chain : BlockChain}
       .ok result) :
     (result.output.receipts.map WireReceipt.ofConsensus).mapM WireReceipt.toConsensus =
       .ok result.output.receipts := by
-  obtain ⟨-, -, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
+  obtain ⟨-, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
   obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
   obtain ⟨_, _, _, _, _, executed, receiptsEq⟩ := applyBody_receipts applied
   rw [receiptsEq]
@@ -94,8 +94,8 @@ theorem receiveReceiptsPart_of_stateTransitionWith {chain : BlockChain}
   receiveReceiptsPart_eq_complete_iff.mpr ⟨continued, rfl, assembled.symm,
     (receiptsMatch_eq_true_iff_of_mapM
       (mapM_consensusOfItem_of_stateTransitionWith versionOk checked)).mpr
-      (receiptsRoot_of_runBody (stateTransitionWith_eq_ok.mp checked).2.2.2.1
-        (stateTransitionWith_eq_ok.mp checked).2.2.2.2)⟩
+      (receiptsRoot_of_runBody (stateTransitionWith_eq_ok.mp checked).2.2.1
+        (stateTransitionWith_eq_ok.mp checked).2.2.2)⟩
 
 -- Begin adapted material from using-system's Blueprints #711.
 --
@@ -187,7 +187,7 @@ theorem receiveReceiptsPart_bytes_of_stateTransitionWith {chain : BlockChain}
         findIndexedCollision keccak256 peerBytes blockBytes = some pair ∧
           -- The two nodes of the pair differ and have the same hash.
           IsCollision keccak256 pair) := by
-  obtain ⟨-, -, -, bodyOk, checksOk⟩ := stateTransitionWith_eq_ok.mp checked
+  obtain ⟨-, -, bodyOk, checksOk⟩ := stateTransitionWith_eq_ok.mp checked
   have peerRoot := (receiptsMatch_eq_true_iff_of_mapM read).mp
     (receiveReceiptsPart_eq_complete_iff.mp completed).2.2.2
   obtain ⟨peerBytes, peerEncoded, peerIndexed⟩ := receiptsRoot_eq_ok_iff.mp peerRoot
@@ -228,7 +228,7 @@ theorem receiveReceiptsPart_binding_of_stateTransitionWith {chain : BlockChain}
         findIndexedCollision keccak256 peerBytes blockBytes = some pair ∧
           -- The two nodes of the pair differ and have the same hash.
           IsCollision keccak256 pair := by
-  obtain ⟨-, -, -, bodyOk, checksOk⟩ := stateTransitionWith_eq_ok.mp checked
+  obtain ⟨-, -, bodyOk, checksOk⟩ := stateTransitionWith_eq_ok.mp checked
   have wireRead := mapM_consensusOfItem_of_stateTransitionWith versionOk checked
   have peerRoot := (receiptsMatch_eq_true_iff_of_mapM read).mp
     (receiveReceiptsPart_eq_complete_iff.mp completed).2.2.2
@@ -429,7 +429,7 @@ private theorem cumulativeGasUsed_lt_of_stateTransitionWith {chain : BlockChain}
     (hGas : fork < .fusaka → block.header.gasLimit < 2 ^ 64) :
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
       ∀ p ∈ result.output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
-  obtain ⟨-, -, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
+  obtain ⟨-, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
   obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp bodyOk
   obtain ⟨_, _, txs, -, -, hTxs, hReceipts⟩ := applyBody_receipts hApply
   by_cases early : fork < .fusaka
@@ -469,7 +469,7 @@ theorem WireReceipt.encode_size_le_of_stateTransitionWith {chain : BlockChain}
       encode (Codec.toItem (WireReceipt.ofConsensus result.output.receipts[i])) = .ok e ∧
         -- In bytes, `e` is at most the gas limit of the transaction divided by 8, rounded down.
         e.size ≤ block.transactions[i].gas.toNat / 8 := by
-  obtain ⟨-, -, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
+  obtain ⟨-, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
   obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
   obtain ⟨_, _, txs, -, -, executed, receiptsEq⟩ := applyBody_receipts applied
   obtain ⟨hgas, hcum⟩ := cumulativeGasUsed_lt_of_stateTransitionWith checked hGas
@@ -529,7 +529,7 @@ theorem checkPartialReceipts_of_stateTransitionWith {chain : BlockChain}
   have hpre := first.length_le
   simp only [List.length_map] at hpre
   refine checkPartialReceipts_eq_ok_iff.mpr ⟨?_, fun i hs hg => ?_, total⟩
-  · obtain ⟨-, -, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
+  · obtain ⟨-, -, bodyOk, -⟩ := stateTransitionWith_eq_ok.mp checked
     obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp bodyOk
     obtain ⟨_, _, txs, -, -, executed, receiptsEq⟩ := applyBody_receipts applied
     have := applyTransactions_receipts_length executed

@@ -360,14 +360,14 @@ private theorem CountCohortStep.deposit {f : Fork} {s t : BeaconState preset f}
   · exact .add bound added
 
 private theorem CountCohortStep.processDeposit {f : Fork} {s t : BeaconState preset f}
-    (early : f < .pectra) (bound : Nat) {before : f < .hegota} {deposit : Deposit}
-    (ok : processDeposit config checks before s deposit = .ok t) :
+    (early : f < .pectra) (bound : Nat) {deposit : Deposit}
+    (ok : processDeposit config checks s deposit = .ok t) :
     CountCohortStep config bound s t := by
   obtain ⟨_, _, next, _, credited⟩ := processDeposit_ok ok
   have notElectra : ¬ .pectra ≤ f := Nat.not_le_of_lt early
   simp only [applyDeposit, notElectra, ↓reduceDIte] at credited
   exact (CountCohortStep.data bound (s := s)
-    (t := { s with eth1DepositIndex := fun _ => next })).trans (.deposit bound credited)
+    (t := { s with eth1DepositIndex := next })).trans (.deposit bound credited)
 
 private theorem CountedStep.registryEntry {f : Fork} {s t : BeaconState preset f}
     (early : f < .pectra) (bound : Nat) {index : Nat}
@@ -568,9 +568,6 @@ private theorem CountCohortStep.upgrade {s : ForkedBeaconState preset}
     exact .data bound (upgradeToFulu_spec upgraded).1 epochs
   · obtain ⟨_, upgraded, rfl⟩ := ok
     exact .data bound (upgradeToGloas_spec upgraded).1 epochs
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    cases upgradeToHeze_ok_iff.mp upgraded
-    exact .data bound rfl epochs
 
 private theorem CountCohortStep.upgrades {s t : ForkedBeaconState preset} (bound : Nat)
     (ok : processUpgrades config checks s = .ok t) :

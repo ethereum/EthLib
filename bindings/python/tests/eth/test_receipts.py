@@ -80,9 +80,9 @@ def test_logs_changed() -> None:
     assert not receipts_match(69, fork, _root(case), rlp.encode([wire]))
 
 
-def test_fork_not_specified() -> None:
-    with raises(EthWireError, "fork hegota not yet specified") as info:
-        receipts_match(69, "hegota", bytes(32), rlp.encode([]))
+def test_unknown_fork() -> None:
+    with raises(EthWireError, "no fork named osaka2") as info:
+        receipts_match(69, "osaka2", bytes(32), rlp.encode([]))
     assert info.value.code == 0
 
 

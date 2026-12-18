@@ -249,7 +249,7 @@ def test_expected_withdrawals_fail():
     assert info.value.code == 5
 
 
-@pytest.mark.parametrize("fork", ["phase0", "altair", "glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["phase0", "altair", "glamsterdam"])
 def test_fork_without_this_preparation(bellatrix: bytes, fork: str):
     with raises(PROPOSER_ERROR, f"no payload preparation at {fork}") as info:
         prepare(fork, bellatrix)

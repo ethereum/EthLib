@@ -42,7 +42,7 @@ namespace Config
 
 /-- The epochs at which the fork digest can change, in increasing order and without repeats.
 
-They are epoch 0 and the first epoch of each consensus fork from Altair to Heze.
+They are epoch 0 and the first epoch of each consensus fork from Altair to Gloas.
 
 They also hold the first epoch of each blob schedule entry at or after the first epoch of Fulu.
 
@@ -51,10 +51,10 @@ They also hold the first epoch of each blob schedule entry at or after the first
 [EIP-7892]: https://eips.ethereum.org/EIPS/eip-7892#modified-compute_fork_digest
 -/
 def digestEpochs (config : Config) : List Epoch :=
-  -- The first epochs of the consensus forks from Altair to Heze.
+  -- The first epochs of the consensus forks from Altair to Gloas.
   let forks := [config.ALTAIR_FORK_EPOCH, config.BELLATRIX_FORK_EPOCH, config.CAPELLA_FORK_EPOCH,
     config.DENEB_FORK_EPOCH, config.ELECTRA_FORK_EPOCH, config.FULU_FORK_EPOCH,
-    config.GLOAS_FORK_EPOCH, config.HEZE_FORK_EPOCH]
+    config.GLOAS_FORK_EPOCH]
   -- The first epochs of the blob schedule entries from the first epoch of Fulu.
   let blobs := (config.BLOB_SCHEDULE.map (·.EPOCH)).filter (config.FULU_FORK_EPOCH ≤ ·)
   -- With epoch 0, sorted, and each epoch once.

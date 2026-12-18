@@ -490,7 +490,7 @@ theorem stateTransition_rebuild
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, W address)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,

@@ -108,7 +108,7 @@ def test_no_inclusion_list_request() -> None:
     with raises(
         ConsensusError, f"{_id('inclusion_lists_by_indices', 1)} names no protocol"
     ) as info:
-        consensus.reqresp_request_bounds("hegota", _id("inclusion_lists_by_indices", 1))
+        consensus.reqresp_request_bounds("glamsterdam", _id("inclusion_lists_by_indices", 1))
     assert info.value.code == 0
 
 
@@ -164,7 +164,7 @@ DATA_COLUMN_PROTOCOLS = ["data_column_sidecars_by_range", "data_column_sidecars_
 
 
 @pytest.mark.parametrize("protocol", DATA_COLUMN_PROTOCOLS)
-@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["glamsterdam"])
 @pytest.mark.parametrize("name, blobs", BLOB_LIMITS)
 def test_data_column_sidecar_response_from_gloas(
     protocol: str, fork: str, name: str, blobs: int
@@ -204,13 +204,8 @@ def test_topic_not_at_fork() -> None:
 def test_no_inclusion_list_topic() -> None:
     # No fork has the topic of inclusion lists, which EIP-7805 would add.
     with raises(ConsensusError, "inclusion_list names no topic") as info:
-        consensus.gossip_topic_bound("hegota", "inclusion_list")
+        consensus.gossip_topic_bound("glamsterdam", "inclusion_list")
     assert info.value.code == 0
-
-
-def test_voluntary_exit_topic_at_heze() -> None:
-    # An epoch and a validator index, then the signature.
-    assert consensus.gossip_topic_bound("hegota", "voluntary_exit") == 8 + 8 + 96
 
 
 # From Gloas the lists of these messages keep their limits, so their types bound them.
@@ -219,7 +214,7 @@ def test_voluntary_exit_topic_at_heze() -> None:
 COMMITTEES = [("mainnet", 64), ("minimal", 4)]
 
 
-@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["glamsterdam"])
 @pytest.mark.parametrize("name, committees", COMMITTEES)
 def test_aggregate_topic_from_gloas(fork: str, name: str, committees: int) -> None:
     # An offset, the data, the signature and the committee bits come first.
@@ -230,7 +225,7 @@ def test_aggregate_topic_from_gloas(fork: str, name: str, committees: int) -> No
     assert consensus.gossip_topic_bound(fork, "beacon_aggregate_and_proof", name) == bound
 
 
-@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["glamsterdam"])
 @pytest.mark.parametrize("name, committees", COMMITTEES)
 def test_attester_slashing_topic_from_gloas(fork: str, name: str, committees: int) -> None:
     # Each attestation has an offset, the data, the signature and an index for each attester.
@@ -241,7 +236,7 @@ def test_attester_slashing_topic_from_gloas(fork: str, name: str, committees: in
 
 
 @pytest.mark.parametrize("name", ["mainnet", "minimal"])
-@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["glamsterdam"])
 def test_execution_payload_bid_topic_from_gloas(fork: str, name: str) -> None:
     # Four 32-byte values, an address, five integers, an offset and the root of the requests.
     # The commitments of 48 bytes each come last.
@@ -252,7 +247,7 @@ def test_execution_payload_bid_topic_from_gloas(fork: str, name: str) -> None:
     assert consensus.gossip_topic_bound(fork, "execution_payload_bid", name) == bound
 
 
-@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["glamsterdam"])
 @pytest.mark.parametrize("name, blobs", BLOB_LIMITS)
 def test_data_column_sidecar_topic_from_gloas(fork: str, name: str, blobs: int) -> None:
     # A sidecar takes 56 bytes, then a cell and a proof for each blob, as in a response.

@@ -933,10 +933,9 @@ private theorem upgrades_gloas_slot {s t : ForkedBeaconState preset}
         rfl
       · simp only [getCurrentEpoch, scheduled]
     -- Every other consensus fork moves to a fork before Gloas, or is not before Gloas.
-    all_goals first
-      | exact absurd before (Nat.lt_irrefl _)
-      | (rw [← named] at nextAfter
-         exact absurd nextAfter (by decide))
+    all_goals
+      rw [← named] at nextAfter
+      exact absurd nextAfter (by decide)
   | case2 s notDue =>
     cases ok
     exact absurd after (Nat.not_le_of_lt before)

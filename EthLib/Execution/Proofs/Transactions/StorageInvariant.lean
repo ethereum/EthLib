@@ -13,8 +13,6 @@ Take an account that holds a given code, and an invariant of its storage.
 
 From Cancun, if each call that runs that code there keeps the invariant, so does every transaction.
 
-From Hegotá no transaction runs, so the theorems say nothing there.
-
 No frame and no authorization of the transaction may output or set a code that collides with it.
 -/
 
@@ -379,11 +377,8 @@ theorem goodAt_processTransaction
     (good : GoodAt address code Inv (.ofBlock block)) :
     -- After the transaction, the account holds `code` and its storage meets the invariant.
     GoodAt address code Inv out.state := by
-  by_cases hhegota : .hegota ≤ fork
-  · rw [processTransaction_of_hegota_le hhegota] at h
-    cases h
   by_cases hglam : .glamsterdam ≤ fork
-  · rw [processTransaction_of_glamsterdam hglam (Nat.lt_of_not_le hhegota)] at h
+  · rw [processTransaction_of_glamsterdam hglam] at h
     exact goodAt_runTransaction hyp (framesState hglam) hfork h (apart.2 hglam) good
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le hglam)] at h
     exact goodAt_runTransaction hyp (frames (Nat.lt_of_not_le hglam)) hfork h

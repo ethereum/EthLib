@@ -121,30 +121,11 @@ AT_GLAMSTERDAM = {
     "check_body",
 }
 
-# The exports whose rules hold at Hegotá:
-# - the preset parameters of Heze
-# - the containers that Heze keeps, such as a checkpoint
-AT_HEGOTA = {"consensus_parameters", "ssz_static", "api_json", "api_ssz"}
-
 
 def _rejects(export: str, fork: str) -> None:
     with raises(EthLibError, f"fork {fork} not yet specified") as error:
         EXPORTS[export](fork)
     assert error.value.code == 0
-
-
-@pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_HEGOTA))
-def test_hegota_is_not_yet_specified(export: str) -> None:
-    _rejects(export, "hegota")
-
-
-@pytest.mark.parametrize("export", sorted(AT_HEGOTA))
-def test_hegota_passes_the_fork_check(export: str) -> None:
-    # The export reads the fork, then may reject the input for another reason.
-    try:
-        EXPORTS[export]("hegota")
-    except EthLibError as error:
-        assert "not yet specified" not in error.message
 
 
 @pytest.mark.parametrize("export", sorted(set(EXPORTS) - AT_GLAMSTERDAM))

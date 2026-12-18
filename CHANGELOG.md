@@ -5262,6 +5262,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- Master stops at Glamsterdam: Hegotá, with Heze on the consensus side and Bogotá on the execution side, moves to the `pq` branch ([#6784](https://github.com/ethereum/EthLib/pull/6784), closes [#2011](https://github.com/ethereum/EthLib/issues/2011)).
+  - `Fork.hegota` is removed, and `Fork.last` is `glamsterdam`; from Gloas, `upgradeNext` fails, since Gloas has no next consensus fork (`upgradeNext_ne_ok_of_glamsterdam_le`, new, `Consensus/Proofs/Transition/ForkBoundary.lean`).
+  - The Heze containers, constants, configuration keys, upgrade, bid and engine routes are removed, with the EIPs that only Hegotá schedules: EIP-8141, EIP-7851, EIP-8151, EIP-8483, EIP-8015, EIP-8365, EIP-8163 and EIP-8565.
+  - The Eth1 fields of the beacon state and block, and `eth1Data`, `eth1DepositIndex` and `deposits`, are plain fields again; about 300 lemmas lose their hypothesis `fork < .hegota`, and the statements that stated a Hegotá branch lose it.
+  - `EvmError.forkNotYetSpecified` is removed: no fork of master is unspecified.
+  - The Python bindings no longer accept `"hegota"`, `"heze"` or `"bogota"`; a call with such a name fails as an unknown fork.
+  - The pinned consensus configurations keep their Heze keys, which EthLib ignores; the Heze devnet archive of execution-specs stays, without its Bogotá networks, and the Bogotá devnet archive is dropped.
 - In Lean, `placeInChurnQueue` takes the `ChurnQueue` that it updates instead of its epoch and its churn left as two arguments ([#6777](https://github.com/ethereum/EthLib/pull/6777)).
   Its arguments are now the queue, the first epoch, the churn per epoch and the amount (`Consensus/Churn.lean`).
   `placeInChurnQueue_window_le` takes a list of `ChurnCall` (new, with fields `firstEpoch`, `perEpochChurn` and `amount`) instead of triples (`Consensus/Proofs/Churn.lean`).

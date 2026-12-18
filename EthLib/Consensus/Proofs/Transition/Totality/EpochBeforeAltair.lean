@@ -220,7 +220,6 @@ theorem processEpoch_total_of_lt_altair {config : Config} {checks : SignatureChe
     ∃ after, processEpoch config checks state = .ok after := by
   have notAltair : ¬ Fork.altair ≤ fork := Nat.not_le_of_lt before
   have electra : fork < .pectra := Nat.lt_trans before (by decide)
-  have hegota : fork < .hegota := Nat.lt_trans before (by decide)
   have capella : fork < .shapella := Nat.lt_trans before (by decide)
   have next : state.slot.toNat + 1 < 2 ^ 64 := by
     have := roots.reach
@@ -344,7 +343,7 @@ theorem processEpoch_total_of_lt_altair {config : Config} {checks : SignatureChe
       rw [Array.getElem?_eq_getElem inside] at past
       exact ceilinged _ (by rw [← balances3]; exact Array.mem_of_getElem? past.symm)
   -- The reset of the deposit votes changes only those votes.
-  obtain ⟨reset, resetOk⟩ := processEth1DataReset_total hegota positive.votingPeriod
+  obtain ⟨reset, resetOk⟩ := processEth1DataReset_total positive.votingPeriod
     (by rw [(frame_processSlashings slashedOk).slot, slot3, slot2]; exact next)
   have frame5 := processEth1DataReset_frame resetOk
   have balances5 : reset.balances = slashed.balances :=

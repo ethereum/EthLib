@@ -53,13 +53,13 @@ theorem EpochFrameLaws.genesisDeposit
     {R : BeaconState preset fork → BeaconState preset fork → Prop} (laws : EpochFrameLaws R)
     (keep : ∀ {state after : BeaconState preset fork}, BlockFrame state after →
       after.validators = state.validators → R state after)
-    {before : fork < .hegota} {leaves : Array DepositData} {entry : Deposit × Nat}
-    (computed : Consensus.genesisDeposit config checks before leaves state entry = .ok after) :
+    {leaves : Array DepositData} {entry : Deposit × Nat}
+    (computed : Consensus.genesisDeposit config checks leaves state entry = .ok after) :
     R state after := by
   simp only [Consensus.genesisDeposit, bind_ok_iff] at computed
   obtain ⟨depositRoot, _, deposited⟩ := computed
   exact laws.trans (keep
-    (after := { state with eth1Data := fun _ => { state.eth1Data before with depositRoot } })
+    (after := { state with eth1Data := { state.eth1Data with depositRoot } })
     (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) (laws.processDeposit keep deposited)
 
 /-- Setting the effective balance and the activation at genesis keeps the key and the flag.
@@ -77,9 +77,9 @@ theorem EpochFrameLaws.activateAtGenesis
     split <;> exact le
   · split <;> exact min_sub_mod_mod_self _ maxAligned.1
 
-theorem frame_genesisDeposit {before : fork < .hegota} {leaves : Array DepositData}
+theorem frame_genesisDeposit {leaves : Array DepositData}
     {entry : Deposit × Nat}
-    (computed : genesisDeposit config checks before leaves state entry = .ok after) :
+    (computed : genesisDeposit config checks leaves state entry = .ok after) :
     Frame state after :=
   (blockEpochFrameLaws.genesisDeposit (fun frame _ => frame) computed).toFrame
 
@@ -111,8 +111,7 @@ theorem initializeBeaconStateFromEth1_ok {eth1BlockHash : Hash32} {eth1Timestamp
       (deposited activated : BeaconState preset fork) (root : Root),
       -- The deposits apply in turn to the empty state with the hash and count, giving `deposited`.
       deposits.toList.zipIdx.foldlM
-          (genesisDeposit config checks (Nat.lt_trans (lt_altair_of_phase0 phase0) (by decide))
-            (deposits.map (·.data)))
+          (genesisDeposit config checks (deposits.map (·.data)))
           (emptyGenesisState config (lt_altair_of_phase0 phase0) genesisTime eth1BlockHash
             deposits.size.toUInt64 bodyRoot) = .ok deposited ∧
         -- The genesis activation step then runs on each validator and gives `activated`.

@@ -18,8 +18,8 @@ def eligible (n : Nat) : Bool := n == 0
 /-- From Altair on. -/
 def sync (fork : Fork) (_altair : .altair ≤ fork) (n : Nat) : Nat := n
 
-/-- From Glamsterdam on. -/
-def payload (fork : Fork) (_gloas : .glamsterdam ≤ fork) : Nat := 0
+/-- From Fusaka on. -/
+def payload (fork : Fork) (_fulu : .fusaka ≤ fork) : Nat := 0
 
 /-- Phase 0 only, by an equality. -/
 def early (fork : Fork) (_phase0 : fork = .phase0) : Nat := 0

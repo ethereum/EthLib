@@ -31,10 +31,9 @@ open EthLib.Execution.Transactions (Transaction)
 
 variable {fork : Fork}
 
-/-- Before Hegotá, the transition of a block fails only with an error that makes it invalid. -/
+/-- The transition of a block fails only with an error that makes it invalid. -/
 theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block fork Transaction}
-    -- The fork is before Hegotá, whose rules are not yet specified.
-    {checkSeal : Bool} {e : BlockError} (before : fork < .hegota)
+    {checkSeal : Bool} {e : BlockError}
     -- Every nonce of the state is at most `2^64 - 1`, by EIP-2681.
     (hfit : chain.state.NoncesFit)
     -- The state holds the code of every account.
@@ -74,7 +73,7 @@ theorem stateTransition_eq_error_invalid {chain : BlockChain} {block : Block for
     fun index codeHash he => ?_⟩
   -- Under the hypotheses, an abort can only be an error of the state, which cannot occur.
   · subst he
-    obtain ⟨s, rfl⟩ := stateTransition_aborted before hfit hwords h
+    obtain ⟨s, rfl⟩ := stateTransition_aborted hfit hwords h
     exact (noState s).1 rfl
   · subst he
     exact stateTransition_systemCallFailed h

@@ -45,6 +45,16 @@ theorem upgradeNext_fork {pre : ForkedBeaconState preset}
       | (obtain ⟨_, -, rfl⟩ := computed; rfl)
       | (subst computed; rfl)
 
+/-- From Gloas, no upgrade succeeds, since Gloas has no next consensus fork. -/
+theorem upgradeNext_ne_ok_of_glamsterdam_le {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (gloas : .glamsterdam ≤ pre.fork) : upgradeNext config checks pre ≠ .ok post := by
+  intro computed
+  have next := upgradeNext_fork computed
+  obtain ⟨fork, state⟩ := pre
+  dsimp only at gloas next
+  cases fork <;> first | exact absurd gloas (by decide) | simp [Config.nextConsensusFork] at next
+
 /-- With no upgrade due, the state stays as it is. -/
 theorem processUpgrades_of_not_due {forked : ForkedBeaconState preset}
     (notDue : upgradeDue config forked = false) :
@@ -262,10 +272,6 @@ theorem upgradeFrame_upgradeNext {pre : ForkedBeaconState preset}
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
     exact upgradeFrame_upgradeToGloas upgraded
-  case glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    exact upgradeFrame_upgradeToHeze upgraded
   all_goals
     simp only [upgradeNext] at computed
     cases computed
@@ -290,9 +296,6 @@ theorem upgradeNext_validators_size_eq {s : ForkedBeaconState preset}
     exact congrArg Array.size (upgradeToFulu_spec upgraded).1
   · obtain ⟨_, upgraded, rfl⟩ := ok
     exact congrArg Array.size (upgradeToGloas_spec upgraded).1
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    rfl
 
 /-- An upgrade keeps the invariant and the finalized checkpoint. -/
 theorem upgradeNext_invariant {pre : ForkedBeaconState preset}
@@ -468,9 +471,7 @@ theorem processUpgrades_eq_of_window {z z' : ForkedBeaconState preset}
                   throwThe, MonadExceptOf.throw, reduceCtorEq] at nextOk
                  first
                    | done
-                   | (obtain ⟨_, -, rfl⟩ := nextOk; exact Nat.le_refl _)
-                   | (obtain ⟨_, -, rfl⟩ := nextOk
-                      exact Nat.le_of_lt (by decide : Fork.glamsterdam < Fork.hegota)))
+                   | (obtain ⟨_, -, rfl⟩ := nextOk; exact Nat.le_refl _))
         exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans reached later) early) (Nat.lt_irrefl _)
       · cases ok
         exact Nat.le_refl _

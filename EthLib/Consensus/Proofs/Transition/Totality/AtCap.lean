@@ -135,11 +135,8 @@ private theorem same_action (altair : .altair ≤ fork) (before : fork < .pectra
   have edge := action_cases.mp computed
   cases stage <;> simp only [Edge] at edge <;> try (simp at member; done)
   case eth1Reset =>
-    split at edge
-    · rw [processEth1DataReset_frame edge]
-      exact ⟨rfl, rfl, rfl⟩
-    · subst edge
-      exact ⟨rfl, rfl, rfl⟩
+    rw [processEth1DataReset_frame edge]
+    exact ⟨rfl, rfl, rfl⟩
   case pendingDeposits | pendingConsolidations | payments =>
     simp only [notElectra, notGloas, ↓reduceDIte] at edge
     subst edge

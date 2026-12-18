@@ -50,7 +50,6 @@ def gasToUInt64 (gas : Nat) : Result UInt64 :=
 
 /-- The transaction that `bytes` encodes at the named fork, if it comes no later than `last`. -/
 def decodeAt (last : Fork) (fork bytes : ByteArray) : Result (Fork × Transaction) := do
-  -- Hegotá is not yet specified, so no operation reaches it.
   let fork ← forkUpTo last fork
   -- Each operation decodes the transaction at the fork first.
   return (fork, ← toResult none (decodeTransaction fork bytes))

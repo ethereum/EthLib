@@ -355,15 +355,14 @@ private theorem processOperations_honest
     {key : Signatures.SecretKey} {block : BeaconBlock preset fork} {parentSlot : Slot}
     -- The block is honest, with its lists other than attestations and deposits empty.
     (honestBlock : HonestBlock config state key block)
-    -- Before Heze, the block carries as many deposits as the state before the operations expects.
-    (counted : ∀ before : fork < .hegota,
-      expectedDepositCount input before = .ok (block.body.deposits before).data.size)
+    -- The block carries as many deposits as the state before the operations expects.
+    (counted : expectedDepositCount input = .ok block.body.deposits.data.size)
     -- The attestation steps take the state before the operations to `attested`.
     (attestedOk : block.body.attestations.data.toList.foldlM
       (processAttestation config .bls · parentSlot ·) input = .ok attested)
-    -- Before Heze, the deposit steps then take `attested` to `deposited`.
-    (depositedOk : ∀ before : fork < .hegota, (block.body.deposits before).data.toList.foldlM
-      (processDeposit config .bls before) attested = .ok deposited)
+    -- The deposit steps then take `attested` to `deposited`.
+    (depositedOk : block.body.deposits.data.toList.foldlM
+      (processDeposit config .bls) attested = .ok deposited)
     -- From Gloas the state `deposited` is the state `attested`.
     (sameAtGloas : .glamsterdam ≤ fork → deposited = attested) :
     -- The operations of the block take the state before them to `deposited`.
@@ -389,10 +388,10 @@ private theorem processOperations_honest
       (processAttestation config .bls · parentSlot ·) input = .ok attested := by
     rw [← Array.foldlM_toList]
     exact attestedOk
-  have depositedArray : ∀ before : fork < .hegota, (block.body.deposits before).data.foldlM
-      (processDeposit config .bls before) attested = .ok deposited := fun before => by
+  have depositedArray : block.body.deposits.data.foldlM
+      (processDeposit config .bls) attested = .ok deposited := by
     rw [← Array.foldlM_toList]
-    exact depositedOk before
+    exact depositedOk
   unfold processOperations
   simp only [gloas, ↓reduceDIte, counted, honestBlock.proposerSlashings,
     honestBlock.attesterSlashings, honestBlock.voluntaryExits, Array.foldlM_empty, ensure,
@@ -442,26 +441,26 @@ private theorem processBlock_honestBlock_of_attested
       validator.slashed = false)
     -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
-    -- Before Heze the votes on the deposit contract leave room for one more in the period.
-    (votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
+    -- The votes on the deposit contract leave room for one more in the period.
+    (votesRoom : state.eth1DataVotes.data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
     -- The voting period on the deposit contract fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- Before Heze each deposit has a Merkle proof, an input, to the deposit root at its index.
-    (proven : ∀ (before : fork < .hegota) (position : Nat)
-      (inside : position < (block.body.deposits before).data.size), ∃ leaf,
-        hashTreeRoot (block.body.deposits before).data[position].data = .ok leaf ∧
-        isValidMerkleBranch leaf (block.body.deposits before).data[position].proof.toList
+    -- Each deposit has a Merkle proof, an input, to the deposit root at its index.
+    (proven : ∀ (position : Nat)
+      (inside : position < block.body.deposits.data.size), ∃ leaf,
+        hashTreeRoot block.body.deposits.data[position].data = .ok leaf ∧
+        isValidMerkleBranch leaf block.body.deposits.data[position].proof.toList
           (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-          ((state.eth1DepositIndex before).toNat + position)
-          (state.eth1Data before).depositRoot = true)
-    -- Before Heze the registry has room for each deposit.
-    (registryRoom : ∀ before : fork < .hegota, state.validators.data.size +
-      (block.body.deposits before).data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-    -- From Electra and before Heze, the pending deposits have room for each deposit.
-    (pendingRoom : ∀ (electra : .pectra ≤ fork) (before : fork < .hegota),
-      (state.pendingDeposits electra).data.size + (block.body.deposits before).data.size ≤
+          (state.eth1DepositIndex.toNat + position)
+          state.eth1Data.depositRoot = true)
+    -- The registry has room for each deposit.
+    (registryRoom : state.validators.data.size +
+      block.body.deposits.data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
+    -- From Electra, the pending deposits have room for each deposit.
+    (pendingRoom : ∀ electra : .pectra ≤ fork,
+      (state.pendingDeposits electra).data.size + block.body.deposits.data.size ≤
         preset.PENDING_DEPOSITS_LIMIT.toNat)
     -- From Altair the inactivity scores hold one entry for each validator.
     (scores : InactivityScoresMatch state)
@@ -499,10 +498,9 @@ private theorem processBlock_honestBlock_of_attested
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
     -- Before Electra the budget, the shares and the deposit amounts fit in 64 bits.
-    (depositRoom : fork < .pectra → ∀ before : fork < .hegota,
-      budget + block.body.attestations.data.toList.length * (state.validators.data.size *
-        (64 * preset.baseRewardCeiling) / 448) +
-          ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64)
+    (depositRoom : fork < .pectra → budget + block.body.attestations.data.toList.length *
+        (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
+          (block.body.deposits.data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64)
     -- A property of the state after the attestation steps.
     (marks : BeaconState preset fork → Prop)
     -- On each state that keeps what they read and names the proposer, the attestation steps pass.
@@ -559,15 +557,14 @@ private theorem processBlock_honestBlock_of_attested
       ParticipationKeptBelow attested deposited ∧
       getTotalActiveBalance deposited = getTotalActiveBalance attested ∧
       deposited.RegistryWithinLimit := by
-    have counted : ∀ before : fork < .hegota,
-        expectedDepositCount input before = .ok (block.body.deposits before).data.size :=
-      fun before => (kept.deposits before).trans (honestBlock.deposits before)
+    have counted : expectedDepositCount input = .ok block.body.deposits.data.size :=
+      kept.deposits.trans honestBlock.deposits
     by_cases gloas : .glamsterdam ≤ fork
     · -- From Gloas the block carries no deposit, so the operations end with the attestations.
       refine ⟨attested, processOperations_honest honestBlock counted attestedOk
-        (fun before => ?_) (fun _ => rfl), BlockFrame.refl attested,
+        ?_ (fun _ => rfl), BlockFrame.refl attested,
         ParticipationKeptBelow.refl attested, rfl, ?_⟩
-      · rw [honestBlock.deposits_eq_empty_of_fusaka (Nat.le_trans (by decide) gloas) before]
+      · rw [honestBlock.deposits_eq_empty_of_fusaka (Nat.le_trans (by decide) gloas)]
         rfl
       · unfold BeaconState.RegistryWithinLimit
         rw [validatorsA]
@@ -577,7 +574,7 @@ private theorem processBlock_honestBlock_of_attested
     have indexA : attested.eth1DepositIndex = state.eth1DepositIndex := by
       rw [shaped]
       exact indexI
-    have eth1A : ∀ before : fork < .hegota, attested.eth1Data before = state.eth1Data before := by
+    have eth1A : attested.eth1Data = state.eth1Data := by
       rw [shaped]
       exact eth1I
     have pendingA : attested.pendingDeposits = state.pendingDeposits := by
@@ -589,33 +586,32 @@ private theorem processBlock_honestBlock_of_attested
       rw [scoresI, validatorsI]
       exact scores altair
     -- The deposit steps accept the deposits that are due, each with its proof.
-    have before : fork < .hegota := Nat.lt_trans beforeGloas (by decide)
-    have indexRoom := expectedDepositCount_index_lt (counted before)
+    have indexRoom := expectedDepositCount_index_lt counted
     rw [indexI] at indexRoom
     obtain ⟨deposited, depositedOk, grownD⟩ := foldlM_processDeposit_exists_ok
-      (config := config) (checks := .bls) before
-      (deposits := (block.body.deposits before).data.toList) (state := attested)
+      (config := config) (checks := .bls)
+      (deposits := block.body.deposits.data.toList) (state := attested)
       (fun position inside => by
-        rw [indexA, eth1A before]
-        simpa using proven before position (by simpa using inside))
+        rw [indexA, eth1A]
+        simpa using proven position (by simpa using inside))
       (by rw [indexA]; simpa using indexRoom)
-      (by rw [validatorsA]; simpa using registryRoom before)
-      (fun electra => by rw [pendingA]; simpa using pendingRoom electra before)
+      (by rw [validatorsA]; simpa using registryRoom)
+      (fun electra => by rw [pendingA]; simpa using pendingRoom electra)
       (fun preElectra => by
         have := balanceSum_le_stakeSum matchedA
         have := holdsA.funded
-        have := depositRoom preElectra before
+        have := depositRoom preElectra
         omega)
       matchedA participationA scoresA
     -- The other operations are empty, so the operations are the attestation and deposit steps.
     have operated := processOperations_honest (parentSlot := state.latestBlockHeader.slot)
-      honestBlock counted attestedOk (fun _ => depositedOk)
+      honestBlock counted attestedOk depositedOk
       (fun later => absurd later gloas)
     obtain ⟨frameD, belowD⟩ := foldlM_processDeposit_kept depositedOk
     refine ⟨deposited, operated, frameD, belowD,
       foldlM_processDeposit_getTotalActiveBalance depositedOk, ?_⟩
     unfold BeaconState.RegistryWithinLimit
-    have := registryRoom before
+    have := registryRoom
     rw [validatorsA] at grownD
     simp only [Array.length_toList] at grownD
     omega
@@ -737,26 +733,26 @@ theorem processBlock_honestBlock
       validator.slashed = false)
     -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
-    -- Before Heze the votes on the deposit contract leave room for one more in the period.
-    (votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
+    -- The votes on the deposit contract leave room for one more in the period.
+    (votesRoom : state.eth1DataVotes.data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
     -- The voting period on the deposit contract fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- Before Heze each deposit has a Merkle proof, an input, to the deposit root at its index.
-    (proven : ∀ (before : fork < .hegota) (position : Nat)
-      (inside : position < (block.body.deposits before).data.size), ∃ leaf,
-        hashTreeRoot (block.body.deposits before).data[position].data = .ok leaf ∧
-        isValidMerkleBranch leaf (block.body.deposits before).data[position].proof.toList
+    -- Each deposit has a Merkle proof, an input, to the deposit root at its index.
+    (proven : ∀ (position : Nat)
+      (inside : position < block.body.deposits.data.size), ∃ leaf,
+        hashTreeRoot block.body.deposits.data[position].data = .ok leaf ∧
+        isValidMerkleBranch leaf block.body.deposits.data[position].proof.toList
           (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-          ((state.eth1DepositIndex before).toNat + position)
-          (state.eth1Data before).depositRoot = true)
-    -- Before Heze the registry has room for each deposit.
-    (registryRoom : ∀ before : fork < .hegota, state.validators.data.size +
-      (block.body.deposits before).data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-    -- From Electra and before Heze, the pending deposits have room for each deposit.
-    (pendingRoom : ∀ (electra : .pectra ≤ fork) (before : fork < .hegota),
-      (state.pendingDeposits electra).data.size + (block.body.deposits before).data.size ≤
+          (state.eth1DepositIndex.toNat + position)
+          state.eth1Data.depositRoot = true)
+    -- The registry has room for each deposit.
+    (registryRoom : state.validators.data.size +
+      block.body.deposits.data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
+    -- From Electra, the pending deposits have room for each deposit.
+    (pendingRoom : ∀ electra : .pectra ≤ fork,
+      (state.pendingDeposits electra).data.size + block.body.deposits.data.size ≤
         preset.PENDING_DEPOSITS_LIMIT.toNat)
     -- From Altair the inactivity scores hold one entry for each validator.
     (scores : InactivityScoresMatch state)
@@ -803,9 +799,9 @@ theorem processBlock_honestBlock
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
     -- Before Electra the budget, the shares and the deposit amounts fit in 64 bits.
-    (depositRoom : fork < .pectra → ∀ before : fork < .hegota, budget + votes.length *
+    (depositRoom : fork < .pectra → budget + votes.length *
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
-        ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64)
+        (block.body.deposits.data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64)
     -- The target epoch of each vote is the previous or the current epoch.
     (recent : ∀ vote ∈ votes, vote.1.target.epoch = getPreviousEpoch state ∨
       vote.1.target.epoch = getCurrentEpoch state)
@@ -871,7 +867,7 @@ theorem processBlock_honestBlock
     altair apart honestBlock ⟨proposer, found, pubkey, unslashed _ found⟩ fresh
     votesRoom periodFits proven registryRoom pendingRoom scores sized executes withdraws syncKeys
     roots slotRoom increment scaled incrementLe holds participation (by rw [lengths]; exact room)
-    (fun preElectra before => by rw [lengths]; exact depositRoom preElectra before)
+    (fun preElectra => by rw [lengths]; exact depositRoom preElectra)
     (fun attested => ∀ vote ∈ votes,
       getBlockRoot state vote.1.target.epoch = .ok vote.1.target.root →
         ∀ committee, getBeaconCommittee state vote.1.slot vote.2 = .ok committee →
@@ -987,26 +983,25 @@ theorem processBlock_honestBlock_honestSlotAggregate
       validator.slashed = false)
     -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
-    -- Before Heze the votes on the deposit contract leave room for one more in the period.
-    (votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
+    -- The votes on the deposit contract leave room for one more in the period.
+    (votesRoom : state.eth1DataVotes.data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
     -- The voting period on the deposit contract fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- Before Heze each deposit has a Merkle proof, an input, to the deposit root at its index.
-    (proven : ∀ (before : fork < .hegota) (position : Nat)
-      (inside : position < (block.body.deposits before).data.size), ∃ leaf,
-        hashTreeRoot (block.body.deposits before).data[position].data = .ok leaf ∧
-        isValidMerkleBranch leaf (block.body.deposits before).data[position].proof.toList
+    -- Each deposit has a Merkle proof, an input, to the deposit root at its index.
+    (proven : ∀ (position : Nat)
+      (inside : position < block.body.deposits.data.size), ∃ leaf,
+        hashTreeRoot block.body.deposits.data[position].data = .ok leaf ∧
+        isValidMerkleBranch leaf block.body.deposits.data[position].proof.toList
           (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-          ((state.eth1DepositIndex before).toNat + position)
-          (state.eth1Data before).depositRoot = true)
-    -- Before Heze the registry has room for each deposit.
-    (registryRoom : ∀ before : fork < .hegota, state.validators.data.size +
-      (block.body.deposits before).data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-    -- Before Heze the pending deposits have room for each deposit.
-    (pendingRoom : ∀ before : fork < .hegota,
-      (state.pendingDeposits electra).data.size + (block.body.deposits before).data.size ≤
+          (state.eth1DepositIndex.toNat + position)
+          state.eth1Data.depositRoot = true)
+    -- The registry has room for each deposit.
+    (registryRoom : state.validators.data.size +
+      block.body.deposits.data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
+    -- The pending deposits have room for each deposit.
+    (pendingRoom : (state.pendingDeposits electra).data.size + block.body.deposits.data.size ≤
         preset.PENDING_DEPOSITS_LIMIT.toNat)
     -- From Altair the inactivity scores hold one entry for each validator.
     (scores : InactivityScoresMatch state)
@@ -1121,7 +1116,7 @@ theorem processBlock_honestBlock_honestSlotAggregate
     built.length_eq.symm
   obtain ⟨after, attested, marked, processed, carried⟩ := processBlock_honestBlock_of_attested
     altair apart honestBlock ⟨proposer, found, pubkey, unslashed _ found⟩ fresh
-    votesRoom periodFits proven registryRoom (fun _ before => pendingRoom before) scores
+    votesRoom periodFits proven registryRoom (fun _ => pendingRoom) scores
     sized executes withdraws syncKeys roots slotRoom increment scaled incrementLe holds
     participation (by rw [lengths]; exact room)
     (fun preElectra => absurd electra (Nat.not_le_of_lt preElectra))

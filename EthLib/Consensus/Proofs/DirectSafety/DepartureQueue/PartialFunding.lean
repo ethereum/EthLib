@@ -686,11 +686,8 @@ private theorem gloas_block_withdrawal_filter {fork : Fork} {s : BeaconState pre
     rewarded, rewardedOk, exited, exitOk, changed, changedOk, attended, attendedOk, final⟩ := rest
   have revealed := (carry_withdrawal_filter randaoOk).trans start
   have votedKept : voted.2.filter (fun e => e.source == .withdrawals) =
-      [⟨.withdrawals, ⟨fork, head⟩, ⟨fork, after⟩, credit, debit⟩] := by
-    split at votedOk
-    · exact (carry_withdrawal_filter votedOk).trans revealed
-    · cases votedOk
-      exact revealed
+      [⟨.withdrawals, ⟨fork, head⟩, ⟨fork, after⟩, credit, debit⟩] :=
+    (carry_withdrawal_filter votedOk).trans revealed
   have proposedKept := foldlM_ok_invariant
     (fun pre => pre.2.filter (fun e => e.source == .withdrawals) =
       [⟨.withdrawals, ⟨fork, head⟩, ⟨fork, after⟩, credit, debit⟩])

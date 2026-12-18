@@ -2118,18 +2118,15 @@ theorem effectiveRise_le
     by_cases electra : .pectra ≤ F
     · have zero : blockDepositsZ = 0 := by
         simp only [blockDepositsZ, electra, ↓reduceIte]
-        split <;> rfl
       have : depositKeys.card = 0 := by omega
       simp only [depositGain, electra, ↓reduceIte]
       rw [Nat.le_zero, Nat.mul_eq_zero]
       exact .inl (by omega)
     · have few : blockDepositsZ ≤ slots * preset.MAX_DEPOSITS.toNat := by
         simp only [blockDepositsZ, electra, ↓reduceIte]
-        split
-        · refine (Nat.min_le_left _ _).trans ?_
-          rw [Nat.mul_comm]
-          exact Nat.mul_le_mul_right _ blocksLe
-        · exact Nat.zero_le _
+        refine (Nat.min_le_left _ _).trans ?_
+        rw [Nat.mul_comm]
+        exact Nat.mul_le_mul_right _ blocksLe
       simp only [depositGain, depositRecipients, electra, ↓reduceIte]
       exact Nat.mul_le_mul_right _ (by omega)
   refine le_min ?_ ?_

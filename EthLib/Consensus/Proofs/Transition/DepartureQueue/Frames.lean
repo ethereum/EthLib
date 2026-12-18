@@ -237,8 +237,8 @@ private theorem DepartureCoverage.suffix_of_empty {f h k : Fork} {s : BeaconStat
 
 /-- Deposits append validators or change balances, without assigning existing validators exits. -/
 private theorem deposit_coverage {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) {before : fork < .hegota} {deposit : Deposit}
-    (ok : processDeposit config checks before s deposit = .ok t) :
+    (electra : .pectra ≤ fork) {deposit : Deposit}
+    (ok : processDeposit config checks s deposit = .ok t) :
     DepartureCoverage (config := config) s t [] := by
   obtain ⟨_, _, _, _, credited⟩ := processDeposit_ok ok
   have applyCoverage {a b : BeaconState preset fork} {key credentials amount signature}
@@ -410,12 +410,10 @@ private theorem epochStage_departureQueues {fork : Fork} {stage : EpochStage}
   case rewards => exact rewards_departureQueues electra edge
   case slashings => exact slashingPenalties_departureQueues electra edge
   case eth1Reset =>
-    split at edge
-    · unfold processEth1DataReset at edge
-      simp only [bind, Except.bind, pure, Except.pure] at edge
-      repeat' (split at edge <;> try cases edge)
-      all_goals rfl
-    · exact edge ▸ rfl
+    unfold processEth1DataReset at edge
+    simp only [bind, Except.bind, pure, Except.pure] at edge
+    repeat' (split at edge <;> try cases edge)
+    all_goals rfl
   case pendingDeposits => exact pendingDeposits_departureQueues electra edge
   case pendingConsolidations => exact processPendingConsolidations_departureQueues electra edge
   case effectiveBalances => exact effectiveBalances_departureQueues electra edge
@@ -590,7 +588,7 @@ private theorem ExitRateBelow.of_validators {fork : Fork} {s t : BeaconState pre
     ⟨Nat.le_of_eq (congrArg Array.size validators).symm,
       ActiveStep.of_validators validators slot, effectiveKept_data validators⟩ below
 
-/-- From Electra, the upgrades to Fulu, Gloas and Heze carry the departure queues and registry. -/
+/-- From Electra, the upgrades to Fulu and Gloas carry the departure queues and registry. -/
 private theorem upgrades_departureQueues {s t : ForkedBeaconState preset}
     -- The fork of `s` is Electra or later.
     (electra : .pectra ≤ s.fork)
@@ -614,11 +612,12 @@ private theorem upgrades_departureQueues {s t : ForkedBeaconState preset}
     obtain ⟨queues, registry, balances, pending⟩ := ih next nextElectra rest targetElectra
     rw [queues, registry, balances, pending]
     obtain ⟨fork, state⟩ := s
-    have forkCases : fork = .pectra ∨ fork = .fusaka ∨ fork = .glamsterdam := by
+    -- From Gloas no upgrade succeeds.
+    have forkCases : fork = .pectra ∨ fork = .fusaka := by
       change Fork.pectra ≤ fork at electra
       cases fork <;> simp_all (config := { decide := true })
       all_goals cases nextOk
-    rcases forkCases with rfl | rfl | rfl
+    rcases forkCases with rfl | rfl
     · simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at nextOk
       obtain ⟨_, upgraded, rfl⟩ := nextOk
       refine ⟨?_, (upgradeToFulu_spec upgraded).1, (upgradeToFulu_spec upgraded).2.1, ?_⟩
@@ -636,15 +635,11 @@ private theorem upgrades_departureQueues {s t : ForkedBeaconState preset}
       -- Onboarding the builders changes only the builders and the pending deposits.
       obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
       rfl
-    · simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at nextOk
-      obtain ⟨_, upgraded, rfl⟩ := nextOk
-      rw [upgradeToHeze_ok_iff.mp upgraded]
-      exact ⟨rfl, rfl, rfl, rfl⟩
   | case2 s notDue => cases ok; exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- From Electra, the upgrades of a slot keep the registry.
 
-The upgrades to Fulu, Gloas and Heze carry the validators as they are. -/
+The upgrades to Fulu and Gloas carry the validators as they are. -/
 theorem processUpgrades_validators_of_electra {s t : ForkedBeaconState preset}
     (electra : .pectra ≤ s.fork)
     (ok : processUpgrades config checks s = .ok t) :
@@ -680,9 +675,7 @@ private theorem sitePrefixPreRequestLaws {fork : Fork} :
       activeStep_setValidatorAt found active written,
       effectiveKept_setValidatorAt found written rfl⟩
 
-/-- The header, execution, randao and eth1 data of a block keep the registry and activity.
-
-From Heze no eth1 data step runs. -/
+/-- The header, execution, randao and eth1 data of a block keep the registry and activity. -/
 private theorem blockHead_sitePrefix {fork : Fork} {engine : ExecutionEngine preset fork}
     {s : BeaconState preset fork} {block : BeaconBlock preset fork} (bellatrix : .bellatrix ≤ fork)
     (run : StateBeforeOperationsRun config checks engine s block) :
@@ -707,14 +700,11 @@ private theorem blockHead_sitePrefix {fork : Fork} {engine : ExecutionEngine pre
     rw [same]
     exact EffectiveKept.refl _
   have vote : SitePrefix run.revealed run.voted := by
-    by_cases before : fork < .hegota
-    · have votedOk := run.votedOk before
-      refine ⟨(frame_processEth1Data votedOk).registryGrows,
-        activeStep_processEth1Data votedOk, ?_⟩
-      obtain ⟨_, _, rest⟩ := processEth1Data_eq votedOk
-      exact effectiveKept_data (congrArg (·.validators.data) rest)
-    · rw [run.votedSkipped (Nat.le_of_not_lt before)]
-      exact SitePrefix.refl _
+    have votedOk := run.votedOk
+    refine ⟨(frame_processEth1Data votedOk).registryGrows,
+      activeStep_processEth1Data votedOk, ?_⟩
+    obtain ⟨_, _, rest⟩ := processEth1Data_eq votedOk
+    exact effectiveKept_data (congrArg (·.validators.data) rest)
   exact head.trans (execution.trans (randao.trans vote))
 
 private theorem slashing_consolidationFrame {fork : Fork} {s t : BeaconState preset fork}

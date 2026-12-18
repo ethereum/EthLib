@@ -254,24 +254,10 @@ def test_matching_genesis_context() -> None:
     assert caught.value.code == 0
 
 
-def with_activations(chain: ReplayChain, *activations: list[object]) -> ReplayChain:
-    """The chain with more fork activations appended to its configuration."""
-    config = {**chain.config, "activations": [*chain.config["activations"], *activations]}
-    return replace(chain, config=config)
-
-
-def test_unsupported_future_fork() -> None:
-    """EIP-7910 leaves out a future fork that the node does not support."""
+def test_no_future_fork() -> None:
+    """With no fork after the head, the next and last configurations are null."""
     chain = genesis_chain()
-    later = answer(with_activations(chain, ["hegota", "time", 400]))["result"]
-    assert later == answer(chain)["result"]
-    assert later["last"]["activationTime"] == 300
-
-
-def test_only_unsupported_future_fork() -> None:
-    """With no supported fork after the head, the next and last configurations are null."""
-    chain = genesis_chain()
-    activations = [["dencun", "block", 0], ["hegota", "time", 400]]
+    activations = [["dencun", "block", 0]]
     chain = replace(chain, config={**chain.config, "activations": activations})
     report = answer(chain)["result"]
     assert (report["next"], report["last"]) == (None, None)

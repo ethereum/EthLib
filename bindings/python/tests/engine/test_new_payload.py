@@ -8,7 +8,7 @@ from ethlib import JsonValue, engine
 from json_values import as_list, as_object, as_str
 from raising import raises
 
-from .cases import FORK_OF_NETWORK, Case, bogota_config, check, config, new_payload_cases
+from .cases import FORK_OF_NETWORK, Case, check, config, new_payload_cases
 
 CASES = new_payload_cases()
 
@@ -170,19 +170,3 @@ def test_typed_transaction_wrapped_in_rlp_string(method: str) -> None:
         "validationError": f"401: transaction {index} does not decode: "
         f"EthLib.Execution.Transactions.TransactionError.unsupportedType (type := {first})",
     }
-
-
-def _amsterdam_v5() -> list[JsonValue]:
-    """The parameters of a valid payload of the network Amsterdam, for engine_newPayloadV5."""
-    case = next(c for c in CASES if c.network == "Amsterdam" and c.validation_error is None)
-    return case.params
-
-
-def test_v5_at_bogota() -> None:
-    """Version 5 rejects a payload of Bogota as an unsupported fork, as it takes Amsterdam alone."""
-    with raises(
-        engine.EngineError,
-        'engine error: EthLib.Engine.EngineError.unsupportedFork (some "hegota")',
-    ) as error:
-        engine.new_payload(bogota_config(), "engine_newPayloadV5", _amsterdam_v5())
-    assert error.value.code == 38005

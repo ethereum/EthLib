@@ -666,7 +666,7 @@ private theorem of_processBlock {fork : Fork} {state after : BeaconState preset 
       (fun ok => ?_)
       (fun _ ok => processBlockExecution_step_of _ refl (fun one two => one.trans two) keep
         (fun ok => laws.processWithdrawals keep ok) ok)
-      (fun ok => ?_) (fun _ ok => ?_)
+      (fun ok => ?_) (fun ok => ?_)
     · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
       exact of_validators
     · obtain ⟨_, rfl⟩ := processRandao_eq ok

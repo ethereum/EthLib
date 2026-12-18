@@ -123,8 +123,7 @@ From Fulu there are none. -/
 def bridgeDepositsPending (state : BeaconState preset fork) : Bool :=
   -- In Electra, the deposit index of the old mechanism is below the first index of a request.
   if electra : .pectra ≤ fork ∧ fork < .fusaka then
-    have before : fork < .hegota := Nat.lt_trans electra.2 (by decide)
-    state.eth1DepositIndex before < state.depositRequestsStartIndex ⟨electra.1, before⟩
+    state.eth1DepositIndex < state.depositRequestsStartIndex electra.1
   else false
 
 /-- From Electra: whether a pending deposit waits for a later epoch.

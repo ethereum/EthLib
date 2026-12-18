@@ -14,7 +14,6 @@ EXECUTION = "execution-specs/tests@v21.0.3/fixtures"
 # The devnet pre-releases of execution-spec-tests, by the suite name of their report.
 DEVNETS = {
     "tests-heze-devnet": "execution-specs/tests-heze-devnet@v3.0.0/fixtures",
-    "tests-bogota-devnet": "execution-specs/tests-bogota-devnet@v2.0.0/fixtures",
 }
 CONSENSUS = {
     "mainnet": "consensus-specs/v1.7.0/mainnet",
@@ -136,9 +135,9 @@ EXECUTION_FORKS = (
     "AmsterdamBPODecrease",
 )
 
-# The networks of the devnets from Bogota on, whose rules EthLib does not hold yet.
-# Each devnet gives Bogota its own EIPs, so no case of these networks runs.
-BOGOTA_NETWORKS = (
+# The networks of the devnets after Amsterdam, which are out of the scope of EthLib.
+# No case of these networks is listed.
+NETWORKS_AFTER_AMSTERDAM = (
     "AmsterdamToBogotaAtTime15k",
     "Bogota",
     "BogotaToBPOIncreaseAtTime15k",
@@ -147,7 +146,7 @@ BOGOTA_NETWORKS = (
     "BogotaBPODecrease",
 )
 
-# The forks of consensus-specs from Phase 0 to Heze.
+# The forks of consensus-specs from Phase 0 to Gloas.
 CONSENSUS_FORKS = (
     "phase0",
     "altair",
@@ -157,7 +156,6 @@ CONSENSUS_FORKS = (
     "electra",
     "fulu",
     "gloas",
-    "heze",
 )
 
 
@@ -180,10 +178,9 @@ class Case:
     @property
     def rank(self) -> int:
         """The place of the case's fork on the timeline."""
-        execution = EXECUTION_FORKS + BOGOTA_NETWORKS
         forks = {
-            "execution-spec-tests": execution,
-            **dict.fromkeys(DEVNETS, execution),
+            "execution-spec-tests": EXECUTION_FORKS,
+            **dict.fromkeys(DEVNETS, EXECUTION_FORKS),
             "legacytests": tuple(LEGACY_FORKS),
         }
         return forks.get(self.suite, CONSENSUS_FORKS).index(self.fork)
@@ -228,7 +225,7 @@ def devnet_cases(suite: str) -> list[Case]:
     name = DEVNETS[suite]
     pinned = archives.fetch_archives.load(archives.REPO)[EXECUTION]
     devnet = archives.fetch_archives.load(archives.REPO)[name]
-    scope = json.dumps([sorted(EXCLUDED_FORMATS), EXECUTION_FORKS, BOGOTA_NETWORKS]).encode()
+    scope = json.dumps([sorted(EXCLUDED_FORMATS), EXECUTION_FORKS]).encode()
     key = hashlib.sha256(pinned.sha256.encode() + devnet.sha256.encode() + scope).hexdigest()
     archive_cache = archives.cache()
     listing = archive_cache / f"{devnet.sha256}.new-cases-{key[:16]}.json"
@@ -241,11 +238,7 @@ def devnet_cases(suite: str) -> list[Case]:
             entries: list[tuple[str, str, str, str]] = []
             for entry in _read_index(roots[1]):
                 ident, group, fork = key = _index_key(entry)
-                if (
-                    in_scope(group)
-                    and fork in EXECUTION_FORKS + BOGOTA_NETWORKS
-                    and key not in known
-                ):
+                if in_scope(group) and fork in EXECUTION_FORKS and key not in known:
                     entries.append((fork, group, ident, "fixtures/" + as_str(entry, "json_path")))
             listing.write_text(json.dumps(entries))
     # Each row of the listing is the network, the format, the identifier and the path of a case.
@@ -261,7 +254,7 @@ def _index_key(entry: dict[str, JsonValue]) -> tuple[str, str, str]:
 
 
 def consensus_cases() -> list[Case]:
-    """Every case directory of both presets, at the forks from Phase 0 to Heze."""
+    """Every case directory of both presets, at the forks from Phase 0 to Gloas."""
     cases = [
         case
         for preset, name in CONSENSUS.items()
@@ -271,7 +264,7 @@ def consensus_cases() -> list[Case]:
 
 
 def compliance_cases() -> list[Case]:
-    """Every fork choice compliance case, at the forks from Phase 0 to Heze."""
+    """Every fork choice compliance case, at the forks from Phase 0 to Gloas."""
     cases = _consensus_layout("fork-choice-compliance", COMPLIANCE, "minimal")
     return sorted(cases, key=lambda case: case.path)
 

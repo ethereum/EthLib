@@ -185,7 +185,7 @@ def test_unknown_method() -> None:
             "expected 20 bytes, got 19",
         ),
         ([(b"\x01", 1, "paris", [], None, None)], 1, "expected 32 bytes, got 1"),
-        ([(_hash(1), 1, "hegota", [], [], None)], 1, "fork hegota not yet specified"),
+        ([(_hash(1), 1, "osaka2", [], [], None)], 1, "no fork named osaka2"),
     ],
 )
 def test_malformed_store(store: list[engine.BodyEntry], latest: int, message: str) -> None:

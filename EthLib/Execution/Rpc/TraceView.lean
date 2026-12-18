@@ -108,7 +108,6 @@ def stepErrorText : EvmError → String
   | .state _ => "state error"
   | .unspecifiedOpcode _ => "unspecified opcode"
   | .encoding _ => "encoding error"
-  | .forkNotYetSpecified _ => "fork not yet specified"
   | .wordOverflow _ => "value above a word"
   | .unknownBlockHash _ => "block hash unknown"
 

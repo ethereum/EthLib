@@ -163,7 +163,7 @@ theorem mixesKeptBut_processBlock {block : BeaconBlock preset fork}
     (fun _ ok => Writes.of_kept ⟨randaoMixes_processBlockExecution ok,
       (frame_processBlockExecution ok).slot⟩)
     randao
-    (fun _ ok => Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processEth1Data ok)))
+    (fun ok => Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processEth1Data ok)))
   -- From Altair the sync aggregate keeps the mixes and the slot.
   have tail : Writes run.operated run.result := run.syncedStep_of Writes Writes.refl fun _ synced =>
     Writes.of_kept (Kept.of_payloadInputs (payloadInputsLaws.processSyncAggregate synced))

@@ -45,8 +45,8 @@ theorem writesRegistry_applyDeposit {pubkey : BLSPubkey} {credentials : Bytes32}
   · exact (writesRegistry_addValidatorToRegistry added).trans .of_eq
   · exact writesRegistry_applyPendingDeposit pending
 
-theorem writesRegistry_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after) :
+theorem writesRegistry_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after) :
     WritesRegistry state after := by
   obtain ⟨_, _, _, _, applied⟩ := processDeposit_ok computed
   -- The deposit index is written first, then the deposit applies.

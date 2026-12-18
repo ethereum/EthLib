@@ -499,11 +499,8 @@ theorem voterEpoch_processEpoch
       reset.pendingConsolidations = slashed.pendingConsolidations := by
     have edge := EpochStage.action_cases.mp resetOk
     simp only [EpochStage.Edge] at edge
-    split at edge
-    · have frame := processEth1DataReset_frame edge
-      exact ⟨by rw [frame], by rw [frame], by rw [frame]⟩
-    · subst edge
-      exact ⟨rfl, rfl, rfl⟩
+    have frame := processEth1DataReset_frame edge
+    exact ⟨by rw [frame], by rw [frame], by rw [frame]⟩
   -- The deposits only raise balances.
   have insideReset : index < reset.validators.data.size := by
     rw [resetSame.1, congrArg BeaconState.validators slashedFrame]

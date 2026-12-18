@@ -81,7 +81,7 @@ theorem stateTransition_rebuild_of_wipeAllowed
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
@@ -214,7 +214,7 @@ theorem stateTransition_rebuild_nonce_of_wipeAllowed
       ∀ address ∈ output.block.storageClears, WipeAllowed chain.state address)
     -- Every nonce of the state before the block is at most 2^64 - 1.
     (hfit : chain.state.NoncesFit)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,

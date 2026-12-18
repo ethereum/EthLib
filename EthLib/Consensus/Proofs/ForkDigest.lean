@@ -47,7 +47,7 @@ decreasing_by have := List.length_filter_le (fun epoch => !epoch == first) rest;
 private abbrev candidates (config : Config) : List Epoch :=
   0 :: [config.ALTAIR_FORK_EPOCH, config.BELLATRIX_FORK_EPOCH, config.CAPELLA_FORK_EPOCH,
     config.DENEB_FORK_EPOCH, config.ELECTRA_FORK_EPOCH, config.FULU_FORK_EPOCH,
-    config.GLOAS_FORK_EPOCH, config.HEZE_FORK_EPOCH] ++
+    config.GLOAS_FORK_EPOCH] ++
       (config.BLOB_SCHEDULE.map (·.EPOCH)).filter (config.FULU_FORK_EPOCH ≤ ·)
 
 /-- The list has the candidates as members, increases strictly, and is no longer than them. -/
@@ -94,7 +94,7 @@ private theorem foldl_latest (epoch : Epoch) : ∀ (epochs : List Epoch) (seed :
 theorem zero_mem_digestEpochs : (0 : Epoch) ∈ config.digestEpochs := by
   simp [digestEpochs_spec.1]
 
-/-- The first epoch of each consensus fork from Altair to Heze is in the list. -/
+/-- The first epoch of each consensus fork from Altair to Gloas is in the list. -/
 theorem forkEpochs_mem_digestEpochs :
     -- The first epoch of Altair is in the list.
     config.ALTAIR_FORK_EPOCH ∈ config.digestEpochs ∧
@@ -109,9 +109,7 @@ theorem forkEpochs_mem_digestEpochs :
       -- The first epoch of Fulu is in the list.
       config.FULU_FORK_EPOCH ∈ config.digestEpochs ∧
       -- The first epoch of Gloas is in the list.
-      config.GLOAS_FORK_EPOCH ∈ config.digestEpochs ∧
-      -- The first epoch of Heze is in the list.
-      config.HEZE_FORK_EPOCH ∈ config.digestEpochs := by
+      config.GLOAS_FORK_EPOCH ∈ config.digestEpochs := by
   simp [digestEpochs_spec.1]
 
 /-- The first epoch of each blob schedule entry from the first epoch of Fulu is in the list. -/
@@ -154,10 +152,10 @@ theorem le_digestStart {start epoch : Epoch} (member : start ∈ config.digestEp
 theorem consensusForkAtEpoch_eq_of_sameSide {first second : Epoch}
     (sameSide : ∀ start ∈ config.digestEpochs, start ≤ first ↔ start ≤ second) :
     config.consensusForkAtEpoch first = config.consensusForkAtEpoch second := by
-  obtain ⟨altair, bellatrix, capella, deneb, electra, fulu, gloas, heze⟩ :=
+  obtain ⟨altair, bellatrix, capella, deneb, electra, fulu, gloas⟩ :=
     forkEpochs_mem_digestEpochs (config := config)
   simp only [consensusForkAtEpoch, sameSide _ altair, sameSide _ bellatrix, sameSide _ capella,
-    sameSide _ deneb, sameSide _ electra, sameSide _ fulu, sameSide _ gloas, sameSide _ heze]
+    sameSide _ deneb, sameSide _ electra, sameSide _ fulu, sameSide _ gloas]
 
 /-- The list starts with epoch 0. -/
 private theorem digestEpochs_eq_zero_cons : ∃ rest, config.digestEpochs = 0 :: rest := by

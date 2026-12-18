@@ -29,20 +29,12 @@ open EthLib.Execution.Transactions (Transaction TransactionOutput checkInclusion
 variable {fork : Fork} {chain : BlockChain} {attributes : PayloadAttributes fork}
   {choices : BuildChoices} {transactions : List Transaction} {built : BuiltPayload fork}
 
-/-- From Hegotá a build is aborted, since the rules of that fork are not specified here yet. -/
-theorem buildPayload_eq_error_of_hegota_le (h : .hegota ≤ fork) :
-    buildPayload chain attributes choices transactions =
-      .error (.aborted (.forkNotYetSpecified fork)) := by
-  simp [buildPayload, h, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
-
 /-- A build that succeeds went through each of its steps. -/
 private theorem buildPayload_spec
     -- The build succeeds with the payload `built`.
     (h : buildPayload chain attributes choices transactions = .ok built) :
-    -- The fork is before Hegotá.
-    ¬ .hegota ≤ fork ∧
-      -- The build has a parent, the hash of the parent's header and the result of the body.
-      ∃ parent parentHash result,
+    -- The build has a parent, the hash of the parent's header and the result of the body.
+    ∃ parent parentHash result,
       -- The parent is the last recent block.
       chain.recent.getLast? = some parent ∧
       -- The fork is the active fork at the number after the parent and at the timestamp.
@@ -72,8 +64,7 @@ private theorem buildPayload_spec
       ∀ hFork : .glamsterdam ≤ fork,
         Serialization.Rlp.Codec.encode result.output.body.accessListBuilder.build =
           .ok (built.blockAccessList hFork) := by
-  have hH : ¬ .hegota ≤ fork := fun hc => by simp [buildPayload_eq_error_of_hegota_le hc] at h
-  simp only [buildPayload, hH, reduceIte] at h
+  simp only [buildPayload] at h
   split at h
   next parent hP =>
     split at h
@@ -84,7 +75,7 @@ private theorem buildPayload_spec
       subst hEq
       have hHash' : parent.header.hash = .ok parentHash := by
         cases hp : parent.header.hash <;> simp_all [Except.mapError]
-      refine ⟨hH, parent, parentHash, result, hP, hA, hHash', hR, hC, hF, rfl, rfl, rfl, rfl, ?_⟩
+      refine ⟨parent, parentHash, result, hP, hA, hHash', hR, hC, hF, rfl, rfl, rfl, rfl, ?_⟩
       intro hFork
       -- The encoding runs only from Glamsterdam, where the field holds its result.
       simp only [Since.sequence, hFork, dite_true] at hList
@@ -106,11 +97,11 @@ The state after it is the state that the build gives. -/
 theorem stateTransition_of_buildPayload
     (h : buildPayload chain attributes choices transactions = .ok built) :
     stateTransition chain built.block false = .ok built.postState := by
-  obtain ⟨hH, parent, parentHash, result, -, hA, -, hR, hC, hF, hBlock, hState, -⟩ :=
+  obtain ⟨parent, parentHash, result, -, hA, -, hR, hC, hF, hBlock, hState, -⟩ :=
     buildPayload_spec h
   rw [hState]
   rw [hBlock] at hC hF ⊢
-  refine stateTransition_of_runBody hH ?_ hC (by rw [runBody_fillHeader]; exact hR) hF
+  refine stateTransition_of_runBody ?_ hC (by rw [runBody_fillHeader]; exact hR) hF
   rw [show (fillHeader (buildHeader chain.config parent parentHash attributes choices)
       result.output result.roots).timestamp.toNat = attributes.timestamp.toNat from
     toNat_ofNat_timestamp attributes.timestamp]
@@ -147,7 +138,7 @@ theorem buildPayload_fields
           -- The parent's limit is doubled at the first London block.
           (Execution.Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit)
           (targetGasLimitOf attributes choices) := by
-  obtain ⟨-, parent, parentHash, _, hP, -, hHash, -, -, -, hBlock, -, -⟩ := buildPayload_spec h
+  obtain ⟨parent, parentHash, _, hP, -, hHash, -, -, -, hBlock, -, -⟩ := buildPayload_spec h
   rw [hBlock]
   exact ⟨toNat_ofNat_timestamp attributes.timestamp, rfl, rfl, rfl, rfl, rfl, rfl, rfl, parent,
     hP, hHash, rfl, rfl⟩
@@ -157,7 +148,7 @@ theorem requestsHash_of_buildPayload
     (h : buildPayload chain attributes choices transactions = .ok built)
     (hPectra : .pectra ≤ fork) :
     built.block.header.requestsHash hPectra = requestsHash built.requests := by
-  obtain ⟨-, _, _, _, -, -, -, -, -, -, hBlock, -, hRequests, -⟩ := buildPayload_spec h
+  obtain ⟨_, _, _, -, -, -, -, -, -, hBlock, -, hRequests, -⟩ := buildPayload_spec h
   rw [hBlock, hRequests]
   rfl
 
@@ -168,7 +159,7 @@ theorem blockAccessList_of_buildPayload
     (hFork : .glamsterdam ≤ fork) :
     built.block.header.blockAccessListHash hFork =
       Cryptography.Hash.Keccak.keccak256 (built.blockAccessList hFork) := by
-  obtain ⟨-, _, _, result, -, -, -, hR, -, -, hBlock, -, -, -, hList⟩ := buildPayload_spec h
+  obtain ⟨_, _, result, -, -, -, hR, -, -, hBlock, -, -, -, hList⟩ := buildPayload_spec h
   obtain ⟨hashes, -, hApply, -⟩ := runBody_eq_ok.mp hR
   obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hApply hFork
   -- The hash of the recorded list is the keccak of its encoding, which the build kept.
@@ -186,7 +177,7 @@ theorem toBlock_of_buildPayload (h : buildPayload chain attributes choices trans
     (hp : ExecutionPayload.ofBlock hParis built.block = some p) :
     p.toBlock built.block.header.parentBeaconBlockRoot (fun _ => built.requests)
       built.blockAccessList built.block.header.slotNumber = .ok built.block := by
-  obtain ⟨-, parent, parentHash, result, -, -, -, hR, -, -, hBlock, -, -, -, hList⟩ :=
+  obtain ⟨parent, parentHash, result, -, -, -, hR, -, -, hBlock, -, -, -, hList⟩ :=
     buildPayload_spec h
   obtain ⟨-, -, -, hRoots⟩ := runBody_eq_ok.mp hR
   refine ExecutionPayload.toBlock_ofBlock hParis _ _ _ hp ?_ ?_ ?_ ?_
@@ -338,7 +329,7 @@ theorem blockValue_of_buildPayload
         -- It runs on the state after them, with the output `out`.
         processTransaction (blockEnvironment chain.config hashes built.block.header)
           before.block included transactions[i] = .ok out := by
-  obtain ⟨-, parent, parentHash, result, -, -, -, hR, -, -, hBlock, -, -, hValue, -⟩ :=
+  obtain ⟨parent, parentHash, result, -, -, -, hR, -, -, hBlock, -, -, hValue, -⟩ :=
     buildPayload_spec h
   obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp hR
   obtain ⟨state, body, txs, hDao, hStart, hTxs, hReceipts⟩ := applyBody_receipts hApply
@@ -417,41 +408,38 @@ Each refusal happens when its check fails and every earlier check passes.
 -/
 
 /-- A build on a chain with no recent block fails for a missing parent. -/
-theorem buildPayload_eq_error_of_getLast?_eq_none (hh : ¬ .hegota ≤ fork)
-    (hp : chain.recent.getLast? = none) :
+theorem buildPayload_eq_error_of_getLast?_eq_none (hp : chain.recent.getLast? = none) :
     buildPayload chain attributes choices transactions = .error .noParent := by
-  simp [buildPayload, hh, hp, throw, throwThe, MonadExceptOf.throw]
+  simp [buildPayload, hp, throw, throwThe, MonadExceptOf.throw]
 
 /-- A build whose timestamp and parent do not give its own fork fails for the wrong fork.
 
 The error holds the active fork at the next number and the fork of the build. -/
-theorem buildPayload_eq_error_of_activeFork_ne {parent : RecentBlock} (hh : ¬ .hegota ≤ fork)
+theorem buildPayload_eq_error_of_activeFork_ne {parent : RecentBlock}
     (hp : chain.recent.getLast? = some parent)
     (ha : chain.config.activeFork (parent.header.number + 1) attributes.timestamp.toNat
       ≠ some fork) :
     buildPayload chain attributes choices transactions =
       .error (.wrongFork (chain.config.activeFork (parent.header.number + 1)
         attributes.timestamp.toNat) fork) := by
-  simp [buildPayload, hh, hp, ha, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  simp [buildPayload, hp, ha, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 /-- A build whose parent gives an excess blob gas of `2^64` or more fails.
 
 The error holds that excess, which no header can hold. -/
 theorem buildPayload_eq_error_of_excessBlobGas_overflow {parent : RecentBlock}
-    (hh : ¬ .hegota ≤ fork) (hp : chain.recent.getLast? = some parent)
+    (hp : chain.recent.getLast? = some parent)
     (ha : chain.config.activeFork (parent.header.number + 1) attributes.timestamp.toNat
       = some fork)
     (ho : 2 ^ 64 ≤ builtExcessBlobGas chain.config parent attributes) :
     buildPayload chain attributes choices transactions =
       .error (.excessBlobGasOverflow (builtExcessBlobGas chain.config parent attributes)) := by
-  simp [buildPayload, hh, hp, ha, ensure, Nat.not_lt.mpr ho, bind, Except.bind]
+  simp [buildPayload, hp, ha, ensure, Nat.not_lt.mpr ho, bind, Except.bind]
 
 /-- A build whose parent header does not encode fails with the error of that encoding. -/
 theorem buildPayload_eq_error_of_hash_eq_error {parent : RecentBlock}
     -- An error of the RLP encoding.
     {error : Serialization.Rlp.RlpError}
-    -- The fork is before Hegotá.
-    (hh : ¬ .hegota ≤ fork)
     -- The parent is the last recent block.
     (hp : chain.recent.getLast? = some parent)
     -- The fork is the active fork at the number after the parent and at the timestamp.
@@ -463,14 +451,12 @@ theorem buildPayload_eq_error_of_hash_eq_error {parent : RecentBlock}
     (hx : parent.header.hash = .error error) :
     -- The build fails with that encoding error.
     buildPayload chain attributes choices transactions = .error (.encoding error) := by
-  simp [buildPayload, hh, hp, ha, ensure, hb, hx, bind, Except.bind, Except.mapError]
+  simp [buildPayload, hp, ha, ensure, hb, hx, bind, Except.bind, Except.mapError]
 
 /-- A build whose body does not run fails with the error of that run. -/
 theorem buildPayload_eq_error_of_runBody_eq_error {parent : RecentBlock} {parentHash : Hash32}
     -- An error of a block.
     {error : BlockError}
-    -- The fork is before Hegotá.
-    (hh : ¬ .hegota ≤ fork)
     -- The parent is the last recent block.
     (hp : chain.recent.getLast? = some parent)
     -- The fork is the active fork at the number after the parent and at the timestamp.
@@ -485,14 +471,12 @@ theorem buildPayload_eq_error_of_runBody_eq_error {parent : RecentBlock} {parent
       transactions, [], attributes.withdrawals⟩ = .error error) :
     -- The build fails with that error.
     buildPayload chain attributes choices transactions = .error error := by
-  simp [buildPayload, hh, hp, ha, ensure, hb, hx, hr, bind, Except.bind, Except.mapError]
+  simp [buildPayload, hp, ha, ensure, hb, hx, hr, bind, Except.bind, Except.mapError]
 
 /-- A build whose block fails the checks of its chain fails with the error of those checks. -/
 theorem buildPayload_eq_error_of_checkBlock_eq_error {parent : RecentBlock} {parentHash : Hash32}
     -- The result of a body and an error of a block.
     {result : BodyResult fork} {error : BlockError}
-    -- The fork is before Hegotá.
-    (hh : ¬ .hegota ≤ fork)
     -- The parent is the last recent block.
     (hp : chain.recent.getLast? = some parent)
     -- The fork is the active fork at the number after the parent and at the timestamp.
@@ -511,14 +495,12 @@ theorem buildPayload_eq_error_of_checkBlock_eq_error {parent : RecentBlock} {par
         result.roots, transactions, [], attributes.withdrawals⟩ = .error error) :
     -- The build fails with that error.
     buildPayload chain attributes choices transactions = .error error := by
-  simp [buildPayload, hh, hp, ha, ensure, hb, hx, hr, hc, bind, Except.bind, Except.mapError]
+  simp [buildPayload, hp, ha, ensure, hb, hx, hr, hc, bind, Except.bind, Except.mapError]
 
 /-- A build whose filled header disagrees with its body's result fails with the first such error. -/
 theorem buildPayload_eq_error_of_outputChecks_eq_error {parent : RecentBlock} {parentHash : Hash32}
     -- The result of a body and an error of a block.
     {result : BodyResult fork} {error : BlockError}
-    -- The fork is before Hegotá.
-    (hh : ¬ .hegota ≤ fork)
     -- The parent is the last recent block.
     (hp : chain.recent.getLast? = some parent)
     -- The fork is the active fork at the number after the parent and at the timestamp.
@@ -542,7 +524,7 @@ theorem buildPayload_eq_error_of_outputChecks_eq_error {parent : RecentBlock} {p
     -- The build fails with that error.
     buildPayload chain attributes choices transactions = .error error := by
   -- After a body that runs, only a blob gas used of 2^64 or more makes the filled header disagree.
-  simp [buildPayload, hh, hp, ha, ensure, hb, hx, hr, hc, hf, bind, Except.bind, Except.mapError]
+  simp [buildPayload, hp, ha, ensure, hb, hx, hr, hc, hf, bind, Except.bind, Except.mapError]
 
 /-- A build on a chain with no recent block fails for a missing parent, with no head to apply. -/
 theorem buildPayloadOnChain_eq_error_of_getLast?_eq_none {version : Nat}

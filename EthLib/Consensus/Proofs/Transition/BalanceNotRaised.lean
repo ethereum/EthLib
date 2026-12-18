@@ -833,17 +833,14 @@ private theorem processEpochAltair_walk
   have resetKept : Kept slashed reset := by
     have edge := EpochStage.action_cases.mp resetOk
     simp only [EpochStage.Edge] at edge
+    simp only [processEth1DataReset, bind_ok_iff, liftAccessor_ok] at edge
+    obtain ⟨_, _, edge⟩ := edge
     split at edge
-    · simp only [processEth1DataReset, bind_ok_iff, liftAccessor_ok] at edge
-      obtain ⟨_, _, edge⟩ := edge
-      split at edge
-      · cases edge
-      split at edge <;>
-        (simp only [pure, Except.pure, Except.ok.injEq] at edge
-         subst edge
-         exact ⟨ValidatorsKept.refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
-    · subst edge
-      exact Kept.refl _
+    · cases edge
+    split at edge <;>
+      (simp only [pure, Except.pure, Except.ok.injEq] at edge
+       subst edge
+       exact ⟨ValidatorsKept.refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
   have toReset (index : Nat) : Lowered index rewarded reset :=
     (Lowered.of_kept (kept_processRegistryUpdates (EpochStage.action_cases.mp registeredOk))).trans
       ((lowered_processSlashings (EpochStage.action_cases.mp slashedOk)).trans

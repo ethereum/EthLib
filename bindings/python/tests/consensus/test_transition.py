@@ -12,7 +12,7 @@ from ethlib.networking import snappy
 from raising import raises
 
 from . import rejections
-from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
+from .containers import FORKS
 from .test_data_column import replacements
 from .test_gossip_validation import disagreement
 
@@ -35,7 +35,6 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "sanity/blocks": (
         "phase0",
@@ -46,7 +45,6 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "finality/finality": (
         "phase0",
@@ -57,7 +55,6 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "random/random": (
         "phase0",
@@ -68,7 +65,6 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     # A transition case lies under the fork after its fork epoch.
     "transition/core": (
@@ -79,7 +75,6 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
 }
 
@@ -202,7 +197,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                         marks=[
                             pytest.mark.archive(name),
                             *disagreement(f"{preset}/{case.relative_to(base).as_posix()}"),
-                            *([PQ_DATA_XFAIL] if holds_pq_data(fork, None) else []),
                         ],
                     )
                 )

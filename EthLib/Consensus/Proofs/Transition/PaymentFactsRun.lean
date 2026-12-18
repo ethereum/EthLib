@@ -6,11 +6,11 @@ public import EthLib.Consensus.Proofs.Transition.Trace
 /-!
 # Proofs: the facts on the payments, and chains that pay, across forks
 
-Each step of a chain keeps the facts on the payments, through the upgrades to Gloas and to Heze.
+Each step of a chain keeps the facts on the payments, through the upgrade to Gloas.
 
 So each queued builder withdrawal of a state of a run from genesis names a builder.
 
-From Gloas, chain steps are runs of slots and blocks that pay, across the upgrade to Heze.
+From Gloas, chain steps are runs of slots and blocks that pay.
 
 So along a chain through the end of an epoch, each payment at its quorum is paid exactly once.
 
@@ -34,13 +34,9 @@ private theorem upgradeNext_builders_size {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (computed : upgradeNext config checks pre = .ok post)
     (early : .glamsterdam ≤ pre.fork) (late : .glamsterdam ≤ post.val.fork) :
-    (post.val.state.builders late).data.size = (pre.state.builders early).data.size := by
-  -- Only Heze follows Gloas, and its upgrade carries the builders.
-  obtain ⟨state, rfl, same⟩ := upgradeNext_eq_upgradeToHeze computed early
-  obtain ⟨post, _⟩ := post
-  dsimp only at same late ⊢
-  subst same
-  rfl
+    (post.val.state.builders late).data.size = (pre.state.builders early).data.size :=
+  -- No upgrade follows Gloas.
+  absurd computed (upgradeNext_ne_ok_of_glamsterdam_le early)
 
 /-- The upgrades due at a slot keep the number of builders, from Gloas on. -/
 theorem processUpgrades_builders_size {forked after : ForkedBeaconState preset}
@@ -84,7 +80,7 @@ theorem ForkedPaymentFacts.processUpgrades {forked after : ForkedBeaconState pre
     (computed : Consensus.processUpgrades config checks forked = .ok after) :
     ForkedPaymentFacts after :=
   processUpgrades_fromGloas (property := fun _ state gloas => PaymentFacts state gloas)
-    paymentFacts_upgradeToGloas (fun held upgraded => held.upgradeToHeze upgraded) holds computed
+    paymentFacts_upgradeToGloas holds computed
 
 /-- With a positive quorum, one slot keeps the facts on the payments, with its upgrades. -/
 theorem ForkedPaymentFacts.advanceSlotAcross (positive : preset.PaymentQuorumPositive)
@@ -153,7 +149,7 @@ theorem reachable_builderWithdrawalsInside (positive : preset.PaymentQuorumPosit
   (run.paymentFacts positive twoSlots genesis (fun _ => validatorsFit) (fun _ => buildersFit)
     gloas).builderWithdrawalsInside
 
-/-! ## Chains that pay, across the upgrade to Heze -/
+/-! ## Chains that pay from Gloas -/
 
 /-- A run of steps of a chain from Gloas never shrinks the registry of builders, across forks. -/
 theorem buildersGrowAcross_of_chainSteps {first last : ForkedBeaconState preset}
@@ -259,7 +255,7 @@ theorem paymentChain_of_chainSteps
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     {first last : ForkedBeaconState preset}
-    -- Steps of a chain, which may cross the upgrade to Heze, lead from the first state to the last.
+    -- Steps of a chain lead from the first state to the last.
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
     -- The fork of the first state is Gloas or later.
     (gloas : .glamsterdam ≤ first.fork)
@@ -286,11 +282,11 @@ theorem chainSteps_paysQuorum
     {first upgraded last : ForkedBeaconState preset} {middle next : BeaconState preset fork}
     -- The fork of the slot is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
-    -- Steps of a chain, which may cross the upgrade to Heze, lead to the state before the slot.
+    -- Steps of a chain lead to the state before the slot.
     (before : Relation.ReflTransGen (ChainStep config checks) first ⟨fork, middle⟩)
     -- The slot runs on the state of its fork.
     (computed : advanceSlot config checks middle = .ok next)
-    -- The upgrades due at the slot it reaches then run, and may reach Heze.
+    -- The upgrades due at the slot it reaches then run.
     (upgrades : processUpgrades config checks ⟨fork, next⟩ = .ok upgraded)
     -- Steps of a chain lead from the upgraded state to the last one.
     (behind : Relation.ReflTransGen (ChainStep config checks) upgraded last)

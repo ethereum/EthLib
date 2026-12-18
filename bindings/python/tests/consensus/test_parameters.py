@@ -11,7 +11,7 @@ from ethlib.errors import SszError
 from json_values import as_object, typed
 from raising import raises
 
-# The files are the mainnet and minimal presets from Phase 0 to Heze, and the two configurations.
+# The files are the mainnet and minimal presets from Phase 0 to Gloas, and the two configurations.
 # They are byte-for-byte copies from ethereum/consensus-specs, at the pin of `tests/sources.toml`.
 # They sit in `tests/consensus/parameters/`, whose `SHA256SUMS` fixes their digests.
 
@@ -19,8 +19,8 @@ FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "parameter
 
 PRESETS = ("mainnet", "minimal")
 
-# The forks of the beacon chain up to Heze, in order, as consensus-specs names them.
-FORKS = ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
+# The forks of the beacon chain up to Gloas, in order, as consensus-specs names them.
+FORKS = ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
 
 # Each fork of the shared timeline from Phase 0 on, with the fork of the beacon chain in force.
 TIMELINE = {
@@ -39,7 +39,6 @@ TIMELINE = {
     "bpo1": "fulu",
     "bpo2": "fulu",
     "glamsterdam": "gloas",
-    "hegota": "heze",
 }
 
 # The preset values that a fork replaces.
@@ -54,16 +53,6 @@ REPLACED = (
     "MAX_ATTESTATIONS",
 )
 
-# The preset values of EIP-8483, which the Heze preset of the pinned release lists.
-# EIP-8081 schedules EIP-8483, but EthLib leaves it out of Heze until issue #2011 is decided.
-# So EthLib holds neither value.
-NOT_IN_PRESET = frozenset(
-    {
-        "MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD",
-        "MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD",
-    }
-)
-
 # A suffixed preset value that is a new value, not a replacement.
 # From Electra, it is the largest effective balance of a compounding validator.
 # MIN_ACTIVATION_BALANCE takes the other role of MAX_EFFECTIVE_BALANCE.
@@ -71,11 +60,14 @@ NEW_WITH_SUFFIX = {"MAX_EFFECTIVE_BALANCE_ELECTRA"}
 
 # Configuration values that EthLib does not hold in the configuration.
 # The gossip message ID defines the two message domains as constants.
-# Izar, the fork after Heze in the release, is not a fork of EthLib, so its values are left out.
+# Heze and Izar, the forks after Gloas in the release, are not forks of EthLib.
+# So their values are left out.
 # The rest belong to the feature forks of EIP-8198 and EIP-7805, which no fork includes.
 NOT_IN_CONFIG = {
     "MESSAGE_DOMAIN_INVALID_SNAPPY",
     "MESSAGE_DOMAIN_VALID_SNAPPY",
+    "HEZE_FORK_VERSION",
+    "HEZE_FORK_EPOCH",
     "IZAR_FORK_VERSION",
     "IZAR_FORK_EPOCH",
     "UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY",
@@ -111,17 +103,7 @@ def _canonical(value):
 
 
 def _preset_files(name: str) -> dict[str, dict[str, JsonValue]]:
-    files = {fork: _load(f"presets/{name}/{fork}.yaml") for fork in FORKS}
-    return {
-        fork: {key: value for key, value in values.items() if key not in NOT_IN_PRESET}
-        for fork, values in files.items()
-    }
-
-
-def test_values_not_held_are_in_the_heze_preset() -> None:
-    """Each preset value that EthLib does not hold is in the Heze presets, so none is stale."""
-    for name in PRESETS:
-        assert set(_load(f"presets/{name}/heze.yaml")) >= NOT_IN_PRESET
+    return {fork: _load(f"presets/{name}/{fork}.yaml") for fork in FORKS}
 
 
 def test_files_match_their_digests() -> None:
@@ -193,13 +175,8 @@ NETWORKS = {
 
 # The values that a network file lacks, which keep their mainnet values in Lean.
 NOT_IN_NETWORK = {
-    "sepolia": {
-        "HEZE_FORK_VERSION",
-        "HEZE_FORK_EPOCH",
-        "MIN_TRANSACTION_GAS",
-        "CONFIRMATION_BYZANTINE_THRESHOLD",
-    },
-    "hoodi": {"HEZE_FORK_VERSION", "HEZE_FORK_EPOCH", "CONFIRMATION_BYZANTINE_THRESHOLD"},
+    "sepolia": {"MIN_TRANSACTION_GAS", "CONFIRMATION_BYZANTINE_THRESHOLD"},
+    "hoodi": {"CONFIRMATION_BYZANTINE_THRESHOLD"},
 }
 
 # The values that a network file derives from others, which the configuration in Lean leaves out.

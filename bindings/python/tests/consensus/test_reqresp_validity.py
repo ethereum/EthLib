@@ -108,7 +108,7 @@ def test_blocks_by_range_step_two_skips_the_parent_link() -> None:
 
 
 @pytest.mark.parametrize(
-    "fork, version, limit", [("phase0", 1, 1024), ("dencun", 2, 128), ("hegota", 2, 128)]
+    "fork, version, limit", [("phase0", 1, 1024), ("dencun", 2, 128), ("glamsterdam", 2, 128)]
 )
 def test_blocks_by_range_request_limit(fork: str, version: int, limit: int) -> None:
     # The count of 2000 slots allows more blocks than the request limit of the fork.
@@ -180,7 +180,7 @@ def test_blocks_by_head(items: list[ResponseBlock], valid: bool) -> None:
     assert consensus.reqresp_is_valid_response("fusaka", protocol, BLOCKS_BY_HEAD, items) is valid
 
 
-@pytest.mark.parametrize("fork", ["fusaka", "glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["fusaka", "glamsterdam"])
 def test_blocks_by_head_request_limit(fork: str) -> None:
     # A count of 200 blocks allows more than the request limit of 128.
     request, protocol = _root(0) + _u64(200), _id("beacon_blocks_by_head")

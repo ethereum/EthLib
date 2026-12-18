@@ -129,8 +129,8 @@ theorem processAttesterSlashing_validatorCap_mono {f : Fork} {s t : BeaconState 
 
 /-- The cap at an existing index cannot decrease in a deposit. -/
 theorem processDeposit_validatorCap_mono {f : Fork} {s t : BeaconState preset f}
-    {before : f < .hegota} {deposit : Deposit}
-    (ok : processDeposit config checks before s deposit = .ok t)
+    {deposit : Deposit}
+    (ok : processDeposit config checks s deposit = .ok t)
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) :
     ∃ w, t.validators.data[i]? = some w ∧
       maxEffectiveBalanceAtFork preset f v ≤ maxEffectiveBalanceAtFork preset f w :=

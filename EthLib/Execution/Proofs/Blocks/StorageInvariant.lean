@@ -14,8 +14,6 @@ From Cancun, if each call that runs that code there keeps the invariant, every b
 
 So the invariant holds in every state that a chain reaches through such blocks.
 
-From Hegotá no block runs, so the theorems say nothing there.
-
 No system call and no transaction may output or set another code with the hash of the given code.
 -/
 

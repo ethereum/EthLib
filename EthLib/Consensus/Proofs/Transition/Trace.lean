@@ -47,8 +47,8 @@ theorem Genesis.before {g : ForkedBeaconState preset} (genesis : Genesis config 
   lt_altair_of_phase0 genesis.phase0
 
 private theorem header_deposit {fork : Fork} {before after : BeaconState preset fork}
-    {early : fork < .hegota} {deposit : Deposit}
-    (ok : processDeposit config checks early before deposit = .ok after) :
+    {deposit : Deposit}
+    (ok : processDeposit config checks before deposit = .ok after) :
     after.latestBlockHeader = before.latestBlockHeader := by
   obtain ⟨_, _, _, _, applied⟩ := processDeposit_ok ok
   exact (frame_applyDeposit applied).latestBlockHeader

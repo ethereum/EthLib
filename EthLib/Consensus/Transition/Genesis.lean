@@ -48,13 +48,13 @@ theorem not_since_of_before_altair {added : Base.Fork} (before : fork < .altair)
 /-- The empty body of a block before Altair, whose root the empty genesis header holds. -/
 def emptyBody (before : fork < .altair) : BeaconBlockBody preset fork where
   randaoReveal := Vector.replicate 96 0
-  eth1Data := fun _ =>
+  eth1Data :=
     { depositRoot := Vector.replicate 32 0, depositCount := 0, blockHash := Vector.replicate 32 0 }
   graffiti := Vector.replicate 32 0
   proposerSlashings := ⟨#[], withinBound_zero _⟩
   attesterSlashings := ⟨#[], withinBound_zero _⟩
   attestations := ⟨#[], withinBound_zero _⟩
-  deposits := fun _ => ⟨#[], withinBound_zero _⟩
+  deposits := ⟨#[], withinBound_zero _⟩
   voluntaryExits := ⟨#[], withinBound_zero _⟩
   syncAggregate := fun since => (not_since_of_before_altair before (by decide) since).elim
   executionPayload := fun during =>
@@ -101,9 +101,9 @@ def emptyGenesisState (config : Config) (before : fork < .altair) (genesisTime :
   stateRoots := .ofVector (Vector.replicate _ (Vector.replicate 32 0))
   historicalRoots := ⟨#[], by simp⟩
   eth1Data :=
-    fun _ => { depositRoot := Vector.replicate 32 0, depositCount, blockHash := eth1BlockHash }
-  eth1DataVotes := fun _ => ⟨#[], by simp⟩
-  eth1DepositIndex := fun _ => 0
+    { depositRoot := Vector.replicate 32 0, depositCount, blockHash := eth1BlockHash }
+  eth1DataVotes := ⟨#[], by simp⟩
+  eth1DepositIndex := 0
   validators := .ofData #[] (withinBound_zero _)
   balances := ⟨#[], withinBound_zero _⟩
   randaoMixes := .ofVector (Vector.replicate _ eth1BlockHash)
@@ -128,8 +128,8 @@ def emptyGenesisState (config : Config) (before : fork < .altair) (genesisTime :
   nextWithdrawalValidatorIndex := fun since =>
     (not_since_of_before_altair before (by decide) since).elim
   historicalSummaries := fun since => (not_since_of_before_altair before (by decide) since).elim
-  depositRequestsStartIndex := fun during =>
-    (not_since_of_before_altair before (by decide) during.1).elim
+  depositRequestsStartIndex := fun since =>
+    (not_since_of_before_altair before (by decide) since).elim
   depositBalanceToConsume := fun since =>
     (not_since_of_before_altair before (by decide) since).elim
   exitBalanceToConsume := fun since => (not_since_of_before_altair before (by decide) since).elim
@@ -175,15 +175,15 @@ def depositRootOf (leaves : Array DepositData) (count : Nat) : Except Transition
   else throw (.ssz (.merkleizeLimit first.size DEPOSIT_CONTRACT_LIMIT))
 
 /-- The state after one deposit at genesis. -/
-def genesisDeposit (config : Config) (checks : SignatureChecks) (before : fork < .hegota)
-    (leaves : Array DepositData) (state : BeaconState preset fork) (entry : Deposit × Nat) :
+def genesisDeposit (config : Config) (checks : SignatureChecks) (leaves : Array DepositData)
+    (state : BeaconState preset fork) (entry : Deposit × Nat) :
     Except TransitionError (BeaconState preset fork) := do
   let (deposit, index) := entry
   -- The deposit root of the vote becomes the root of deposits `0` to `i`, for the index `i`.
   let depositRoot ← depositRootOf leaves (index + 1)
-  let eth1Data := { state.eth1Data before with depositRoot }
+  let eth1Data := { state.eth1Data with depositRoot }
   -- Then the deposit applies, against that root.
-  processDeposit config checks before { state with eth1Data := fun _ => eth1Data } deposit
+  processDeposit config checks { state with eth1Data } deposit
 
 /-- The state in which one validator has its effective balance from its balance at genesis. -/
 def activateAtGenesis (state : BeaconState preset fork) (index : Nat) :
@@ -214,7 +214,6 @@ def initializeBeaconStateFromEth1 (config : Config) (checks : SignatureChecks)
   --
   -- The forks of the timeline before Altair also hold execution forks, with no beacon genesis.
   have before := lt_altair_of_phase0 phase0
-  have beforeHeze : fork < .hegota := Nat.lt_trans before (by decide)
   -- The genesis time is `t + GENESIS_DELAY`, for the time `t` of the block.
   let genesisTime ← liftAccessor (liftArith (addChecked eth1Timestamp config.GENESIS_DELAY))
   -- The deposit count of the vote is the number of deposits, a 64-bit integer.
@@ -227,7 +226,7 @@ def initializeBeaconStateFromEth1 (config : Config) (checks : SignatureChecks)
     deposits.size.toUInt64 bodyRoot
   -- The deposits apply in order.
   let leaves := deposits.map (·.data)
-  let state ← deposits.toList.zipIdx.foldlM (genesisDeposit config checks beforeHeze leaves)
+  let state ← deposits.toList.zipIdx.foldlM (genesisDeposit config checks leaves)
     state
   -- Then each validator in order takes its effective balance, and may be active at genesis.
   let state ← (List.range state.validators.data.size).foldlM activateAtGenesis state

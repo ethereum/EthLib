@@ -306,7 +306,7 @@ theorem HoareUnder.toOn {P Q : Evm fork Meter → Prop} (h : HoareUnder fork cal
   let aborting : MessageRunner fork Meter bound := fun caller message lt =>
     match runChild caller message lt with
     | .ok child => .ok child
-    | .error _ => .error (.forkNotYetSpecified fork)
+    | .error _ => .error (.unknownBlockHash 0)
   have same : ∀ caller message lt child,
       aborting caller message lt = .ok child → runChild caller message lt = .ok child := by
     intro caller message lt child ran

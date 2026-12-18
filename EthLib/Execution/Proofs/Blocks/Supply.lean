@@ -103,7 +103,7 @@ theorem applyBody_supply_of_glamsterdam {config : ChainConfig} {env : BlockEnvir
 theorem stateTransition_supply_le {chain : BlockChain} {block : Block fork Transaction}
     -- The seal flag, and the state after the block.
     {checkSeal : Bool} {post : State}
-    -- The block passes its transition to `post`, so the fork is before Hegotá, where it fails.
+    -- The block passes its transition to `post`.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- There are hashes of recent blocks and an output of the body.
     ∃ hashes output,

@@ -1240,12 +1240,10 @@ private theorem reservedReplay_run
 private theorem processDeposit_electra_shape {fork : Fork} {a b : BeaconState preset fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- The fork is before Heze.
-    {before : fork < .hegota}
     -- Take a deposit `dep` of the block.
     {dep : Deposit}
     -- Processing the deposit `dep` takes `a` to `b`.
-    (ok : processDeposit config checks before a dep = .ok b)
+    (ok : processDeposit config checks a dep = .ok b)
     -- The registry and the balances of `a` have one entry for each validator.
     (matched : BalancesMatch a) :
     -- The slot, the pending consolidations and the consolidation epoch and balance to consume stay.
@@ -1282,15 +1280,13 @@ theorem operationReplay_deposit {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- The fork is before Heze.
-    {before : fork < .hegota}
     -- A deposit `dep`, the states `a` and `b`, and the credit and the debit of its event.
     (dep : Deposit) (a b : BeaconState preset fork) (credit debit : Nat)
     -- The credit and the debit are 0: from Electra the amount waits in the pending deposits.
     (_limits : (pure (if fork < .pectra then dep.data.amount.toNat else 0, 0) :
       Except TransitionError (Nat × Nat)) = .ok (credit, debit))
     -- Processing the deposit `dep` takes `a` to `b`.
-    (ok : processDeposit config checks before a dep = .ok b)
+    (ok : processDeposit config checks a dep = .ok b)
     -- The credits of the deposit event from `a` to `b` are at most `credit`.
     (_bounded : ({ source := .deposits
                    before := ⟨fork, a⟩

@@ -185,8 +185,8 @@ theorem applyDeposit_departureQueues {fork : Fork} {s t : BeaconState preset for
 
 /-- Block deposits preserve departure capacity even when they append a validator. -/
 theorem deposit_departureQueues {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) {before : fork < .hegota} {deposit : Deposit}
-    (ok : processDeposit config checks before s deposit = .ok t) :
+    (electra : .pectra ≤ fork) {deposit : Deposit}
+    (ok : processDeposit config checks s deposit = .ok t) :
     departureQueues electra t = departureQueues electra s := by
   obtain ⟨_, _, _, _, credited⟩ := processDeposit_ok ok
   exact (applyDeposit_departureQueues electra credited :)
@@ -374,8 +374,8 @@ theorem blockHead_departureQueues {fork : Fork}
     (electra : .pectra ≤ fork)
     -- The states between the steps of the head of a block.
     {s headed executed revealed voted : BeaconState preset fork}
-    -- A block, the fork before Heze, and a count `taken` of partials read.
-    {block : BeaconBlock preset fork} {before : fork < .hegota} {taken : UInt64}
+    -- A block, and a count `taken` of partials read.
+    {block : BeaconBlock preset fork} {taken : UInt64}
     -- The header takes `s` to `headed`.
     (headedOk : processBlockHeader s block = .ok headed)
     -- The execution part leaves the queues of `headed` without the first `taken` partials.
@@ -384,7 +384,7 @@ theorem blockHead_departureQueues {fork : Fork}
     -- The RANDAO reveal takes `executed` to `revealed`.
     (revealedOk : processRandao config checks executed block.body = .ok revealed)
     -- The vote on the eth1 data takes `revealed` to `voted`.
-    (votedOk : processEth1Data before revealed block.body = .ok voted) :
+    (votedOk : processEth1Data revealed block.body = .ok voted) :
     -- The departure queues of `voted` are those of `s` without the first `taken` partials.
     departureQueues electra voted =
       departureQueues electra (updatePendingPartialWithdrawals s electra taken) := by

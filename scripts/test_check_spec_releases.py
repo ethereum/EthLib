@@ -254,7 +254,7 @@ url = "{DOWNLOAD.format("mainnet.tar.gz")}"
 
 
 class Main(unittest.TestCase):
-    def run_main(self, placed: set[str], fork: tuple[str, ...] = ()) -> tuple[int, list[str]]:
+    def run_main(self, placed: set[str]) -> tuple[int, list[str]]:
         """The exit code and the printed lines of a run over one pin with two assets."""
         pin = ("ethereum/consensus-specs", "v1.7.0-beta.4")
         printed = io.StringIO()
@@ -265,7 +265,6 @@ class Main(unittest.TestCase):
                 check, "assets", lambda repository, tag: [DOWNLOAD.format(n) for n in "ab"]
             ),
             mock.patch.object(check, "placed", lambda: placed),
-            mock.patch.object(check, "next_fork", lambda found: list(fork)),
             contextlib.redirect_stdout(printed),
         ):
             code = check.main()
@@ -287,7 +286,6 @@ class Main(unittest.TestCase):
             mock.patch.object(check, "releases", releases),
             mock.patch.object(check, "assets", lambda repository, tag: []),
             mock.patch.object(check, "placed", lambda: set()),
-            mock.patch.object(check, "next_fork", lambda found: []),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             check.main()
@@ -304,22 +302,6 @@ class Main(unittest.TestCase):
                 f"{UNPLACED}",
             ],
         )
-
-    def test_the_next_fork_fails_the_run_after_the_assets(self):
-        fork = "ethereum/execution-specs: forks/bogota holds tests/bogota"
-        code, lines = self.run_main({DOWNLOAD.format("a")}, (fork,))
-        self.assertEqual(code, 1)
-        self.assertEqual(
-            lines,
-            [
-                "ethereum/consensus-specs: v1.7.0-beta.4 is the latest release of its line",
-                f"ethereum/consensus-specs: v1.7.0-beta.4 has the asset {DOWNLOAD.format('b')}, "
-                f"{UNPLACED}",
-                fork,
-            ],
-        )
-        code, lines = self.run_main({DOWNLOAD.format(n) for n in "ab"}, (fork,))
-        self.assertEqual((code, lines[1:]), (1, [fork]))
 
     def test_placed_assets_pass(self):
         code, lines = self.run_main({DOWNLOAD.format(n) for n in "ab"})
@@ -361,54 +343,6 @@ class Get(unittest.TestCase):
         with self.assertRaises(urllib.error.URLError) as caught:
             self.get_with(error)
         self.assertIs(caught.exception, error)
-
-
-class NextFork(unittest.TestCase):
-    def setUp(self):
-        self.asked = []
-
-    def run_with(self, holding: set[str], found: dict) -> list[str]:
-        """The report when exactly the refs `holding` hold the tests of the next fork."""
-
-        def holds(repository, ref, directory):
-            self.asked.append(ref)
-            return ref in holding
-
-        with (
-            mock.patch.object(check, "_get", lambda path: {"default_branch": "forks/bogota"}),
-            mock.patch.object(check, "holds", holds),
-        ):
-            return check.next_fork(found)
-
-    def test_nothing_is_due_while_no_ref_holds_the_tests(self):
-        found = {
-            ("ethereum/execution-specs", "tests@v21.0.2"): [],
-            ("ethereum/execution-specs", "tests-bogota-devnet@v1.1.1"): [EXECUTION[0]],
-        }
-        self.assertEqual(self.run_with(set(), found), [])
-        # A devnet line never counts, since its tests stay on a devnet branch.
-        self.assertEqual(self.asked, ["forks/bogota", "tests@v21.0.2"])
-
-    def test_a_merge_into_the_fork_branch_is_reported(self):
-        found = {("ethereum/execution-specs", "tests@v21.0.2"): []}
-        self.assertEqual(
-            self.run_with({"forks/bogota"}, found),
-            [
-                "ethereum/execution-specs: forks/bogota holds tests/bogota, "
-                "so the rules of that fork are due"
-            ],
-        )
-
-    def test_a_newer_stable_release_with_the_fork_is_reported(self):
-        later = Release("tests@v22.0.0", "2026-11-20T00:00:00Z", False)
-        found = {("ethereum/execution-specs", "tests@v21.0.2"): [later]}
-        self.assertEqual(
-            self.run_with({"tests@v22.0.0"}, found),
-            [
-                "ethereum/execution-specs: tests@v22.0.0 holds tests/bogota, "
-                "so the rules of that fork are due"
-            ],
-        )
 
 
 if __name__ == "__main__":

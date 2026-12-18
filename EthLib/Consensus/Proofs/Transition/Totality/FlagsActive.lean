@@ -360,7 +360,7 @@ private theorem flagsFrame_operationsInput {block : BeaconBlock preset fork}
     (fun _ ok => processBlockExecution_step_of FlagsFrame FlagsFrame.refl FlagsFrame.trans
       FlagsFrame.keep (flagsFrameLaws.processWithdrawals FlagsFrame.keep) ok)
     (fun ok => .of_sizes (frame_processRandao ok).flags (sameSizes_processRandao ok))
-    (fun _ ok => .of_sizes (frame_processEth1Data ok).flags (sameSizes_processEth1Data ok))
+    (fun ok => .of_sizes (frame_processEth1Data ok).flags (sameSizes_processEth1Data ok))
 
 /-- The steps of a block before its operations keep the slot and activity. -/
 theorem activeStep_operationsInput {block : BeaconBlock preset fork}
@@ -372,7 +372,7 @@ theorem activeStep_operationsInput {block : BeaconBlock preset fork}
       ActiveStep.trans activeStep_keep activeStep_processWithdrawalRequest
       activeStep_processConsolidationRequest ok)
     activeStep_processBlockHeader (fun _ ok => activeStep_processBlockExecution ok)
-    activeStep_processRandao (fun _ ok => activeStep_processEth1Data ok)
+    activeStep_processRandao (fun ok => activeStep_processEth1Data ok)
 
 /-- Flags set only at active validators keep their weight within the active balances. -/
 theorem FlagsWithinActive.of_flagsActive (holds : FlagsActive state) : FlagsWithinActive state :=
@@ -714,14 +714,6 @@ theorem FlagsActive.of_upgradeNext {pre : ForkedBeaconState preset}
     exact holds.of_upgrade (show Fork.altair ≤ .fusaka by decide) kept slot
       (Nat.le_of_eq (by rw [validators]))
       (fun _ => kept_of_eq rfl) (fun _ => kept_of_eq rfl)
-  | glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨after, afterOk, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp afterOk
-    have lists := upgradeHezeFields_lists (config := config) pre
-    exact holds.of_upgrade (show Fork.altair ≤ .glamsterdam by decide) kept slot
-      (Nat.le_of_eq (by rw [lists.1]))
-      (fun _ => kept_of_eq lists.2.2.1) (fun _ => kept_of_eq lists.2.2.2.1)
   | _ => cases computed
 
 /-- The upgrades due at a slot keep the flags set only at active validators.

@@ -26,8 +26,7 @@ A step whose uint64 passes 2^64 - 1 is invalid, so such a case has no post state
 EthLib rejects each invalid case as an arithmetic overflow, and `bindings/python/tests/consensus/test_large_amounts.py` checks that.
 
 The directory keeps only the Deneb cases.
-The Heze states of the pinned release hold the PQ registrations of [EIP-8483](https://eips.ethereum.org/EIPS/eip-8483), which EthLib leaves out of Heze until [#2011](https://github.com/ethereum/EthLib/issues/2011) is decided.
-So EthLib cannot decode a Heze case yet, and the directory leaves out the Heze cases that the generator writes.
+EthLib stops at Gloas, so the directory leaves out the Heze cases that the generator writes.
 
 ## How the cases were produced
 

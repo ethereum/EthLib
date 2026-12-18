@@ -46,7 +46,6 @@ EXPECTED = {
     "fusaka": PHASE0 + ALTAIR + CAPELLA + [f"data_column_sidecar_{i}" for i in range(128)],
 }
 EXPECTED["glamsterdam"] = EXPECTED["fusaka"] + GLOAS
-EXPECTED["hegota"] = EXPECTED["glamsterdam"]
 
 
 @pytest.mark.parametrize("name", ["mainnet", "minimal"])

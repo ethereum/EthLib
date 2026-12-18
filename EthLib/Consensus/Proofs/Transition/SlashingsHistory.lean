@@ -49,11 +49,8 @@ theorem EpochStage.Edge.slashingsHistory {stage : EpochStage} {s t : BeaconState
     rw [processSlashings_frame edge]
     exact ⟨rfl, rfl, rfl⟩
   case eth1Reset =>
-    split at edge
-    · rw [processEth1DataReset_frame edge]
-      exact ⟨rfl, rfl, rfl⟩
-    · subst edge
-      exact ⟨rfl, rfl, rfl⟩
+    rw [processEth1DataReset_frame edge]
+    exact ⟨rfl, rfl, rfl⟩
   case pendingDeposits =>
     split at edge
     · exact processPendingDeposits_history edge

@@ -50,13 +50,11 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks} {fork : 
 
 /-- The Gwei that the deposits and the deposit requests of a block body bring in.
 
-Deposits come with the block before Heze.
+Deposits come with the block.
 
 Deposit requests come with the block from Electra, and with the payload of its parent from Gloas. -/
 def blockDepositAmount (body : BeaconBlockBody preset fork) : Nat :=
-  (if before : fork < .hegota then
-    ((body.deposits before).data.toList.map (·.data.amount.toNat)).sum
-  else 0) +
+  (body.deposits.data.toList.map (·.data.amount.toNat)).sum +
   (if gloas : .glamsterdam ≤ fork then
     ((body.parentExecutionRequests gloas).deposits.data.toList.map (·.amount.toNat)).sum
   else if electra : .pectra ≤ fork then
@@ -334,8 +332,8 @@ private theorem fixed_randao {s t : BeaconState preset fork} {body : BeaconBlock
   obtain ⟨_, rfl⟩ := processRandao_eq ok
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem fixed_eth1 {s t : BeaconState preset fork} {before : fork < .hegota}
-    {body : BeaconBlockBody preset fork} (ok : processEth1Data before s body = .ok t) :
+private theorem fixed_eth1 {s t : BeaconState preset fork}
+    {body : BeaconBlockBody preset fork} (ok : processEth1Data s body = .ok t) :
     Fixed s t := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
   exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
@@ -589,11 +587,11 @@ private theorem add_facts {s t : BeaconState preset fork} {key : Cryptography.Bl
   exact ⟨rfl, rfl, sum⟩
 
 /-- A deposit of a block raises the supply by at most its amount. -/
-private theorem rise_deposit {s t : BeaconState preset fork} {before : fork < .hegota}
-    {deposit : Deposit} (ok : processDeposit config checks before s deposit = .ok t) :
+private theorem rise_deposit {s t : BeaconState preset fork}
+    {deposit : Deposit} (ok : processDeposit config checks s deposit = .ok t) :
     Rise deposit.data.amount.toNat s t := by
   obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok ok
-  have start : Fixed s { s with eth1DepositIndex := fun _ => next } := ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have start : Fixed s { s with eth1DepositIndex := next } := ⟨rfl, rfl, rfl, rfl, rfl⟩
   suffices rest : ∀ {u : BeaconState preset fork}, applyDeposit config checks u
       deposit.data.pubkey deposit.data.withdrawalCredentials deposit.data.amount
       deposit.data.signature = .ok t → Rise deposit.data.amount.toNat u t by
@@ -808,7 +806,7 @@ theorem flags_operationsInput {engine : ExecutionEngine preset fork}
   started.step_of ParticipationKept ParticipationKept.refl ParticipationKept.trans
     (fun _ ok => flags_parentPayload ok)
     (fun ok => (fixed_header ok).flags) (fun _ ok => flags_blockExecution ok)
-    (fun ok => (fixed_randao ok).flags) (fun _ ok => (fixed_eth1 ok).flags)
+    (fun ok => (fixed_randao ok).flags) (fun ok => (fixed_eth1 ok).flags)
 
 /-- A step that grows the registry, keeps its effective balances and the flags below its size. -/
 private def Tail (a b : BeaconState preset fork) : Prop :=
@@ -844,15 +842,15 @@ theorem flagsBelow_add {s t : BeaconState preset fork} {key : Cryptography.Bls.B
     by simpa [apart] using run.currentOk altair j⟩
 
 /-- A deposit of a block keeps the flags below the size of the registry. -/
-theorem flagsBelow_deposit {s t : BeaconState preset fork} {before : fork < .hegota}
-    {deposit : Deposit} (ok : processDeposit config checks before s deposit = .ok t) :
+theorem flagsBelow_deposit {s t : BeaconState preset fork}
+    {deposit : Deposit} (ok : processDeposit config checks s deposit = .ok t) :
     ParticipationKeptBelow s t := by
   obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok ok
   suffices rest : ∀ {u : BeaconState preset fork}, u.validators = s.validators →
       ParticipationKept s u →
       applyDeposit config checks u deposit.data.pubkey deposit.data.withdrawalCredentials
         deposit.data.amount deposit.data.signature = .ok t → ParticipationKeptBelow s t from
-    rest (u := { s with eth1DepositIndex := fun _ => next }) rfl ⟨rfl, rfl⟩ applied
+    rest (u := { s with eth1DepositIndex := next }) rfl ⟨rfl, rfl⟩ applied
   intro u validators flags applied altair j inside
   have kept : ∀ {v : BeaconState preset fork}, ParticipationKept u v →
       ParticipationKeptBelow s v := by
@@ -927,9 +925,9 @@ private theorem Steady.total {a b : BeaconState preset fork} (steady : Steady a 
 /-- The deposits of a block keep the total active balance, with its errors.
 
 A new validator is not active, and a deposit changes no earlier effective balance. -/
-theorem foldlM_processDeposit_getTotalActiveBalance {before : fork < .hegota}
+theorem foldlM_processDeposit_getTotalActiveBalance
     {deposits : List Deposit} {a b : BeaconState preset fork}
-    (computed : deposits.foldlM (processDeposit config checks before) a = .ok b) :
+    (computed : deposits.foldlM (processDeposit config checks) a = .ok b) :
     getTotalActiveBalance b = getTotalActiveBalance a := by
   obtain ⟨step, kept, grows⟩ := foldlM_ok_rel (fun a b : BeaconState preset fork =>
       ActiveStep a b ∧ EffectiveKept a b ∧ a.validators.data.size ≤ b.validators.data.size)
@@ -1331,9 +1329,7 @@ private def parentAmount (body : BeaconBlockBody preset fork) : Nat :=
 
 /-- The Gwei of the deposits of a block body, and of its own deposit requests before Gloas. -/
 private def ownAmount (body : BeaconBlockBody preset fork) : Nat :=
-  (if before : fork < .hegota then
-    ((body.deposits before).data.toList.map (·.data.amount.toNat)).sum
-  else 0) +
+  (body.deposits.data.toList.map (·.data.amount.toNat)).sum +
   (if gloas : .glamsterdam ≤ fork then 0
   else if electra : .pectra ≤ fork then
     ((body.executionRequests ⟨electra, Nat.lt_of_not_le gloas⟩).deposits.data.toList.map
@@ -1376,11 +1372,7 @@ private theorem rise_operationsInput {engine : ExecutionEngine preset fork}
     · exact rise_blockExecution (run.executedOk bellatrix)
     · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact Rise.refl _
-  have voted : Rise 0 run.revealed run.voted := by
-    by_cases early : fork < .hegota
-    · exact (fixed_eth1 (run.votedOk early)).rise
-    · rw [run.votedSkipped (Nat.le_of_not_lt early)]
-      exact Rise.refl _
+  have voted : Rise 0 run.revealed run.voted := (fixed_eth1 run.votedOk).rise
   have whole := paid.trans <| (fixed_header run.headedOk).rise.trans <| executed.trans <|
     (fixed_randao run.revealedOk).rise.trans voted
   simpa using whole
@@ -1483,9 +1475,8 @@ private theorem rise_operations
       exact requestsOk ▸ Rise.refl _
   have whole := deposits.trans <| exits.trans <| changes.trans requested
   refine ⟨whole.mono (Nat.le_of_eq ?_), ?_⟩
-  · have early : fork < .hegota := Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide)
-    unfold ownAmount
-    simp only [early, gloas, ↓reduceDIte, Nat.zero_add]
+  · unfold ownAmount
+    simp only [gloas, ↓reduceDIte, Nat.zero_add]
   -- The deposits add validators at the end, and the other steps keep the registry.
   have depositsTail := Tail.foldlM (fun _ _ _ ok => ⟨(frame_processDeposit ok).registryGrows,
     effectiveKept_processDeposit ok, flagsBelow_deposit ok⟩) depositedOk
@@ -1691,7 +1682,7 @@ private theorem attestationsStart_same
     (fun revealed => by
       obtain ⟨_, rfl⟩ := processRandao_eq revealed
       exact Steady.of_validators rfl rfl)
-    (fun _ voted => by
+    (fun voted => by
       obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
       exact Steady.of_validators (by rw [← rest]) (by rw [← rest]))
   have proposed := foldlM_ok_rel Steady Steady.refl Steady.trans (fun _ _ _ ok =>
@@ -2151,7 +2142,7 @@ theorem processWithdrawalRequest_balances {s t : BeaconState preset fork}
     t.balances = s.balances :=
   (fixed_withdrawalRequest computed).1
 
-/-- Before Heze, the operations of a block take its input to the state where its requests start.
+/-- The operations of a block take its input to the state where its requests start.
 
 They run the slashings, the attestations, the deposits, the exits and the credential changes.
 
@@ -2159,8 +2150,7 @@ The requests of the block run there from Electra to Fulu only.
 
 From Gloas they run with the parent payload instead, before the operations. -/
 def RequestsStart (config : Config) (checks : SignatureChecks) (body : BeaconBlockBody preset fork)
-    (parentSlot : Slot) (before : fork < .hegota) (input changed : BeaconState preset fork) :
-    Prop :=
+    (parentSlot : Slot) (input changed : BeaconState preset fork) : Prop :=
   ∃ proposersDone slashingsDone attested deposited exited : BeaconState preset fork,
     body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks) input =
       .ok proposersDone ∧
@@ -2168,7 +2158,7 @@ def RequestsStart (config : Config) (checks : SignatureChecks) (body : BeaconBlo
       proposersDone = .ok slashingsDone ∧
     body.attestations.data.toList.foldlM (processAttestation config checks · parentSlot ·)
       slashingsDone = .ok attested ∧
-    (body.deposits before).data.toList.foldlM (processDeposit config checks before) attested =
+    body.deposits.data.toList.foldlM (processDeposit config checks) attested =
       .ok deposited ∧
     body.voluntaryExits.data.toList.foldlM (processVoluntaryExit config checks) deposited =
       .ok exited ∧
@@ -2186,8 +2176,7 @@ theorem processOperations_requestsStart
     -- The operations of the body take `input` to `last`.
     (computed : processOperations config checks input body parentSlot = .ok last) :
     -- The operations before the requests take `input` to some `changed`.
-    ∃ changed, RequestsStart config checks body parentSlot
-        (Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide)) input changed ∧
+    ∃ changed, RequestsStart config checks body parentSlot input changed ∧
       -- The execution requests of the body take `changed` to `last`.
       processExecutionRequests config changed body ⟨electra, Nat.lt_of_not_le gloas⟩ =
         .ok last := by
@@ -2201,9 +2190,9 @@ theorem processOperations_requestsStart
 
 /-- The operations of a block reach one start of its requests. -/
 private theorem requestsStart_unique {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    {before : fork < .hegota} {input one two : BeaconState preset fork}
-    (first : RequestsStart config checks body parentSlot before input one)
-    (second : RequestsStart config checks body parentSlot before input two) : one = two := by
+    {input one two : BeaconState preset fork}
+    (first : RequestsStart config checks body parentSlot input one)
+    (second : RequestsStart config checks body parentSlot input two) : one = two := by
   obtain ⟨_, _, _, _, _, proposers, attesters, attested, deposited, exited, changed⟩ := first
   obtain ⟨_, _, _, _, _, proposers', attesters', attested', deposited', exited', changed'⟩ :=
     second
@@ -2217,9 +2206,9 @@ private theorem requestsStart_unique {body : BeaconBlockBody preset fork} {paren
 
 /-- The slashed balances where the requests start are at most those after the operations. -/
 private theorem slashed_requestsStart {input last changed : BeaconState preset fork}
-    {body : BeaconBlockBody preset fork} {parentSlot : Slot} {before : fork < .hegota}
+    {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     (computed : processOperations config checks input body parentSlot = .ok last)
-    (reached : RequestsStart config checks body parentSlot before input changed) :
+    (reached : RequestsStart config checks body parentSlot input changed) :
     slashedBalanceSum changed ≤ slashedBalanceSum last := by
   by_cases gloas : .glamsterdam ≤ fork
   · obtain ⟨_, _, _, _, _, proposersOk, attestersOk, attestedOk, depositedOk, exitsOk,
@@ -2227,7 +2216,7 @@ private theorem slashed_requestsStart {input last changed : BeaconState preset f
     obtain ⟨run, rfl⟩ := processOperations_steps_of_gloas gloas computed
     -- From Gloas the block holds no deposit, so the requests start after the changes.
     rw [Array.toList_eq_nil_iff.mpr
-      (Array.size_eq_zero_iff.mp (Deposits.size_of_gloas gloas (body.deposits before)))]
+      (Array.size_eq_zero_iff.mp (Deposits.size_of_gloas gloas body.deposits))]
       at depositedOk
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at depositedOk
     subst depositedOk
@@ -2254,7 +2243,7 @@ private theorem slashed_requestsStart {input last changed : BeaconState preset f
     exitsOk, changesOk⟩ reached
   exact Nat.le_refl _
 
-/-- Before Heze, the supply where the requests of a block start is within the cap of the block. -/
+/-- The supply where the requests of a block start is within the cap of the block. -/
 theorem processBlock_supply_le_cap_of_requestsStart
     -- An execution engine, the states along the block, and the block.
     {engine : ExecutionEngine preset fork}
@@ -2263,11 +2252,8 @@ theorem processBlock_supply_le_cap_of_requestsStart
     (computed : processBlock config checks engine state block = .ok after)
     -- The steps before the operations take `state` to `input`.
     (started : OperationsInput config checks engine state block input)
-    -- The fork is before Heze.
-    {before : fork < .hegota}
     -- The operations before the requests take `input` to `changed`.
-    (reached : RequestsStart config checks block.body state.latestBlockHeader.slot before input
-      changed) :
+    (reached : RequestsStart config checks block.body state.latestBlockHeader.slot input changed) :
     -- The supply at `changed` is at most the cap that bounds the supply after the whole block.
     balanceSum changed + pendingDepositSum changed ≤
       -- The supply before, and the Gwei of the deposits and deposit requests of the block.
@@ -2320,11 +2306,10 @@ theorem processBlock_supply_le_cap_of_requestsStart
   have whole := head.trans (slashed.trans (votes.trans (deposits.trans (exits.trans changes))))
   have bound := whole.2
   have amount : parentAmount block.body +
-      ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum ≤
+      (block.body.deposits.data.toList.map (·.data.amount.toNat)).sum ≤
         blockDepositAmount block.body := by
     rw [blockDepositAmount_eq]
     unfold ownAmount
-    simp only [before, ↓reduceDIte]
     omega
   have share := Nat.div_le_div_right (c := quotient preset fork)
     (Nat.sub_le_sub_right (Nat.le_trans changedLe ends) (slashedBalanceSum state))

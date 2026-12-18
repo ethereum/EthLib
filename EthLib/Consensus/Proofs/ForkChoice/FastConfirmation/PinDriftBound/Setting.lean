@@ -967,9 +967,7 @@ private theorem epochReplayAction_slashing_credit {fork : Fork} (k : EpochStage)
       exact zero.symm
   case eth1Reset =>
     simp only [epochReplayAction] at ok
-    split at ok
-    · exact carried ok
-    · exact unchanged ok
+    exact carried ok
   case pendingDeposits | pendingConsolidations =>
     simp only [epochReplayAction] at ok
     split at ok
@@ -1852,7 +1850,6 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
       PassCredits block.proposerIndex.toNat rest ∧
       -- The proposer that `a` reads is the block's proposer too.
       getBeaconProposerIndex a = .ok block.proposerIndex := by
-  have before : fork < .hegota := Nat.lt_trans early (by decide)
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   have normalized := replay
   unfold blockBalanceReplay at normalized
@@ -1877,7 +1874,7 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
     · simp only [bellatrix, ↓reduceDIte] at executedOk
       cases executedOk
       exact ⟨fun yes => absurd yes bellatrix, fun _ => rfl⟩
-  -- Before Gloas no parent payload runs, and before Heze the vote runs.
+  -- Before Gloas no parent payload runs.
   have input : OperationsInput config checks engine a block voted.1 :=
     .of_run
       { parented := a, parentedOk := fun gloas => absurd gloas notGloas,
@@ -1885,10 +1882,7 @@ private theorem blockReplay_proposer_credits {fork : Fork} {a t : BeaconState pr
         executed := executed.1, executedOk := executedRun.1,
         executedBefore := fun pre => by rw [executedRun.2 pre],
         revealed := revealed.1, revealedOk := (Internal.carryBalance_cases revealedOk).1,
-        voted := voted.1,
-        votedOk := fun _ => by
-          simpa only [before, ↓reduceDIte] using (Internal.carryBalance_cases votedOk).1,
-        votedSkipped := fun late => absurd before (Nat.not_lt_of_le late) }
+        voted := voted.1, votedOk := (Internal.carryBalance_cases votedOk).1 }
   have read := (operationsInput_proposer apart input).1
   have pOk := DirectSafety.Apriori.Internal.recordFold_plain _ _ _ _ _ proposedOk
   have sOk := DirectSafety.Apriori.Internal.recordFold_plain _ _ _ _ _ slashedOk
@@ -2046,20 +2040,12 @@ private theorem gloasBlockReplay_proposer_credits {fork : Fork} {a t : BeaconSta
   obtain ⟨_, _, _, executedOk, _⟩ := recordBalance_single withdrawnOk
   obtain ⟨revealed, revealedOk, rest⟩ := bind_ok_iff.mp rest
   obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
-  -- The vote on the deposit contract runs only before Heze, and records nothing.
+  -- The vote on the deposit contract records nothing.
   have revealedC := ((paidC.carry headedOk).record withdrawnOk (by decide) (by decide)
     fun h => absurd h (by decide)).carry revealedOk
-  have votedRun : (∀ early : fork < .hegota,
-      processEth1Data early revealed.1 block.body = .ok voted.1) ∧
-      (.hegota ≤ fork → voted.1 = revealed.1) ∧
-      PassCredits block.proposerIndex.toNat voted.2 := by
-    by_cases early : fork < .hegota
-    · simp only [early, ↓reduceDIte] at votedOk
-      exact ⟨fun _ => (Internal.carryBalance_cases votedOk).1,
-        fun late => absurd early (Nat.not_lt_of_le late), revealedC.carry votedOk⟩
-    · simp only [early, ↓reduceDIte] at votedOk
-      cases votedOk
-      exact ⟨fun yes => absurd yes early, fun _ => rfl, revealedC⟩
+  have votedRun : (processEth1Data revealed.1 block.body = .ok voted.1) ∧
+      PassCredits block.proposerIndex.toNat voted.2 :=
+    ⟨(Internal.carryBalance_cases votedOk).1, revealedC.carry votedOk⟩
   have input : OperationsInput config checks engine a block voted.1 :=
     .of_run
       { parented := paid.1, parentedOk := fun _ => parented,
@@ -2069,7 +2055,7 @@ private theorem gloasBlockReplay_proposer_credits {fork : Fork} {a t : BeaconSta
         executedBefore := fun pre =>
           absurd (Nat.le_trans (by decide) gloas) (Nat.not_le_of_lt pre),
         revealed := revealed.1, revealedOk := (Internal.carryBalance_cases revealedOk).1,
-        voted := voted.1, votedOk := votedRun.1, votedSkipped := votedRun.2.1 }
+        voted := voted.1, votedOk := votedRun.1 }
   have read := (operationsInput_proposer apart input).1
   obtain ⟨proposed, proposedOk, rest⟩ := bind_ok_iff.mp rest
   obtain ⟨slashed, slashedOk, rest⟩ := bind_ok_iff.mp rest
@@ -2105,7 +2091,7 @@ private theorem gloasBlockReplay_proposer_credits {fork : Fork} {a t : BeaconSta
       ⟨sameSizes_processProposerSlashing c,
         fun i other => (processProposerSlashing_balanceDown apart c r other).1,
         ((processProposerSlashing_balanceDown apart c r away).2).trans r⟩)
-    ⟨read, votedRun.2.2⟩ proposedOk
+    ⟨read, votedRun.2⟩ proposedOk
   have slashedR := foldlM_ok_invariant (fun p : BalanceReplay preset fork =>
       getBeaconProposerIndex p.1 = .ok block.proposerIndex ∧
         PassCredits block.proposerIndex.toNat p.2)
@@ -2361,12 +2347,12 @@ private theorem addValidatorToRegistry_one_key {f : Fork} {s t : BeaconState pre
     rw [run.balancesOk, ite_eq_right_of_eq_false _ _ (eq_false ne)]⟩
 
 /-- Before Electra, a block deposit raises the balance at one position at most. -/
-private theorem processDeposit_one_key {f : Fork} {before : f < .hegota}
+private theorem processDeposit_one_key {f : Fork}
     {s t : BeaconState preset f} {dep : Deposit} (early : f < .pectra)
-    (ok : processDeposit config checks before s dep = .ok t) :
+    (ok : processDeposit config checks s dep = .ok t) :
     ∃ k : ℕ, ∀ i, i ≠ k → actualBalanceAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, s⟩ i := by
   obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok ok
-  have same (i : ℕ) : actualBalanceAt ⟨f, { s with eth1DepositIndex := fun _ => next }⟩ i =
+  have same (i : ℕ) : actualBalanceAt ⟨f, { s with eth1DepositIndex := next }⟩ i =
       actualBalanceAt ⟨f, s⟩ i := rfl
   rcases applyDeposit_cases applied with rfl | ⟨electra, -⟩ | ⟨-, pending⟩
   · exact ⟨0, fun i _ => le_of_eq (same i)⟩
@@ -2384,8 +2370,6 @@ private theorem processDeposit_one_key {f : Fork} {before : f < .hegota}
 
 /-- Before Electra, each deposit of a fold adds at most one credited key. -/
 private theorem depositFold_keys {f : Fork}
-    -- The fork is before Heze.
-    {before : f < .hegota}
     -- The fork is before Electra.
     (early : f < .pectra)
     -- The limits of each deposit.
@@ -2396,7 +2380,7 @@ private theorem depositFold_keys {f : Fork}
     (held : ∀ e ∈ p.2, e.source = .deposits → ∀ i, 0 < keyCredit i e → i ∈ D)
     -- The fold of the recorded deposit passes turns `p` into `q`.
     (ok : deposits.foldlM (fun pre dep => recordBalance .deposits (limits dep)
-      (processDeposit config checks before · dep) pre) p = .ok q) :
+      (processDeposit config checks · dep) pre) p = .ok q) :
     -- There is a set `D'` of at most the size of `D` plus the number of deposits.
     ∃ D' : Finset ℕ, D'.card ≤ D.card + deposits.length ∧
       -- Each key that a deposits event of `q` credits is in `D'`.
@@ -2483,7 +2467,7 @@ private theorem blockReplay_deposit_keys_pre {f : Fork} (pre : f < .pectra)
       depositFold_keys pre _ _ _ _ ∅ rewardedHeld depositOk
     have changedHeld := carry (carry depositedHeld exitOk) changedOk
     refine ⟨D, ?_, ?_⟩
-    · have bound := (block.body.deposits (Nat.lt_trans early (by decide))).size_le early
+    · have bound := (block.body.deposits).size_le early
       simp only [Finset.card_empty, Array.length_toList, Nat.zero_add] at card
       omega
     · split at rest

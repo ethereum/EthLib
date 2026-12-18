@@ -12,7 +12,7 @@ from ethlib.errors import SszError
 from ethlib.networking import snappy
 from raising import raises, raises_shape
 
-from .containers import CONTAINERS, FORKS, PQ_DATA_SIZES, case_forks, holds_pq_data
+from .containers import CONTAINERS, FORKS, case_forks
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "ssz_static"
 
@@ -41,14 +41,8 @@ def test_every_case_is_a_known_container():
     assert {container for _, _, container, _ in _cases()} == set(CONTAINERS)
 
 
-def _params(
-    cases: list[tuple[str, str, str, Path]],
-    failure: type[Exception],
-    # The containers whose cases fail to decode before they reach the registrations.
-    decoded_first: frozenset[str] = frozenset(),
-) -> list[pytest.ParameterSet]:
-    """The cases, each Heze case with PQ registrations marked to fail, but in `decoded_first`."""
-    mark = pytest.mark.xfail(raises=failure, strict=True, reason=PQ_DATA_SIZES)
+def _params(cases: list[tuple[str, str, str, Path]]) -> list[pytest.ParameterSet]:
+    """The cases, each with an identifier from its preset, fork, container and directory."""
     return [
         pytest.param(
             preset,
@@ -56,15 +50,12 @@ def _params(
             container,
             case,
             id=f"{preset}-{fork}-{container}-{case.relative_to(FILES).as_posix()}",
-            marks=[mark]
-            if holds_pq_data(fork, container) and container not in decoded_first
-            else [],
         )
         for preset, fork, container, case in cases
     ]
 
 
-@pytest.mark.parametrize("preset, fork, container, case", _params(_cases(), SszError))
+@pytest.mark.parametrize("preset, fork, container, case", _params(_cases()))
 def test_case(preset, fork, container, case):
     _check(preset, fork, container, case)
 
@@ -97,12 +88,7 @@ def _over_limit() -> list[tuple[str, str, str, Path]]:
     return cases
 
 
-# A Heze case with PQ registrations fails to decode before its list, so the limit pattern fails.
-# A list of the block body past its limit fails first: the execution requests come after it.
-@pytest.mark.parametrize(
-    "preset, fork, container, case",
-    _params(_over_limit(), AssertionError, frozenset({"BeaconBlockBody"})),
-)
+@pytest.mark.parametrize("preset, fork, container, case", _params(_over_limit()))
 def test_list_past_its_limit_does_not_decode(preset, fork, container, case):
     check_past_limit(preset, fork, container, case)
 
@@ -196,13 +182,6 @@ def test_unknown_container():
         consensus.ssz_static("minimal", "fusaka", "NoSuchContainer", b"")
 
 
-@pytest.mark.parametrize("container", ["InclusionList", "SignedInclusionList"])
-def test_no_inclusion_list_at_hegota(container):
-    # Heze does not hold the inclusion lists of EIP-7805.
-    with raises(SszError, f"no container {container} at hegota"):
-        consensus.ssz_static("minimal", "hegota", container, b"")
-
-
 # The release archives that hold every case, one for each preset.
 ARCHIVES = {
     "minimal": "consensus-specs/v1.7.0/minimal",
@@ -228,11 +207,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                 case = roots.parent
                 container = case.relative_to(base / fork / "ssz_static").parts[0]
                 if _within(container, fork):
-                    marks = [pytest.mark.archive(name)]
-                    if holds_pq_data(fork, container):
-                        marks.append(
-                            pytest.mark.xfail(raises=SszError, strict=True, reason=PQ_DATA_SIZES)
-                        )
                     cases.append(
                         pytest.param(
                             preset,
@@ -240,7 +214,7 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                             container,
                             case,
                             id=f"{preset}/{case.relative_to(base).as_posix()}",
-                            marks=marks,
+                            marks=[pytest.mark.archive(name)],
                         )
                     )
     # An empty list would skip the test in silence, so a wrong path in an archive fails here.

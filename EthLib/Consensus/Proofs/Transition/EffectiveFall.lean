@@ -1087,13 +1087,9 @@ private theorem block_floor {f : Fork}
   obtain ⟨_, revealedEq⟩ := processRandao_eq run.input.revealedOk
   have inputSame : run.input.result.validators = run.input.executed.validators ∧
       run.input.result.balances = run.input.executed.balances := by
-    by_cases early : f < .hegota
-    · obtain ⟨-, -, votedEq⟩ := processEth1Data_eq (run.input.votedOk early)
-      exact ⟨(congrArg BeaconState.validators votedEq).trans (by rw [revealedEq]),
-        (congrArg BeaconState.balances votedEq).trans (by rw [revealedEq])⟩
-    · rw [StateBeforeOperationsRun.result, run.input.votedSkipped (Nat.le_of_not_lt early),
-        revealedEq]
-      exact ⟨rfl, rfl⟩
+    obtain ⟨-, -, votedEq⟩ := processEth1Data_eq run.input.votedOk
+    exact ⟨(congrArg BeaconState.validators votedEq).trans (by rw [revealedEq]),
+      (congrArg BeaconState.balances votedEq).trans (by rw [revealedEq])⟩
   -- From Bellatrix the execution part keeps the registry, and before it nothing runs.
   have executedValidators : run.input.executed.validators = run.input.headed.validators := by
     by_cases bellatrix : .bellatrix ≤ f
@@ -1694,12 +1690,9 @@ private theorem block_partialLedger {fork : Fork} {s t : BeaconState preset fork
   have votedQueue : run.input.result.pendingPartialWithdrawals electra =
       run.input.executed.pendingPartialWithdrawals electra := by
     obtain ⟨_, revealedEq⟩ := processRandao_eq revealedOk
-    by_cases early : fork < .hegota
-    · obtain ⟨-, -, votedEq⟩ := processEth1Data_eq (run.input.votedOk early)
-      exact (congrArg (fun u => u.pendingPartialWithdrawals electra) votedEq).trans
-        (by rw [revealedEq])
-    · rw [StateBeforeOperationsRun.result, run.input.votedSkipped (Nat.le_of_not_lt early),
-        revealedEq]
+    obtain ⟨-, -, votedEq⟩ := processEth1Data_eq run.input.votedOk
+    exact (congrArg (fun u => u.pendingPartialWithdrawals electra) votedEq).trans
+      (by rw [revealedEq])
   obtain ⟨new, queue, late⟩ := operations_queueAppend run.operatedOk electra
   obtain ⟨_, syncedEq⟩ := processSyncAggregate_eq synced
   refine ⟨run.input.headed, partials, count, parentNew, new, stateOk, headedEpoch, headedQueue,

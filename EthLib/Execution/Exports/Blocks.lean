@@ -23,7 +23,7 @@ An unknown fork name has code 0, since no error type covers it.
 
 So does an argument that Lean cannot read.
 
-Every operation here holds up to Glamsterdam, and Hegotá is not yet specified.
+Every operation here holds up to Glamsterdam.
 
 Glamsterdam adds two header fields, by EIP-7928 and EIP-7843.
 

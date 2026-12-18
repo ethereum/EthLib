@@ -68,11 +68,7 @@ theorem lightClientGindices_eq_of_lt (altair : .altair ≤ fork) (beforeGloas : 
 
 /-- From Gloas, the state type gives the three light client indices, at every preset.
 
-The state is a progressive container, so a field sits at its place in the layout.
-
-From Heze the three eth1 fields before them are gone, so the ordinals drop by three.
-
-The places, and so the indices, stay those of Gloas. -/
+The state is a progressive container, so a field sits at its place in the layout. -/
 theorem lightClientGindices_eq_of_glamsterdam_le (gloas : .glamsterdam ≤ fork) :
     getGeneralizedIndex (SszType.desc (BeaconState preset fork))
         [.field "finalized_checkpoint", .field "root"] = .ok (finalizedRootGindex fork) ∧
@@ -82,16 +78,15 @@ theorem lightClientGindices_eq_of_glamsterdam_le (gloas : .glamsterdam ≤ fork)
         [.field "next_sync_committee"] = .ok (nextSyncCommitteeGindex fork) := by
   cases fork
   all_goals try exact absurd gloas (by decide)
-  all_goals
-    unfold SszType.desc
-    simp +decide [BeaconState.instSszType, SszType.forkContainer, SszType.progressiveContainer,
-      getGeneralizedIndex, Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition,
-      Desc.elementType, fieldType, fieldOrdinal, Desc.chunkCount, SszType.desc, SszFields.descs,
-      BeaconState.names, untilNames, sinceNames, duringNames, List.idxOf?_cons,
-      BeaconState.activeFields, layoutPosition, activePosition, progressiveChunkGindex,
-      Bind.bind, Except.bind, Pure.pure, Except.pure, nextPow2, finalizedRootGindex,
-      currentSyncCommitteeGindex, nextSyncCommitteeGindex]
-    simp [gindexConcat, gindexDepth, depthFor, Bind.bind, Except.bind, Pure.pure, Except.pure]
+  unfold SszType.desc
+  simp +decide [BeaconState.instSszType, SszType.forkContainer, SszType.progressiveContainer,
+    getGeneralizedIndex, Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition,
+    Desc.elementType, fieldType, fieldOrdinal, Desc.chunkCount, SszType.desc, SszFields.descs,
+    BeaconState.names, untilNames, sinceNames, duringNames, List.idxOf?_cons,
+    BeaconState.activeFields, layoutPosition, activePosition, progressiveChunkGindex,
+    Bind.bind, Except.bind, Pure.pure, Except.pure, nextPow2, finalizedRootGindex,
+    currentSyncCommitteeGindex, nextSyncCommitteeGindex]
+  simp [gindexConcat, gindexDepth, depthFor, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 /-- The finalized root and the sync committees sit at the indices that the state type gives.
 
@@ -339,12 +334,10 @@ theorem BeaconBlockBody.values_executionPayload (capella : .shapella ≤ fork)
     | exact absurd beforeGloas (by decide)
     | exact ⟨_, rfl, rfl⟩
 
-/-- From Gloas, the signed bid of a body follows the fields of the body before it.
-
-It is field 10, and field 8 from Heze, where the deposits and the eth1 data are gone. -/
+/-- From Gloas, the signed bid of a body is field 10, after the fields of the body before it. -/
 theorem BeaconBlockBody.idxOf?_signedBid (gloas : .glamsterdam ≤ fork) :
     (BeaconBlockBody.names fork).idxOf? "signed_execution_payload_bid" =
-      some (if .hegota ≤ fork then 8 else 10) := by
+      some 10 := by
   cases fork <;> first | exact absurd gloas (by decide) | decide
 
 /-- From Gloas, the signed bid of a body is node 357 of its tree.
@@ -356,14 +349,14 @@ theorem BeaconBlockBody.resolveStep_signedBid (gloas : .glamsterdam ≤ fork) :
       .ok (357, some (SszType.desc (SignedExecutionPayloadBid preset fork))) := by
   have shaped : ∃ active names fields position,
       SszType.desc (BeaconBlockBody preset fork) = .progressiveContainer active names fields ∧
-      names.idxOf? "signed_execution_payload_bid" = some (if .hegota ≤ fork then 8 else 10) ∧
-      fields[if .hegota ≤ fork then 8 else 10]? =
+      names.idxOf? "signed_execution_payload_bid" = some 10 ∧
+      fields[10]? =
         some (SszType.desc (SignedExecutionPayloadBid preset fork)) ∧
-      layoutPosition active (if .hegota ≤ fork then 8 else 10) = .ok position ∧
+      layoutPosition active 10 = .ok position ∧
       progressiveChunkGindex position = 357 := by
     cases fork
     all_goals try exact absurd gloas (by decide)
-    all_goals exact ⟨_, _, _, _, rfl, by decide, rfl, rfl, by
+    exact ⟨_, _, _, _, rfl, by decide, rfl, rfl, by
       simp +decide [progressiveChunkGindex]⟩
   obtain ⟨active, names, fields, position, desc, named, chosen, placed, gindex⟩ := shaped
   rw [desc, ← gindex]

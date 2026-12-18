@@ -96,11 +96,6 @@ def config(network: str) -> dict[str, object]:
     return _config(activations(network))
 
 
-def bogota_config() -> dict[str, object]:
-    """The chain of Bogota, the execution side of Hegota, from time 0 on top of Amsterdam."""
-    return _config([*activations("Amsterdam"), ("hegota", "time", 0)])
-
-
 def check(
     network: str, method: str, params: engine.Params, error: str | None, code: str | None
 ) -> str:

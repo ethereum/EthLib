@@ -1004,7 +1004,7 @@ def consensus_builder_bid_value(value: int, execution_payment: int, max_executio
     ...
 
 def consensus_consensus_version(fork: str, /) -> str | None:
-    """The name of the consensus version of a fork, or none before Phase 0 and at Hegotá."""
+    """The name of the consensus version of a fork, or none before Phase 0."""
     ...
 
 def consensus_consensus_version_fork(name: str, /) -> str:
@@ -1244,7 +1244,7 @@ def consensus_is_optimistic_restricted_domain(domain_type: bytes, /) -> bool:
     ...
 
 def consensus_get_eth1_vote(name: str, fork: str, state: bytes, config: dict[str, Any] | None, chain: list[tuple[int, bytes]] | tuple[tuple[int, bytes], ...], /) -> bytes:
-    """Before Heze: the Eth1 vote of a proposer on a state, as the SSZ bytes of the Eth1 data."""
+    """The Eth1 vote of a proposer on a state, as the SSZ bytes of the Eth1 data."""
     ...
 
 def consensus_get_eth1_pending_deposit_count(name: str, fork: str, state: bytes, /) -> int:

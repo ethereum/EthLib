@@ -43,7 +43,7 @@ private theorem balanceSum_genesisDeposit_le {state after : BeaconState preset f
     -- The state has one balance for each validator.
     (holds : BalancesMatch state)
     -- The deposit at genesis takes `state` to `after`.
-    (computed : genesisDeposit config checks (Nat.lt_trans before (by decide)) leaves state entry =
+    (computed : genesisDeposit config checks leaves state entry =
       .ok after) :
     -- There is still one balance for each validator.
     BalancesMatch after ∧
@@ -346,7 +346,7 @@ private theorem genesisDeposits_summary
     (bodyRoot : Root) (leaves : Array DepositData) {deposited : BeaconState preset fork}
     -- Applying the deposits in turn to the empty genesis state gives `deposited`.
     (computed : deposits.toList.zipIdx.foldlM
-      (genesisDeposit config checks (Nat.lt_trans before (by decide)) leaves)
+      (genesisDeposit config checks leaves)
       (emptyGenesisState config before genesisTime eth1BlockHash deposits.size.toUInt64 bodyRoot) =
         .ok deposited) :
     -- There is one balance for each validator.

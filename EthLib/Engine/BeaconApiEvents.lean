@@ -169,7 +169,7 @@ Its latest block header then holds the state root of the parent, which the event
 
 It fails when the proposer or the root of the header cannot be computed. -/
 def payloadAttributesEvent (state : BeaconState preset fork)
-    (forks : .bellatrix ≤ fork ∧ fork < .hegota)
+    (bellatrix : .bellatrix ≤ fork)
     (update : ForkchoiceState) (attributes : PayloadAttributes fork) (terminalNumber : UInt64) :
     Except ProposerError (PayloadAttributesEvent fork) := do
   -- The proposer index: the proposer that the state at the proposal slot gives.
@@ -184,7 +184,7 @@ def payloadAttributesEvent (state : BeaconState preset fork)
            --
            -- The caller gives that number.
            parentBlockNumber := fun before =>
-             parentBlockNumber state ⟨forks.1, before⟩ terminalNumber
+             parentBlockNumber state ⟨bellatrix, before⟩ terminalNumber
            -- The parent block hash is the head of the update.
            parentBlockHash := update.headBlockHash
            -- From Gloas, the safe and the finalized block hashes that the update passes.
@@ -213,10 +213,10 @@ def proposerPayloadAttributesEvent (config : Config) (state : BeaconState preset
       finalizedBlockHash suggestedFeeRecipient powChain
     | return none
   -- The event names the update and its attributes, on the same state.
-  some <$> payloadAttributesEvent state ⟨bellatrix.1, Nat.lt_trans bellatrix.2 (by decide)⟩
+  some <$> payloadAttributesEvent state bellatrix.1
     update attributes terminalNumber
 
-/-- From Gloas, before Heze: the event of a proposer, on the state at the slot of its proposal.
+/-- From Gloas: the event of a proposer, on the state at the slot of its proposal.
 
 Its attributes are those of the forkchoice update of the proposer, on that state.
 
@@ -224,17 +224,16 @@ The event reads the state on which the proposer builds, after the parent payload
 -/
 def proposerPayloadAttributesEventGloas (config : Config) (checks : SignatureChecks)
     (store : Store preset fork) (head : ForkChoiceNode) (state : BeaconState preset fork)
-    (forks : .glamsterdam ≤ fork ∧ fork < .hegota) (safeBlockHash finalizedBlockHash : Hash32)
+    (gloas : .glamsterdam ≤ fork) (safeBlockHash finalizedBlockHash : Hash32)
     (suggestedFeeRecipient : ExecutionAddress) (targetGasLimit : UInt64) :
     Except ProposerError (PayloadAttributesEvent fork) := do
   -- The update and its attributes, as the proposer computes them.
-  let (update, attributes) ← prepareExecutionPayloadGloas config checks store head state forks.1
+  let (update, attributes) ← prepareExecutionPayloadGloas config checks store head state gloas
     safeBlockHash finalizedBlockHash suggestedFeeRecipient targetGasLimit
   -- The state on which the proposer builds: the parent payload applies when it builds on it.
-  let parent ← payloadParentGloas config checks store head state forks.1
+  let parent ← payloadParentGloas config checks store head state gloas
   -- No parent block number from Gloas, so the number of a terminal block is never read.
-  payloadAttributesEvent parent.state ⟨Nat.le_trans (by decide) forks.1, forks.2⟩ update
-    attributes 0
+  payloadAttributesEvent parent.state (Nat.le_trans (by decide) gloas) update attributes 0
 
 /-- The state of the head, advanced to the slot of a proposal, with the upgrades on the way.
 
@@ -267,16 +266,16 @@ def payloadAttributesEventOfHead (config : Config) (checks : SignatureChecks)
   proposerPayloadAttributesEvent config state bellatrix safeBlockHash finalizedBlockHash
     suggestedFeeRecipient powChain terminalNumber
 
-/-- From Gloas, before Heze: the event of the payload attributes of a slot, on a head.
+/-- From Gloas: the event of the payload attributes of a slot, on a head.
 
 It is the event of the proposer on the state of the head, advanced to the slot. -/
 def payloadAttributesEventOfHeadGloas (config : Config) (checks : SignatureChecks)
     (store : Store preset fork) (node : ForkChoiceNode) (head : ForkedBeaconState preset)
-    (slot : Slot) (forks : .glamsterdam ≤ fork ∧ fork < .hegota)
+    (slot : Slot) (gloas : .glamsterdam ≤ fork)
     (safeBlockHash finalizedBlockHash : Hash32) (suggestedFeeRecipient : ExecutionAddress)
     (targetGasLimit : UInt64) : Except ProposerError (PayloadAttributesEvent fork) := do
   let state ← proposalState config checks head slot
-  proposerPayloadAttributesEventGloas config checks store node state forks safeBlockHash
+  proposerPayloadAttributesEventGloas config checks store node state gloas safeBlockHash
     finalizedBlockHash suggestedFeeRecipient targetGasLimit
 
 namespace PayloadAttributesEvent

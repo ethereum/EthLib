@@ -559,8 +559,6 @@ If the observer never fails, the run fails only with an error that aborts the wh
 
 Missing code is such an error.
 
-From Hegotá it fails, since the rules of that fork are not yet specified here.
-
 By default a call runs the precompile at its own address.
 
 A simulation can move a precompile to another address, and lift the cap on the execution gas. -/
@@ -570,14 +568,12 @@ def processTransactionWith {fork : Fork} {M : Type → Type} [Monad M] [MonadExc
     (included : Included) (tx : Transaction) (precompiles : Address → Option Address := some)
     (lifted : LiftedRules := {}) (onAuthorizationRefund : Nat → M Unit := fun _ => pure ()) :
     M TransactionOutput :=
-  -- No EIP fixes the rules of Hegotá yet.
-  if .hegota ≤ fork then throw (.forkNotYetSpecified fork)
   -- The gas meter of EIP-8037, with state gas, from Glamsterdam.
   --
   -- Up to BPO5, the meter is one counter of the gas left.
   --
   -- `onAuthorizationRefund` sees the refund of the authorizations before the first frame runs.
-  else if fork ≥ .glamsterdam then
+  if fork ≥ .glamsterdam then
     runTransactionWith StateGasMeter observe env block included tx precompiles lifted
       onAuthorizationRefund
   else
@@ -585,9 +581,7 @@ def processTransactionWith {fork : Fork} {M : Type → Type} [Monad M] [MonadExc
 
 /-- Run a transaction that may enter its block, on the block state `block` at `fork`.
 
-It is the run with no observer, in the monad of errors.
-
-From Hegotá it fails, since the rules of that fork are not yet specified here. -/
+It is the run with no observer, in the monad of errors. -/
 def processTransaction {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) (precompiles : Address → Option Address := some)
     (lifted : LiftedRules := {}) : Except EvmError TransactionOutput :=

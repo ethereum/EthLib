@@ -926,15 +926,6 @@ private theorem step_weight
         · rw [paymentAt_of_replicate (upgradeToGloas_builderFields upgradedOk).1]
           rfl
         · rfl))
-      (fun {pre _} held upgradedOk => by
-        obtain rfl := upgradeToHeze_ok_iff.mp upgradedOk
-        -- The upgrade to Heze copies the payments, the flags and the registry.
-        have same : weightAt (upgradeHezeFields config pre) (by decide) slot =
-            weightAt pre (by decide) slot := rfl
-        rw [same]
-        refine held.imp id (And.imp id fun marks v member _ current side => ?_)
-        have kept := marks v member (by decide) current side
-        cases current <;> exact kept)
       (forked := ⟨u.fork, advanced⟩)
       (fun gloas => by
         rcases slot_weight gloas advancedOk slot with zero | ⟨same, marks⟩

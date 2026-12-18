@@ -9,7 +9,7 @@ public import EthLib.Consensus.HonestAggregation
 
 C-ABI exports of the vote of an honest attester and of the aggregates of votes.
 
-A state, attestation data, a vote and a sync committee come as SSZ bytes, at a fork up to Heze.
+A state, attestation data, a vote and a sync committee come as SSZ bytes, at a fork up to Gloas.
 
 One export builds the attestation data of an attester, from the head block and its state.
 

@@ -2691,8 +2691,8 @@ theorem blockRewards_balance {config : Config} {checks : SignatureChecks}
     (unslashedByAttesters : ∀ slashing ∈ block.body.attesterSlashings.data,
       block.proposerIndex ∉ slashingIndices slashing)
     -- Before Electra, no deposit of the block may carry its key.
-    (undeposited : ∀ before : fork < .pectra,
-      ∀ deposit ∈ (block.body.deposits (Nat.lt_trans before (by decide))).data,
+    (undeposited : fork < .pectra →
+      ∀ deposit ∈ (block.body.deposits).data,
         deposit.data.pubkey ≠ validator.pubkey)
     -- From Electra to Fulu, no consolidation request of the block may come from its key.
     (unswitched : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
@@ -2830,7 +2830,7 @@ private theorem balance_at_operationsInput {config : Config} {checks : Signature
     (fun ok => by rw [(sameSizes_processBlockHeader ok).2]; exact id)
     (fun _ ok => kept (down_processBlockExecution ok).1)
     (fun ok => by rw [(sameSizes_processRandao ok).2]; exact id)
-    (fun _ ok => by rw [(sameSizes_processEth1Data ok).2]; exact id)
+    (fun ok => by rw [(sameSizes_processEth1Data ok).2]; exact id)
 
 /-- Reading a rise across a step that keeps the size can fail only on a missing balance. -/
 private theorem balanceRise_error {index : ValidatorIndex} {first second : BeaconState preset fork}

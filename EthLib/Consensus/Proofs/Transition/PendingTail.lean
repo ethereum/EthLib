@@ -332,9 +332,9 @@ private theorem pendingTail_applyDeposit {config : Config} {checks : SignatureCh
 
 /-- Checking a block deposit and advancing its deposit index do not change the pending suffix. -/
 private theorem pendingTail_processDeposit {config : Config} {checks : SignatureChecks}
-    {state after : BeaconState preset fork} {before : fork < .hegota} {deposit : Deposit}
+    {state after : BeaconState preset fork} {deposit : Deposit}
     {count : Nat} {epoch : Epoch}
-    (run : processDeposit config checks before state deposit = .ok after)
+    (run : processDeposit config checks state deposit = .ok after)
     (finite : epoch < FAR_FUTURE_EPOCH) (tail : PendingTail count epoch state) :
     PendingTail count epoch after := by
   obtain ⟨_, _, _, _, applied⟩ := processDeposit_ok run
@@ -525,7 +525,7 @@ private theorem pendingTail_processBlock {config : Config} {checks : SignatureCh
       (fun revealed tail => by
         obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact tail)
-      (fun _ voted tail => by
+      (fun voted tail => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         exact pendingTail_of_validators (by rw [← rest]) tail) tail
   have same : blockRun.result.validators = blockRun.operated.validators :=

@@ -304,10 +304,6 @@ theorem upgradeNext (lawful : BuilderKeyLaw config checks law) {pre : ForkedBeac
     exact of_lt _ (show Fork.fusaka < .glamsterdam by decide)
   · obtain ⟨_, upgraded, rfl⟩ := computed
     exact upgradeToGloas lawful upgraded
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    intro _
-    exact held (show Fork.glamsterdam ≤ .glamsterdam by decide)
 
 /-- A step keeps a law of new keys. -/
 theorem step (lawful : BuilderKeyLaw config checks law) {x y : ForkedBeaconState preset}

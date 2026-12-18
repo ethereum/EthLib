@@ -57,8 +57,8 @@ theorem validRequests_of_getExecutionRequestsList
 
 /-- From Bellatrix to Gloas, the version of the method fits the structure the request writes. -/
 private theorem version_facts
-    -- The fork is Bellatrix or later, and before Hegotá.
-    (hFork : .bellatrix ≤ fork ∧ fork < .hegota) :
+    -- The fork is Bellatrix or later.
+    (hFork : .bellatrix ≤ fork) :
     -- The version is one of 1 to 5.
     (1 ≤ newPayloadVersion fork ∧ newPayloadVersion fork ≤ 5) ∧
     -- Below version 5, it takes the structure version of the fork of the written payload.
@@ -77,21 +77,19 @@ private theorem version_facts
     (4 ≤ newPayloadVersion fork ↔ .pectra ≤ fork) ∧
     -- The version is at least 3 exactly from Dencun.
     (3 ≤ newPayloadVersion fork ↔ .dencun ≤ fork) := by
-  obtain ⟨low, high⟩ := hFork
-  cases fork <;> revert low high <;> decide
+  cases fork <;> revert hFork <;> decide
 
 /-- From Bellatrix to Gloas, the fork that the request writes its payload at has the same fields.
 
 That fork is Paris, Shapella, or Dencun from Deneb on.
 
 It is from Shapella exactly when the fork is, and from Dencun exactly when the fork is. -/
-private theorem shape_facts (hFork : .bellatrix ≤ fork ∧ fork < .hegota) :
+private theorem shape_facts (hFork : .bellatrix ≤ fork) :
     (Fork.shapella ≤ fork ↔ Fork.shapella ≤ (if Fork.dencun ≤ fork then Fork.dencun
       else if Fork.shapella ≤ fork then Fork.shapella else Fork.paris)) ∧
     (Fork.dencun ≤ fork ↔ Fork.dencun ≤ (if Fork.dencun ≤ fork then Fork.dencun
       else if Fork.shapella ≤ fork then Fork.shapella else Fork.paris)) := by
-  obtain ⟨low, high⟩ := hFork
-  cases fork <;> revert low high <;> decide
+  cases fork <;> revert hFork <;> decide
 
 /-! ## The block of a payload of the beacon chain -/
 
@@ -127,8 +125,8 @@ private theorem toBlock_extraData {f : Fork} {p : ExecutionPayload f}
 private theorem json_route
     -- A payload request `r` of the beacon chain, and JSON parameters `params`.
     {r : Consensus.NewPayloadRequest preset fork} {params : Lean.Json}
-    -- The fork is Bellatrix or later, and before Hegotá.
-    (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The fork is Bellatrix or later.
+    (hFork : .bellatrix ≤ fork)
     -- The request writes `params` as the parameters of its version of the method.
     (hJson : newPayloadRequestJson r = some params) :
     -- First, take any chain configuration and any block that passed the checks.
@@ -303,8 +301,8 @@ theorem newPayloadOnChain_valid_iff_accepts
     {chain : BlockChain}
     -- A payload request `r` of the beacon chain.
     {r : Consensus.NewPayloadRequest preset fork}
-    -- The fork is Bellatrix or later, and before Hegotá.
-    (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The fork is Bellatrix or later.
+    (hFork : .bellatrix ≤ fork)
     -- The last block of the chain, if any, passes the terminal check, which the beacon chain skips.
     (hTerminal : ∀ parent, chain.recent.getLast? = some parent →
       passesTerminalCheck transition totalDifficulty parent = true) :
@@ -359,8 +357,8 @@ theorem payloadBlock_of_checkNewPayload
     {config : ChainConfig}
     {r : Consensus.NewPayloadRequest preset fork} {params : Lean.Json}
     {checked : CheckedBlock (newPayloadVersion fork)}
-    -- The fork is Bellatrix or later, and before Hegotá.
-    (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The fork is Bellatrix or later.
+    (hFork : .bellatrix ≤ fork)
     -- The request writes `params` as the parameters of its version of the method.
     (hJson : newPayloadRequestJson r = some params)
     -- The checks of the version, before execution, give the block `checked` from `params`.
@@ -382,8 +380,8 @@ theorem header_of_checkNewPayload
     {config : ChainConfig}
     {r : Consensus.NewPayloadRequest preset fork} {params : Lean.Json}
     {checked : CheckedBlock (newPayloadVersion fork)}
-    -- The fork is Bellatrix or later, and before Hegotá.
-    (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The fork is Bellatrix or later.
+    (hFork : .bellatrix ≤ fork)
     -- The request writes `params` as the parameters of its version of the method.
     (hJson : newPayloadRequestJson r = some params)
     -- The checks of the version, before execution, give the block `checked` from `params`.

@@ -607,7 +607,7 @@ inductive FrameStep (config : Config) (checks : SignatureChecks) :
       (ok : processRandao config checks s body = .ok t) :
       FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
   | eth1 {fork : Fork} {s t : BeaconState preset fork} {body : BeaconBlockBody preset fork}
-      (early : fork < .hegota) (ok : processEth1Data early s body = .ok t) :
+      (ok : processEth1Data s body = .ok t) :
       FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
   | exit {fork : Fork} {s t : BeaconState preset fork} {exit : SignedVoluntaryExit}
       (ok : processVoluntaryExit config checks s exit = .ok t) :

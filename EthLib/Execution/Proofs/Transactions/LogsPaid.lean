@@ -172,11 +172,7 @@ theorem processTransaction_weightOf (p : LogPrice) {env : BlockEnvironment fork}
     (h : processTransaction env block included tx = .ok out) :
     p.factor * p.weightOf out.logs.toList ≤
       tx.gas.toNat - included.intrinsicGas + p.allowance fork := by
-  by_cases hhegota : .hegota ≤ fork
-  · rw [processTransaction_of_hegota_le hhegota] at h
-    cases h
   rw [processTransaction_unfold] at h
-  simp only [hhegota, ↓reduceIte] at h
   split at h
   · refine runTransaction_logs p (fun meter => ?_) h
     show meter.gasLeft + 0 ≤ meter.gasLeft + meter.spill
@@ -272,9 +268,7 @@ theorem encode_makeReceipt (outcome : Outcome fork) (cumulativeGasUsed : Nat) (l
 
 Its gas limit and the cumulative gas that the receipt records must be below `2^64`.
 
-So this receipt never fails to encode for a payload too long.
-
-From Hegotá no transaction runs yet, so the claim is empty there. -/
+So this receipt never fails to encode for a payload too long. -/
 theorem encode_makeReceipt_processTransaction {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
     (h : processTransaction env block included tx = .ok out) (hgas : tx.gas.toNat < 2 ^ 64)

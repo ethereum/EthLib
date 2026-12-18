@@ -55,14 +55,16 @@ private theorem epochReplayAction_sources {f : Fork} {k : EpochStage}
   · simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
     obtain ⟨_, _, _, _, rfl⟩ := ok
     exact ⟨_, rfl, by simp, (List.length_filter_le _ _).trans (by simp), fun _ => by simp⟩
+  case inr.inr.inl =>
+    simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+    obtain ⟨_, _, rfl⟩ := ok
+    exact ⟨[], by simp, by simp, by simp, fun _ => by simp⟩
   all_goals
     split at ok
-    · simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+    · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
       obtain ⟨_, _, rfl⟩ := ok
-      first
-        | exact ⟨_, rfl, by simp, (List.length_filter_le _ _).trans (by simp),
-            fun h => by first | exact absurd rfl h | simp⟩
-        | exact ⟨[], by simp, by simp, by simp, fun _ => by simp⟩
+      exact ⟨_, rfl, by simp, (List.length_filter_le _ _).trans (by simp),
+        fun h => by first | exact absurd rfl h | simp⟩
     · cases ok
       exact ⟨[], by simp, by simp, by simp, fun _ => by simp⟩
 
@@ -341,14 +343,9 @@ private theorem epochBalanceReplay_deposits {checks : SignatureChecks}
       · cases step
         exact held
     case eth1Reset =>
-      split at step
-      · rename_i present
-        exact carried (k := .eth1Reset) held (fun computed => by
-          simp only [EpochStage.Edge, present, ↓reduceDIte]
-          exact computed) (fun ok => (frame_processEth1DataReset ok).balancesMatch)
-          (fun ok o => (frame_processEth1DataReset ok).exitsOrdered o) step
-      · cases step
-        exact held
+      exact carried (k := .eth1Reset) held (fun computed => computed)
+        (fun ok => (frame_processEth1DataReset ok).balancesMatch)
+        (fun ok o => (frame_processEth1DataReset ok).exitsOrdered o) step
     case rewards =>
       refine replayRewards_induction Settled (fun held ok => ?_) (fun penalty held ok => ?_)
         held step
@@ -795,12 +792,6 @@ private theorem upgradeNext_scores {pre : ForkedBeaconState preset}
     obtain ⟨_, -, rest⟩ := bind_ok_iff.mp upgraded
     obtain ⟨_, -, onboarded⟩ := bind_ok_iff.mp rest
     obtain ⟨⟨_, _, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-    rfl
-  case glamsterdam =>
-    -- The upgrade to Heze carries the scores.
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    rw [upgradeToHeze_ok_iff.mp upgraded]
     rfl
   all_goals
     dsimp only at altair

@@ -80,12 +80,7 @@ theorem upgradeNext_ptcWindow {pre : ForkedBeaconState preset}
       pre.state.ptcWindow gloas := by
   obtain ⟨fork, state⟩ := pre
   cases fork
-  case glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    rfl
-  -- Every earlier fork is before Gloas, and Heze and the blob forks have no next fork.
+  -- Every earlier fork is before Gloas, and Gloas and the blob forks have no next fork.
   all_goals first
     | exact absurd gloas (by dsimp only; decide)
     | (simp only [upgradeNext] at computed; cases computed)

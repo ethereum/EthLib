@@ -64,12 +64,8 @@ theorem HonestBlock.blockDepositAmount_eq_zero_of_fusaka
   have electra : Fork.pectra ≤ fork := Nat.le_trans (by decide) fulu
   unfold blockDepositAmount
   -- It carries no deposit of the deposit contract.
-  have first : (if before : fork < .hegota then
-      ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum else 0) = 0 := by
-    split
-    · rename_i before
-      simp [honest.deposits_eq_empty_of_fusaka fulu before]
-    · rfl
+  have first : (block.body.deposits.data.toList.map (·.data.amount.toNat)).sum = 0 := by
+    simp [honest.deposits_eq_empty_of_fusaka fulu]
   rw [first, Nat.zero_add]
   -- It carries no deposit request, of its own payload or of the payload of its parent.
   split
@@ -85,8 +81,7 @@ theorem HonestBlock.blockDepositCount_eq_zero_of_fusaka
     blockDepositCount block.body = 0 := by
   unfold blockDepositCount
   split
-  · rename_i before
-    simp [honest.deposits_eq_empty_of_fusaka fulu (Nat.lt_trans before (by decide))]
+  · simp [honest.deposits_eq_empty_of_fusaka fulu]
   · rfl
 
 /-- An honest block is within limits that bound its deposits.

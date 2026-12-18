@@ -52,9 +52,7 @@ EXECUTABLE = archives.REPO / ".lake/build/bin/gas-coverage"
 BRIDGE_TIMEOUT = 120
 BRIDGE_EXIT_TIMEOUT = 5
 MAX_JOBS = 16
-EXECUTION_NETWORK_RANK = {
-    name: rank for rank, name in enumerate(catalogue.EXECUTION_FORKS + catalogue.BOGOTA_NETWORKS)
-}
+EXECUTION_NETWORK_RANK = {name: rank for rank, name in enumerate(catalogue.EXECUTION_FORKS)}
 LEGACY_NETWORK_RANK = {name: rank for rank, name in enumerate(catalogue.LEGACY_FORKS)}
 Request = Callable[[Mapping[str, object]], Mapping[str, JsonValue]]
 Outcome = tuple[str, str, str, str, str]
@@ -293,15 +291,11 @@ def skip_reason(case: Case, disagreements: dict[tuple[str, str | None], dict[str
         return "fixture network is outside the implemented execution forks"
     if (reason := catalogue.EXCLUDED_FORMATS.get(case.group)) is not None:
         return reason
-    # Parity has no plan for these networks, and must keep failing loudly on them.
-    unplanned_bogota = (
-        case.fork in catalogue.BOGOTA_NETWORKS and case.suite not in catalogue.DEVNETS
-    )
     unknown_state_network = (
         case.group in ("state_test", "transaction_test")
         and case.fork not in runners.FORK_OF_NETWORK
     )
-    if unplanned_bogota or unknown_state_network:
+    if unknown_state_network:
         return "no parity runner for this fixture at this network"
     if runners.runner(case) is None:
         return runners.plan(case) or "no parity runner for this fixture at this network"
@@ -679,7 +673,6 @@ def render_report(
         "",
         "Missed entries refer to the selected fixtures and the rules listed by the observer.",
         "The observer supports execution through Amsterdam.",
-        "The fixture indexes call Hegotá `Bogota`.",
         *(["", f"Archive directory filter `{group}`."] if group is not None else []),
         *(
             [

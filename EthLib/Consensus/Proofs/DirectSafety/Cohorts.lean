@@ -199,12 +199,12 @@ private theorem cohorts_admit {key : Cryptography.Bls.BLSPubkey} {credentials : 
     CohortsKept state after := by
   exact CohortsKept.append (addValidatorToRegistry_validators_eq_push ok) rfl
 
-private theorem cohorts_deposit (early : fork < .pectra) {before : fork < .hegota}
-    {deposit : Deposit} (ok : processDeposit config checks before state deposit = .ok after) :
+private theorem cohorts_deposit (early : fork < .pectra)
+    {deposit : Deposit} (ok : processDeposit config checks state deposit = .ok after) :
     CohortsKept state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
   refine (CohortsKept.of_data (s := state)
-    (t := { state with eth1DepositIndex := fun _ => next }) rfl).trans ?_
+    (t := { state with eth1DepositIndex := next }) rfl).trans ?_
   rcases applyDeposit_cases applied with rfl | ⟨electra, _⟩ | ⟨_, applied⟩
   · exact .refl _
   · exact absurd electra (Nat.not_le_of_lt early)
@@ -662,8 +662,6 @@ private theorem upgradeNext_validators {s : ForkedBeaconState preset}
     exact False.elim ((by decide : ¬Fork.fusaka < Fork.pectra) early)
   · obtain ⟨_, _, rfl⟩ := ok
     exact False.elim ((by decide : ¬Fork.glamsterdam < Fork.pectra) early)
-  · obtain ⟨_, _, rfl⟩ := ok
-    exact False.elim ((by decide : ¬Fork.hegota < Fork.pectra) early)
 
 /-- The upgrades before Electra keep the registry. -/
 theorem upgrades_validators {s t : ForkedBeaconState preset}

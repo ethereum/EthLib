@@ -36,7 +36,7 @@ structure ForkedBeaconState (preset : Preset) where
 
 The upgrade to Gloas checks the signatures of the pending deposits of builders.
 
-Heze has no next fork, which is an error.
+Gloas has no next fork, which is an error.
 
 So is a state of a fork that is not a consensus fork, such as BPO1 to BPO5. -/
 def upgradeNext (config : Config) (checks : SignatureChecks) :
@@ -55,7 +55,7 @@ def upgradeNext (config : Config) (checks : SignatureChecks) :
   | ⟨.shapella, pre⟩ =>
     return ⟨⟨.dencun, carryFields config .dencun pre (by decide) (by decide)⟩,
       (by decide : Fork.shapella < .dencun)⟩
-  -- Electra, Fulu, Gloas and Heze each have an upgrade of their own.
+  -- Electra, Fulu and Gloas each have an upgrade of their own.
   | ⟨.dencun, pre⟩ => do
     return ⟨⟨.pectra, ← upgradeToElectra config pre⟩, (by decide : Fork.dencun < .pectra)⟩
   | ⟨.pectra, pre⟩ => do
@@ -63,16 +63,14 @@ def upgradeNext (config : Config) (checks : SignatureChecks) :
   | ⟨.fusaka, pre⟩ => do
     return ⟨⟨.glamsterdam, ← upgradeToGloas config checks pre⟩,
       (by decide : Fork.fusaka < .glamsterdam)⟩
-  | ⟨.glamsterdam, pre⟩ => do
-    return ⟨⟨.hegota, ← upgradeToHeze config pre⟩, (by decide : Fork.glamsterdam < .hegota)⟩
-  -- Heze has no next consensus fork, and any other fork has no state of its own to upgrade.
+  -- Gloas has no next consensus fork, and any other fork has no state of its own to upgrade.
   | ⟨fork, _⟩ => throw (.accessor (.forkNotYetSpecified fork))
 
 /-- Whether the next consensus fork starts at the slot of a state. -/
 def upgradeDue (config : Config) (forked : ForkedBeaconState preset) : Bool :=
   -- The slot `s` is the first of its epoch, `s mod SLOTS_PER_EPOCH = 0`.
   --
-  -- That epoch is the fork epoch of the next fork; after Heze no fork is scheduled.
+  -- That epoch is the fork epoch of the next fork; after Gloas no fork is scheduled.
   forked.state.slot % preset.SLOTS_PER_EPOCH == 0 &&
     (config.nextConsensusFork forked.fork).any fun (_, epoch) =>
       computeEpochAtSlot preset forked.state.slot == epoch

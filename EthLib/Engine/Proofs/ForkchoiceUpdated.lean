@@ -1116,12 +1116,10 @@ theorem checkAttributes_eq_error_of_unsupportedFork {version : Nat} {head : Know
 
 /-- A version takes exactly the forks from Paris to Glamsterdam whose attributes it decodes.
 
-The structure is that of the payload attributes at the fork.
-
-No version takes Hegotá. -/
+The structure is that of the payload attributes at the fork. -/
 theorem attributesTakeFork_eq_true_iff (version : Nat) (fork : Fork) :
     attributesTakeFork version fork = true ↔
-      .paris ≤ fork ∧ fork < .hegota ∧
+      .paris ≤ fork ∧
         attributesForkAt fork ∈ (attributesVersions version).map attributesForkOfVersion := by
   match version with
   | 0 | 1 | 2 | 3 => cases fork <;> decide
@@ -1130,15 +1128,13 @@ theorem attributesTakeFork_eq_true_iff (version : Nat) (fork : Fork) :
 
 /-- Some version of the method takes a fork exactly when the fork is from Paris to Glamsterdam. -/
 theorem exists_attributesTakeFork_iff (fork : Fork) :
-    (∃ version, attributesTakeFork version fork = true) ↔ .paris ≤ fork ∧ fork < .hegota := by
+    (∃ version, attributesTakeFork version fork = true) ↔ .paris ≤ fork := by
   constructor
   · rintro ⟨version, h⟩
-    obtain ⟨hLow, hHigh, -⟩ := (attributesTakeFork_eq_true_iff version fork).mp h
-    exact ⟨hLow, hHigh⟩
-  · intro ⟨hLow, hHigh⟩
+    exact ((attributesTakeFork_eq_true_iff version fork).mp h).1
+  · intro hLow
     cases fork <;> first
       | exact absurd hLow (by decide)
-      | exact absurd hHigh (by decide)
       | exact ⟨1, rfl⟩
       | exact ⟨2, rfl⟩
       | exact ⟨3, rfl⟩
@@ -1150,7 +1146,7 @@ So only version 2 can give `-38003` for the structure at the fork. -/
 theorem attributesForkAt_of_attributesTakeFork {version : Nat} (hv : version ≠ 2) {fork : Fork}
     (h : attributesTakeFork version fork = true) :
     attributesForkAt fork = attributesForkOfVersion version := by
-  have hmem := ((attributesTakeFork_eq_true_iff version fork).mp h).2.2
+  have hmem := ((attributesTakeFork_eq_true_iff version fork).mp h).2
   match version, hv with
   | 0, _ | 1, _ | 3, _ | _ + 4, _ => simpa [attributesVersions] using hmem
 
@@ -1757,7 +1753,7 @@ theorem forkchoiceUpdatedResponseOfJson_call {version : Nat} {params : Lean.Json
 theorem exists_attributesVersions_of_attributesTakeFork {version : Nat} {fork : Fork}
     (h : attributesTakeFork version fork = true) :
     ∃ v ∈ attributesVersions version, attributesForkOfVersion v = attributesForkAt fork :=
-  List.mem_map.mp ((attributesTakeFork_eq_true_iff version fork).mp h).2.2
+  List.mem_map.mp ((attributesTakeFork_eq_true_iff version fork).mp h).2
 
 /-- Attributes sent with a head that the update applies come back at the fork of the next block. -/
 theorem forkchoiceUpdatedCall_payloadAttributesJson {version : Nat} {fork e : Fork}

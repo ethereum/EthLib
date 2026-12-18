@@ -1058,143 +1058,6 @@ theorem upgradeToGloas_executionPayloadAvailability {pre : BeaconState preset .f
   obtain ⟨⟨builders, pending, rfl⟩, -⟩ := onboardBuildersFromPendingDeposits_spec onboarded
   simp [upgradeGloasFields]
 
-/-- The upgraded bid keeps every field of the Gloas bid. -/
-theorem upgradeBidToHeze_spec
-    -- A Gloas bid.
-    (bid : ExecutionPayloadBid preset .glamsterdam) :
-    -- The hash and the root of the parent block stay.
-    (upgradeBidToHeze bid).parentBlockHash = bid.parentBlockHash ∧
-      (upgradeBidToHeze bid).parentBlockRoot = bid.parentBlockRoot ∧
-      -- The block hash stays.
-      (upgradeBidToHeze bid).blockHash = bid.blockHash ∧
-      -- The RANDAO mix, the fee recipient and the gas limit stay.
-      (upgradeBidToHeze bid).prevRandao = bid.prevRandao ∧
-      (upgradeBidToHeze bid).feeRecipient = bid.feeRecipient ∧
-      (upgradeBidToHeze bid).gasLimit = bid.gasLimit ∧
-      -- The builder and the slot stay.
-      (upgradeBidToHeze bid).builderIndex = bid.builderIndex ∧
-      (upgradeBidToHeze bid).slot = bid.slot ∧
-      -- The value and the execution payment stay.
-      (upgradeBidToHeze bid).value = bid.value ∧
-      (upgradeBidToHeze bid).executionPayment = bid.executionPayment ∧
-      -- The blob commitments stay as the same sequence.
-      (upgradeBidToHeze bid).blobKzgCommitments.data = bid.blobKzgCommitments.data ∧
-      -- The root of the execution requests stays.
-      (upgradeBidToHeze bid).executionRequestsRoot = bid.executionRequestsRoot :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- Two Gloas bids with the same upgraded bid are equal. -/
-theorem upgradeBidToHeze_injective :
-    Function.Injective (upgradeBidToHeze (preset := preset)) := by
-  rintro ⟨_, _, _, _, _, _, _, _, _, _, ⟨data, bound⟩, _⟩
-    ⟨_, _, _, _, _, _, _, _, _, _, ⟨data', bound'⟩, _⟩ same
-  simp only [upgradeBidToHeze, toHezeList] at same
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
-  rfl
-
-/-- The upgrade to Heze carries the registry, the balances, the scores and the queues. -/
-theorem upgradeHezeFields_lists
-    -- The Gloas state before.
-    (pre : BeaconState preset .glamsterdam) :
-    -- Each list keeps its elements, in order: first the registry.
-    (upgradeHezeFields config pre).validators.data = pre.validators.data ∧
-      -- The balances.
-      (upgradeHezeFields config pre).balances.data = pre.balances.data ∧
-      -- Both lists of flags.
-      ((upgradeHezeFields config pre).previousEpochParticipation (by decide)).data =
-        (pre.previousEpochParticipation (by decide)).data ∧
-      ((upgradeHezeFields config pre).currentEpochParticipation (by decide)).data =
-        (pre.currentEpochParticipation (by decide)).data ∧
-      -- The inactivity scores.
-      ((upgradeHezeFields config pre).inactivityScores (by decide)).data =
-        (pre.inactivityScores (by decide)).data ∧
-      -- The queue of pending deposits.
-      ((upgradeHezeFields config pre).pendingDeposits (by decide)).data =
-        (pre.pendingDeposits (by decide)).data ∧
-      -- The queue of pending partial withdrawals.
-      ((upgradeHezeFields config pre).pendingPartialWithdrawals (by decide)).data =
-        (pre.pendingPartialWithdrawals (by decide)).data ∧
-      -- The queue of pending consolidations.
-      ((upgradeHezeFields config pre).pendingConsolidations (by decide)).data =
-        (pre.pendingConsolidations (by decide)).data ∧
-      -- The withdrawals that the payload of the latest block must apply.
-      ((upgradeHezeFields config pre).payloadExpectedWithdrawals (by decide)).data =
-        (pre.payloadExpectedWithdrawals (by decide)).data :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- The upgrade to Heze keeps every field of a Gloas state whose type does not change. -/
-theorem upgradeHezeFields_kept
-    -- The Gloas state before.
-    (pre : BeaconState preset .glamsterdam) :
-    -- The state `post` after the upgrade.
-    let post := upgradeHezeFields config pre
-    -- The genesis time and the root of the genesis validators stay.
-    post.genesisTime = pre.genesisTime ∧
-      post.genesisValidatorsRoot = pre.genesisValidatorsRoot ∧
-      -- The slot stays.
-      post.slot = pre.slot ∧
-      -- The fork version moves to Heze at the current epoch, and Gloas becomes the previous one.
-      post.forkVersions =
-        { previousVersion := pre.forkVersions.currentVersion
-          currentVersion := config.HEZE_FORK_VERSION
-          epoch := getCurrentEpoch pre } ∧
-      -- The latest block header, and the roots of the recent blocks and states, stay.
-      post.latestBlockHeader = pre.latestBlockHeader ∧
-      post.blockRoots = pre.blockRoots ∧
-      post.stateRoots = pre.stateRoots ∧
-      -- The historical roots, the mixes and the slashings stay.
-      post.historicalRoots = pre.historicalRoots ∧
-      post.randaoMixes = pre.randaoMixes ∧
-      post.slashings = pre.slashings ∧
-      -- The justification bits and the three checkpoints stay.
-      post.justificationBits = pre.justificationBits ∧
-      post.previousJustifiedCheckpoint = pre.previousJustifiedCheckpoint ∧
-      post.currentJustifiedCheckpoint = pre.currentJustifiedCheckpoint ∧
-      post.finalizedCheckpoint = pre.finalizedCheckpoint ∧
-      -- Both sync committees stay.
-      post.currentSyncCommittee (by decide) = pre.currentSyncCommittee (by decide) ∧
-      post.nextSyncCommittee (by decide) = pre.nextSyncCommittee (by decide) ∧
-      -- The latest block hash stays.
-      post.latestBlockHash (by decide) = pre.latestBlockHash (by decide) ∧
-      -- The next withdrawal index and the start of the sweep of validators stay.
-      post.nextWithdrawalIndex (by decide) = pre.nextWithdrawalIndex (by decide) ∧
-      post.nextWithdrawalValidatorIndex (by decide) =
-        pre.nextWithdrawalValidatorIndex (by decide) ∧
-      -- The historical summaries stay.
-      post.historicalSummaries (by decide) = pre.historicalSummaries (by decide) ∧
-      -- The balances left to consume by deposits and exits, and the earliest exit epoch, stay.
-      post.depositBalanceToConsume (by decide) = pre.depositBalanceToConsume (by decide) ∧
-      post.exitBalanceToConsume (by decide) = pre.exitBalanceToConsume (by decide) ∧
-      post.earliestExitEpoch (by decide) = pre.earliestExitEpoch (by decide) ∧
-      -- The balance left to consume by consolidations, and their earliest epoch, stay.
-      post.consolidationBalanceToConsume (by decide) =
-        pre.consolidationBalanceToConsume (by decide) ∧
-      post.earliestConsolidationEpoch (by decide) = pre.earliestConsolidationEpoch (by decide) ∧
-      -- The lookahead of proposers stays.
-      post.proposerLookahead (by decide) = pre.proposerLookahead (by decide) ∧
-      -- The builders and the start of their sweep stay.
-      post.builders (by decide) = pre.builders (by decide) ∧
-      post.nextWithdrawalBuilderIndex (by decide) = pre.nextWithdrawalBuilderIndex (by decide) ∧
-      -- The availability of the payloads stays.
-      post.executionPayloadAvailability (by decide) =
-        pre.executionPayloadAvailability (by decide) ∧
-      -- The pending payments and withdrawals of builders stay.
-      post.builderPendingPayments (by decide) = pre.builderPendingPayments (by decide) ∧
-      post.builderPendingWithdrawals (by decide) = pre.builderPendingWithdrawals (by decide) ∧
-      -- The latest bid is the upgraded Gloas bid.
-      post.latestExecutionPayloadBid (by decide) =
-        upgradeBidToHeze (pre.latestExecutionPayloadBid (by decide)) ∧
-      -- The window of payload timeliness committees stays.
-      post.ptcWindow (by decide) = pre.ptcWindow (by decide) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- The upgrade to Heze always succeeds, with the carried fields. -/
-theorem upgradeToHeze_ok_iff {pre : BeaconState preset .glamsterdam}
-    {post : BeaconState preset .hegota} :
-    upgradeToHeze config pre = .ok post ↔ post = upgradeHezeFields config pre := by
-  simp only [upgradeToHeze, pure, Except.pure, Except.ok.injEq, eq_comm]
-
 /-! ## Each upgrade is an upgrade frame -/
 
 /-- An upgrade that carries the fields before Gloas is an upgrade frame. -/
@@ -1231,15 +1094,6 @@ theorem upgradeFrame_upgradeToGloas {pre : BeaconState preset .fusaka}
     {after : BeaconState preset .glamsterdam}
     (computed : upgradeToGloas config checks pre = .ok after) : UpgradeFrame config pre after :=
   (upgradeToGloas_frame_spec computed).1
-
-/-- The upgrade to Heze is an upgrade frame. -/
-theorem upgradeFrame_upgradeToHeze {pre : BeaconState preset .glamsterdam}
-    {after : BeaconState preset .hegota} (computed : upgradeToHeze config pre = .ok after) :
-    UpgradeFrame config pre after := by
-  obtain rfl := upgradeToHeze_ok_iff.mp computed
-  exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    (fun _ current => by cases current <;> rfl) (fun _ => rfl)
-    (fun _ => .inr ⟨by decide, rfl, Nat.le_refl _⟩) fun _ => rfl
 
 /-! ## The invariant across an upgrade -/
 
@@ -1285,14 +1139,6 @@ theorem upgradeToGloas_invariant {pre : BeaconState preset .fusaka}
     (computed : upgradeToGloas config checks pre = .ok after) :
     Invariant after ∧ after.finalizedCheckpoint = pre.finalizedCheckpoint := by
   have frame := upgradeFrame_upgradeToGloas computed
-  exact ⟨frame.invariant holds, frame.finalized⟩
-
-/-- The upgrade to Heze keeps the invariant and the finalized checkpoint. -/
-theorem upgradeToHeze_invariant {pre : BeaconState preset .glamsterdam}
-    {after : BeaconState preset .hegota} (holds : Invariant pre)
-    (computed : upgradeToHeze config pre = .ok after) :
-    Invariant after ∧ after.finalizedCheckpoint = pre.finalizedCheckpoint := by
-  have frame := upgradeFrame_upgradeToHeze computed
   exact ⟨frame.invariant holds, frame.finalized⟩
 
 /-! ## Hysteresis across an upgrade -/
@@ -1577,10 +1423,6 @@ private theorem banded_upgradeNext {forked : ForkedBeaconState preset}
     exact banded_carry validators balances (by decide) holds
   · obtain ⟨_, upgraded, rfl⟩ := computed
     obtain ⟨validators, balances, -⟩ := upgradeToGloas_spec upgraded
-    exact banded_carry validators balances (by decide) holds
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    obtain ⟨validators, balances, -⟩ := upgradeHezeFields_lists (config := config) state
     exact banded_carry validators balances (by decide) holds
 
 private theorem banded_processUpgrades {forked after : ForkedBeaconState preset}

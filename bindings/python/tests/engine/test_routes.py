@@ -208,12 +208,11 @@ def test_counts() -> None:
     ("preset", "fork", "message"),
     [
         ("mainnet", "phase0", "no payload request at phase0"),
-        ("mainnet", "hegota", "no version of engine_newPayload at hegota"),
         ("bogus", "pectra", "no preset is named bogus"),
     ],
 )
 def test_rejected_inputs(preset: str, fork: str, message: str) -> None:
-    """A fork before Bellatrix or from Hegota, or an unknown preset, has code 0."""
+    """A fork before Bellatrix, or an unknown preset, has code 0."""
     with raises(engine.EngineError, message) as error:
         engine.new_payload_routes(config("Prague"), preset, fork, b"")
     assert error.value.code == 0

@@ -197,8 +197,8 @@ private theorem same_add {s t : BeaconState preset fork} {key : Cryptography.Bls
   obtain ⟨_, rfl⟩ := addValidatorToRegistry_ok ok
   rfl
 
-private theorem same_deposit {s t : BeaconState preset fork} {before : fork < .hegota}
-    {deposit : Deposit} (ok : processDeposit config checks before s deposit = .ok t) :
+private theorem same_deposit {s t : BeaconState preset fork}
+    {deposit : Deposit} (ok : processDeposit config checks s deposit = .ok t) :
     t.slashings = s.slashings := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
   rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, pending⟩
@@ -411,7 +411,7 @@ private theorem Kept.operationsInput {engine : ExecutionEngine preset fork}
     (started : OperationsInput config checks engine a block input) :
     Kept a input ∧ input.validators.data.size = a.validators.data.size := by
   refine ⟨started.step_of Kept Kept.refl Kept.trans (fun _ paid => ?_) (fun headed => ?_)
-    (fun _ executed => ?_) (fun revealed => ?_) (fun _ voted => ?_), started.validators_size_eq⟩
+    (fun _ executed => ?_) (fun revealed => ?_) (fun voted => ?_), started.validators_size_eq⟩
   · -- The payload of the parent exits and consolidates validators, but adds none.
     exact ⟨same_parentPayload paid, (effectiveKept_parentPayload paid).1,
       (frame_processParentExecutionPayload paid).toFrame⟩
