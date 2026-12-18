@@ -145,8 +145,13 @@ def configOfJson (j : Json) : Result ChainConfig := do
     | .arr entries => entries.toList.mapM blobScheduleOfJson
     | .null => pure []
     | _ => rejectArgument none "config: blobSchedules is not an array"
-  return { chainId, depositContractAddress := depositContractAddress,
-            activations := activations, blobSchedules := blobSchedules }
+  let config : ChainConfig := {
+    chainId, depositContractAddress := depositContractAddress,
+    activations := activations, blobSchedules := blobSchedules }
+  -- Forks and blob schedules must be in timeline order, as EIP-6122 requires.
+  unless decide config.Ordered do
+    rejectArgument none "config: activations or blob schedules are not ordered"
+  return config
 
 /-- The configuration of a chain that EthLib holds, by its name. -/
 def namedConfigOf : String → Result ChainConfig
