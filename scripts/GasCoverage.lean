@@ -91,7 +91,7 @@ def observeStep {fork : Fork} {Meter : Type} [GasMeter Meter] :
   | _ => pure ()
 
 /-- Run a transaction and count the gas rules that it uses. -/
-def observeTransaction {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
+def countTransactionRules {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) :
     Except EvmError (TransactionOutput × Counts) := do
   let (output, counts) ← (processTransactionWith observeStep env block included tx).run {}
@@ -134,7 +134,7 @@ def stateRequest (request : Json) (forkName : String) : Result Json := do
     (decode (← fromHexField request "env") >>= Transactions.Exports.ofEnvironmentItem fork chainId)
   let block : BlockState := ⟨pre, ∅, ∅, ∅, ∅⟩
   let included ← toResult none (checkInclusion chainId env .zero (.ofBlock block) tx)
-  let (output, counts) ← toResult none (observeTransaction env block included tx)
+  let (output, counts) ← toResult none (countTransactionRules env block included tx)
   let root ← toResult none
     ((stateRoot keccak256 output.block.applyChanges).mapError BlockError.trie)
   let logs ← toResult "logs" (encode (Codec.toItem output.logs.toList))

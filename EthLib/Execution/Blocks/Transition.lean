@@ -169,7 +169,7 @@ structure BodyOverrides where
 
 /-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
 
-It runs in the monad `N`, and the observer sees each step of its frames, then its output.
+It runs in the monad `N`, and the observer sees each event of its frames, then its output.
 
 It fails when the transaction cannot enter the block. -/
 def applyTransactionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
@@ -218,7 +218,7 @@ def applyTransaction {fork : Fork} (env : BlockEnvironment fork) (index : Nat)
 
 /-- Run the transactions of a block in order, from the body so far.
 
-It runs in the monad `N`, and the observer sees each step of their frames and each output. -/
+It runs in the monad `N`, and the observer sees each event of their frames and each output. -/
 def applyTransactionsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
     (env : BlockEnvironment fork) (body : BodyState) (transactions : List Transaction)
@@ -266,7 +266,7 @@ def daoTransfer (config : ChainConfig) (fork : Fork) (number : Nat) (start : Blo
 
 /-- The requests of a block at `fork`, after its transactions and withdrawals.
 
-It runs in the monad `N`, and the observer sees each step of the frames of the calls.
+It runs in the monad `N`, and the observer sees each event of the frames of the calls.
 
 The deposits come from the logs of the deposit contract at `depositContract`.
 
@@ -323,7 +323,7 @@ def accessListHashOf (fork : Fork) (body : BodyState) (gasLimit : Nat)
 
 /-- Run the body of the block `block` on the block state `start`, at `fork`.
 
-It runs in the monad `N`, and the observer sees each step of its frames and each transaction.
+It runs in the monad `N`, and the observer sees each event of its frames and each transaction.
 
 The body runs the system calls, the transactions, the withdrawals and the requests, in that order.
 

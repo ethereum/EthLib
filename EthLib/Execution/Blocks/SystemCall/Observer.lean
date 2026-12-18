@@ -21,11 +21,12 @@ open EthLib.Execution.Transactions (Included Transaction TransactionObserver Tra
 
 /-- An observer of a block body: what it sees of each frame and does with each transaction. -/
 structure BodyObserver (M N : Type → Type) (fork : Fork) where
-  /-- What it sees of each step of the frames of each system call, in the monad `M`. -/
+  /-- What it sees of each event of the frames of a system call, where an error stops the call. -/
   observeSystemCall : TransactionObserver M fork
-  /-- What it sees of each step of the frames of each transaction, in the monad `M`. -/
+  /-- What it sees of each event of the frames of a transaction, where an error stops it. -/
   observeTransaction : TransactionObserver M fork
-  /-- How an error of a frame aborts the body, which runs in the monad `N`. -/
+  /-- How the run of a frame, in the monad `M`, runs in the body, in the monad `N`. -/
+  -- The body fails as this specification does when it maps an error `e` to `.aborted e`.
   abort : {α : Type} → M α → N α
   /-- What it does with each transaction once it has run, before its writes join the block. -/
   onTransaction : (transactionIndex : Nat) → (included : Included) → (tx : Transaction) →

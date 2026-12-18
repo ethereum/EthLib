@@ -49,7 +49,7 @@ def requestList (type : UInt8) (data : ByteArray) : List ByteArray :=
 
 /-- Call a request contract after the body and the requests so far, and add its requests.
 
-It runs in the monad `N`, and the observer sees each step of the frames of the call.
+It runs in the monad `N`, and the observer sees each event of the frames of the call.
 
 The contract comes with the type of its requests, which starts each of them.
 
@@ -80,7 +80,7 @@ def readRequest {fork : Fork} (env : BlockEnvironment fork)
 
 /-- The withdrawal and consolidation requests of a block at `fork`, after its withdrawals.
 
-It runs in the monad `N`, and the observer sees each step of the frames of the calls.
+It runs in the monad `N`, and the observer sees each event of the frames of the calls.
 
 From Glamsterdam, the builder deposit and exit requests follow them.
 

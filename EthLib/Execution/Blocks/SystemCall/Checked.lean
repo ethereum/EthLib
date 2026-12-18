@@ -26,7 +26,7 @@ open EthLib.Execution.State (BlockState)
 
 /-- Make a system call that must succeed, to `target` with the data `data`.
 
-It runs in the monad `N`, and the observer sees each step of the frames of the call.
+It runs in the monad `N`, and the observer sees each event of the frames of the call.
 
 The block is invalid when the contract has no code or the call fails. -/
 def checkedSystemCallWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]

@@ -24,7 +24,7 @@ open EthLib.Execution.Evm
 
 /-- The system calls at the start of a block at `fork`, before its transactions.
 
-It runs in the monad `M`, and the observer sees each step of the frames of the calls.
+It runs in the monad `M`, and the observer sees each event of the frames of the calls.
 
 These calls are unchecked: the block goes on when the contract has no code or the call fails. -/
 def startSystemCallsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
