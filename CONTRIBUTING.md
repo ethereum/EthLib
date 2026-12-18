@@ -556,12 +556,14 @@ It reads each name whose file the text gives, and each name with a dot whose fir
 It also reads each name shaped like a theorem: parts joined by underscores, one of them in camel case.
 A name in lower case with underscores is read when one of its parts is a word that the script lists, such as `eq`, `of`, `iff`, `le` or `mem`.
 Each name must end the full name of a declaration, a namespace or a module of the compiled code, part by part.
-When the text gives the file of a name, as in "`name` (`Proofs/A.lean`)" or "(`name`, `Proofs/A.lean`)", that file must declare it.
+The text gives the file of a name as in "`name` (`Proofs/A.lean`)", "(`name`, `Proofs/A.lean`)" or "`name` in `Proofs/A.lean`".
+That file must declare the name, or for a namespace, a name in it.
+A name that only Lean or a library declares, such as `UInt64`, has no file to check.
 Lists of names and of files pair up in order, as in "`a` and `b` (`A.lean` and `B.lean`)".
 A failure names the document and the line.
 `scripts/check_doc_names.py` lists the exceptions, each with its reason.
 
-When you change the check, also run `uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_doc_names.py'`.
+When you change the check, also run `scripts/test_doc_names.sh` and `uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_doc_names.py'`.
 
 Then check which theorems the specification keeps:
 

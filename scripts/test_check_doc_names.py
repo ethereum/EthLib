@@ -8,19 +8,27 @@ from pathlib import Path
 import check_doc_names as check
 from git_files import git
 
-# A resolver that knows three declarations and one namespace.
+# A resolver that knows three declarations of EthLib, one of the toolchain, and their namespaces.
+# Each namespace counts in the module of a declaration in it.
 RESOLVER = """\
 import sys
-known = {
-    "EthLib.Base.Json.read_eq_someIff": "EthLib.Base.Proofs.Json",
-    "EthLib.Cryptography.hashToG1_eq": "EthLib.Cryptography.Proofs.Bls.G1",
-    "EthLib.Cryptography.hashToG2_eq": "EthLib.Cryptography.Proofs.Bls.G2",
-    "EthLib.Base.Json": "",
-}
+known = [
+    ("EthLib.Base.Json.read_eq_someIff", "EthLib.Base.Proofs.Json"),
+    ("EthLib.Cryptography.hashToG1_eq", "EthLib.Cryptography.Proofs.Bls.G1"),
+    ("EthLib.Cryptography.hashToG2_eq", "EthLib.Cryptography.Proofs.Bls.G2"),
+    ("UInt64", "Init.Prelude"),
+    ("UInt64.toNat_lt_two_pow", "EthLib.Base.Proofs.Uint64"),
+]
 for name in filter(None, sys.stdin.read().splitlines()):
-    for full, module in known.items():
-        if ("." + full).endswith("." + name):
-            print(name + "\\t" + module)
+    rows = set()
+    for full, module in known:
+        parts = full.split(".")
+        for end in range(1, len(parts) + 1):
+            prefix = ".".join(parts[:end])
+            kind = "declaration" if end == len(parts) else "namespace"
+            if ("." + prefix).endswith("." + name):
+                rows.add(name + "\\t" + module + "\\t" + kind)
+    print("\\n".join(sorted(rows)), end="\\n" if rows else "")
 """
 
 
@@ -35,11 +43,11 @@ def resolved(text: str) -> list[str]:
         resolver = Path(directory) / "resolver.py"
         resolver.write_text(RESOLVER, encoding="utf-8")
         found = cited(text)
-        modules = check.resolve(
+        denoted = check.resolve(
             (item.name for item in found), [sys.executable, str(resolver)], Path(directory)
         )
-        assert modules is not None
-        return check.problems(found, modules)
+        assert denoted is not None
+        return check.problems(found, denoted)
 
 
 class Reading(unittest.TestCase):
@@ -87,6 +95,10 @@ class Reading(unittest.TestCase):
     def test_text_after_the_files_gives_no_file(self) -> None:
         (item,) = cited("`a_eqA` (`G1.lean` in the same directory)\n")
         self.assertEqual(item.files, ())
+
+    def test_a_file_after_in(self) -> None:
+        found = cited("`a_eqA` in `A.lean`, and `b_eqA` and `c_eqA` in `B.lean` and `C.lean`\n")
+        self.assertEqual([item.files for item in found], [("A.lean",), ("B.lean",), ("C.lean",)])
 
     def test_files_in_the_parentheses_of_the_names(self) -> None:
         found = cited("(`a_eqA`, `b_eqA`, `A.lean`, `c_eqA`, `C.lean`) and (`d_eqA`, same file)\n")
@@ -159,6 +171,27 @@ class Resolving(unittest.TestCase):
                 "DOC.md:1: `hashToG2_eq` is not declared in `G1.lean`",
             ],
         )
+
+    def test_a_file_after_in_is_checked(self) -> None:
+        text = "(`hashToG1_eq` in `Bls/G1.lean`, `hashToG2_eq` in `Bls/G2.lean`)\n"
+        self.assertEqual(resolved(text), [])
+        self.assertEqual(
+            resolved("(`hashToG1_eq` in `Bls/G2.lean`, `hashToG2_eq` in `Bls/G1.lean`)\n"),
+            [
+                "DOC.md:1: `hashToG1_eq` is not declared in `Bls/G2.lean`",
+                "DOC.md:1: `hashToG2_eq` is not declared in `Bls/G1.lean`",
+            ],
+        )
+
+    def test_a_namespace_needs_a_file_that_declares_in_it(self) -> None:
+        self.assertEqual(resolved("`Base.Json` (`Base/Proofs/Json.lean`)\n"), [])
+        self.assertEqual(
+            resolved("`Base.Json` (`Bogus.lean`)\n"),
+            ["DOC.md:1: `Base.Json` is not declared in `Bogus.lean`"],
+        )
+
+    def test_a_name_of_the_toolchain_has_no_file_to_check(self) -> None:
+        self.assertEqual(resolved("are `UInt64` (`Networking/Discv5/Message.lean`)\n"), [])
 
 
 class Documents(unittest.TestCase):

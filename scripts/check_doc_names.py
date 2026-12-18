@@ -3,13 +3,14 @@
 # Run it after `lake build`, since `lake exe doc-names` reads the compiled environment.
 # A name resolves when a declaration, namespace or module has a full name that ends with it.
 # The end is a whole number of parts: `Json.read` ends `Base.Json.read`, and `son.read` does not.
-# When the text gives the file of a name, as in "`name` (`Proofs/A.lean`)", that file declares it.
+# A file given with a name, as in "`name` (`Proofs/A.lean`)" or "`name` in `A.lean`", declares it.
+# For a namespace, the file declares a name in it.
 
 import argparse
 import re
 import subprocess
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -126,37 +127,44 @@ def is_path(span: str) -> bool:
     return PATH.fullmatch(span) is not None
 
 
+def names_before(found: list[re.Match[str]], group: list[int]) -> list[int]:
+    """The names at the end of a list of code spans."""
+    names: list[int] = []
+    for index in reversed(group):
+        if not is_name(found[index].group(1)):
+            break
+        names.insert(0, index)
+    return names
+
+
+def pair(files: dict[int, tuple[str, ...]], names: list[int], paths: list[str]) -> None:
+    """Give each name a file: the files go with the last names, one each, in order."""
+    if len(names) >= len(paths):
+        for index, path in zip(names[-len(paths) :], paths, strict=True):
+            files[index] = (path,)
+    else:
+        # With fewer names than files, each name is in one of the files.
+        for index in names:
+            files[index] = tuple(paths)
+
+
 def given_files(line: str, found: list[re.Match[str]]) -> dict[int, tuple[str, ...]]:
     """The files that a line gives for its names, by the index of each name's code span."""
-    # After a list of names, a list of files in parentheses goes with the last names, one each.
-    # An example is "`a` and `b` (`A.lean` and `B.lean`)".
-    # With fewer names than files, each name is in one of the files.
-    # In parentheses, a file goes with the names listed before it, as in "(`a`, `b`, `A.lean`)".
     files: dict[int, tuple[str, ...]] = {}
     groups = lists(line, found)
     for position, group in enumerate(groups):
         opens = line[: found[group[0]].start()].endswith("(")
         closes = line[found[group[-1]].end() :].startswith(")")
         spans = [found[index].group(1) for index in group]
-        if not (opens and closes):
-            continue
         if all(is_path(span) for span in spans) and position > 0:
             before = groups[position - 1]
-            if line[found[before[-1]].end() : found[group[0]].start()] != " (":
-                continue
-            # The names at the end of the list before the parentheses.
-            names: list[int] = []
-            for index in reversed(before):
-                if not is_name(found[index].group(1)):
-                    break
-                names.insert(0, index)
-            if len(names) >= len(spans):
-                for index, path in zip(names[-len(spans) :], spans, strict=True):
-                    files[index] = (path,)
-            else:
-                for index in names:
-                    files[index] = tuple(spans)
-        elif is_path(spans[-1]):
+            between = line[found[before[-1]].end() : found[group[0]].start()]
+            # After a list of names, a list of files in parentheses.
+            # An example is "`a` and `b` (`A.lean` and `B.lean`)".
+            if between == " (" and closes:
+                pair(files, names_before(found, before), spans)
+        elif opens and closes and is_path(spans[-1]):
+            # In parentheses, a file goes with the names listed before it, as in "(`a`, `A.lean`)".
             waiting: list[int] = []
             for index, span in zip(group, spans, strict=True):
                 if is_path(span):
@@ -165,7 +173,32 @@ def given_files(line: str, found: list[re.Match[str]]) -> dict[int, tuple[str, .
                     waiting = []
                 elif is_name(span):
                     waiting.append(index)
+    # After a list of names, a list of files after "in", as in "`a` and `b` in `A.lean`".
+    for index in range(1, len(found)):
+        if line[found[index - 1].end() : found[index].start()] != " in ":
+            continue
+        names = joined(line, found, index - 1, -1, is_name)
+        paths = joined(line, found, index, 1, is_path)
+        if names and paths:
+            pair(files, names, [found[p].group(1) for p in paths])
     return files
+
+
+def joined(
+    line: str, found: list[re.Match[str]], start: int, step: int, kind: Callable[[str], bool]
+) -> list[int]:
+    """The code spans of a kind joined as a list from `start`, going back or forward, in order."""
+    taken: list[int] = []
+    index = start
+    while 0 <= index < len(found) and kind(found[index].group(1)):
+        taken.append(index)
+        nearer, farther = sorted((index, index + step))
+        if not 0 <= farther < len(found) or not 0 <= nearer:
+            break
+        if not JOINER.fullmatch(line[found[nearer].end() : found[farther].start()]):
+            break
+        index += step
+    return sorted(taken)
 
 
 def cited_in(document: str, text: str) -> list[Cited]:
@@ -198,24 +231,47 @@ def declares(module: str, given: str) -> bool:
     return ("/" + module_file(module)).endswith("/" + given.lstrip("./"))
 
 
-def problems(cited: list[Cited], modules: dict[str, set[str]]) -> list[str]:
-    """One message for each name that resolves to nothing, or that its file does not declare."""
+@dataclass(frozen=True)
+class Denoted:
+    """A declaration, namespace or module that a name denotes, with the module that holds it."""
+
+    module: str
+    kind: str
+
+
+def evidence(found: set[Denoted], root: str = "EthLib") -> set[str] | None:
+    """The modules under `root` that a file given for a name may be, or none to skip the check."""
+    ours = {d for d in found if d.module == root or d.module.startswith(root + ".")}
+    # A name that Lean or a library declares, and EthLib does not, such as `UInt64`, is skipped.
+    # EthLib may still extend its namespace, as with lemmas `UInt64.*`.
+    if not any(d.kind != "namespace" for d in ours) and any(
+        d.kind == "declaration" and d not in ours for d in found
+    ):
+        return None
+    # A namespace counts in each module that declares a name in it.
+    return {d.module for d in ours} or None
+
+
+def problems(
+    cited: list[Cited], denoted: dict[str, set[Denoted]], root: str = "EthLib"
+) -> list[str]:
+    """One message for each name that denotes nothing, or that its file does not declare."""
     out = []
     for item in cited:
-        found = modules.get(item.name, set())
-        # A name of Lean or of a library, such as `UInt64`, has no file of EthLib.
-        ours = {module for module in found if module.startswith("EthLib.")}
+        found = denoted.get(item.name, set())
         where = f"{item.document}:{item.line}"
         if not found:
             out.append(f"{where}: `{item.name}` names no declaration or namespace")
-        elif item.files and ours and not any(declares(m, f) for m in ours for f in item.files):
+            continue
+        modules = evidence(found, root)
+        if item.files and modules and not any(declares(m, f) for m in modules for f in item.files):
             listed = " or ".join(f"`{f}`" for f in item.files)
             out.append(f"{where}: `{item.name}` is not declared in {listed}")
     return out
 
 
-def resolve(names: Iterable[str], command: list[str], root: Path) -> dict[str, set[str]] | None:
-    """The modules that declare what each name denotes, from `doc-names`, or none if it fails."""
+def resolve(names: Iterable[str], command: list[str], root: Path) -> dict[str, set[Denoted]] | None:
+    """What each name denotes, from `doc-names`, or none if it fails."""
     unique = sorted(set(names))
     result = subprocess.run(
         command,
@@ -227,17 +283,20 @@ def resolve(names: Iterable[str], command: list[str], root: Path) -> dict[str, s
     )
     if result.returncode != 0:
         return None
-    modules: dict[str, set[str]] = {}
+    denoted: dict[str, set[Denoted]] = {}
     for line in result.stdout.splitlines():
-        name, _, module = line.partition("\t")
-        modules.setdefault(name, set()).add(module)
-    return modules
+        name, module, kind = line.split("\t")
+        denoted.setdefault(name, set()).add(Denoted(module, kind))
+    return denoted
 
 
 def main(argv: list[str] | None = None) -> int:
     """Print each problem, and return 1 on a problem and 2 when `doc-names` fails."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument(
+        "--modules", default="EthLib", help="the root of the modules whose files the text gives"
+    )
     parser.add_argument(
         "--resolver",
         nargs="+",
@@ -249,11 +308,11 @@ def main(argv: list[str] | None = None) -> int:
     for document in documents(args.root):
         text = (args.root / document).read_text(encoding="utf-8")
         cited.extend(cited_in(document, text))
-    modules = resolve((item.name for item in cited), args.resolver, args.root)
-    if modules is None:
+    denoted = resolve((item.name for item in cited), args.resolver, args.root)
+    if denoted is None:
         print(f"check_doc_names: `{' '.join(args.resolver)}` failed", file=sys.stderr)
         return 2
-    found = problems(cited, modules)
+    found = problems(cited, denoted, args.modules)
     for message in found:
         print(message)
     print(f"check_doc_names: {len(cited)} names, {len(found)} problems", file=sys.stderr)

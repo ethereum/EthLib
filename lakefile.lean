@@ -239,6 +239,13 @@ lean_exe «doc-names» where
   root := `DocNames
   supportInterpreter := true
 
+/-- Declarations that the document check must resolve, in two files.
+
+Not a default target: `scripts/test_doc_names.sh` builds and checks it. -/
+lean_lib «DocNamesTest» where
+  srcDir := "scripts"
+  roots := #[`DocNamesTest]
+
 /-- Rules that the rule history must list, and declarations that it must skip.
 
 Not a default target: `scripts/test_rule_history.sh` builds and checks it. -/

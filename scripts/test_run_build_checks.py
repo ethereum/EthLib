@@ -30,6 +30,7 @@ class RunBuildChecksTests(unittest.TestCase):
             "theorem check fixtures",
             "module system regression",
             "rule history fixtures",
+            "document name fixtures",
             "export proof regression",
             "proof coverage fixtures",
             "accessor check fixtures",

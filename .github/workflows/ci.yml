@@ -525,7 +525,7 @@ jobs:
         run: |
           lake build --wfail KernelVectors Exports:shared known-answers check-decls \
             check-accessors rule-history doc-names check-theorems proof-coverage \
-            CheckAccessorsTest RuleHistoryTest CheckTheoremsTest \
+            CheckAccessorsTest RuleHistoryTest DocNamesTest CheckTheoremsTest \
             CheckTheoremsAttributesTest ProofCoverageTest
           # `CheckDeclsTest` plants intentional `sorry` findings, so build it without `--wfail`.
           lake build CheckDeclsTest
