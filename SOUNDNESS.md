@@ -11007,7 +11007,8 @@ In SSZ, `SszType.serialize_ok_or_overflow` (`Serialization/Proofs/Ssz/Typed/Clas
 The keys of a sync committee reach that size when it holds more than `2^32 / 48` keys.
 The SSZ answer of the bootstrap (`Consensus/Exports/BeaconApiLightClient.lean`) writes it with a check of that size for each composite part.
 So under a preset with such a sync committee, the SSZ answer of a served bootstrap gets code 500.
-No theorem states that case.
+`apiSszOr500_bootstrapFor_of_large` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states that case.
+It reads the size of the whole committee, whose aggregate key adds 48 bytes, so it holds from 89478485 keys.
 `lightClientBootstrap_maxSize_lt` shows that on the mainnet and minimal presets every encoding of a bootstrap stays below that size, at every fork.
 On mainnet the bound is 25680 bytes at Electra and Fulu.
 `apiSszOr500_bootstrapFor_eq_error_iff` then shows that on those presets the SSZ answer refuses exactly when the bootstrap does, so a served bootstrap never gets code 500 in SSZ.

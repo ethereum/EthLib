@@ -502,4 +502,65 @@ theorem apiSszOr500_bootstrapFor_eq_error_iff (presets : preset = .mainnet ∨ p
     exact apiSszOr500_bind_eq_error_iff fun bootstrap _ =>
       Serialization.Ssz.SszType.serialize_exists_ok_of_maxSize bootstrap largest small
 
+/-- A sync committee takes 48 bytes for each key, and 48 for the aggregate key. -/
+private theorem fixedSize_syncCommittee (preset : Preset) :
+    (SszType.desc (SyncCommittee preset)).fixedSize =
+      some (48 * preset.SYNC_COMMITTEE_SIZE.toNat + 48) := by
+  show some (48 * preset.SYNC_COMMITTEE_SIZE.toNat + (48 + 0)) = _
+  rfl
+
+/-- A sync committee of `2^32` bytes or more has no SSZ encoding. -/
+private theorem serialize_syncCommittee_ne_ok [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    (large : 2 ^ 32 ≤ 48 * preset.SYNC_COMMITTEE_SIZE.toNat + 48)
+    (committee : SyncCommittee preset) (data : ByteArray) :
+    SszType.serialize committee ≠ .ok data := by
+  intro wrote
+  -- An encoding has the width of the type, and a container refuses one of `2^32` bytes or more.
+  have sized := SszType.serialize_size (fixedSize_syncCommittee preset) wrote
+  rw [SszType.serialize_ok_iff] at wrote
+  obtain ⟨parts, -, assembled⟩ := checksPassed (step := serializeFields _ _) wrote
+  have small := assemble_nameable _ _ _ assembled
+  rw [← assemble_size _ _ _ assembled] at small
+  have four : 2 ^ (8 * bytesPerOffset) = 2 ^ 32 := rfl
+  omega
+
+/-- When a sync committee takes `2^32` bytes or more, every bootstrap gets code 500 in SSZ.
+
+The committee is a field of the bootstrap, so its encoding fails first. -/
+theorem apiSszOr500_bootstrap_of_large [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    -- The keys and the aggregate key of a sync committee take `2^32` bytes or more.
+    (large : 2 ^ 32 ≤ 48 * preset.SYNC_COMMITTEE_SIZE.toNat + 48)
+    -- Any bootstrap of the preset, at any fork.
+    (bootstrap : LightClientBootstrap preset fork) :
+    -- Its SSZ answer is the error with code 500.
+    apiSszOr500 bootstrap = .error (internalError "no SSZ of a value") := by
+  cases wrote : SszType.serialize bootstrap with
+  | error fault =>
+    have encoded : SszType.encode bootstrap = .error fault := wrote
+    simp [apiSszOr500, toApiSsz, encoded, Except.mapError]
+  | ok data =>
+    exfalso
+    rw [SszType.serialize_ok_iff] at wrote
+    -- The header comes first, then the committee, whose encoding would have to succeed.
+    obtain ⟨parts, fields, -⟩ := checksPassed (step := serializeFields _ _) wrote
+    obtain ⟨headerBytes, -, rest⟩ := checksPassed fields
+    obtain ⟨committeeBytes, committee, -⟩ := checksPassed rest
+    exact serialize_syncCommittee_ne_ok large bootstrap.currentSyncCommittee committeeBytes
+      (SszType.serialize_ok_iff.mpr committee)
+
+/-- When a sync committee takes `2^32` bytes or more, a served bootstrap gets code 500 in SSZ. -/
+theorem apiSszOr500_bootstrapFor_of_large [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {config : Config} {store : Store preset fork}
+    {root : Root} {bootstrap : LightClientBootstrap preset fork}
+    -- The keys and the aggregate key of a sync committee take `2^32` bytes or more.
+    (large : 2 ^ 32 ≤ 48 * preset.SYNC_COMMITTEE_SIZE.toNat + 48)
+    -- The store serves a bootstrap for the root.
+    (served : bootstrapFor config store root = .ok bootstrap) :
+    -- The SSZ answer is the error with code 500.
+    (bootstrapFor config store root >>= apiSszOr500) =
+      .error (internalError "no SSZ of a value") := by
+  rw [served]
+  exact apiSszOr500_bootstrap_of_large large bootstrap
+
 end EthLib.Consensus.BeaconApi
