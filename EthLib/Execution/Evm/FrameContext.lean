@@ -16,8 +16,11 @@ At the provisional fork, [EIP-8250][eip-8250] adds four `TXPARAM` indices, `0x0C
 
 Each read gives none where the instruction halts exceptionally.
 
+A claim is resolved as [EIP-8141][claims] says.
+
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#txparam-instruction-0xb0
 [eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#transaction-introspection
+[claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 -/
 
 @[expose] public section
@@ -197,15 +200,33 @@ def frameParam (view : FrameView) (st : FrameTxState) (index param : U256) :
     BitVec.ofNat 256 (r.gasUsed.state - st.refunds.getD index.toNat 0)
   | _ => none
 
-/-- Whether a proof frame of the transaction proves the claim of `key` on `msg` by `verifier`.
+/-- The claim that `data` starts with, resolved against the signature hash of the transaction.
 
-The three are whole words, so a verifier with any of its upper 12 bytes set matches no claim. -/
-def hasClaim (env : FrameTxEnv) (verifier key msg : U256) : Bool :=
+It keeps both length bytes. -/
+def resolvedClaim (env : FrameTxEnv) (data : ByteArray) : ByteArray :=
+  -- EIP-8141, Behavior: the claim is resolved against the 40-byte signature hash.
+  --
+  -- The environment holds only the 32-byte Keccak-256 hash, which stands in for it for now.
+  --
+  -- So a zero message of 40 bytes resolves to those 32 bytes, 8 fewer than its length byte.
+  resolveClaim data (bytesOfVector env.signatureHash)
+
+/-- Whether a proof frame of the transaction proves the encoded `claim` by `verifier`.
+
+The verifier is a whole word, so one with any of its upper 12 bytes set matches no claim. -/
+def provesClaim (env : FrameTxEnv) (verifier : U256) (claim : ByteArray) : Bool :=
   -- EIP-8141, `HASCLAIM`: the resolved target, left-padded, and the resolved claim of the frame.
   env.tx.frames.any fun frame =>
     frame.mode = .proof && (env.tx.resolveTarget frame).toU256 = verifier &&
-      let (k, m, _) := frame.resolveClaim (U256.fromBeBytes env.signatureHash)
-      k = key && m = msg
+      env.resolvedClaim frame.data == claim
+
+/-- Whether a proof frame of the transaction proves the claim of `key` on `msg` by `verifier`.
+
+The key and the message are 32-byte words, and the message is literal.
+
+A zero message stays zero here, where EIP-8141 resolves the query too. -/
+def hasClaim (env : FrameTxEnv) (verifier key msg : U256) : Bool :=
+  env.provesClaim verifier (wordClaim key msg)
 
 /-- The data of the frame at `index`, for `FRAMEDATALOAD` and `FRAMEDATACOPY`.
 

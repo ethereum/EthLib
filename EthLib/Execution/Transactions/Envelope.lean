@@ -19,7 +19,10 @@ A typed transaction is its type, then the RLP list of its fields.
 
 So the first byte tells the two forms apart.
 
+The hashes split the data of a proof frame at the end of its claim ([EIP-8141][claims]).
+
 [eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#transactions
+[claims]: https://github.com/ethereum/EIPs/blob/17e50434e1fa956e166e6904da52d7d704b8ed87/EIPS/eip-8141.md#signature-hash
 -/
 
 @[expose] public section
@@ -325,10 +328,10 @@ open FrameTransactions
 The proof of a proof frame gives way to its length. -/
 def elidedFrameItem (f : Frame) : Item :=
   if f.mode = .proof then
-    -- EIP-8141, Signature Hash: the claim, then the length of the proof as an RLP integer.
-    let proof := f.data.extract PROOF_CLAIM_LENGTH f.data.size
-    let claim : Item := Codec.toItem (f.data.extract 0 PROOF_CLAIM_LENGTH)
-    f.itemWith (.list [claim, .scalar proof.size])
+    -- EIP-8141, Signature Hash: the claim as encoded, both length bytes included.
+    --
+    -- Then the length of the proof, as an RLP integer.
+    f.itemWith (.list [Codec.toItem f.claim, .scalar f.proof.size])
   else f.toItem
 
 /-- The canonical signature hash of a frame transaction, with the proofs elided.
@@ -343,7 +346,7 @@ def frameSignatureHash (tx : FrameTransaction) : Except RlpError Hash32 := do
 def frameWitnessHash (tx : FrameTransaction) : Hash32 :=
   -- EIP-8141, Transaction Hash: one Keccak-256 digest per proof frame, duplicates included.
   let digests := (tx.frames.filter (·.mode = .proof)).map fun f =>
-    Cryptography.Hash.Keccak.keccak256 (f.data.extract PROOF_CLAIM_LENGTH f.data.size)
+    Cryptography.Hash.Keccak.keccak256 f.proof
   Cryptography.Hash.Keccak.keccak256 (digests.foldl (fun acc d => acc ++ ⟨d.toArray⟩) .empty)
 
 /-- The identifying hash of a frame transaction: its signature hash bound to its witnesses.

@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Evm.FrameContext
 public import EthLib.Execution.Transactions.FrameInclusion
 import EthLib.Base.Proofs.Bytes
+import EthLib.Execution.Proofs.FrameTransactions.Claims
 import EthLib.Execution.Proofs.Transactions.FrameGas
 
 /-!
@@ -12,13 +13,15 @@ The signature hash covers the claim of a proof frame and the length of its proof
 
 So new proof bytes of the same length keep the static checks and the block inclusion result.
 
-They also keep `HASCLAIM`, `TXPARAM`, `FRAMEPARAM` and the data that frames can read.
+They also keep every claim query, `HASCLAIM` among them.
+
+They keep `TXPARAM`, `FRAMEPARAM` and the data that frames can read.
 
 The transaction hash and the proof verification still read the proof bytes.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#signature-hash
+[eip-8141]: https://github.com/ethereum/EIPs/blob/17e50434e1fa956e166e6904da52d7d704b8ed87/EIPS/eip-8141.md#signature-hash
 -/
 
 @[expose] public section
@@ -31,11 +34,10 @@ open EthLib EthLib.Base EthLib.Execution.Evm EthLib.Execution.FrameTransactions
 def replaceProofData (data : Frame → ByteArray) (f : Frame) : Frame :=
   if f.mode = .proof then { f with data := data f } else f
 
-/-- The new data of each proof frame has its length and its claim. -/
+/-- The new data of each proof frame has its length and starts with its claim. -/
 def ProofDataKeepsClaim (data : Frame → ByteArray) (frames : List Frame) : Prop :=
   ∀ f ∈ frames, f.mode = .proof →
-    (data f).size = f.data.size ∧
-      (data f).extract 0 PROOF_CLAIM_LENGTH = f.data.extract 0 PROOF_CLAIM_LENGTH
+    (data f).size = f.data.size ∧ (data f).extract 0 (claimLength f.data) = f.claim
 
 private theorem replaceProofData_fields (data : Frame → ByteArray) (f : Frame) :
     (replaceProofData data f).mode = f.mode ∧
@@ -48,38 +50,30 @@ private theorem replaceProofData_fields (data : Frame → ByteArray) (f : Frame)
 
 private theorem replaceProofData_shape {data : Frame → ByteArray} {f : Frame}
     (hshape : f.mode = .proof →
-      (data f).size = f.data.size ∧
-        (data f).extract 0 PROOF_CLAIM_LENGTH = f.data.extract 0 PROOF_CLAIM_LENGTH) :
+      (data f).size = f.data.size ∧ (data f).extract 0 (claimLength f.data) = f.claim) :
     (replaceProofData data f).data.size = f.data.size ∧
-      (replaceProofData data f).data.extract 0 PROOF_CLAIM_LENGTH =
-        f.data.extract 0 PROOF_CLAIM_LENGTH := by
+      (replaceProofData data f).data.extract 0 (claimLength f.data) = f.claim := by
   unfold replaceProofData
   split
   · rename_i h
     exact hshape h
   · exact ⟨rfl, rfl⟩
 
-private theorem claimWord_congr {a b : ByteArray}
-    (hp : a.extract 0 PROOF_CLAIM_LENGTH = b.extract 0 PROOF_CLAIM_LENGTH)
-    {offset : Nat} (hoffset : offset + 32 ≤ PROOF_CLAIM_LENGTH) :
-    claimWord a offset = claimWord b offset := by
-  have h := congrArg (fun bytes : ByteArray => bytes.extract offset (offset + 32)) hp
-  rw [ByteArray.extract_extract, ByteArray.extract_extract] at h
-  simp only [Nat.zero_add, Nat.min_eq_left hoffset] at h
-  simp only [claimWord, h]
-
-/-- New data of the same length and claim in a proof frame keeps its elided item. -/
+/-- New data of the same length that starts with the claim of a proof frame keeps its elided item.
+-/
 theorem elidedFrameItem_eq_of_proofData {f : Frame} {data : ByteArray}
     (hmode : f.mode = .proof) (hsize : data.size = f.data.size)
-    (hclaim : data.extract 0 PROOF_CLAIM_LENGTH = f.data.extract 0 PROOF_CLAIM_LENGTH) :
+    (hclaim : data.extract 0 (claimLength f.data) = f.claim) :
     elidedFrameItem { f with data } = elidedFrameItem f := by
-  simp only [elidedFrameItem, hmode, ite_true, ByteArray.size_extract, Nat.min_self, hsize, hclaim]
+  have hmode' : ({ f with data } : Frame).mode = .proof := hmode
+  unfold elidedFrameItem
+  rw [ite_eq_left_of_eq_true _ _ (eq_true hmode'), ite_eq_left_of_eq_true _ _ (eq_true hmode),
+    Frame.claim_withData hclaim, Frame.proof_size_withData hsize hclaim]
   simp only [Frame.itemWith, hmode]
 
 private theorem replaceProofData_elided {data : Frame → ByteArray} {f : Frame}
     (hshape : f.mode = .proof →
-      (data f).size = f.data.size ∧
-        (data f).extract 0 PROOF_CLAIM_LENGTH = f.data.extract 0 PROOF_CLAIM_LENGTH) :
+      (data f).size = f.data.size ∧ (data f).extract 0 (claimLength f.data) = f.claim) :
     elidedFrameItem (replaceProofData data f) = elidedFrameItem f := by
   unfold replaceProofData
   split
@@ -114,7 +108,7 @@ private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTran
     split
     · rename_i h
       obtain ⟨hsize, hprefix⟩ := hshape f hf h
-      exact frameDataTokens_eq_of_proof h h hsize hprefix
+      exact frameDataTokens_eq_of_proof h h hsize (Frame.claim_withData hprefix)
     · rfl)
   have htransferLen :
       ((tx.frames.map (replaceProofData data)).filter (paysTransfer tx)).length =
@@ -137,12 +131,15 @@ private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTran
       apply encode_frame_size_withData hsize
       -- A single byte lies within the claim, so the same claim gives the same byte.
       by_cases hone : f.data.size = 1
-      · have hclaim : (1 : Nat) ≤ PROOF_CLAIM_LENGTH := by decide
+      · have hclaim : 2 ≤ claimLength f.data := by
+          unfold claimLength
+          omega
         -- A slice up to past the end is the whole array.
-        have whole : ∀ b : ByteArray, b.size ≤ PROOF_CLAIM_LENGTH →
-            b.extract 0 PROOF_CLAIM_LENGTH = b := fun b fits => by
+        have whole : ∀ b : ByteArray, b.size ≤ claimLength f.data →
+            b.extract 0 (claimLength f.data) = b := fun b fits => by
           rw [← Nat.max_eq_left fits]
           exact ByteArray.extract_zero_max_size
+        unfold Frame.claim at hprefix
         rw [whole (data f) (by omega), whole f.data (by omega)] at hprefix
         rw [hprefix]
       · simp [Serialization.Rlp.isSingleLowByte, hsize, hone]
@@ -175,20 +172,22 @@ private theorem replaceProofData_batch (data : Frame → ByteArray) (frames : Li
 private theorem validateFrame_replaceProofData {tx : FrameTransaction}
     {data : Frame → ByteArray} {f : Frame}
     (hshape : f.mode = .proof →
-      (data f).size = f.data.size ∧
-        (data f).extract 0 PROOF_CLAIM_LENGTH = f.data.extract 0 PROOF_CLAIM_LENGTH)
+      (data f).size = f.data.size ∧ (data f).extract 0 (claimLength f.data) = f.claim)
     (i : Nat) (seenAssert seenExpiry : Bool) :
     validateFrame { tx with frames := tx.frames.map (replaceProofData data) } i
         (replaceProofData data f) seenAssert seenExpiry =
       validateFrame tx i f seenAssert seenExpiry := by
   obtain ⟨hm, hf, ht, hl, hv⟩ := replaceProofData_fields data f
   obtain ⟨hs, hp⟩ := replaceProofData_shape hshape
-  have hk := claimWord_congr hp (offset := 0) (by decide)
+  -- The new data starts with the claim, so the rules read the same claim from it.
+  obtain ⟨hk, hmsg⟩ := claimLengths_eq_of_extract hp
+  have hlen := claimLength_eq_of_extract hp
+  have hz := claimKeyNonzero_eq_of_extract hp
   have hmode := replaceProofData_at data tx.frames Frame.mode
     (fun f _ => (replaceProofData_fields data f).1)
   -- The proof prefix rule reads the mode of the previous frame, the batch rule that of the next.
   unfold validateFrame
-  simp only [ensure, hm, hf, ht, hl, hv, hs, hk, hmode, replaceProofData_batch]
+  simp only [ensure, hm, hf, ht, hl, hv, hs, hk, hmsg, hlen, hz, hmode, replaceProofData_batch]
   rw [List.getElem?_map]
   cases hnext : tx.frames[i + 1]? with
   | none => rfl
@@ -288,17 +287,18 @@ theorem FrameIncluded.env_replaceProofData {fork : Fork} (included : FrameInclud
       { included.env tx with tx := { tx with frames := tx.frames.map (replaceProofData data) } } :=
   rfl
 
-/-- New proof bytes of the same length and claim keep every answer of `HASCLAIM`. -/
-theorem hasClaim_replaceProofData (env : FrameTxEnv) {data : Frame → ByteArray}
-    (hshape : ProofDataKeepsClaim data env.tx.frames) (verifier key msg : U256) :
-    FrameTxEnv.hasClaim
+/-- New proof bytes of the same length and claim keep every answer of a query on claims.
+
+So they keep every answer of `HASCLAIM`. -/
+theorem provesClaim_replaceProofData (env : FrameTxEnv) {data : Frame → ByteArray}
+    (hshape : ProofDataKeepsClaim data env.tx.frames) (verifier : U256) (claim : ByteArray) :
+    FrameTxEnv.provesClaim
         { env with tx := { env.tx with frames := env.tx.frames.map (replaceProofData data) } }
-        verifier key msg =
-      env.hasClaim verifier key msg := by
+        verifier claim =
+      env.provesClaim verifier claim := by
   let test := fun f : Frame =>
     decide (f.mode = .proof) && decide ((env.tx.resolveTarget f).toU256 = verifier) &&
-      let (k, m, _) := f.resolveClaim (U256.fromBeBytes env.signatureHash)
-      decide (k = key) && decide (m = msg)
+      env.resolvedClaim f.data == claim
   change (env.tx.frames.map (replaceProofData data)).any test = env.tx.frames.any test
   rw [List.any_map]
   apply Bool.eq_iff_iff.mpr
@@ -309,10 +309,9 @@ theorem hasClaim_replaceProofData (env : FrameTxEnv) {data : Frame → ByteArray
   intro hmem
   obtain ⟨hm, _, ht, _, _⟩ := replaceProofData_fields data f
   have hp := (replaceProofData_shape (hshape f hmem)).2
-  have hk := claimWord_congr hp (offset := 0) (by decide)
-  have hmsg := claimWord_congr hp (offset := 32) (by decide)
   have htest : test (replaceProofData data f) = test f := by
-    simp only [test, hm, FrameTransaction.resolveTarget, ht, Frame.resolveClaim, hk, hmsg]
+    simp only [test, hm, FrameTransaction.resolveTarget, ht, FrameTxEnv.resolvedClaim,
+      resolveClaim_eq_of_extract hp]
     rfl
   rw [Function.comp_apply, htest]
 

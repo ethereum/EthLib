@@ -10,7 +10,7 @@ import pytest
 
 from ethlib.execution import transactions
 from ethlib.serialization.rlp import Item
-from frame_transactions import SECP256K1_VERIFIER, Mode, frame
+from frame_transactions import SECP256K1_VERIFIER, Mode, claim, frame
 from raising import raises
 
 from .hegota import (
@@ -48,7 +48,7 @@ STORE_ONE: Final = bytes.fromhex("600160005500")
 ACCEPT_ALL: Final = bytes.fromhex("00")
 
 # The claim of the extra proof frame: a key of 1 and the canonical signature hash, with no proof.
-CLAIM: Final = word(b"\x01") + bytes(32)
+CLAIM: Final = claim(word(b"\x01"))
 
 # The receipts of the secp256k1 proof frame and of the VERIFY frame whose default code approves.
 # EIP-8141, Transaction settlement: a proof frame is charged its full execution limit.

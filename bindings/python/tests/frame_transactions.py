@@ -32,6 +32,16 @@ class Mode(IntEnum):
     PROOF = 3
 
 
+def claim(key: bytes, message: bytes = bytes(32)) -> bytes:
+    """EIP-8141, Proof Frames: `k || m || key || msg`; a zero message stands for the hash."""
+    return bytes([len(key), len(message)]) + key + message
+
+
+def claim_length(data: bytes) -> int:
+    """EIP-8141, Proof Frames: `claim_length`, for data whose claim the static rules accept."""
+    return 2 + data[0] + data[1]
+
+
 def int_bytes(value: int) -> bytes:
     """The minimal big-endian bytes of an integer, as RLP takes it."""
     return value.to_bytes((value.bit_length() + 7) // 8, "big")
@@ -64,6 +74,7 @@ def signature_hash(fields: Sequence[Item]) -> bytes:
         entry = list(as_list(item))
         if as_int(entry[0]) == Mode.PROOF:
             data = as_bytes(entry[5])
-            entry[5] = [data[:64], int_bytes(len(data) - 64)]
+            end = claim_length(data)
+            entry[5] = [data[:end], int_bytes(len(data) - end)]
         frames.append(entry)
     return keccak256(bytes([FRAME_TX_TYPE]) + rlp.encode([*fields[:4], frames, *fields[5:]]))

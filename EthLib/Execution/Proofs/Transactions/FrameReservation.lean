@@ -275,10 +275,7 @@ private theorem runFrames_proof {be1 be2 : BlockEnvironment fork}
         .ok ⟨⟨if holds then .success else .failure, ⟨f.limits.execution.toNat, 0⟩, []⟩, 0,
           run⟩ := by
     refine ⟨decide (accountAccessCost fork false ≤ f.limits.execution.toNat) &&
-      proveWithProtocolVerifier be2.verifiers (env.tx.resolveTarget f)
-        (f.resolveClaim (U256.fromBeBytes env.signatureHash)).1.toBeBytes
-        (f.resolveClaim (U256.fromBeBytes env.signatureHash)).2.1.toBeBytes
-        (f.resolveClaim (U256.fromBeBytes env.signatureHash)).2.2
+      proveProtocolInput be2.verifiers (env.tx.resolveTarget f) (verifierInput env f)
         (f.limits.execution.toNat - accountAccessCost fork false),
       fun run => ?_, fun run => ?_⟩
     · rw [executeFrame_of_proof mode, proveClaim_of_isProtocolVerifier hp, hver]

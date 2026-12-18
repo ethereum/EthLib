@@ -2,6 +2,8 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Call.MessageCall
 public import EthLib.Execution.Transactions.FrameProcess
+import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.U256
 
 /-!
 # Proofs: the proof frames of EIP-8141
@@ -18,7 +20,7 @@ The pure context of a contract verifier runs only the opcodes that the EIP admit
 
 Source: [EIP-8141][eip-8141], and [EIP-8141 at 2a8d5a46][eip-8141-2a8d5a46] for the two verifiers.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#proof-frames
+[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 [eip-8141-2a8d5a46]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
 -/
 
@@ -148,6 +150,62 @@ theorem proveWithProtocolVerifier_rejectAll_leanSphincs (key message : Bytes32)
   simp only [proveWithProtocolVerifier, hgas, h1, ite_false, leanSphincsVerifier,
     ProofVerifiers.rejectAll, Bool.and_false]
 
+/-! ## The input of a protocol verifier -/
+
+/-- A word claim has 66 bytes: the two length bytes, the key and the message. -/
+theorem size_wordClaim (key msg : U256) : (wordClaim key msg).size = 66 := by
+  simp [wordClaim]
+
+/-- A word claim, then a proof, splits back into its key, its message and its proof. -/
+theorem verifierInputParts_wordClaim (key msg : U256) (proof : ByteArray) :
+    verifierInputParts (wordClaim key msg ++ proof) =
+      some (key.toBeBytes, msg.toBeBytes, proof) := by
+  have hsize : ¬(wordClaim key msg ++ proof).size < 66 := by
+    rw [ByteArray.size_append, size_wordClaim]
+    omega
+  -- Both length bytes are 32.
+  have hlengths : (wordClaim key msg ++ proof)[0]? = some 32 ∧
+      (wordClaim key msg ++ proof)[1]? = some 32 := by
+    constructor <;> simp [wordClaim, byteArray_getElem?_eq_data, Array.getElem?_append]
+  -- The key and the message are the words at 2 and at 34.
+  have hkey : (wordClaim key msg ++ proof).extract 2 34 = ⟨key.toBeBytes.toArray⟩ := by
+    ext1
+    simp [wordClaim]
+  have hmsg : (wordClaim key msg ++ proof).extract 34 66 = ⟨msg.toBeBytes.toArray⟩ := by
+    ext1
+    simp [wordClaim, Array.extract_eq_empty_of_le]
+  -- The proof is the rest.
+  have hproof : (wordClaim key msg ++ proof).extract 66 (wordClaim key msg ++ proof).size =
+      proof := by
+    apply ByteArray.extract_append_eq_right
+    · rw [size_wordClaim]
+    · rw [ByteArray.size_append, size_wordClaim]
+  have hkeyWord : claimWord (wordClaim key msg ++ proof) 2 = key := by
+    unfold claimWord
+    rw [hkey]
+    exact U256.fromBeBytes_toBeBytes key
+  have hmsgWord : claimWord (wordClaim key msg ++ proof) 34 = msg := by
+    unfold claimWord
+    rw [hmsg]
+    exact U256.fromBeBytes_toBeBytes msg
+  simp only [verifierInputParts, hsize, hlengths.1, hlengths.2, ne_eq, not_true_eq_false,
+    or_self, ite_false, hkeyWord, hmsgWord, hproof]
+
+/-- A protocol verifier accepts a word claim and a proof exactly when it proves that claim. -/
+theorem proveProtocolInput_wordClaim {verifiers : ProofVerifiers} {address : Address}
+    (key msg : U256) (proof : ByteArray) (gas : Nat) :
+    proveProtocolInput verifiers address (wordClaim key msg ++ proof) gas =
+      proveWithProtocolVerifier verifiers address key.toBeBytes msg.toBeBytes proof gas := by
+  simp only [proveProtocolInput, verifierInputParts_wordClaim]
+
+/-- The checks that reject every proof accept no input of the leanSPHINCS verifier. -/
+theorem proveProtocolInput_rejectAll_leanSphincs (input : ByteArray) (gas : Nat) :
+    proveProtocolInput .rejectAll LEANSPHINCS_VERIFIER input gas = false := by
+  unfold proveProtocolInput
+  split
+  · exact proveWithProtocolVerifier_rejectAll_leanSphincs _ _ _ _
+  · rfl
+
 /-! ## The pure context -/
 
 /-- From Hegotá, the code of a view whose frame is a proof frame runs in the pure context. -/
@@ -200,18 +258,15 @@ variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {ga
 /-- At a protocol verifier, a claim holds exactly when:
 
 - the frame pays its warm access;
-- the verifier proves the claim with the rest of its execution limit.
+- the verifier accepts the resolved claim and the proof with the rest of its execution limit.
 
 The claim reads no state. -/
 theorem proveClaim_of_isProtocolVerifier
     (hverifier : isProtocolVerifier fork (env.tx.resolveTarget frame) = true) :
     proveClaim fork blockEnv env gasPrice precompiles index frame run =
       .ok (decide (accountAccessCost fork false ≤ frame.limits.execution.toNat) &&
-          proveWithProtocolVerifier blockEnv.verifiers (env.tx.resolveTarget frame)
-            (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).1.toBeBytes
-            (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.1.toBeBytes
-            (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.2
-            (frame.limits.execution.toNat - accountAccessCost fork false),
+          proveProtocolInput blockEnv.verifiers (env.tx.resolveTarget frame)
+            (verifierInput env frame) (frame.limits.execution.toNat - accountAccessCost fork false),
         run.state) := by
   -- The verifier is warm, in the own access sets of the frame.
   have hwarm : env.tx.resolveTarget frame ∈ proofFrameWarm fork := by
@@ -220,8 +275,6 @@ theorem proveClaim_of_isProtocolVerifier
       exact hverifier.2
     simp [proofFrameWarm, Std.ExtTreeSet.mem_insertMany_list, hmem]
   unfold proveClaim
-  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
-  obtain ⟨key, msg, proof⟩ := claim
   by_cases hpay : accountAccessCost fork false ≤ frame.limits.execution.toNat
   · simp [hwarm, hverifier, hpay, Nat.not_lt.mpr hpay]
     rfl
@@ -234,8 +287,6 @@ theorem proveClaim_sameWrites {holds : Bool} {state : State.TransactionState}
     SameWrites state run.state ∧ state.parent = run.state.parent ∧
       state.createdAccounts = run.state.createdAccounts := by
   unfold proveClaim at h
-  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h
-  obtain ⟨key, msg, proof⟩ := claim
   simp only [bind, Except.bind, pure, Except.pure] at h
   -- Each branch keeps the state, records the read of the verifier, or copies the reads of its run.
   repeat' split at h
@@ -250,8 +301,6 @@ theorem proveClaim_pendingCode {holds : Bool} {state : State.TransactionState}
     (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .ok (holds, state)) :
     state.pendingCode = run.state.pendingCode := by
   unfold proveClaim at h
-  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h
-  obtain ⟨key, msg, proof⟩ := claim
   simp only [bind, Except.bind, pure, Except.pure] at h
   -- Each branch keeps the state, records a read, or copies the reads of its run.
   repeat' split at h
@@ -313,8 +362,6 @@ theorem proveClaim_error {e : EvmError}
           (run.state.recordAccountRead (env.tx.resolveTarget frame))
           (proofSubstate fork env frame run) = .error e := by
   unfold proveClaim at h
-  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h
-  obtain ⟨key, msg, proof⟩ := claim
   simp only [bind, Except.bind, pure, Except.pure] at h
   repeat' split at h
   all_goals try (cases h; done)
@@ -367,8 +414,6 @@ theorem proveClaim_false_of_nonVerifier
             (env.tx.resolveTarget frame)).codeHash = .ok code ∧
         isDelegation fork code = true := hnone
   unfold proveClaim
-  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
-  obtain ⟨key, msg, proof⟩ := claim
   simp only [bind, Except.bind, pure, Except.pure]
   split
   · exact ⟨_, rfl⟩
@@ -453,8 +498,6 @@ theorem proveClaim_of_contractVerifier {code : ByteArray}
       ((run.state.recordAccountRead (env.tx.resolveTarget frame)).getAccount
         (env.tx.resolveTarget frame)).codeHash = .ok code := hcode
   unfold proveClaim
-  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
-  obtain ⟨key, msg, proof⟩ := claim
   -- The frame pays the access, and its target is a contract verifier with code.
   simp only [Nat.not_lt.mpr hbudget, hnotProto, hnotPre, hnonempty, hcode,
     ite_false, Bool.false_eq_true]
@@ -473,7 +516,7 @@ theorem proofMessage_pure_iff {code : ByteArray} (hfork : .hegota ≤ fork) :
 
 The frame must be the one at its index, since the pure context reads that frame.
 
-The data of the call is the claim of the frame: its key, then its message, then its proof.
+The data of the call is the resolved claim of the frame, with its length bytes, then its proof.
 
 The frame is charged its whole execution limit, with no state gas, no refund and no logs.
 
@@ -506,9 +549,7 @@ theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
       (proofMessage fork blockEnv env gasPrice precompiles index frame run code).isStatic =
         true ∧
       (proofMessage fork blockEnv env gasPrice precompiles index frame run code).data =
-        ⟨(frame.resolveClaim (U256.fromBeBytes env.signatureHash)).1.toBeBytes.toArray⟩ ++
-          ⟨(frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.1.toBeBytes.toArray⟩ ++
-          (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.2 ∧
+        verifierInput env frame ∧
       ∃ outcome : FrameOutcome,
         executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome ∧
         outcome.refund = 0 ∧
@@ -524,17 +565,7 @@ theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
         true :=
     TransactionEnvironment.pure_of_proof (view := ⟨env, index, run.receipts⟩) hfork rfl hframe
       hmode
-  -- The message sends the claim of the frame: its key, then its message, then its proof.
-  have hdata :
-      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).data =
-        ⟨(frame.resolveClaim (U256.fromBeBytes env.signatureHash)).1.toBeBytes.toArray⟩ ++
-          ⟨(frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.1.toBeBytes.toArray⟩ ++
-          (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.2 := by
-    unfold proofMessage
-    generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim
-    obtain ⟨key, msg, proof⟩ := claim
-    rfl
-  refine ⟨hpure, rfl, hdata, ?_⟩
+  refine ⟨hpure, rfl, rfl, ?_⟩
   rw [executeFrame_of_proof hmode, proveClaim_of_contractVerifier hnotProto hnotPre hbudget
     hnonempty hcode hnotDel hmsg]
   refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl,

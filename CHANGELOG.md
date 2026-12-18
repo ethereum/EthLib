@@ -5421,6 +5421,23 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, a proof frame of EIP-8141 starts with a claim that carries its lengths, `k ‖ m ‖ key ‖ msg`, in place of a fixed 64-byte key and message ([#6703](https://github.com/ethereum/EthLib/pull/6703), closes [#6685](https://github.com/ethereum/EthLib/issues/6685), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  Both lengths run from 32 to 64 bytes, the data holds every byte of the claim and the key is not zero.
+  The new error `proofClaimLengths` reports lengths out of range.
+  These checks now run before the check that a proof frame reserves no state gas, as in the EIP.
+  A zero message of 32 or 40 bytes resolves to the signature hash.
+  Until the 40-byte hash is modeled, the 32-byte one stands in for it.
+  A verifier receives the resolved claim with both length bytes, then the proof, so the secp256k1 verifier reads 131 bytes.
+  The signature hash, the witness hash and the intrinsic gas split the data at the end of the claim.
+  `PROOF_CLAIM_LENGTH` and `Frame.resolveClaim` are gone: use `claimLength`, `validClaim`, `resolveClaim`, `Frame.claim` and `Frame.proof` (`Execution/FrameTransactions/Types.lean`).
+  `FrameTxEnv.provesClaim` asks for any encoded claim, and `hasClaim` asks it for the 32-byte key and message of `wordClaim`.
+  `proveClaim` calls `proveProtocolInput` (`Execution/Evm/ProtocolVerifiers.lean`) on `verifierInput`.
+  The theorems on `hasClaim` in `Execution/Proofs/Transactions/HasClaim.lean` become theorems on `provesClaim` with the resolved claim, and `hasClaim_replaceProofData` becomes `provesClaim_replaceProofData`.
+  `validateFrame_proofFrame` and `validateFrameTransaction_proofFrames` conclude `validClaim`, and `claim_eq_of_elidedFrameItem` concludes equal claims and proof sizes.
+  `Execution/Proofs/FrameTransactions/Claims.lean` (new) bounds a valid claim between 66 and 130 bytes and shows that new proof bytes keep the claim.
+  A leanSPHINCS proof frame now has 5748 bytes of data, so the floor of 45 such frames is 367936 gas.
+  The transaction hash vectors follow EIP-8141 at 17e50434, which has the same claims.
+
 - In Lean and Python on the PQ branch, the Heze PQ registration containers follow EIP-8483 for devnet-1 ([#6701](https://github.com/ethereum/EthLib/pull/6701), closes [#6688](https://github.com/ethereum/EthLib/issues/6688)).
   A validator request carries 80 bytes of PQ data and a 2-byte sweep threshold, so it has 150 bytes instead of 140.
   A validator registration carries the same data, a target index, the sweep threshold and the slot of its write: 106 bytes instead of 80.

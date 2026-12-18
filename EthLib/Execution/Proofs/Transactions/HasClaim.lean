@@ -11,17 +11,19 @@ import EthLib.Execution.Proofs.Transactions.FrameValidity
 
 A frame transaction runs every proof frame before any other frame, and rejects a failed claim.
 
-So any `HASCLAIM` query that holds in an accepted transaction comes from a proved claim.
+So any query on claims that holds in an accepted transaction comes from a proved claim.
+
+A query names a verifier and an encoded claim; `HASCLAIM` asks for a 32-byte key and message.
 
 At a protocol verifier, the frame's limit covered the warm access, and the verifier check passed.
 
 In an included transaction, the secp256k1 verifier accepts the proof.
 
-Under the checks that reject every proof, no claim names the leanSPHINCS verifier.
+Under the checks that reject every proof, no claim of the leanSPHINCS verifier holds.
 
 Source: [EIP-8141, Proof Frames][proof-frames] and [EIP-8141, `HASCLAIM`][hasclaim].
 
-[proof-frames]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#proof-frames
+[proof-frames]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 [hasclaim]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#hasclaim-instruction-0xb4
 -/
 
@@ -36,17 +38,17 @@ open EthLib.Execution.State
 
 /-! ## The claims of a transaction -/
 
-/-- `HASCLAIM` answers true exactly when a proof frame of the transaction states the claim.
+/-- A query on claims answers true exactly when a proof frame of the transaction has the claim.
 
-The frame names the verifier as its target, and its key and message are those of the claim. -/
-theorem FrameTxEnv.hasClaim_eq_true_iff {env : FrameTxEnv} {verifier key msg : U256} :
-    env.hasClaim verifier key msg = true ↔
+The frame names the verifier as its target, and its resolved claim is the queried bytes. -/
+theorem FrameTxEnv.provesClaim_eq_true_iff {env : FrameTxEnv} {verifier : U256}
+    {claim : ByteArray} :
+    env.provesClaim verifier claim = true ↔
       ∃ frame ∈ env.tx.frames, frame.mode = .proof ∧
         (env.tx.resolveTarget frame).toU256 = verifier ∧
-        (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).1 = key ∧
-        (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.1 = msg := by
-  unfold FrameTxEnv.hasClaim
-  simp only [List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+        env.resolvedClaim frame.data = claim := by
+  unfold FrameTxEnv.provesClaim
+  simp only [List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, and_assoc]
 
 /-! ## Leading proof frames -/
 
@@ -166,7 +168,7 @@ private theorem leading_proof_of_validateFrameTransaction {fork : Fork} {tx : Fr
 
 /-! ## `HASCLAIM` soundness -/
 
-/-- Any `HASCLAIM` query that holds in an accepted frame transaction comes from a proved claim.
+/-- Any query on claims that holds in an accepted frame transaction comes from a proved claim.
 
 The claim runs on the writes of the start, with no transient storage, and on its block.
 
@@ -175,26 +177,30 @@ It keeps the created accounts and the pending code of the start, before any fram
 The receipts, the journal, the reads and the adopted code of its run are left free.
 
 A proof frame reads none of them. -/
-theorem processFrameTransaction_hasClaim {fork : Fork} {blockEnv : BlockEnvironment fork}
+theorem processFrameTransaction_provesClaim {fork : Fork} {blockEnv : BlockEnvironment fork}
     {validation : FrameValidation} {env : FrameTxEnv} {fees : FrameFees}
     {baseFee blobBaseFee : Nat} {state : TransactionState}
     {precompiles : Address → Option Address} {out : FrameTxOutput}
-    {verifier key msg : U256}
+    {verifier : U256} {claim : ByteArray}
+    -- The transaction is valid and runs to an output.
     (hval : validateFrameTransaction fork env.tx = .ok validation)
     (hproc : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee
       state precompiles = .ok out)
-    (hclaim : env.hasClaim verifier key msg = true) :
+    -- The query on claims holds.
+    (hclaim : env.provesClaim verifier claim = true) :
     ∃ (i : Nat) (hi : i < env.tx.frames.length) (run0 : FrameRun) (state1 : TransactionState),
+      -- The run of the claim starts from the writes, accounts and code of the start.
       SameWrites run0.state { state with transientStorage := ∅ } ∧
         run0.state.parent = state.parent ∧ run0.state.createdAccounts = state.createdAccounts ∧
         run0.state.pendingCode = state.pendingCode ∧ run0.st = {} ∧
+        -- Frame `i` is a proof frame of the verifier, and its resolved claim is the query.
         (env.tx.frames[i]'hi).mode = .proof ∧
         (env.tx.resolveTarget (env.tx.frames[i]'hi)).toU256 = verifier ∧
-        ((env.tx.frames[i]'hi).resolveClaim (U256.fromBeBytes env.signatureHash)).1 = key ∧
-        ((env.tx.frames[i]'hi).resolveClaim (U256.fromBeBytes env.signatureHash)).2.1 = msg ∧
+        env.resolvedClaim (env.tx.frames[i]'hi).data = claim ∧
+        -- Its claim holds.
         proveClaim fork blockEnv env fees.gasPrice precompiles i (env.tx.frames[i]'hi) run0 =
           .ok (true, state1) := by
-  obtain ⟨frame, hmem, hmode, htarget, hkey, hmsg⟩ := FrameTxEnv.hasClaim_eq_true_iff.mp hclaim
+  obtain ⟨frame, hmem, hmode, htarget, hres⟩ := FrameTxEnv.provesClaim_eq_true_iff.mp hclaim
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hmem
   unfold processFrameTransaction at hproc
   obtain ⟨run, hrun, -⟩ := bind_ok_iff.mp hproc
@@ -203,68 +209,75 @@ theorem processFrameTransaction_hasClaim {fork : Fork} {blockEnv : BlockEnvironm
       (SameWrites.refl _) rfl rfl rfl rfl i hi
       (leading_proof_of_validateFrameTransaction hval hi hmode)
   rw [Nat.zero_add] at hproved
-  exact ⟨i, hi, run0, state1, hwrites, hparent, hcreated, hpending, hst, hmode, htarget, hkey,
-    hmsg, hproved⟩
+  exact ⟨i, hi, run0, state1, hwrites, hparent, hcreated, hpending, hst, hmode, htarget, hres,
+    hproved⟩
 
-/-- At a protocol verifier, a `HASCLAIM` match covered warm access and passed the check. -/
-theorem processFrameTransaction_hasClaim_of_isProtocolVerifier {fork : Fork}
+/-- At a protocol verifier, a proved claim covered warm access and passed the check.
+
+The verifier takes the claim, then the proof of the frame. -/
+theorem processFrameTransaction_provesClaim_of_isProtocolVerifier {fork : Fork}
     {blockEnv : BlockEnvironment fork} {validation : FrameValidation} {env : FrameTxEnv}
     {fees : FrameFees} {baseFee blobBaseFee : Nat} {state : TransactionState}
     {precompiles : Address → Option Address} {out : FrameTxOutput}
-    {address : Address} {key msg : U256}
+    {address : Address} {claim : ByteArray}
+    -- The transaction is valid and runs to an output.
     (hval : validateFrameTransaction fork env.tx = .ok validation)
     (hproc : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee
       state precompiles = .ok out)
+    -- The query names a protocol verifier and holds.
     (hver : isProtocolVerifier fork address = true)
-    (hclaim : env.hasClaim address.toU256 key msg = true) :
+    (hclaim : env.provesClaim address.toU256 claim = true) :
     ∃ frame ∈ env.tx.frames,
+      -- A proof frame of that verifier has the queried claim.
       frame.mode = .proof ∧
         env.tx.resolveTarget frame = address ∧
-        claimWord frame.data 0 = key ∧
-        (frame.resolveClaim (U256.fromBeBytes env.signatureHash)).2.1 = msg ∧
+        env.resolvedClaim frame.data = claim ∧
+        -- Its limit covers the warm access, and the verifier accepts the claim and the proof.
         accountAccessCost fork false ≤ frame.limits.execution.toNat ∧
-        proveWithProtocolVerifier blockEnv.verifiers address key.toBeBytes msg.toBeBytes
-          (frame.data.extract PROOF_CLAIM_LENGTH frame.data.size)
+        proveProtocolInput blockEnv.verifiers address (claim ++ frame.proof)
           (frame.limits.execution.toNat - accountAccessCost fork false) = true := by
-  obtain ⟨i, hi, run0, state1, -, -, -, -, -, hmode, htargetU, hkey, hmsg, hproved⟩ :=
-    processFrameTransaction_hasClaim hval hproc hclaim
+  obtain ⟨i, hi, run0, state1, -, -, -, -, -, hmode, htargetU, hres, hproved⟩ :=
+    processFrameTransaction_provesClaim hval hproc hclaim
   have htarget : env.tx.resolveTarget (env.tx.frames[i]'hi) = address :=
     Address.toU256_injective htargetU
   have hproto : isProtocolVerifier fork (env.tx.resolveTarget (env.tx.frames[i]'hi)) = true :=
     htarget ▸ hver
-  rw [proveClaim_of_isProtocolVerifier hproto, htarget, hkey, hmsg] at hproved
+  rw [proveClaim_of_isProtocolVerifier hproto, htarget, verifierInput, hres] at hproved
   injection hproved with hpair
   obtain ⟨hholds, -⟩ := Prod.mk.inj hpair
   rw [Bool.and_eq_true, decide_eq_true_eq] at hholds
-  exact ⟨env.tx.frames[i]'hi, List.getElem_mem hi, hmode, htarget, hkey, hmsg,
-    hholds.1, hholds.2⟩
+  exact ⟨env.tx.frames[i]'hi, List.getElem_mem hi, hmode, htarget, hres, hholds.1, hholds.2⟩
 
-/-- In an included transaction, a `HASCLAIM` match at a protocol verifier passed the check.
+/-- In an included transaction, a proved claim of a protocol verifier passed the check.
 
 Its frame's limit covered warm access. -/
-theorem checkFrameInclusion_hasClaim_of_isProtocolVerifier {fork : Fork} {chainId : UInt64}
+theorem checkFrameInclusion_provesClaim_of_isProtocolVerifier {fork : Fork} {chainId : UInt64}
     {blockEnv : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork}
     {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
-    {out : FrameTxOutput} {address : Address} {key msg : U256}
+    {out : FrameTxOutput} {address : Address} {claim : ByteArray}
+    -- The transaction is included and runs to an output.
     (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
     (hproc : processFrameTransaction fork blockEnv included.validation (included.env tx)
       included.fees baseFee blobBaseFee included.state precompiles = .ok out)
+    -- The query names a protocol verifier and holds.
     (hver : isProtocolVerifier fork address = true)
-    (hclaim : (included.env tx).hasClaim address.toU256 key msg = true) :
+    (hclaim : (included.env tx).provesClaim address.toU256 claim = true) :
     ∃ frame ∈ tx.frames,
+      -- A proof frame of that verifier has the queried claim.
       frame.mode = .proof ∧
         tx.resolveTarget frame = address ∧
-        claimWord frame.data 0 = key ∧
-        (frame.resolveClaim (U256.fromBeBytes included.validation.signatureHash)).2.1 = msg ∧
+        (included.env tx).resolvedClaim frame.data = claim ∧
+        -- Its limit covers the warm access, and the verifier accepts the claim and the proof.
         accountAccessCost fork false ≤ frame.limits.execution.toNat ∧
-        proveWithProtocolVerifier blockEnv.verifiers address key.toBeBytes msg.toBeBytes
-          (frame.data.extract PROOF_CLAIM_LENGTH frame.data.size)
+        proveProtocolInput blockEnv.verifiers address (claim ++ frame.proof)
           (frame.limits.execution.toNat - accountAccessCost fork false) = true := by
-  exact processFrameTransaction_hasClaim_of_isProtocolVerifier (env := included.env tx)
+  exact processFrameTransaction_provesClaim_of_isProtocolVerifier (env := included.env tx)
     (validateFrameTransaction_of_check (checkFrameInclusion_ok hinc).1) hproc hver hclaim
 
 /-- At the secp256k1 verifier, a `HASCLAIM` match has a proof that the verifier accepts.
+
+The frame's resolved claim is the queried key and message, with both length bytes 32.
 
 The frame's limit covers warm access and the verifier's gas. -/
 theorem checkFrameInclusion_hasClaim_secp256k1 {fork : Fork} {chainId : UInt64}
@@ -272,42 +285,48 @@ theorem checkFrameInclusion_hasClaim_secp256k1 {fork : Fork} {chainId : UInt64}
     {tx : FrameTransaction} {included : FrameIncluded fork}
     {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
     {out : FrameTxOutput} {key msg : U256}
+    -- The transaction is included and runs to an output.
     (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
     (hproc : processFrameTransaction fork blockEnv included.validation (included.env tx)
       included.fees baseFee blobBaseFee included.state precompiles = .ok out)
+    -- `HASCLAIM` holds for the secp256k1 verifier.
     (hclaim : (included.env tx).hasClaim SECP256K1_VERIFIER.toU256 key msg = true) :
     ∃ frame ∈ tx.frames,
+      -- A proof frame of that verifier resolves to the 32-byte key and message.
       frame.mode = .proof ∧
         tx.resolveTarget frame = SECP256K1_VERIFIER ∧
-        claimWord frame.data 0 = key ∧
-        (frame.resolveClaim (U256.fromBeBytes included.validation.signatureHash)).2.1 = msg ∧
+        (included.env tx).resolvedClaim frame.data = wordClaim key msg ∧
+        -- Its limit covers the access and the price, and the signature verifies.
         accountAccessCost fork false + SECP256K1_VERIFIER_GAS ≤
           frame.limits.execution.toNat ∧
-        secp256k1Verifier key.toBeBytes msg.toBeBytes
-          (frame.data.extract PROOF_CLAIM_LENGTH frame.data.size) = true := by
-  obtain ⟨frame, hmem, hmode, htarget, hkey, hmsg, haccess, hprove⟩ :=
-    checkFrameInclusion_hasClaim_of_isProtocolVerifier hinc hproc
+        secp256k1Verifier key.toBeBytes msg.toBeBytes frame.proof = true := by
+  obtain ⟨frame, hmem, hmode, htarget, hres, haccess, hprove⟩ :=
+    checkFrameInclusion_provesClaim_of_isProtocolVerifier hinc hproc
       (isProtocolVerifier_SECP256K1_VERIFIER included.since) hclaim
+  rw [proveProtocolInput_wordClaim] at hprove
   obtain ⟨hgas, hverify⟩ := proveWithProtocolVerifier_secp256k1_iff.mp hprove
-  exact ⟨frame, hmem, hmode, htarget, hkey, hmsg, by omega, hverify⟩
+  exact ⟨frame, hmem, hmode, htarget, hres, by omega, hverify⟩
 
-/-- Under the checks that reject every proof, no `HASCLAIM` names the leanSPHINCS verifier. -/
-theorem checkFrameInclusion_not_hasClaim_leanSphincs_of_rejectAll {fork : Fork} {chainId : UInt64}
+/-- Under the checks that reject every proof, no claim of the leanSPHINCS verifier holds. -/
+theorem checkFrameInclusion_not_provesClaim_leanSphincs_of_rejectAll {fork : Fork}
+    {chainId : UInt64}
     {blockEnv : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork}
     {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
-    {out : FrameTxOutput} {key msg : U256}
+    {out : FrameTxOutput} {claim : ByteArray}
+    -- The checks reject every proof.
     (hver : blockEnv.verifiers = .rejectAll)
+    -- The transaction is included and runs to an output.
     (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
     (hproc : processFrameTransaction fork blockEnv included.validation (included.env tx)
       included.fees baseFee blobBaseFee included.state precompiles = .ok out) :
-    (included.env tx).hasClaim LEANSPHINCS_VERIFIER.toU256 key msg = false := by
-  rcases hb : (included.env tx).hasClaim LEANSPHINCS_VERIFIER.toU256 key msg with _ | _
+    (included.env tx).provesClaim LEANSPHINCS_VERIFIER.toU256 claim = false := by
+  rcases hb : (included.env tx).provesClaim LEANSPHINCS_VERIFIER.toU256 claim with _ | _
   · rfl
-  obtain ⟨frame, hmem, hmode, htarget, hkey, hmsg, haccess, hprove⟩ :=
-    checkFrameInclusion_hasClaim_of_isProtocolVerifier hinc hproc
+  obtain ⟨frame, hmem, hmode, htarget, hres, haccess, hprove⟩ :=
+    checkFrameInclusion_provesClaim_of_isProtocolVerifier hinc hproc
       (isProtocolVerifier_LEANSPHINCS_VERIFIER included.since) hb
-  rw [hver, proveWithProtocolVerifier_rejectAll_leanSphincs] at hprove
+  rw [hver, proveProtocolInput_rejectAll_leanSphincs] at hprove
   cases hprove
 
 end EthLib.Execution.Transactions

@@ -201,8 +201,6 @@ theorem proveClaim_readsMore {blockEnv : BlockEnvironment fork} {env : FrameTxEn
     (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .ok (holds, state)) :
     run.state.ReadsMore state := by
   unfold proveClaim at h
-  generalize frame.resolveClaim (U256.fromBeBytes env.signatureHash) = claim at h
-  obtain ⟨key, msg, proof⟩ := claim
   simp only [bind, Except.bind, pure, Except.pure] at h
   repeat' split at h
   -- Each branch keeps the state, records the read of the verifier, or copies the reads of its run.

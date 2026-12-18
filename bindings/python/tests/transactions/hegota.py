@@ -13,6 +13,7 @@ from frame_transactions import (
     FRAME_TX_TYPE,
     SECP256K1_VERIFIER,
     Mode,
+    claim,
     frame,
     int_bytes,
     signature_hash,
@@ -132,9 +133,9 @@ def approving_frames(
     The proof is `v || r || s`, or a placeholder of the same length.
     The frames `proofs` go before the VERIFY frame, since proof frames lead the frame list.
     """
-    claim = word(SENDER) + bytes(32)
+    data = claim(word(SENDER)) + proof
     return [
-        frame(Mode.PROOF, execution=PROOF_LIMIT, target=SECP256K1_VERIFIER, data=claim + proof),
+        frame(Mode.PROOF, execution=PROOF_LIMIT, target=SECP256K1_VERIFIER, data=data),
         *proofs,
         frame(Mode.VERIFY, execution=VERIFY_LIMIT, flags=scope),
     ]

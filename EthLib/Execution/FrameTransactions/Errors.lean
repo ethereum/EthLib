@@ -10,8 +10,11 @@ Why a frame transaction fails: at decoding, the static rules, the nonce check or
 
 [EIP-8141][eip-8141] gives the rules, with the nonce rules of [EIP-8250][eip-8250].
 
+The claim errors follow [EIP-8141][claims].
+
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#constraints
 [eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#stateful-validity
+[claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 -/
 
 @[expose] public section
@@ -68,7 +71,9 @@ inductive FrameRule where
   | proofFlags
   /-- A proof frame has a state gas limit. -/
   | proofStateGas
-  /-- The data of a proof frame has `length` bytes, fewer than the 64 of a claim. -/
+  /-- A claim length is outside 32 to 64, where a length byte past the data reads as 0. -/
+  | proofClaimLengths (key message : Nat)
+  /-- The data of a proof frame has `length` bytes, fewer than its claim. -/
   | proofDataLength (length : Nat)
   /-- The key of a proof frame is zero. -/
   | proofZeroKey
