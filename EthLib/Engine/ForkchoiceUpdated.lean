@@ -545,8 +545,6 @@ def attributesTakeFork : Nat → Fork → Bool
   -- So EthLib takes the BPO forks too, as version 4 of the method that checks a payload does.
   | 3, fork => decide (.dencun ≤ fork) && decide (fork < .glamsterdam)
   -- Version 4, step 1.2: Amsterdam, here Glamsterdam.
-  --
-  -- No version takes Bogotá, the execution side of Hegotá.
   | _, fork => fork == .glamsterdam
 
 /-- The fork of the structure of the payload attributes whose timestamp is in a fork. -/
@@ -557,7 +555,7 @@ def attributesForkAt (fork : Fork) : Fork :=
   else if fork < .dencun then .shapella
   -- `PayloadAttributesV3` from Dencun.
   else if fork < .glamsterdam then .dencun
-  -- `PayloadAttributesV4` from Glamsterdam, which no version takes from Hegotá on.
+  -- `PayloadAttributesV4` from Glamsterdam.
   else .glamsterdam
 
 /-- The fork of the structure has the withdrawals exactly when the fork has them. -/

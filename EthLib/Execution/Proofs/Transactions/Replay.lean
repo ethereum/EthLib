@@ -277,11 +277,7 @@ private theorem processTransaction_nonce_le_bought {env : BlockEnvironment fork}
           -- Before Cancun, it still has no code at the end.
           (fork < .dencun → (out.state.getAccount address).codeHash = EMPTY_CODE_HASH) := by
   have hauth := authorizations_eq_nil hfork
-  by_cases hhegota : .hegota ≤ fork
-  · rw [processTransaction_of_hegota_le hhegota] at h
-    cases h
   rw [processTransaction_unfold] at h
-  simp only [hhegota, ↓reduceIte] at h
   split at h
   · exact runTransaction_nonce_le hauth h
   · exact runTransaction_nonce_le hauth h
@@ -291,7 +287,7 @@ theorem processTransaction_nonce_lt {env : BlockEnvironment fork} {block : State
     {chainId : UInt64} {used : BlockGas} {included : Included} {out : TransactionOutput}
     -- The transaction passes the inclusion check on the state of the block it runs on.
     (hcheck : checkInclusion chainId env used (.ofBlock block) tx = .ok included)
-    -- The transaction runs to `out`, which from Hegotá no transaction does yet.
+    -- The transaction runs to `out`.
     (h : processTransaction env block included tx = .ok out) :
     -- The sender ends above the transaction nonce; from Pectra, a self-authorization adds one more.
     tx.nonce.toNat < (out.state.getAccount included.sender).nonce := by
@@ -321,7 +317,7 @@ theorem processTransaction_nonce_le {env : BlockEnvironment fork} {block : State
     {included : Included} {out : TransactionOutput} {address : Address}
     -- The type of the transaction exists at the fork, which a passing inclusion check gives.
     (hfork : tx.type.since ≤ fork)
-    -- The transaction runs to `out`, which from Hegotá no transaction does yet.
+    -- The transaction runs to `out`.
     (h : processTransaction env block included tx = .ok out)
     -- Before Cancun, the account must have no code in the state of the block.
     (code : fork < .dencun →

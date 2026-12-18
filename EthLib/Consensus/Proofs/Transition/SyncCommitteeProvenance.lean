@@ -279,8 +279,8 @@ private theorem processRandao {body : BeaconBlockBody preset fork}
   obtain ⟨_, rfl⟩ := processRandao_eq ok
   exact ⟨rfl, rfl, rfl, rfl⟩
 
-private theorem processEth1Data {before : fork < .hegota} {body : BeaconBlockBody preset fork}
-    (ok : Consensus.processEth1Data before state body = .ok after) :
+private theorem processEth1Data {body : BeaconBlockBody preset fork}
+    (ok : Consensus.processEth1Data state body = .ok after) :
     SameSyncCommittees state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
   rw [← rest]
@@ -298,7 +298,7 @@ private theorem operationsInput {block : BeaconBlock preset fork}
   OperationsInput.step_of SameSyncCommittees .refl (fun one two => one.trans two)
     (fun _ paid => processParentExecutionPayload paid) processBlockHeader
     (fun _ executed => processBlockExecution executed) processRandao
-    (fun _ voted => processEth1Data voted) started
+    (fun voted => processEth1Data voted) started
 
 /-- A block keeps both committees, through each step of the block. -/
 private theorem processBlock {block : BeaconBlock preset fork}
@@ -480,8 +480,8 @@ private theorem processInactivityUpdates {altair : .altair ≤ fork}
     obtain ⟨_, _, _, _, rfl⟩ := ok
     exact ⟨rfl, rfl, rfl, rfl⟩
 
-private theorem processEth1DataReset {before : fork < .hegota}
-    (ok : Consensus.processEth1DataReset before state = .ok after) :
+private theorem processEth1DataReset
+    (ok : Consensus.processEth1DataReset state = .ok after) :
     SameSyncCommittees state after := by
   simp only [Consensus.processEth1DataReset, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨_, _, ok⟩ := ok
@@ -681,10 +681,7 @@ private theorem stage_same (altair : .altair ≤ fork) {k : EpochStage}
   case registry => exact (SameSyncCommittees.processRegistryUpdates edge)
   case slashings => exact (SameSyncCommittees.processSlashings edge)
   case eth1Reset =>
-    split at edge
-    · exact (SameSyncCommittees.processEth1DataReset edge)
-    · subst edge
-      exact ⟨rfl, rfl, rfl, rfl⟩
+    exact (SameSyncCommittees.processEth1DataReset edge)
   case pendingDeposits =>
     split at edge
     · exact (SameSyncCommittees.processPendingDeposits edge)
@@ -837,12 +834,9 @@ private theorem processEpochStep (drawn : DrawGives P)
     exact held.transfer (And.imp_right And.left (SameSyncCommittees.processSlashings edge))
       (frame_processSlashings edge).pubkeysPrefix life
   case eth1Reset =>
-    split at edge
-    · refine ⟨fun held => ?_, slot, fun _ => keeps nofun⟩
-      exact held.transfer (And.imp_right And.left (SameSyncCommittees.processEth1DataReset edge))
-        (frame_processEth1DataReset edge).pubkeysPrefix life
-    · subst edge
-      exact CommitteeStep.refl _
+    refine ⟨fun held => ?_, slot, fun _ => keeps nofun⟩
+    exact held.transfer (And.imp_right And.left (SameSyncCommittees.processEth1DataReset edge))
+      (frame_processEth1DataReset edge).pubkeysPrefix life
   case pendingDeposits =>
     split at edge
     · refine ⟨fun held => ?_, slot, fun _ => keeps nofun⟩
@@ -1167,11 +1161,6 @@ private theorem upgradeNextStep
     simp only [Consensus.upgradeToGloas, bind_ok_iff] at upgraded
     obtain ⟨_, _, _, _, onboarded⟩ := upgraded
     obtain ⟨⟨_, _, rfl⟩, _⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-    exact ⟨fun holds _ => holds (by dsimp; decide), fun _ _ => ⟨rfl, rfl⟩⟩
-  case glamsterdam =>
-    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, upgraded, rfl⟩ := ok
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
     exact ⟨fun holds _ => holds (by dsimp; decide), fun _ _ => ⟨rfl, rfl⟩⟩
   all_goals simp only [Consensus.upgradeNext] at ok; cases ok
 

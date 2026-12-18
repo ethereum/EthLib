@@ -18,7 +18,7 @@ from .test_data_column import replacements
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "light_client"
 
 # The forks that have a light client.
-SPECIFIED = ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"]
+SPECIFIED = ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
 
 # The fork whose light client containers each fork uses.
 SHAPE = {
@@ -29,7 +29,6 @@ SHAPE = {
     "electra": "electra",
     "fulu": "electra",
     "gloas": "gloas",
-    "heze": "gloas",
 }
 
 _YAML = YAML(typ="safe")
@@ -175,7 +174,6 @@ def test_ranking_case(preset, fork, case):
 
 def test_every_fork_has_cases():
     # Each fork to Gloas has its five single-fork sync cases, and the earlier ones add upgrades.
-    # Heze has no case of its own.
     counts = {
         "altair": 9,
         "bellatrix": 12,
@@ -184,9 +182,8 @@ def test_every_fork_has_cases():
         "electra": 6,
         "fulu": 7,
         "gloas": 5,
-        "heze": 0,
     }
-    rankings = {**dict.fromkeys(SPECIFIED, 1), "heze": 0}
+    rankings = dict.fromkeys(SPECIFIED, 1)
     for handler, per_fork in (("sync", counts), ("update_ranking", rankings)):
         forks = [param.values[1] for param in _cases(handler)]
         assert {fork: forks.count(fork) for fork in SPECIFIED} == per_fork

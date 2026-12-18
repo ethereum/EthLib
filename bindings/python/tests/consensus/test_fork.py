@@ -11,13 +11,13 @@ from ethlib import consensus
 from ethlib.networking import snappy
 from raising import raises
 
-from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
+from .containers import FORKS
 from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork"
 
 # The forks whose upgrade EthLib holds, each from the fork before it.
-UPGRADES = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
+UPGRADES = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
 
 # The release archives that hold the cases.
 ARCHIVES = {
@@ -78,7 +78,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                         id=f"{preset}/{case.relative_to(base).as_posix()}",
                         marks=[
                             pytest.mark.archive(name),
-                            *([PQ_DATA_XFAIL] if holds_pq_data(fork, None) else []),
                         ],
                     )
                 )
@@ -122,32 +121,6 @@ def test_undecodable_state():
     ) as info:
         consensus.upgrade_state("minimal", "glamsterdam", b"")
     assert info.value.code == 0
-
-
-def test_heze_upgrades_with_an_unset_start_index():
-    # The Gloas state after the upgrade case of Gloas, since the release has no Heze case to read.
-    case = FILES / "minimal/gloas/fork/fork/pyspec_tests/fork_base_state"
-    pre = snappy.decompress((case / "post.ssz_snappy").read_bytes())
-    preset = consensus.preset("minimal")
-    # The fixed fields and offsets of the Gloas state that come before eth1_deposit_index.
-    roots = preset["SLOTS_PER_HISTORICAL_ROOT"]
-    processed_at = 8 + 32 + 8 + 16 + 112 + 2 * 32 * roots + 4 + 72 + 4
-    # Then the fields up to deposit_requests_start_index:
-    # - two offsets, the RANDAO mixes and the slashings;
-    # - two offsets, the justification bits and three checkpoints;
-    # - an offset and the two sync committees;
-    # - the latest block hash, two withdrawal indices and an offset.
-    committee = preset["SYNC_COMMITTEE_SIZE"] * 48 + 48
-    start_at = processed_at + 8 + 8 + 32 * preset["EPOCHS_PER_HISTORICAL_VECTOR"]
-    start_at += 8 * preset["EPOCHS_PER_SLASHINGS_VECTOR"] + 8 + 1 + 3 * 40 + 4
-    start_at += 2 * committee + 32 + 16 + 4
-    processed = int.from_bytes(pre[processed_at : processed_at + 8], "little")
-    assert int.from_bytes(pre[start_at : start_at + 8], "little") == processed
-    # A network that starts at Fulu or later never sets the start index: it stays 2^64 - 1.
-    unset = pre[:start_at] + (2**64 - 1).to_bytes(8, "little") + pre[start_at + 8 :]
-    # Heze drops both indices, so the upgrade succeeds and gives the same state.
-    upgraded = consensus.upgrade_state("minimal", "hegota", pre)
-    assert consensus.upgrade_state("minimal", "hegota", unset) == upgraded
 
 
 @pytest.mark.parametrize("fork", ["bpo1", "bpo2", "bpo3", "bpo4", "bpo5", "paris"])

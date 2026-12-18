@@ -16,7 +16,7 @@ from ethlib.networking import snappy
 from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
 
-from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
+from .containers import FORKS
 from .rejections import DECODE_ERROR
 from .test_data_column import replacements
 
@@ -50,9 +50,8 @@ SPECIFIED = (
     "electra",
     "fulu",
     "gloas",
-    "heze",
 )
-# The topics whose cases stop before Heze, with their last fork.
+# The topics whose cases stop before Gloas, with their last fork.
 # Blob sidecars travel only at Deneb and Electra.
 LAST = {"blob_sidecar": "electra"}
 
@@ -82,7 +81,7 @@ def runs(fork: str, handler: str) -> bool:
         and topic in TOPICS
         and SPECIFIED.index(TOPICS[topic])
         <= SPECIFIED.index(fork)
-        <= SPECIFIED.index(LAST.get(topic, "heze"))
+        <= SPECIFIED.index(LAST.get(topic, "gloas"))
     )
 
 
@@ -396,7 +395,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                 marks = [
                     pytest.mark.archive(name),
                     *disagreement(path),
-                    *([PQ_DATA_XFAIL] if holds_pq_data(fork, None) else []),
                 ]
                 cases.append(pytest.param(preset, fork, case, id=path, marks=marks))
     # An empty list would skip the test in silence, so a wrong path in an archive fails here.

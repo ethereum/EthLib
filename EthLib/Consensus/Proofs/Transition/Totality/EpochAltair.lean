@@ -165,7 +165,6 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
   have notGloas : ¬Fork.glamsterdam ≤ fork := fun gloas =>
     notElectra (Nat.le_trans (by decide) gloas)
   have notFulu : ¬Fork.fusaka ≤ fork := fun fulu => notElectra (Nat.le_trans (by decide) fulu)
-  have hegota : fork < .hegota := Nat.lt_trans before (by decide)
   have next : state.slot.toNat + 1 < 2 ^ 64 := by
     have := roots.reach
     have := roots.twoSlots
@@ -291,7 +290,7 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
       rw [Array.getElem?_eq_getElem inside] at past
       exact ceilinged _ (by rw [← balances4]; exact Array.mem_of_getElem? past.symm)
   -- The reset of the deposit votes changes only those votes.
-  obtain ⟨reset, resetOk⟩ := processEth1DataReset_total (state := slashed) hegota
+  obtain ⟨reset, resetOk⟩ := processEth1DataReset_total (state := slashed)
     positive.votingPeriod
     (by rw [frame5, slot4, slot3]; exact next)
   have frame6 := processEth1DataReset_frame resetOk
@@ -371,7 +370,7 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
       (.cons (action_cases.mpr (by simp only [Edge, altair, ↓reduceDIte]; exact inactiveOk))
       (.cons (action_cases.mpr rewardedOk) (.cons (action_cases.mpr registeredOk)
       (.cons (action_cases.mpr slashedOk)
-      (.cons (action_cases.mpr (by simp only [Edge, hegota, ↓reduceDIte]; exact resetOk))
+      (.cons (action_cases.mpr resetOk)
       (.cons deposits (.cons consolidations (.cons payments
       (.cons (action_cases.mpr updatedOk) (.cons (action_cases.mpr clearedOk)
       (.cons (action_cases.mpr mixedOk) (.cons rootedOk (.cons rotated .nil)))))))))))))

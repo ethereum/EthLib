@@ -16,7 +16,7 @@ The slot, the builder index and the value are 64-bit integers.
 
 The result is the SSZ bytes of the bid, of the signed self-built bid or of the envelope.
 
-The preset and the fork are named in UTF-8, at Gloas or Heze.
+The preset and the fork are named in UTF-8, at Gloas.
 
 An input that does not decode, an unknown name or a fork before Gloas has code 0.
 

@@ -10,10 +10,10 @@ from json_values import as_str
 from raising import raises
 
 from .test_fork_digest import HOODI, SEPOLIA
-from .test_parameters import FORKS, NOT_IN_CONFIG, NOT_IN_PRESET, PRESETS, _load
+from .test_parameters import FORKS, NOT_IN_CONFIG, PRESETS, _load
 
 # The version and epoch names of each fork from Altair, in the order of the fork schedule.
-SCHEDULED = ("ALTAIR", "BELLATRIX", "CAPELLA", "DENEB", "ELECTRA", "FULU", "GLOAS", "HEZE")
+SCHEDULED = ("ALTAIR", "BELLATRIX", "CAPELLA", "DENEB", "ELECTRA", "FULU", "GLOAS")
 
 
 def _api_form(value):
@@ -30,8 +30,6 @@ def test_spec_map_is_the_files(name: str) -> None:
     expected = {}
     for fork in FORKS:
         expected.update(_load(f"presets/{name}/{fork}.yaml"))
-    for key in NOT_IN_PRESET:
-        del expected[key]
     source = _load(f"configs/{name}.yaml")
     expected.update({key: value for key, value in source.items() if key not in NOT_IN_CONFIG})
     assert consensus.api_spec(name) == _api_form(expected)

@@ -59,15 +59,12 @@ private theorem credited_mono {c : Prop} [Decidable c] {m n a b : ℕ} (counts :
   split <;> omega
 
 /-- The deposits read before Electra grow with the count of the blocks. -/
-private theorem blockDeposits_mono {c d : Prop} [Decidable c] [Decidable d] {k m n : ℕ}
-    {index : c → ℕ} (counts : m ≤ n) :
-    (if h : c then (if d then 0 else min (k * m) (index h)) else 0) ≤
-      (if h : c then (if d then 0 else min (k * n) (index h)) else 0) := by
+private theorem blockDeposits_mono {d : Prop} [Decidable d] {k m n index : ℕ}
+    (counts : m ≤ n) :
+    (if d then 0 else min (k * m) index) ≤ (if d then 0 else min (k * n) index) := by
   split
-  · split
-    · exact Nat.le_refl _
-    · exact min_le_min (Nat.mul_le_mul_left _ counts) (Nat.le_refl _)
   · exact Nat.le_refl _
+  · exact min_le_min (Nat.mul_le_mul_left _ counts) (Nat.le_refl _)
 
 /-- The quorum of a call drifts by at most the reserve from the call's state to a later state. -/
 theorem quorumDrift_le_quorumReserve

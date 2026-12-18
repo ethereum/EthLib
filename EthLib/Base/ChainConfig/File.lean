@@ -42,7 +42,6 @@ def forkNames : List (Fork × String) := [
   -- Hoodi genesis file: Amsterdam, since no EIP names the execution side of Glamsterdam.
   -- https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json#L23
   (.glamsterdam, "amsterdam")
-  -- Hegotá is missing, since no source gives the key of its time yet.
 ]
 
 /-- Why a configuration file cannot be read. -/

@@ -33,14 +33,6 @@ theorem valuedBidAtLatestBlock_upgradeToGloas {pre : BeaconState preset .fusaka}
     ValuedBidAtLatestBlock post (by decide) := fun positive =>
   absurd ((upgradeToGloas_builderFields computed).2.2 ▸ positive) (by decide)
 
-/-- The upgrade to Heze keeps the latest bid at the latest block. -/
-theorem ValuedBidAtLatestBlock.upgradeToHeze {pre : BeaconState preset .glamsterdam}
-    {post : BeaconState preset .hegota} (holds : ValuedBidAtLatestBlock pre (by decide))
-    (computed : upgradeToHeze config pre = .ok post) :
-    ValuedBidAtLatestBlock post (by decide) := by
-  obtain rfl := upgradeToHeze_ok_iff.mp computed
-  exact holds
-
 /-- From Gloas, one slot keeps a latest bid with a value at the slot of the latest block. -/
 theorem ValuedBidAtLatestBlock.advanceSlot {gloas : .glamsterdam ≤ fork}
     (holds : ValuedBidAtLatestBlock state gloas)
@@ -150,14 +142,6 @@ theorem weightedPaymentsFunded_upgradeToGloas {pre : BeaconState preset .fusaka}
   rw [paymentAt_of_replicate (upgradeToGloas_builderFields computed).1] at weighted
   exact absurd weighted (UInt64.lt_irrefl 0)
 
-/-- The upgrade to Heze keeps an amount for each payment with weight. -/
-theorem WeightedPaymentsFunded.upgradeToHeze {pre : BeaconState preset .glamsterdam}
-    {post : BeaconState preset .hegota} (holds : WeightedPaymentsFunded pre (by decide))
-    (computed : upgradeToHeze config pre = .ok post) :
-    WeightedPaymentsFunded post (by decide) := by
-  obtain rfl := upgradeToHeze_ok_iff.mp computed
-  exact holds
-
 /-- From Gloas, one slot keeps an amount for each payment with weight.
 
 The epoch step moves the second half of the window to the first, and empties the second half. -/
@@ -222,14 +206,6 @@ theorem genesisFirstHalfEmpty_upgradeToGloas {pre : BeaconState preset .fusaka}
     (computed : upgradeToGloas config checks pre = .ok post) :
     GenesisFirstHalfEmpty post (by decide) := fun _ position _ =>
   paymentAt_of_replicate (upgradeToGloas_builderFields computed).1 position
-
-/-- The upgrade to Heze keeps the first half of the genesis window empty. -/
-theorem GenesisFirstHalfEmpty.upgradeToHeze {pre : BeaconState preset .glamsterdam}
-    {post : BeaconState preset .hegota} (holds : GenesisFirstHalfEmpty pre (by decide))
-    (computed : upgradeToHeze config pre = .ok post) :
-    GenesisFirstHalfEmpty post (by decide) := by
-  obtain rfl := upgradeToHeze_ok_iff.mp computed
-  exact holds
 
 /-- From Gloas, one slot keeps the first half of the genesis window empty.
 

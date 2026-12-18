@@ -521,11 +521,11 @@ private theorem effectiveKept_applyDeposit {f : Fork} {s t : BeaconState preset 
   · exact effectiveKept_deposit ok
 
 theorem effectiveKept_processDeposit {f : Fork} {s t : BeaconState preset f}
-    {before : f < .hegota} {deposit : Deposit}
-    (ok : processDeposit config checks before s deposit = .ok t) : EffectiveKept s t := by
+    {deposit : Deposit}
+    (ok : processDeposit config checks s deposit = .ok t) : EffectiveKept s t := by
   obtain ⟨_, _, next, _, credited⟩ := processDeposit_ok ok
   exact EffectiveKept.trans (effectiveKept_data (s := s)
-    (t := { s with eth1DepositIndex := fun _ => next }))
+    (t := { s with eth1DepositIndex := next }))
     (effectiveKept_applyDeposit credited) (Nat.le_refl _)
 
 theorem effectiveKept_registryElectra {f : Fork} {s t : BeaconState preset f}
@@ -1061,9 +1061,6 @@ private theorem balanceDrift_upgrade_upper {s : ForkedBeaconState preset}
     simp only [effectiveAt, (upgradeToFulu_spec upgraded).1, Nat.le_refl]
   · obtain ⟨_, upgraded, rfl⟩ := ok
     simp only [effectiveAt, (upgradeToGloas_spec upgraded).1, Nat.le_refl]
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    exact Nat.le_refl _
 
 theorem balanceDrift_upgrades_upper {s t : ForkedBeaconState preset}
     (ok : processUpgrades config checks s = .ok t) (i : Nat) :
@@ -1373,9 +1370,6 @@ private theorem balanceDrift_upgrade_active {s : ForkedBeaconState preset}
     simp only [effectiveAt, (upgradeToFulu_spec upgraded).1]
   · obtain ⟨_, upgraded, rfl⟩ := ok
     simp only [effectiveAt, (upgradeToGloas_spec upgraded).1]
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    rfl
 
 theorem balanceDrift_upgrades_active {s t : ForkedBeaconState preset}
     (ok : processUpgrades config checks s = .ok t)
@@ -2002,12 +1996,12 @@ private theorem admissionFunded_applyDeposit {f : Fork} {s t : BeaconState prese
   · exact admissionFunded_deposit holds matched ok
 
 private theorem admissionFunded_processDeposit {f : Fork} {s t : BeaconState preset f}
-    {n : Nat} {before : f < .hegota} {deposit : Deposit}
+    {n : Nat} {deposit : Deposit}
     (holds : AdmissionFunded n s) (matched : BalancesMatch s)
-    (ok : processDeposit config checks before s deposit = .ok t) : AdmissionFunded n t := by
+    (ok : processDeposit config checks s deposit = .ok t) : AdmissionFunded n t := by
   obtain ⟨_, _, next, _, credited⟩ := processDeposit_ok ok
   exact admissionFunded_applyDeposit
-    (s := { s with eth1DepositIndex := fun _ => next }) holds matched credited
+    (s := { s with eth1DepositIndex := next }) holds matched credited
 
 private theorem admissionFunded_kept {f : Fork} {s t : BeaconState preset f}
     {n : Nat} (holds : AdmissionFunded n s) (kept : EffectiveKept s t)
@@ -2230,7 +2224,7 @@ private theorem admissionFunded_block {f : Fork} {s t : BeaconState preset f}
       (fun revealed => by
         obtain ⟨_, rfl⟩ := processRandao_eq revealed
         rfl)
-      (fun _ voted => by obtain ⟨_, _, rest⟩ := processEth1Data_eq voted; rw [← rest])
+      (fun voted => by obtain ⟨_, _, rest⟩ := processEth1Data_eq voted; rw [← rest])
       started
   have frame := frame_operationsInput started
   have funded := admissionFunded_operations (frame.balancesMatch matched) run.operatedOk

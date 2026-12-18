@@ -24,7 +24,7 @@ open EthLib.Exports (Result PyValue pyExport forkOfName rejectArgument)
 def consensusVersionOf (fork : String) : Result (Option String) := do
   return (← forkOfName fork.toUTF8).consensusVersion?.map (·.name)
 
-/-- The name of the consensus version of a fork, or none before Phase 0 and at Hegotá. -/
+/-- The name of the consensus version of a fork, or none before Phase 0. -/
 @[export eth_consensus_consensus_version]
 def consensusVersionExport (args : PyValue) : Result PyValue :=
   pyExport consensusVersionOf args

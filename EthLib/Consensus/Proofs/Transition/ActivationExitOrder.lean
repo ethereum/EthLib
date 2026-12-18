@@ -444,12 +444,12 @@ private theorem applyDeposit {pubkey : BLSPubkey} {credentials : Bytes32} {amoun
       (addValidator_keeps added).2 (addValidator_keeps added).1).trans of_data
   · exact applyPendingDeposit ok
 
-private theorem processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (ok : Consensus.processDeposit config checks before state deposit = .ok after) :
+private theorem processDeposit {deposit : Deposit}
+    (ok : Consensus.processDeposit config checks state deposit = .ok after) :
     Kept config state after := by
   obtain ⟨_, _, next, _, credited⟩ := processDeposit_ok ok
   exact (of_data (state := state)
-    (t := { state with eth1DepositIndex := fun _ => next })).trans (applyDeposit credited)
+    (t := { state with eth1DepositIndex := next })).trans (applyDeposit credited)
 
 private theorem processBlsToExecutionChange {signed : SignedBLSToExecutionChange}
     (ok : Consensus.processBlsToExecutionChange config checks state signed = .ok after) :
@@ -557,15 +557,15 @@ private theorem processExecutionRequests {body : BeaconBlockBody preset fork}
     (foldlM (fun _ _ _ ok => processWithdrawalRequest ok) withdrawals).trans
       (foldlM (fun _ _ _ ok => processConsolidationRequest ok) consolidations)
 
-private theorem genesisDeposit {before : fork < .hegota} {leaves : Array DepositData}
+private theorem genesisDeposit {leaves : Array DepositData}
     {entry : Deposit × Nat}
-    (ok : Consensus.genesisDeposit config checks before leaves state entry = .ok after) :
+    (ok : Consensus.genesisDeposit config checks leaves state entry = .ok after) :
     Kept config state after := by
   simp only [Consensus.genesisDeposit, bind_ok_iff] at ok
   obtain ⟨root, _, deposited⟩ := ok
   exact (of_data (state := state)
     (t := { state with
-      eth1Data := fun _ => { state.eth1Data before with depositRoot := root } })).trans
+      eth1Data := { state.eth1Data with depositRoot := root } })).trans
     (processDeposit deposited)
 
 private theorem activateAtGenesis {index : Nat}
@@ -811,9 +811,6 @@ private theorem upgradeNext {pre : ForkedBeaconState preset}
   · obtain ⟨_, upgraded, rfl⟩ := ok
     exact of_data (upgradeToGloas_spec upgraded).1 (upgradeFrame_upgradeToGloas upgraded).finalized
       (upgradeFrame_upgradeToGloas upgraded).slot
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    exact of_data (upgradeHezeFields_lists _).1
 
 private theorem processEffectiveBalanceUpdates
     (ok : Consensus.processEffectiveBalanceUpdates state = .ok after) :
@@ -911,8 +908,8 @@ private theorem randao {body : BeaconBlockBody preset fork}
   obtain ⟨_, rfl⟩ := processRandao_eq ok
   exact of_data
 
-private theorem eth1Data {before : fork < .hegota} {body : BeaconBlockBody preset fork}
-    (ok : processEth1Data before state body = .ok after) : Kept config state after := by
+private theorem eth1Data {body : BeaconBlockBody preset fork}
+    (ok : processEth1Data state body = .ok after) : Kept config state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
   exact of_data (by rw [← rest]) (by rw [← rest]) (by rw [← rest])
 
@@ -930,7 +927,7 @@ private theorem processBlock {block : BeaconBlock preset fork}
       (fun _ executed => of_data (congrArg (·.data) (processBlockExecution_validators executed))
         (frame_processBlockExecution executed).finalized
         (frame_processBlockExecution executed).slot)
-      randao (fun _ voted => eth1Data voted) (.of_run run.input)
+      randao (fun voted => eth1Data voted) (.of_run run.input)
   obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
     processOperations_folds_of (Kept config) refl (fun one two => one.trans two) processDeposit
       processVoluntaryExit processBlsToExecutionChange processExecutionRequests run.operatedOk

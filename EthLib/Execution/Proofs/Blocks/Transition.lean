@@ -959,14 +959,12 @@ theorem receiptsRoot_of_runBody {chain : BlockChain} {block : Block fork Transac
   obtain ⟨_, -, -, roots⟩ := runBody_eq_ok.mp body
   rw [outputRoots_receipts roots, outputChecks_receipts checks]
 
-/-- With no observer, the transition of a block gives a body result exactly when five steps pass. -/
+/-- With no observer, the transition of a block gives a body result exactly when four steps pass. -/
 theorem stateTransitionWith_eq_ok {chain : BlockChain} {block : Block fork Transaction}
     -- Whether the seal is checked, and the result of the body.
     {checkSeal : Bool} {result : BodyResult fork} :
-    -- The transition gives `result` exactly when the five steps below pass.
+    -- The transition gives `result` exactly when the four steps below pass.
     stateTransitionWith .none chain block checkSeal = .ok result ↔
-      -- The fork is before Hegotá.
-      ¬.hegota ≤ fork ∧
       -- The fork is the active fork of the chain at the block.
       chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork ∧
       -- The checks of the block pass.
@@ -979,10 +977,6 @@ theorem stateTransitionWith_eq_ok {chain : BlockChain} {block : Block fork Trans
   simp only [liftExcept_except]
   constructor
   · intro h
-    -- From Hegotá the transition fails, so the fork is before it.
-    have beforeHegota : ¬.hegota ≤ fork := fun hegota => by
-      simp [hegota, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-    simp only [beforeHegota, ↓reduceIte] at h
     -- The chain activates the fork of the block, or the transition fails.
     split at h
     · rename_i activeOk
@@ -990,28 +984,19 @@ theorem stateTransitionWith_eq_ok {chain : BlockChain} {block : Block fork Trans
       obtain ⟨body, bodyOk, h⟩ := bind_ok_iff.mp h
       obtain ⟨_, outputChecksOk, h⟩ := bind_ok_iff.mp h
       cases h
-      exact ⟨beforeHegota, activeOk, checksOk, bodyOk, outputChecksOk⟩
+      exact ⟨activeOk, checksOk, bodyOk, outputChecksOk⟩
     · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  · rintro ⟨beforeHegota, activeOk, checksOk, bodyOk, outputChecksOk⟩
+  · rintro ⟨activeOk, checksOk, bodyOk, outputChecksOk⟩
     -- With no observer, the body runs as on the chain.
     have bodyOk : runBodyWith .none chain block = .ok result := bodyOk
-    simp only [beforeHegota, ↓reduceIte, activeOk, checksOk, bodyOk, outputChecksOk, bind,
+    simp only [↓reduceIte, activeOk, checksOk, bodyOk, outputChecksOk, bind,
       Except.bind, pure, Except.pure]
-
-/-- From Hegotá, the transition fails, since the rules of that fork are not here yet. -/
-theorem stateTransition_of_hegota_le {chain : BlockChain} {block : Block fork Transaction}
-    {checkSeal : Bool} (h : .hegota ≤ fork) :
-    stateTransition chain block checkSeal = .error (.aborted (.forkNotYetSpecified fork)) := by
-  simp only [stateTransition_unfold, h, ↓reduceIte]
-  rfl
 
 /-- A block that passes the execution state transition gives its body result and each step's fact.
 
 The facts come in the order that the transition takes the steps. -/
 structure StateTransitionRun (chain : BlockChain) (block : Block fork Transaction)
     (checkSeal : Bool) where
-  /-- The fork of the block is before Hegotá, since the rules of that fork are not yet specified. -/
-  beforeHegota : ¬.hegota ≤ fork
   /-- The chain activates the fork of the block at the number and the time of the block. -/
   activeOk : chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork
   /-- The checks of the block, alone and against the recent blocks of the chain, pass. -/
@@ -1034,16 +1019,16 @@ theorem stateTransition_steps {chain : BlockChain} {block : Block fork Transacti
     ∃ run : StateTransitionRun chain block checkSeal, post = run.result := by
   rw [stateTransition] at h
   obtain ⟨body, hBody, hPost⟩ := map_ok_iff.mp h
-  obtain ⟨beforeHegota, activeOk, checksOk, bodyOk, outputChecksOk⟩ :=
+  obtain ⟨activeOk, checksOk, bodyOk, outputChecksOk⟩ :=
     stateTransitionWith_eq_ok.mp hBody
-  exact ⟨⟨beforeHegota, activeOk, checksOk, body, bodyOk, outputChecksOk⟩, hPost.symm⟩
+  exact ⟨⟨activeOk, checksOk, body, bodyOk, outputChecksOk⟩, hPost.symm⟩
 
 /-- Given a run, the transition of the block succeeds and returns its result. -/
 theorem stateTransition_eq_result {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} (run : StateTransitionRun chain block checkSeal) :
     stateTransition chain block checkSeal = .ok run.result := by
   -- Each fact of the run passes its step, in order.
-  simp only [stateTransition_unfold, run.beforeHegota, run.activeOk, ↓reduceIte, run.checksOk,
+  simp only [stateTransition_unfold, run.activeOk, ↓reduceIte, run.checksOk,
     run.bodyOk, run.outputChecksOk, bind, Except.bind, pure, Except.pure]
 
 /-- A block that passes the transition takes each step of it, in order. -/
@@ -1052,10 +1037,8 @@ theorem stateTransition_eq_ok {chain : BlockChain} {block : Block fork Transacti
     {checkSeal : Bool} {post : State}
     -- The transition of the block gives `post`.
     (h : stateTransition chain block checkSeal = .ok post) :
-    -- Its fork is before Hegotá.
-    ¬.hegota ≤ fork ∧
-      -- Its fork is the active fork of its chain.
-      chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork ∧
+    -- Its fork is the active fork of its chain.
+    chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork ∧
       -- It passes its own checks.
       checkBlock chain.config checkSeal chain.recent block = .ok () ∧
       -- Some recent hashes, output and roots exist.
@@ -1074,15 +1057,13 @@ theorem stateTransition_eq_ok {chain : BlockChain} {block : Block fork Transacti
         post = output.block.applyChanges := by
   obtain ⟨run, rfl⟩ := stateTransition_steps h
   obtain ⟨hashes, hHashes, hOutput, hRoots⟩ := runBody_eq_ok.mp run.bodyOk
-  exact ⟨run.beforeHegota, run.activeOk, run.checksOk, hashes, run.body.output, run.body.roots,
+  exact ⟨run.activeOk, run.checksOk, hashes, run.body.output, run.body.roots,
     hHashes, hOutput, hRoots, run.outputChecksOk, rfl⟩
 
 /-- A block passes the transition when each of its steps succeeds. -/
 theorem stateTransition_of_runBody {chain : BlockChain} {block : Block fork Transaction}
     -- Whether the seal is checked, and the result of the body.
     {checkSeal : Bool} {result : BodyResult fork}
-    -- The fork is before Hegotá.
-    (hFork : ¬.hegota ≤ fork)
     -- The fork is the active fork of the chain at the block.
     (hActive :
       chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork)
@@ -1095,7 +1076,7 @@ theorem stateTransition_of_runBody {chain : BlockChain} {block : Block fork Tran
     -- The transition gives the state after the block that the body gives.
     stateTransition chain block checkSeal = .ok result.postState :=
   stateTransition_eq_result
-    { beforeHegota := hFork, activeOk := hActive, checksOk := hCheck, body := result,
+    { activeOk := hActive, checksOk := hCheck, body := result,
       bodyOk := hBody, outputChecksOk := hChecks }
 
 /-- A block that passes its checks has a header that passes the checks against its parent.

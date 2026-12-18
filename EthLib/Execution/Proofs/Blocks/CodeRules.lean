@@ -219,8 +219,6 @@ private theorem keeps_processTransaction {env : BlockEnvironment fork} {block : 
     .inr (Transactions.codeRules_processTransaction hfork h codeHash code hc)⟩
   rw [Transactions.processTransaction_unfold] at h
   split at h
-  · cases h
-  split at h
   · exact keepsCodeOrigin_runTransaction h
   · exact keepsCodeOrigin_runTransaction h
 

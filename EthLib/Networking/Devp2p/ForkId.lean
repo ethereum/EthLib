@@ -15,7 +15,7 @@ A node announces how far its chain has come, and a peer checks that against its 
 
 The identifier reads only when forks activate, never their rules.
 
-So it holds for every fork of the timeline, Glamsterdam and Hegotá included.
+So it holds for every fork of the timeline, Glamsterdam included.
 
 [eip2124]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-2124.md#specification
 [eip6122]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6122.md#specification

@@ -39,7 +39,7 @@ open EthLib.Exports (ExportError Result PyValue UnreadArgument pyExport forkUpTo
 
 /-- The protocol IDs of a fork. -/
 def reqRespProtocolIdsOf (fork : String) : Result (List String) := do
-  let fork ← forkUpTo .hegota fork.toUTF8
+  let fork ← forkUpTo .glamsterdam fork.toUTF8
   return (protocolIds fork).map ProtocolId.toString
 
 /-- The protocol IDs of a fork, as a list of strings.
@@ -113,7 +113,7 @@ def reqRespMessageOfBytes (args : String × String × String × ByteArray) :
   let (name, fork, type, data) := args
   let preset ← presetOf name
   let config ← configOf name
-  let fork ← forkUpTo .hegota fork.toUTF8
+  let fork ← forkUpTo .glamsterdam fork.toUTF8
   let some message := reqRespMessageOf preset config fork type
     | rejectArgument none s!"no message {type} at {fork.name}"
   let value ← toResult "input rejected" (SszType.deserialize message.type data)
@@ -132,7 +132,7 @@ def reqRespMessageExport (args : PyValue) : Result PyValue := pyExport reqRespMe
 def minEpochsForBlockRequestsOf (args : String × String) : Result Nat := do
   let (name, fork) := args
   let config ← configOf name
-  let fork ← forkUpTo .hegota fork.toUTF8
+  let fork ← forkUpTo .glamsterdam fork.toUTF8
   -- The named configurations never fail, but a failure would reach Python with code 0.
   let epochs ← toResult none ((config.computeMinEpochsForBlockRequests fork).mapError fun e =>
     UnreadArgument.mk s!"configuration rejected: {reprStr e}")
@@ -157,7 +157,7 @@ def reqRespRequestBoundsOf (args : String × String × String) : Result (Nat × 
   let (name, fork, protocol) := args
   let preset ← presetOf name
   let config ← configOf name
-  let fork ← forkUpTo .hegota fork.toUTF8
+  let fork ← forkUpTo .glamsterdam fork.toUTF8
   let id ← protocolAtFork fork protocol
   let some bounds := requestBounds preset config fork id
     | throw (BoundsError.noRequest id.toString).codeAndMessage
@@ -177,7 +177,7 @@ def reqRespResponseBoundsOf (args : String × String × String) : Result (Nat ×
   let (name, chunkFork, protocol) := args
   let preset ← presetOf name
   let config ← configOf name
-  let fork ← forkUpTo .hegota chunkFork.toUTF8
+  let fork ← forkUpTo .glamsterdam chunkFork.toUTF8
   let id ← protocolAtFork fork protocol
   -- Every version that a fork defines has a response type, so this case is unreachable.
   let some bounds := responseBounds preset config fork id
@@ -213,7 +213,7 @@ def reqRespDecodeChunkOf (args : String × Option PyValue × Root × String × S
   let (name, replacements, genesisValidatorsRoot, fork, protocol, bs) := args
   let preset ← presetOf name
   let config ← configWithValue name replacements
-  let fork ← forkUpTo .hegota fork.toUTF8
+  let fork ← forkUpTo .glamsterdam fork.toUTF8
   let id ← parseProtocolId protocol
   let (chunkFork, chunk) ←
     toResult none (decodeChunkAtFork preset config genesisValidatorsRoot fork id bs)
@@ -236,7 +236,7 @@ def reqRespReadStreamOf
   let (name, replacements, genesisValidatorsRoot, fork, protocol, maxChunks, bs) := args
   let preset ← presetOf name
   let config ← configWithValue name replacements
-  let fork ← forkUpTo .hegota fork.toUTF8
+  let fork ← forkUpTo .glamsterdam fork.toUTF8
   let id ← parseProtocolId protocol
   let read ← toResult none
     (readResponseStreamAtFork preset config genesisValidatorsRoot fork id maxChunks bs)
@@ -275,7 +275,7 @@ def reqRespHandleRequestOf (args : String × String × String × ByteArray) :
   let (name, fork, protocol, bs) := args
   let preset ← presetOf name
   let config ← configOf name
-  let fork ← forkUpTo .hegota fork.toUTF8
+  let fork ← forkUpTo .glamsterdam fork.toUTF8
   let id ← parseProtocolId protocol
   match handleRequestAtFork preset config fork id bs with
   | .ok request =>
@@ -326,7 +326,7 @@ def reqRespResponseValidOf
   let (name, replacements, fork, protocol, request, items, genesisValidatorsRoot) := args
   let preset ← presetOf name
   let config ← configWithValue name replacements
-  let fork ← forkUpTo .hegota fork.toUTF8
+  let fork ← forkUpTo .glamsterdam fork.toUTF8
   let id ← protocolAtFork fork protocol
   let block := decodeItems (Slot × Root × Root) fun (slot, parentRoot, root) =>
     ResponseBlock.mk slot parentRoot root

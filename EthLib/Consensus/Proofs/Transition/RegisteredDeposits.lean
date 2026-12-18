@@ -45,8 +45,8 @@ def PendingDeposit.depositData (deposit : PendingDeposit) : DepositData :=
 
 /-- The deposits that a block body carries. -/
 def BlockDeposit (body : BeaconBlockBody preset fork) (data : DepositData) : Prop :=
-  -- Before Heze, a deposit of the deposit contract.
-  (∃ (before : fork < .hegota), ∃ deposit ∈ (body.deposits before).data, deposit.data = data) ∨
+  -- A deposit of the deposit contract.
+  (∃ deposit ∈ body.deposits.data, deposit.data = data) ∨
   -- From Electra, before Gloas, a deposit request of the block.
   (∃ (electra : .pectra ≤ fork ∧ fork < .glamsterdam),
     ∃ request ∈ (body.executionRequests electra).deposits.data, request.depositData = data) ∨
@@ -240,12 +240,12 @@ private theorem Kept.applyDeposit {state after : BeaconState preset fork} {pubke
   · exact .applyPendingDeposit applied (.inl source)
 
 /-- A deposit of a block, when its data is among the inputs. -/
-private theorem Kept.processDeposit {before : fork < .hegota} {deposit : Deposit}
+private theorem Kept.processDeposit {deposit : Deposit}
     {state after : BeaconState preset fork}
-    (computed : Consensus.processDeposit config checks before state deposit = .ok after)
+    (computed : Consensus.processDeposit config checks state deposit = .ok after)
     (source : inputs deposit.data) : Kept config checks inputs state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
-  exact (Kept.of_validators (after := { state with eth1DepositIndex := fun _ => next })).trans
+  exact (Kept.of_validators (after := { state with eth1DepositIndex := next })).trans
     (.applyDeposit applied source)
 
 /-- A deposit request among the inputs. -/
@@ -387,7 +387,7 @@ private theorem Kept.processBlock {engine : ExecutionEngine preset fork}
       (fun revealed => by
         obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact .of_validators)
-      (fun _ voted => by
+      (fun voted => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         rw [← rest]
         exact .of_validators)
@@ -410,7 +410,7 @@ private theorem Kept.processBlock {engine : ExecutionEngine preset fork}
     · exact .of_frame same
     have deposits : Kept config checks inputs attested deposited :=
       Kept.foldlM (fun _ deposit _ member ok => .processDeposit ok
-        (sub _ (.inl ⟨_, deposit, Array.mem_toList_iff.mp member, rfl⟩))) depositedOk
+        (sub _ (.inl ⟨deposit, Array.mem_toList_iff.mp member, rfl⟩))) depositedOk
     have requests : Kept config checks inputs changed run.operated := by
       split at requestsOk
       · exact .processExecutionRequests requestsOk sub
@@ -622,10 +622,6 @@ private theorem Kept.upgradeNext {forked : ForkedBeaconState preset}
     obtain ⟨validators, queue⟩ := onboardBuildersFromPendingDeposits_kept onboarded
     refine .of_queue (by unfold validatorKeys; rw [validators]; rfl) fun _ deposit member => ?_
     exact .inl ⟨(by decide : Fork.pectra ≤ .fusaka), queue deposit member⟩
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    obtain ⟨validators, -, -, -, -, queue, -⟩ := upgradeHezeFields_lists (config := config) state
-    exact .of_carried validators fun _ => ⟨(by decide : Fork.pectra ≤ .glamsterdam), queue⟩
 
 /-! ## Runs -/
 
@@ -655,14 +651,14 @@ private theorem Kept.run {x y : ForkedBeaconState preset} (run : Run config chec
       (.step step fun data input => sub data (.inr input))
 
 /-- A deposit of the genesis, when its data is among the inputs. -/
-private theorem Kept.genesisDeposit {before : fork < .hegota} {leaves : Array DepositData}
+private theorem Kept.genesisDeposit {leaves : Array DepositData}
     {entry : Consensus.Deposit × Nat} {state after : BeaconState preset fork}
-    (computed : Consensus.genesisDeposit config checks before leaves state entry = .ok after)
+    (computed : Consensus.genesisDeposit config checks leaves state entry = .ok after)
     (source : inputs entry.1.data) : Kept config checks inputs state after := by
   simp only [Consensus.genesisDeposit, bind_ok_iff] at computed
   obtain ⟨depositRoot, _, deposited⟩ := computed
   exact (Kept.of_validators
-    (after := { state with eth1Data := fun _ => { state.eth1Data before with depositRoot } })).trans
+    (after := { state with eth1Data := { state.eth1Data with depositRoot } })).trans
     (.processDeposit deposited source)
 
 /-- The activation of a validator at genesis keeps the keys and the queue. -/

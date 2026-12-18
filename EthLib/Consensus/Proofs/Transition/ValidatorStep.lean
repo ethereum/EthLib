@@ -2539,12 +2539,10 @@ private theorem CapStep.applyDeposit
 private theorem CapStepR.processDeposit
     -- The states `s` and `t` are of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
-    -- The fork `f` is before Heze.
-    {before : f < .hegota}
     -- The deposit `deposit` comes from a block.
     {deposit : Deposit}
     -- The deposit takes `s` to `t`.
-    (ok : processDeposit config checks before s deposit = .ok t) :
+    (ok : processDeposit config checks s deposit = .ok t) :
     -- The step keeps the facts of every validator and of the ends of the queued consolidations.
     CapStepR config s t ∧
       -- If the balances match the registry, it keeps the funding and threshold of unassigned keys.
@@ -2558,7 +2556,7 @@ private theorem CapStepR.processDeposit
       (BalancesMatch s → ScheduledFree s → ScheduledFree t) := by
   obtain ⟨_, _, next, _, credited⟩ := processDeposit_ok ok
   exact ⟨(CapStepR.data (s := s)
-    (t := { s with eth1DepositIndex := fun _ => next })).trans
+    (t := { s with eth1DepositIndex := next })).trans
       (CapStep.applyDeposit credited).1, (fun matched held =>
         (CapStep.applyDeposit (config := config) credited).2.1 matched
           (held.transfer rfl (fun _ _ b _ _ read low => ⟨b, read, low⟩))),
@@ -4479,9 +4477,7 @@ private theorem CapStep.epochEdge {f : Fork} {a b : BeaconState preset f} {k : E
     | (split at edge
        · rw [processInactivityUpdates_frame edge]
        · exact edge ▸ rfl)
-    | (split at edge
-       · rw [processEth1DataReset_frame edge]
-       · exact edge ▸ rfl)
+    | rw [processEth1DataReset_frame edge]
     | (split at edge
        · rw [processBuilderPendingPayments_eq edge]
        · exact edge ▸ rfl)
@@ -5301,34 +5297,6 @@ private theorem CapStepR.upgrade
         (show Fork.pectra ≤ Fork.fusaka by decide) entry before
       exact ⟨v, by rw [same]; exact found, assigned,
         fun reach => UInt64.le_trans (active reach) forward⟩
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    obtain ⟨same, balances, -, -, -, -, partials, queue, -⟩ := upgradeHezeFields_lists
-      (config := config) state
-    have forward : getCurrentEpoch state ≤ getCurrentEpoch (upgradeHezeFields config state) := by
-      rw [getCurrentEpoch, getCurrentEpoch, show _ = state.slot from frame.slot]
-      exact UInt64.le_refl _
-    refine ⟨CapStep.carry same caps (by change Fork.glamsterdam ≤ .hegota; decide) frame.slot
-      (fun held => held.transfer (.of_data same)
-        fun _ => ⟨by change Fork.fusaka ≤ .glamsterdam; decide, rfl⟩)
-      (fun c held electra entry member index named => ?_), fun c held electra entry member => ?_,
-      fun _ held => held.transfer same (fun _ _ b _ _ read low => ⟨b, by rw [balances]; exact read,
-        low⟩),
-      fun _ held => held.transfer forward same (fun _ _ b _ _ _ read low => ⟨b, by
-        rw [balances]; exact read, low⟩)⟩
-    · have before : entry ∈ (state.pendingConsolidations (by decide)).data.toList := by
-        rw [← queue]; exact member
-      obtain ⟨v, found, assigned, active⟩ := held
-        (show Fork.pectra ≤ Fork.glamsterdam by decide) entry before
-        index named
-      exact ⟨v, by rw [same]; exact found, assigned,
-        fun reach => UInt64.le_trans (active reach) forward⟩
-    · have before : entry ∈ (state.pendingPartialWithdrawals (by decide)).data.toList := by
-        rw [← partials]; exact member
-      obtain ⟨v, found, assigned, active⟩ := held
-        (show Fork.pectra ≤ Fork.glamsterdam by decide) entry before
-      exact ⟨v, by rw [same]; exact found, assigned,
-        fun reach => UInt64.le_trans (active reach) forward⟩
 
 private theorem preKeyCharge_upgrade {s : ForkedBeaconState preset}
     {t : {t : ForkedBeaconState preset // s.fork < t.fork}}
@@ -5353,13 +5321,6 @@ private theorem preKeyCharge_upgrade {s : ForkedBeaconState preset}
     simp only [preKeyCharge, validators, balances, maxEffectiveBalanceAtFork,
       show Fork.pectra ≤ .fusaka from by decide,
       show Fork.pectra ≤ .glamsterdam from by decide]
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    obtain ⟨validators, balances, _⟩ := upgradeHezeFields_lists (config := config) state
-    intro i
-    simp only [preKeyCharge, validators, balances, maxEffectiveBalanceAtFork,
-      show Fork.pectra ≤ .glamsterdam from by decide,
-      show Fork.pectra ≤ .hegota from by decide]
 
 private theorem CapStep.upgrades
     -- Two states, possibly at two different forks.
@@ -6082,12 +6043,10 @@ theorem CapStep.exit {f : Fork} {s t : BeaconState preset f}
 theorem CapStep.processDeposit
     -- The states `s` and `t` are of the fork `f`.
     {f : Fork} {s t : BeaconState preset f}
-    -- The fork `f` is before Heze.
-    {before : f < .hegota}
     -- The deposit `deposit` comes from a block.
     {deposit : Deposit}
     -- The deposit takes `s` to `t`.
-    (ok : processDeposit config checks before s deposit = .ok t) :
+    (ok : processDeposit config checks s deposit = .ok t) :
     -- The step from `s` to `t` keeps the facts of every validator.
     CapStep config s t ∧
       -- If the balances match the registry, it keeps the funding and threshold of unassigned keys.

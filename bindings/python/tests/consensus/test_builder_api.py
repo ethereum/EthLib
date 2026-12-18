@@ -540,7 +540,7 @@ def _signed_auth(
     return struct.pack("<I", 4 + 96) + _sign(_auth_root(message), domain, secret_key) + message
 
 
-@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["glamsterdam"])
 def test_gloas_examples(fork: str):
     # The Gloas examples of the builder specification, against roots computed here.
     signed = _example("gloas", "signed_builder_request_auth")
@@ -567,7 +567,7 @@ def test_gloas_examples(fork: str):
     )
 
 
-@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["glamsterdam"])
 def test_builder_request_auth_signature(fork: str):
     assert consensus.verify_builder_request_auth_signature("mainnet", fork, PUBKEY, _signed_auth())
 
@@ -696,7 +696,7 @@ def _pinned_request() -> bytes:
     return request[:12] + _signed_auth(request[112:])
 
 
-@pytest.mark.parametrize("fork", ["glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["glamsterdam"])
 def test_request_auth_passes(fork: str):
     assert _auth_failures(_signed_auth(), fork=fork) == []
 

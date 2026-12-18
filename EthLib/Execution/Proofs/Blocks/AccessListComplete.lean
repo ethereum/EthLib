@@ -429,7 +429,7 @@ theorem stateTransition_accessList
     {checkSeal : Bool} {post : State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
@@ -456,7 +456,7 @@ theorem stateTransition_accessList_covers
     {checkSeal : Bool} {post : State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- There are recent hashes, an environment, an output and the bodies of each stage.
     ∃ hashes env output body txOutput withdrawn,
@@ -547,7 +547,7 @@ theorem stateTransition_accessList_namesAccount_withdrawals
     {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
@@ -570,7 +570,7 @@ theorem stateTransition_accessList_namesAccount_systemContracts {chain : BlockCh
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
@@ -593,7 +593,7 @@ theorem stateTransition_accessList_namesAccount_senders {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
@@ -621,7 +621,7 @@ theorem stateTransition_accessList_namesAccount_coinbase {chain : BlockChain}
     (hFork : .glamsterdam ≤ fork)
     -- The block has a transaction, which pays the beneficiary its priority fee, even 0 wei.
     (hTransactions : block.transactions ≠ [])
-    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    -- The block passes the transition.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,

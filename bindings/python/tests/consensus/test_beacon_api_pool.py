@@ -108,8 +108,7 @@ def event(preset: str, fork: str, handler: str, data: bytes) -> list[tuple[str, 
         return []
     obj = consensus.api_json(preset, FORKS[fork], type_name, data)
     if name in VERSIONED:
-        # The source names no consensus version from Heze.
-        obj = {"version": fork, "data": obj} if fork == "gloas" else {"data": obj}
+        obj = {"version": fork, "data": obj}
     return [(name, obj)]
 
 

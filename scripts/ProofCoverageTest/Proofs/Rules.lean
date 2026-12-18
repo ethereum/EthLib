@@ -25,7 +25,7 @@ theorem sync_eq {fork : Fork} (altair : fork ≥ .altair) (n : Nat) : sync fork 
   rfl
 
 /-- A constructor in place of the fork: Glamsterdam only. -/
-theorem payload_glamsterdam : payload .glamsterdam (Nat.le_refl _) = 0 := rfl
+theorem payload_glamsterdam : payload .glamsterdam (by decide) = 0 := rfl
 
 /-- A bound below Altair, so Phase 0, at which the rule holds. -/
 theorem early_eq {fork : Fork} (_before : fork < .altair) (phase0 : fork = .phase0) :
@@ -36,6 +36,6 @@ theorem sync_odd {fork : Fork} (altair : .altair ≤ fork) (_h : fork ≠ .bella
     sync fork altair 0 = 0 := rfl
 
 /-- A private theorem touches nothing. -/
-private theorem payload_private : payload .hegota (by decide) = 0 := rfl
+private theorem payload_private : payload .fusaka (Nat.le_refl _) = 0 := rfl
 
 end ProofCoverageTest

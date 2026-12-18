@@ -59,11 +59,7 @@ theorem potentialRise_operationsInput {epoch : Nat} {engine : ExecutionEngine pr
     · exact potentialRise_blockExecution executionOk
     · cases executionOk
       exact PotentialRiseOn.refl epoch _
-  have voted : PotentialRise epoch 0 revealed input := by
-    split at eth1Ok
-    · exact potentialRise_eth1 eth1Ok
-    · cases eth1Ok
-      exact PotentialRiseOn.refl epoch _
+  have voted : PotentialRise epoch 0 revealed input := potentialRise_eth1 eth1Ok
   have whole := paid.trans <| (potentialRise_header headerOk).trans <| executed.trans <|
     (potentialRise_randao randaoOk).trans voted
   simpa using whole
@@ -121,10 +117,9 @@ theorem potentialRise_operations
         slashingsDone = .ok attested ∧
       -- The slashings bring only their share of the new slashed balances.
       PotentialRise epoch 0 input slashingsDone ∧
-      -- The rest brings deposits before Heze, and deposit requests from Electra and before Gloas.
+      -- The rest brings deposits, and deposit requests from Electra and before Gloas.
       PotentialRise epoch
-        ((if before : fork < .hegota then
-          ((body.deposits before).data.toList.map (·.data.amount.toNat)).sum else 0) +
+        ((body.deposits.data.toList.map (·.data.amount.toNat)).sum +
         (if gloas : .glamsterdam ≤ fork then 0
         else if electra : .pectra ≤ fork then
           ((body.executionRequests ⟨electra, Nat.lt_of_not_le gloas⟩).deposits.data.toList.map
@@ -176,8 +171,7 @@ theorem potentialRise_operations
       simp only [pure, Except.pure, Except.ok.injEq] at requestsOk
       exact requestsOk ▸ PotentialRiseOn.refl epoch _
   have whole := deposits.trans <| exits.trans <| changes.trans requested
-  have early : fork < .hegota := Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide)
-  simp only [early, gloas, ↓reduceDIte]
+  simp only [gloas, ↓reduceDIte]
   simpa using whole
 
 /-- A block raises the supply potential at its epoch by at most what flows in. -/
@@ -246,8 +240,7 @@ theorem processBlock_supplyPotential_le {engine : ExecutionEngine preset fork}
   have deposits : (if gloas : .glamsterdam ≤ fork then
       ((block.body.parentExecutionRequests gloas).deposits.data.toList.map
         (·.amount.toNat)).sum else 0) +
-      ((if before : fork < .hegota then
-        ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum else 0) +
+      ((block.body.deposits.data.toList.map (·.data.amount.toNat)).sum +
       (if gloas : .glamsterdam ≤ fork then 0
       else if electra : .pectra ≤ fork then
         ((block.body.executionRequests ⟨electra, Nat.lt_of_not_le gloas⟩).deposits.data.toList.map

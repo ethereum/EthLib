@@ -105,10 +105,6 @@ def proposerPreferencesResponse (fork : Fork) (known : List SignedProposerPrefer
     --
     -- EthLib's choice: the version of the fork of the node.
     --
-    -- The source names no version after Gloas, so from Hegotá the version is absent.
-    --
-    -- The schema requires a version, so from Hegotá the answer does not meet it yet.
-    --
     -- The source also gives an SSZ body and the Eth-Consensus-Version header, not modelled here.
     return { version := fork.consensusVersion?,
              data := ← poolJson (selectProposerPreferences known slot dependentRoot) }

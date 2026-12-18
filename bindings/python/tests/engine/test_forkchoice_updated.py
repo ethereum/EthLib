@@ -746,20 +746,3 @@ def test_attributes_of_no_fork() -> None:
             terminal_total_difficulty=MAINNET_TERMINAL_TOTAL_DIFFICULTY,
         )
     assert error.value.code == 38005
-
-
-# Bogota, the execution side of Hegota, starts 100 seconds after Glamsterdam, at 800 seconds.
-CONFIG_BOGOTA = CONFIG | {"activations": [*ACTIVATIONS, ["hegota", "time", 800]]}
-
-
-def test_version_4_at_bogota() -> None:
-    """Version 4 takes Glamsterdam alone, so attributes of Bogota are an unsupported fork."""
-    with raises(engine.EngineError, f'{UNSUPPORTED_FORK} (some "hegota")') as error:
-        engine.forkchoice_updated(
-            CONFIG_BOGOTA,
-            TREE,
-            "engine_forkchoiceUpdatedV4",
-            [NEW_HEAD, ATTRIBUTES_V4 | {"timestamp": "0x320"}],
-            terminal_total_difficulty=MAINNET_TERMINAL_TOTAL_DIFFICULTY,
-        )
-    assert error.value.code == 38005

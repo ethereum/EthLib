@@ -163,11 +163,8 @@ private theorem Sized.of_action {stage : EpochStage} {s t : BeaconState preset f
     rw [processSlashings_frame edge] at matched ⊢
     exact shaped.of_kept rfl matched id id rfl
   case eth1Reset =>
-    split at edge
-    · rw [processEth1DataReset_frame edge]
-      exact shaped.of_eq
-    · subst edge
-      exact shaped
+    rw [processEth1DataReset_frame edge]
+    exact shaped.of_eq
   -- A deposit appends one entry to each list.
   case pendingDeposits =>
     split at edge
@@ -469,11 +466,6 @@ theorem upgradeNext_shaped {pre : ForkedBeaconState preset}
     exact shaped.of_carried capped matched (by decide) (by decide)
       (congrArg Array.size validators) rfl rfl rfl
       (fun _ c member => ⟨by decide, consolidations ▸ member⟩)
-  · obtain ⟨_, upgraded, rfl⟩ := computed
-    dsimp only at shaped capped matched ⊢
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    exact shaped.of_carried capped matched (by decide) (by decide) rfl rfl rfl rfl
-      (fun _ c member => ⟨by decide, member⟩)
 
 /-- The upgrades due at a slot keep the shape of the state, under the same conditions. -/
 theorem processUpgrades_shaped {forked upgraded : ForkedBeaconState preset}

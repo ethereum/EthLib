@@ -256,7 +256,6 @@ theorem stateTransition_ne_balanceOverflow (chain : BlockChain) (block : Block f
   -- Only the start supply needs the factor two: each doubling call runs before ether is created.
   have fails : ErrorsMeet (¬Overflows ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
-      (fun _ ⟨_, h⟩ => by rcases h with h | h <;> cases h)
       fun _ => (leaves _ _ _ _ start).errorsMeet_applyBody (Nat.le_refl _)
   -- The doubled bound is simple rather than sharp.
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩

@@ -183,9 +183,6 @@ private theorem funding_slot_upgrade {s : ForkedBeaconState preset}
     intro _ _
     congr 1
     exact propext (or_congr_left (or_congr_right decide_eq_true_iff.symm))
-  · obtain ⟨_, upgraded, rfl⟩ := ok
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    exact Nat.le_refl _
 
 private theorem funding_slot_upgrades {s t : ForkedBeaconState preset}
     (ok : processUpgrades config checks s = .ok t) : fundedStake t ≤ fundedStake s :=

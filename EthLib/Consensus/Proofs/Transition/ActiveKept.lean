@@ -376,19 +376,19 @@ private theorem blockKeeps_applyDepositElectra {electra : .pectra ≤ fork}
   · obtain ⟨_, rfl⟩ := addPendingDeposit_eq (liftAccessor_ok.mp computed)
     exact BlockKeeps.of_validators
 
-private theorem blockKeeps_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after) :
+private theorem blockKeeps_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after) :
     BlockKeeps state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   refine (BlockKeeps.of_validators (state := state)
-    (after := { state with eth1DepositIndex := fun _ => next })).trans ?_
+    (after := { state with eth1DepositIndex := next })).trans ?_
   unfold applyDeposit at applied
   split at applied
   · exact blockKeeps_applyDepositElectra applied
   · exact blockKeeps_applyPendingDeposit applied
 
-theorem stepKeeps_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after) :
+theorem stepKeeps_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after) :
     StepKeeps state after :=
   (blockKeeps_processDeposit computed).1
 
@@ -632,16 +632,16 @@ private theorem blockKeeps_processRandao {body : BeaconBlockBody preset fork}
   obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact BlockKeeps.of_validators
 
-private theorem blockKeeps_processEth1Data {before : fork < .hegota}
+private theorem blockKeeps_processEth1Data
     {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data before state body = .ok after) : BlockKeeps state after := by
+    (computed : processEth1Data state body = .ok after) : BlockKeeps state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   rw [← rest]
   exact BlockKeeps.of_validators
 
-theorem stepKeeps_processEth1Data {before : fork < .hegota}
+theorem stepKeeps_processEth1Data
     {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data before state body = .ok after) : StepKeeps state after :=
+    (computed : processEth1Data state body = .ok after) : StepKeeps state after :=
   (blockKeeps_processEth1Data computed).1
 
 private theorem blockKeeps_processProposerSlashing {slashing : ProposerSlashing}
@@ -745,7 +745,7 @@ private theorem blockKeeps_processBlock {block : BeaconBlock preset fork}
     (fun one two => one.trans two)
     (fun _ ok => blockKeeps_processParentExecutionPayload ok)
     (fun ok => blockKeeps_processBlockHeader ok) (fun _ ok => blockKeeps_processBlockExecution ok)
-    (fun ok => blockKeeps_processRandao ok) (fun _ ok => blockKeeps_processEth1Data ok)
+    (fun ok => blockKeeps_processRandao ok) (fun ok => blockKeeps_processEth1Data ok)
   -- From Altair the sync aggregate comes last.
   have tail : BlockKeeps run.operated run.result := run.syncedStep_of BlockKeeps BlockKeeps.refl
     fun _ synced => blockKeeps_processSyncAggregate synced
@@ -989,11 +989,9 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
   · exact BlockKeeps.of_step (frame_processSlashings edge).registryGrows
       (activeStep_processSlashings edge)
       (congrArg (·.validators.data) (processSlashings_frame edge))
-  · split at edge
-    · exact BlockKeeps.of_step (frame_processEth1DataReset edge).registryGrows
-        (activeStep_processEth1DataReset edge)
-        (congrArg (·.validators.data) (processEth1DataReset_frame edge))
-    · exact edge ▸ BlockKeeps.refl _
+  · exact BlockKeeps.of_step (frame_processEth1DataReset edge).registryGrows
+      (activeStep_processEth1DataReset edge)
+      (congrArg (·.validators.data) (processEth1DataReset_frame edge))
   · split at edge
     · exact processPendingDeposits_of BlockKeeps BlockKeeps.refl (fun one two => one.trans two)
         (fun applied => blockKeeps_applyPendingDeposit applied)
@@ -1192,9 +1190,9 @@ private theorem beforeVotes_processRandao {body : BeaconBlockBody preset fork}
     mixesKeptBut_processRandao computed⟩
 
 /-- The vote on the deposit contract is a step before votes. -/
-private theorem beforeVotes_processEth1Data {before : fork < .hegota}
+private theorem beforeVotes_processEth1Data
     {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data before state body = .ok after) : BeforeVotes state after :=
+    (computed : processEth1Data state body = .ok after) : BeforeVotes state after :=
   BeforeVotes.of_mixes (frame_processEth1Data computed) (stepKeeps_processEth1Data computed)
     (payloadInputs_processEth1Data computed).randaoMixes
 
@@ -1261,7 +1259,7 @@ private theorem beforeVotes_attestationsStart {engine : ExecutionEngine preset f
     beforeVotes_processBlockHeader
     (fun _ ok => BeforeVotes.of_mixes (frame_processBlockExecution ok)
       (stepKeeps_processBlockExecution ok) (randaoMixes_processBlockExecution ok))
-    beforeVotes_processRandao (fun _ ok => beforeVotes_processEth1Data ok)).trans <|
+    beforeVotes_processRandao (fun ok => beforeVotes_processEth1Data ok)).trans <|
     (foldlM_ok_steps BeforeVotes BeforeVotes.refl BeforeVotes.trans
       (fun _ _ _ ok => beforeVotes_processProposerSlashing ok) proposers).1.trans <|
     (foldlM_ok_steps BeforeVotes BeforeVotes.refl BeforeVotes.trans
@@ -1386,11 +1384,6 @@ theorem activeKept_upgradeNext {pre : ForkedBeaconState preset}
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
     exact ActiveKept.of_validators (upgradeToGloas_spec upgraded).1 _
-  case glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    exact ActiveKept.of_validators (upgradeHezeFields_lists _).1 _
   all_goals
     simp only [upgradeNext] at computed
     cases computed
@@ -1550,11 +1543,6 @@ theorem upgradeNext_validators_of_electra {pre : ForkedBeaconState preset}
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
     exact (upgradeToGloas_spec upgraded).1
-  case glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    exact (upgradeHezeFields_lists _).1
   all_goals
     simp only [upgradeNext] at computed
     cases computed
@@ -1630,7 +1618,7 @@ private theorem upgradeNext_exitsSame {pre : ForkedBeaconState preset}
   change ¬ .pectra ≤ fork at electra
   cases fork
   case phase0 => exact absurd altair (by decide)
-  case pectra | fusaka | glamsterdam | hegota => exact absurd (by decide) electra
+  case pectra | fusaka | glamsterdam => exact absurd (by decide) electra
   case dencun =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
@@ -1694,9 +1682,9 @@ theorem activeStep_processRandao {body : BeaconBlockBody preset fork}
   (blockKeeps_processRandao computed).1.2
 
 /-- The vote on the deposit contract keeps the slot and activity. -/
-theorem activeStep_processEth1Data {before : fork < .hegota}
+theorem activeStep_processEth1Data
     {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data before state body = .ok after) : ActiveStep state after :=
+    (computed : processEth1Data state body = .ok after) : ActiveStep state after :=
   (stepKeeps_processEth1Data computed).2
 
 /-- A proposer slashing keeps the slot and activity. -/
@@ -1719,8 +1707,8 @@ theorem activeStep_processAttestation {attestation : Attestation preset fork}
   (stepKeeps_processAttestation computed).2
 
 /-- A deposit keeps the slot and activity. -/
-theorem activeStep_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after) :
+theorem activeStep_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after) :
     ActiveStep state after :=
   (stepKeeps_processDeposit computed).2
 

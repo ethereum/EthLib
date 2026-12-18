@@ -41,8 +41,8 @@ def test_every_group_has_a_runner_or_a_plan(suite: str) -> None:
 
 @pytest.mark.parametrize("suite", catalogue.DEVNETS)
 def test_every_network_is_placed(suite: str) -> None:
-    # A network that is not on the timeline is new upstream.
-    timeline = catalogue.EXECUTION_FORKS + catalogue.BOGOTA_NETWORKS
+    # A network that is neither on the timeline nor after Amsterdam is new upstream.
+    timeline = catalogue.EXECUTION_FORKS + catalogue.NETWORKS_AFTER_AMSTERDAM
     networks = {
         as_str(entry, "fork") for entry in catalogue.execution_index(catalogue.DEVNETS[suite])
     }

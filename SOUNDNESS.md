@@ -93,8 +93,7 @@ The report itself also prints the number of rules at each fork.
 | dencun | 1530 | 92 |
 | pectra | 1555 | 92 |
 | fusaka | 1562 | 92 |
-| glamsterdam | 1679 | 97 |
-| hegota | 1663 | 96 |
+| glamsterdam | 1674 | 97 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -308,7 +307,7 @@ At the mainnet depth of 17, `prEvent_blobWins_le_mainnet` bounds a win by `(q + 
 Beyond the adversary's own queries, `Q` grows with the depth only, not with the blobs or the body.
 With SHA-256 in place of the oracle, `blobWins_sha256_iff` shows that a win is two such sidecars that `verifyBlobSidecarInclusionProof` accepts.
 
-`Consensus/Proofs/DepositRandomOracle.lean` composes the branch bound with the deposit check of `processDeposit`, which runs before Heze.
+`Consensus/Proofs/DepositRandomOracle.lean` composes the branch bound with the deposit check of `processDeposit`.
 That check roots the deposit data, then runs `isValidMerkleBranch` from that root at the deposit index and the deposit root of the state.
 The experiment reads no preset or fork, and an adversary outputs an index, a deposit root and two deposits.
 The extraction roots the data of both deposits, then climbs both proofs from those roots at that index.
@@ -331,7 +330,7 @@ Beyond the adversary's own queries, `Q` grows by at most 80, not with the number
 With SHA-256 in place of the oracle, `depositWins_sha256_iff` shows that a win is two deposits with different data that the check accepts.
 Both checks read the index and the deposit root of the claim.
 `depositWins_of_processDeposit` (`Consensus/Proofs/DepositRandomOracleAccepted.lean`) gives such a win for two deposits with different data that `processDeposit` accepts at one state, by `processDeposit_ok`.
-It holds at every preset and every fork before Heze.
+It holds at every preset and every fork.
 
 `Consensus/Proofs/DataAvailability/DataColumnRandomOracle.lean` composes the branch bound with `verifyKzgCommitmentsInclusionProof`, the inclusion check of a list of commitments.
 Data column sidecars and partial data column headers read that check at Fulu and the BPO forks.
@@ -3026,7 +3025,6 @@ Each call that runs that code at the account must keep the invariant, as a proof
 The message must start where the account holds the code and its storage meets the invariant, run the code if it goes there, and return a frame.
 `Execution/Proofs/Transactions/StorageInvariant.lean` and `Execution/Proofs/Blocks/StorageInvariant.lean` carry it to transactions, system calls, blocks and chains.
 The theorems over transactions, blocks and chains also need Cancun or later, where SELFDESTRUCT deletes only accounts that the transaction created.
-From Hegotá a transaction and a block fail, so those theorems hold there with nothing to show.
 The state keeps each code under its hash.
 So a code with the Keccak-256 hash of that code, stored by the run, would change the code that a later call to the account runs.
 Each theorem assumes that the runs it covers output and set no such code.
@@ -3159,7 +3157,7 @@ No theorem relates the module to the execution-specs code it follows.
 
 ### A transaction whose message fails
 
-`Execution/Proofs/Transactions/Failed.lean` states what a transaction leaves when its message fails, before Hegotá.
+`Execution/Proofs/Transactions/Failed.lean` states what a transaction leaves when its message fails.
 Its first theorems bound the writes to the sender, the beneficiary and the authorities that the authorization signatures name.
 
 `buyGas_sender` in `Settlement.lean` proves that buying gas raises the nonce of the sender by one and takes the fees from its balance.
@@ -3183,7 +3181,7 @@ It gives the nonce, the code hash and the balance of every address against the s
 It gives the storage of every address but a deleted beneficiary.
 That state reads as the state after the gas purchase when the transaction creates a contract or its first frame never starts.
 When the first frame of a call starts and fails, it reads as the state that the authorizations leave.
-`processTransaction_values_of_error` gives the same conclusion for every fork before Hegotá, with the gas meter of that fork.
+`processTransaction_values_of_error` gives the same conclusion for every fork, with the gas meter of that fork.
 `processTransaction_authority_of_error` gives each authority whose code is empty or a delegation indicator its values after the transaction.
 Its nonce is its nonce before the transaction, plus one for the sender, plus one per accepted authorization.
 Its code hash is that of the code the last one sets.
@@ -3203,7 +3201,7 @@ It ends two nonces above the transaction.
 
 ### Transaction gas
 
-Four theorems in `Execution/Proofs/Transactions/Process.lean` give the gas used and the block gas of a transaction that runs, before Hegotá.
+Four theorems in `Execution/Proofs/Transactions/Process.lean` give the gas used and the block gas of a transaction that runs.
 `processTransaction_gasUsed_of_lt_london` covers the forks before London, where the refund is at most half of the gas used before it.
 `processTransaction_gasUsed_of_london_of_lt_pectra` covers London to Dencun, where EIP-3529 caps the refund at a fifth of the gas used before it.
 `processTransaction_gasUsed` covers Pectra to BPO5, where EIP-7623 raises the gas used to the call data floor when that floor is larger.
@@ -3218,7 +3216,6 @@ A refill of state gas can raise what a frame holds above what it started with, b
 `processMessageCall_stateGasUsed_nonneg` proves that the net state gas of the message is at least 0, so for the message of a transaction the negative case above does not arise.
 It needs a state with no fresh slot and a message that runs at its recipient, as the message of a transaction has, and no other hypothesis on the state before the transaction.
 Its proof counts the fresh slots of the accounts with a nonce or code, the only accounts where code runs, so that a rollback of a call that created an account cannot add a counted slot.
-From Hegotá a run fails as not yet specified, so there is no gas used to state.
 
 `dataCost_eq_calldataTokens` (`Execution/Proofs/Transactions/Validity.lean`) proves that from Istanbul the intrinsic price of call data is 4 gas per token of EIP-7623.
 From Pectra to BPO5 the floor counts the same tokens, at 10 gas each, by the definition of `floorTokens`.
@@ -3247,7 +3244,6 @@ A caller that resumes after a message is reached through the certificate of that
 So in a run of the first frame of a transaction that succeeds, the access list is warm in every frame that the run steps (`processMessageWith_inv_of_accessListWarm` and `processCreateMessageWith_inv_of_accessListWarm`).
 Before Berlin no access is cold, so this holds at every fork.
 `processTransactionWith_inv_of_accessListWarm` (`Execution/Proofs/Transactions/AccessListWarm.lean`) carries the two theorems to `processTransactionWith` itself, at both gas meters.
-From Hegotá `processTransactionWith` fails, so that theorem says nothing there.
 `processTransactionWith_inv_of_firstFrameRuns` (`Execution/Proofs/Transactions/Process.lean`) is the lift that it reads: an invariant that each run of the first frame keeps, and that the record of the refund of the authorizations keeps, holds for the transaction.
 These theorems say nothing of a run that fails with an error; a call that reverts or halts is a run that succeeds.
 
@@ -3255,7 +3251,6 @@ These theorems say nothing of a run that fails with an error; a call that revert
 From Berlin the set includes the sender, the recipient or created address, each active precompile and each address on the access list.
 From Shapella it also includes the beneficiary, by EIP-3651.
 `processTransactionWith_inv_of_startAddressesWarm` gives this guarantee at every step of a successful run of the transaction, at both gas meters.
-From Hegotá `processTransactionWith` fails, so this theorem says nothing there.
 For a creation the target address uses the sender's nonce before the transaction increments it.
 It does not cover the authorities or a delegate, which join the accessed addresses only when the first frame is prepared.
 
@@ -3359,7 +3354,6 @@ So a receipt of a block with `n` transactions records at most `n * (2^32 - 1)`, 
 It reads them from `stateTransition_gas_lt_of_lt` before Glamsterdam, and from `stateTransition_gas_lt_of_fusaka` from Fusaka.
 For a block before Fusaka the bound on the parent stays a hypothesis.
 No theorem gives both bounds for such a block whose parent has a gas limit of `2^63` or more, as the rule reads it.
-`processTransaction_logsWeight` and `encode_makeReceipt_processTransaction` hold only before Hegotá: from Hegotá a transaction fails as not yet specified, so it has no receipt.
 
 ### The supply of ether
 
@@ -3392,7 +3386,7 @@ From Glamsterdam, `TransactionBurns.eq_zero_of_glamsterdam` proves that both amo
 `Execution/Proofs/Blocks/Burn.lean` gives the exact change of the supply across a whole block, and `Execution/Proofs/Blocks/Supply.lean` derives the bound and the Glamsterdam equality from it.
 The block creates the wei of its withdrawals from Shapella, by EIP-4895, and of its rewards before Paris.
 The DAO transfer only moves wei.
-`stateTransition_supply_le` proves that the supply after the block plus the burned fees is at most the supply before plus the created wei, at every fork that the transition runs; it fails from Hegotá.
+`stateTransition_supply_le` proves that the supply after the block plus the burned fees is at most the supply before plus the created wei, at every fork.
 `stateTransition_supply_of_glamsterdam` proves the equality from Glamsterdam.
 `stateTransition_supply_le_of_lt_glamsterdam` writes the burned fees from the header before Glamsterdam: the gas used and the blob gas used, each at its base fee.
 From Glamsterdam the gas used of the header is the larger of the execution gas before the refunds, by EIP-7778, and the state gas, by EIP-8037, so it does not give the burned fees.
@@ -3408,14 +3402,14 @@ From Glamsterdam, `BodyBurns.total_eq_zero_of_glamsterdam` proves that the total
 
 ### Accounts in the block access list
 
-From Glamsterdam until Hegotá, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.
+From Glamsterdam, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.
 `stateTransition_accessList_namesAccount_withdrawals` (`Execution/Proofs/Blocks/AccessListComplete.lean`) proves it.
 EIP-7928 (Scope and Inclusion) asks for that entry whatever the amount of the withdrawal, so a withdrawal of 0 wei counts too.
 Withdrawals that succeed read an account exactly when one of them names it (`mem_accountReads_withdrawalState_iff`, `Execution/Proofs/Blocks/Withdrawal.lean`).
 The list that the builder builds after the body covers every account that they read, so it names each recipient (`applyBody_namesAccount_withdrawals`).
 The theorem does not say which other accounts the list names, since transactions and system calls read accounts too.
 
-From Glamsterdam until Hegotá, the list also has an entry for each system contract that the block calls and for the sender of each transaction.
+From Glamsterdam, the list also has an entry for each system contract that the block calls and for the sender of each transaction.
 When the block has a transaction, it also has an entry for the fee recipient.
 `stateTransition_accessList_namesAccount_systemContracts`, `stateTransition_accessList_namesAccount_senders` and `stateTransition_accessList_namesAccount_coinbase` (same file) prove these.
 EIP-7928 asks for the system contracts and the senders in Scope and Inclusion.
@@ -5760,7 +5754,7 @@ When the run passes epoch `high + 1`, it cuts the run at a state of that epoch.
 Before Gloas, each departure that a run charges lands at least `MAX_SEED_LOOKAHEAD + 1` epochs after the epoch where the run starts (`Run.departureCharges_epoch_ge_start_of_lt_glamsterdam`).
 So the part after the cut adds no charge by `high + 1`.
 The window of the part before the cut reads a prefix of the same events, which funds no more stake, so each rate is at most the rate of all the events.
-From Gloas to before Heze, `gloasBlockBalanceReplay_result` shows that the replay of every block that the transition accepts succeeds and ends at the state after it.
+From Gloas, `gloasBlockBalanceReplay_result` shows that the replay of every block that the transition accepts succeeds and ends at the state after it.
 That replay records the payload of the parent as one event, charged with the excess of its switches to compounding credentials.
 No bound reads these Gloas events yet, so every bound of this section still needs a run that ends before Gloas.
 These events record each change of balance with the limit that the transition computes for it.
@@ -6277,7 +6271,7 @@ That is the same kind of fact as the open safety of a confirmed block ([#2056](h
 No theorem yet gives the head of every up-to-date honest store at the attestation deadline.
 With the dependent-root hypothesis and the others listed above, the head theorems give the head of a store that is up to date between `Δ` after the slot start and the deadline, at every later event of the slot, unless the finalized case or a collision holds.
 From Gloas the boost and the head work on payload-status nodes.
-The steps above hold at every fork, and the boost lemma and the two head theorems have Gloas forms, which cover Heze too.
+The steps above hold at every fork, and the boost lemma and the two head theorems have Gloas forms.
 `Store.getHead_root_eq_of_boost_of_gloas` (`Consensus/Proofs/ForkChoice/ProposerBoost.lean`) is the boost lemma on those nodes.
 The head goes through the boosted block and is never a pending node (`Store.getHead_ne_pending`), so the conclusion is on the root of the head.
 Its weight hypothesis counts the votes whose node is neither in the chain nor in the subtree of the pending node of the block; that stake is zero when every latest vote lies in one of them (`Store.stakeAgainstNode_eq_zero`).
@@ -7220,7 +7214,7 @@ The Python suite checks each vote and each aggregate against values worked out i
 ### Honest proposer
 
 `Consensus/HonestProposer.lean` holds what an honest validator computes to fill the block it proposes.
-Before Heze it votes on the Eth1 data, from Fulu with the data of the state, and in Electra it counts the deposits of the deposit contract that the block holds.
+It votes on the Eth1 data, from Fulu with the data of the state, and in Electra it counts the deposits of the deposit contract that the block holds.
 It computes the state root of the block, and from Electra it joins the network aggregates of one vote and reads the requests of the execution layer from their bytes.
 From Fulu it counts the custody groups of a node with validators.
 The theorems are in `Consensus/Proofs/HonestProposer.lean`.
@@ -7457,7 +7451,7 @@ No theorem proves the converse: a payload that fits the state after the block ne
 The block must pass block processing from the state that the proposer gave to `prepareExecutionPayloadGloas`.
 The theorem rests on `payloadExpectedWithdrawals_processBlock`, which shows that from Gloas the steps of a block after its withdrawal step keep the slot, the genesis time and the recorded withdrawals.
 Of the steps of `process_block` in the Gloas specification, only `process_withdrawals` writes that record.
-`process_execution_payload_bid`, `process_randao`, `process_eth1_data` before Heze, `process_operations` and `process_sync_aggregate` keep it.
+`process_execution_payload_bid`, `process_randao`, `process_eth1_data`, `process_operations` and `process_sync_aggregate` keep it.
 The derivation needs `isParentBlockFull` of the state after the parent and header steps to agree with the choice of `shouldBuildOnFull`.
 The theorem derives that agreement from three premises.
 First, the bid of the block builds on the head of the update.
@@ -7966,7 +7960,7 @@ Its root is the root of the current committee of the trusted state, or the searc
 It makes the same assumption on the index, at the slot of the bootstrap header.
 `stateForkAtSlot_gindices` discharges that assumption from the fork schedule.
 Take a slot whose scheduled fork is from Altair, and a store of that fork or later.
-The fork schedule must start Electra no later than Fulu, and Gloas no later than Heze.
+The fork schedule must start Electra no later than Fulu.
 The client then reads the three nodes at the indices of the fork of the slot, so at the deeper indices of Electra from Electra.
 
 From Capella a header also carries the execution data of its block, which `Consensus/Proofs/LightClient/Execution.lean` binds to the block.
@@ -8546,7 +8540,7 @@ From Altair, that is everything the attestations read; before Altair they also r
 It has the same registry, checkpoints, block roots, flags, and committees of the previous and current epoch.
 Every budget of the state before the block bounds it too.
 
-`processBlock_honestBlock` (`Consensus/Proofs/HonestBlock.lean`) runs a whole honest block from Altair, Gloas and Heze included, with honest attestations built on the state at its slot.
+`processBlock_honestBlock` (`Consensus/Proofs/HonestBlock.lean`) runs a whole honest block from Altair, Gloas included, with honest attestations built on the state at its slot.
 Those attestations are the same on the state before the operations.
 So the attestation steps accept them, under the hypotheses of `foldlM_processAttestation_honestAttestation` above.
 The honest block carries the deposits that are due, each with a Merkle proof to the deposit root of the state at its index.
@@ -8671,7 +8665,7 @@ These are the facts that `not_slashableIn_union_of_fresh` and the stake margin o
 `plausible_liveness_beacon_fork` (`Consensus/Proofs/PlausibleLiveness.lean`) is Theorem 2 of Casper FFG on the beacon chain, at every fork from Altair.
 Its guard and its stake margin take the churns of Gloas when the window through `e + 2` may reach Gloas (`forkGuardAt`, `forkStakeMargin`), and it then asks that the buffer of block roots holds two epochs.
 `plausible_liveness_beacon` (same file) is the plain form: its guard and its margin leave out those churns, so every state of its continuation must be before Gloas.
-The honest block of the gathering theorem holds from Altair, Gloas and Heze included.
+The honest block of the gathering theorem holds from Altair, Gloas included.
 The two forms share the statement below, with the guard, the margin and the conditions of the continuation of each form.
 A run from a genesis state built from deposits reaches a state `x` of epoch `e`, past the first epoch, from Altair.
 Then a run from `x`, whose steps are honest, finalizes epoch `e + 1`, so above the current justified epoch of `x`.
@@ -9273,7 +9267,7 @@ The checks of `engine_newPayload` answer by the version of the method and the fo
 From version 3, a version takes the forks from the one that adds its last parameter, and none from the one that adds the next.
 Those parameters are the blob hashes and the beacon root of Dencun, and the requests of Pectra.
 Then come the payload of Glamsterdam with its access list and slot.
-So version 5 takes Glamsterdam alone (`acceptsNewPayloadFork_five_iff`), and no version takes a payload of Hegotá yet.
+So version 5 takes Glamsterdam alone (`acceptsNewPayloadFork_five_iff`).
 Version 2 takes Paris and Shapella, and version 1 Paris alone.
 `acceptsGetPayloadFork_eq_true_iff` (`Proofs/GetPayload.lean`) states the same rule for the payloads that `engine_getPayload` returns.
 Its fields are the bundle of Dencun, the requests of Pectra, the cell proofs of Fusaka, and the access list and the slot of Glamsterdam.
@@ -9302,7 +9296,6 @@ Payload attributes of `engine_forkchoiceUpdated` answer by the version of the me
 `exists_attributesTakeFork_iff` (`Proofs/ForkchoiceUpdated.lean`) shows that some version takes a fork exactly when the fork is from Paris to Glamsterdam.
 `attributesTakeFork_eq_true_iff` shows that a version takes such a fork exactly when it decodes the structure of the attributes at that fork.
 So version 1 takes Paris, version 2 Paris and Shapella, version 3 the forks from Dencun before Glamsterdam, and version 4 Glamsterdam.
-No version takes attributes of Hegotá yet.
 Version 0 reads as version 1, and a version above 4 as version 4.
 
 The Engine API reads its base types with the readers that it shares with the execution JSON-RPC API.
@@ -9476,7 +9469,6 @@ Besides the fork range, its one hypothesis is that the last block of the chain p
 The chain needs no hypothesis on the parent: without the parent as its last block, the method answers `SYNCING` or refuses earlier, and the state transition of the execution engine fails, so neither route accepts.
 An execution that aborts gives `SYNCING` on one route and a refusal on the other, so it is not accepted either.
 The JSON is part of the statement, so the execution engine accepts no request that has none.
-From Heze the beacon chain calls no version of `engine_newPayload`, since the only version of [`bogota.md`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/bogota.md#engine_newpayloadv6) takes an inclusion list of EIP-7805.
 The Python tests take the 175 vectors of `tests/engine/new_payload.json` that expect no JSON-RPC error.
 They stop before execution, since the vectors hold no parent state.
 Of these, 155 are requests that the beacon chain can form, and the JSON that EthLib writes for each is the vector itself.
@@ -9657,7 +9649,6 @@ The reader takes a reading where its sources leave a choice:
   A blob schedule takes the activation of its fork in the file, so the round trip holds only for a configuration that a file holds whole.
 - An entry under a name that no fork of EthLib has is ignored, and so is an entry of Shanghai, since blob schedules start at Cancun.
   No EIP names the execution side of Glamsterdam, so the reader takes `amsterdam` from the Hoodi genesis file, which gives that key.
-  Hegotá has no name in the table of forks, since no source gives the key of its time yet.
 
 ### Execution JSON-RPC API
 
@@ -10020,8 +10011,7 @@ Successful preparation requires these conditions at the fork of the call (`field
 If the call is prepared, the conditions hold at the fork of the environment the node chose for the resolved block (`fields_active_of_prepareCall_eq_ok`).
 So they hold when `eth_call` returns data (`fields_active_of_ethCall_eq_ok`), and also when the call reverts (with `ethCall_eq_revertError_iff`).
 
-Once the block resolves, preparation checks that the chosen fork precedes Hegotá.
-It then rejects an empty list of blob hashes or a blob fee cap without hashes (`prepareCall_emptyBlobHashes`, `prepareCall_blobFeeWithoutHashes`).
+Once the block resolves, preparation rejects an empty list of blob hashes or a blob fee cap without hashes (`prepareCall_emptyBlobHashes`, `prepareCall_blobFeeWithoutHashes`).
 The method specifies no error code for these rejections.
 EthLib uses `-32000`, the code for invalid input in [EIP-1474](https://eips.ethereum.org/EIPS/eip-1474#error-codes), as the fixtures expect.
 The blob checks run before the checks of the kind.
@@ -10180,7 +10170,7 @@ Without validation, a block whose base fee is not overridden has a base fee of 0
 Its body runs in the environment of its header, whose base fee is then 0, and BASEFEE reads it (`simulateBlock_environment_baseFee`).
 With validation off, every block of a simulation whose base fee is not overridden has a base fee of 0, gap blocks included (`simulateBlocks_baseFee`).
 With validation and no overrides, a simulated block agrees with the state transition (`stateTransition_of_simulateBlock`).
-The fork must be active at the block and come before Hegotá.
+The fork must be active at the block.
 Its calls must be signed transactions whose signatures give their senders and name the chain.
 Each gas limit must be at most `2^32 - 1` at every fork, and their blob gas must fit 64 bits.
 The parent must be the last block of the chain, from London on, at a fork no later than the block's.
@@ -10426,7 +10416,6 @@ A response names the fork of its data by a consensus version, one name for each 
 `Fork.consensusVersion?_forkVersion` shows that the version names the fork version of the fork, under every configuration.
 So the name that a response carries determines the fork version of its fork.
 `Fork.consensusVersion?_mono` shows that versions never move back along the timeline.
-The source names no version for Heze yet, so Hegotá has none until a release of the source names it.
 
 The data of a response is a value of the consensus layer, in the JSON mapping of SSZ.
 `ofApiJson_toApiJson` (`Consensus/Proofs/BeaconApi/Encoding.lean`) shows that the reader gives back every value that the writer writes, for every lawful type and every spelling.
@@ -10494,7 +10483,7 @@ The answers that describe the chain are in `Consensus/BeaconApi/Config.lean`: th
 The spec map writes each value of the configuration and of the presets under its name, from one enumeration that the preset and configuration exports also use.
 `specMap_keys_nodup` (`Consensus/Proofs/BeaconApi/Config.lean`) shows that no name appears twice.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_config.py`) checks that the map equals the pinned configuration and preset files, in the form of the API.
-The fork schedule lists Phase 0, with the genesis version twice and epoch 0, then each consensus fork up to Heze, with the version before it and its fork epoch.
+The fork schedule lists Phase 0, with the genesis version twice and epoch 0, then each consensus fork up to Gloas, with the version before it and its fork epoch.
 `forkSchedule_upgrade` shows that an upgrade that is due writes into the state the entry of its fork in the fork schedule, when the state holds the version of its own fork.
 `forkSchedule_lastStarted` shows that the last entry that has started at an epoch has the fork version at that epoch, for every configuration.
 `forkSchedule_version` shows that the entry with the largest epoch that has started, the later one on a tie, has that version too, when the fork epochs do not decrease.
@@ -10974,7 +10963,7 @@ The issue's single matching and validity theorems are split by fork; from Electr
 The light client answers are in `Consensus/BeaconApi/LightClient.lean`: the bootstrap of a block, the updates of a range of periods, and the latest finality and optimistic updates.
 `bootstrapFor_valid` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) shows that a bootstrap the node serves for a block starts a light client that trusts that block.
 It assumes that the store holds the block under its root and the post state that the block names.
-It also assumes that the fork schedule puts the forks from Capella to Heze in order.
+It also assumes that the fork schedule puts the forks from Capella to Gloas in order.
 It assumes a lawful state type and a preset whose sizes in the block and the state are nonzero.
 The answer itself refuses a block whose fork is not the fork that the fork schedule gives at its slot.
 
@@ -11024,12 +11013,11 @@ They also assume that its latest block header matches that block but for the sta
 So each kept state passes the check whose error is `stateNotAtBlock`.
 By `stateRoot_blockStates` and `BeaconBlock.hashTreeRoot_header`, it also passes the check whose error is `stateNotOfBlock`.
 By `Config.le_consensusForkAtEpoch`, a fork that the fork schedule gives from the Altair fork epoch on passes the check whose error is `forkNotSpecified`.
-Both theorems also assume that the fork schedule puts Electra at or before Fulu, and Gloas at or before Heze.
+Both theorems also assume that the fork schedule puts Electra at or before Fulu.
 `stateForkAtSlot_gindices` then gives the index of the current sync committee of the fork of the store, at the slot of the block.
 From these checks, `createLightClientBootstrap_exists` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) gives the bootstrap, with the header of `blockToLightClientHeader_exists`.
 With Electra after Fulu, a Fulu store can refuse a root before the Electra fork epoch.
-With Gloas after Heze, a Heze store can refuse a root before the Gloas fork epoch.
-No theorem states these refusals.
+No theorem states this refusal.
 Both theorems assume a lawful state type and a preset whose sizes in the block are nonzero.
 After the step that `Store.Reachable` leaves out, each root whose block the store still holds keeps the answer that both theorems give.
 `bootstrapFor_onInvalidPayload` shows this, with the assumptions of both theorems read at the store before the step.
@@ -11130,7 +11118,6 @@ The source leaves these points open, decided here:
   EthLib does not narrow the events to a new finalized or attested header.
 - The events compare updates, not their order: a move to an older latest update gives an event too.
 - An update of the same content at a new fork is a new update, so it gives an event; updates that pass the check of their fork have the fork of their attested header, so this needs a new header.
-- At Heze, which has no consensus version, the event has no version, as the endpoints do.
 - A node that no longer knows a latest update sends no event.
 - The latest update is an input, as for the endpoints: the source names the latest update that the node knows, not how the node chooses it.
 
@@ -11346,7 +11333,7 @@ The source fixes 4096 for a JSON body and gives this formula for an SSZ body, so
 A list over the bound gets code 400 with no indices, also a choice of EthLib, since the code 400 of the source lists failed entries.
 Before Gloas the node answers code 400, a choice of EthLib, as for the payload attestations.
 The fork stands for the required version header of the submission; EthLib does not model the header, nor the answers 415, 500 and 503.
-The proposer preferences answer carries the version of the fork of the node, where the source gives the version at the proposal slot of the preferences, a choice of EthLib; from Hegotá it carries none, since the source names none, though its schema requires one.
+The proposer preferences answer carries the version of the fork of the node, where the source gives the version at the proposal slot of the preferences, a choice of EthLib.
 `proposerPreferencesResponse_of_gloas` and `proposerPreferencesResponse_of_lt` state that answer from Gloas and the code 400 before it.
 `mem_selectProposerPreferences` shows that the proposer preferences answer lists exactly the known preferences that match each filter that is present.
 `selectProposerPreferences_sublist` and `selectProposerPreferences_none` show that it keeps the order of the node, and holds every known one with no filter.
@@ -11408,9 +11395,8 @@ It fails when the fork reached is not the fork of the event, or is no consensus 
 It is then the event of the proposer on that state, with the attributes of the forkchoice update of the proposer.
 `payloadAttributesEventOfHead_withdrawals_of_last` shows that, from Capella to Fulu, on a head at the last slot of an epoch, the withdrawals of the event are those that the state expects after the epoch transition.
 `payloadAttributesEventOfHeadGloas_withdrawals` shows that from Gloas they are those expected after the payload of the parent on the full parent, and those that the state records on the empty parent.
-The event covers Bellatrix to Gloas (the forks before Heze), and these gaps remain:
+The event covers Bellatrix to Gloas, and these gaps remain:
 
-- From Heze, the pinned Beacon API names no consensus version, so the event is not defined there.
 - At the first slot of Gloas the head block is of Fulu, and the guide of the Gloas proposer gives no rule for its parent payload, so the event follows the Gloas rule as written there.
 - How often the event is sent may depend on the node, so only its content is specified.
 
@@ -11443,7 +11429,7 @@ The source leaves these points open, decided here:
 - The example of the `attestation` event has the form of Electra, with committee bits, but from Electra the attestation subnets carry single attestations. Turning one into an attestation needs its committee, which the source does not specify for the event. So the `attestation` event comes before Electra, and the `single_attestation` event from Electra.
 - The aggregate and sync committee message topics have no event in the source, so they give none. The release removed the blob sidecar event, so blob sidecars give none at Deneb and Electra.
 - The slot of a payload event is the slot number of its payload, which gossip and the envelope handler check to equal the slot of its block.
-- The bid, payload vote and proposer preferences events name the consensus version of the fork, as their examples do. The source names no version for Heze, so from Heze these events carry none.
+- The bid, payload vote and proposer preferences events name the consensus version of the fork, as their examples do.
 
 The flags of the block and payload events read an optimistic store, an input, as for the events of the fork choice.
 EthLib applies to them the nodes that the source names for a request for a block and for an envelope (`eventsOfBlockImport_ok` and `envelopeEvent?_eq_some`).
@@ -11576,7 +11562,6 @@ The pinned [`attestations.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob
 The pinned [`payload_attestations.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/beacon/pool/payload_attestations.yaml#L1-L47) names only the version `gloas` and no error for an earlier fork, so EthLib gives code 400 before Gloas.
 Its SSZ body is not modelled.
 The endpoints of attester slashings, proposer slashings, voluntary exits and credential changes take no filter, so their answers list the whole pool, in its order; only the attester slashings answer names a version.
-The source names no version from Hegota yet, so from Hegota the versioned answers have none, as the other versioned answers of EthLib do.
 The credential changes answer has no error before Capella, since the source names none, so it lists what the caller gives.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_pool_get.py`) fills each pool with the pinned SSZ static cases of its type.
 It reads the slot, the index and the committee bits of each attestation from its bytes, and checks each answer for every combination of the slots and committees of the pool, and of a slot and an index that the pool does not hold, before and from Electra.
@@ -11610,7 +11595,7 @@ Points that remain open:
 - The reader refuses a key that a container does not declare, while the source says that a field may be added to the data without a new version.
 - The source types the codes of the error bodies as JSON numbers; EthLib reads a number whose value is a natural number.
 - The source writes each integer leaf as a string, and its pattern for `Uint8` admits leading zeros; the JSON mapping of SSZ also reads a bare number, and refuses leading zeros.
-- The source defines no schema for Heze, or for containers such as `SigningData`, so their spellings are checked by review only.
+- The source defines no schema for containers such as `SigningData`, so their spellings are checked by review only.
 - The source does not say whether `finalized` and `justified` name the state after the checkpoint block or the checkpoint state; EthLib reads the state after the block, which may sit before the checkpoint epoch.
 - The source does not say which state a slot without a block names; EthLib names none, so such a request gets no state, and the root of such a state names none.
 - The source does not say whether a slot or an index may carry a sign or leading zeros; EthLib refuses both.
@@ -11688,7 +11673,6 @@ Points that remain open:
 - The source bounds the range of the updates answer by the period of the head; the answer leaves that bound to the updates that the caller gives.
 - Which update is the latest depends on what the node has seen; the answers take it as input.
   The updates that compete for the best of a period also depend on it, and `bestUpdatesByPeriod` chooses among them.
-- The source names no consensus version for Heze, so the answers on a Heze state carry no version, although the schemas list it as required.
 - A value that the node cannot encode or compute has no error of its own in the source.
   EthLib gives code 500, the code of the source for an internal error.
 - A public key names the first validator of the registry that holds it; the source does not say which validator a key held twice names.
@@ -11737,7 +11721,6 @@ Points that remain open:
   It compares the hash tree roots of the two messages, and gets code 404 when they differ.
   It does not check the signature of the given envelope; the caller vouches for it.
   Before Gloas it gets code 404, since no envelope exists; the source names only the version Gloas.
-- From Hegotá the envelope and columns answers carry no version, since the source names none for that fork yet.
 - The source gives no SSZ body for the attestations answer; EthLib gives none.
 - The source does not say which state answers a duty request; the duty answers take the state as an input.
 - The attester epoch "Should only be allowed 1 epoch ahead"; EthLib refuses a later epoch with code 400.
@@ -11849,7 +11832,7 @@ It does not compare the nested containers.
 `versionHeaderStatus_eq_none_iff` shows that the version header passes exactly when it is the exact name of such a version.
 Any other header, or none, gets 400, as the Gloas builder document requires for every request with a body.
 Before Gloas, only the SSZ body of a signed blinded block requires the header.
-`versionHeaderStatus_builderVersion?` shows that the version of every fork from Bellatrix up to Hegotá passes.
+`versionHeaderStatus_builderVersion?` shows that the version of every fork from Bellatrix on passes.
 The body of a registration request is a list of signed registrations, bounded by the registry limit of the preset.
 
 From Bellatrix to Fulu, the proposer signs a blinded block, and the builder then reveals the payload.
@@ -12124,7 +12107,7 @@ The export gives the list at Fulu only, because the relay source has no part aft
 It also takes a slot that the lookahead of that state covers, at or after the slot of the last state.
 The last state then names the same proposer at the position of that slot.
 `Run.getBeaconProposerIndex_of_proposerLookahead` adds that the state that the run reaches at that slot computes that proposer.
-The epoch step moves each kept entry back by one epoch, blocks keep the lookahead, and the upgrades to Gloas and to Heze copy it.
+The epoch step moves each kept entry back by one epoch, blocks keep the lookahead, and the upgrade to Gloas copies it.
 
 The upgrade from Electra to Fulu fills the initial lookahead, on the state that it carries over.
 `initializeProposerLookahead_eq_ok_iff` (`Consensus/Proofs/Proposers.lean`) states the whole result of that fill: the draws of the current epoch and of the next `MIN_SEED_LOOKAHEAD` epochs, in order.
@@ -12136,7 +12119,7 @@ So `upgradeToFulu_proposerLookahead` shows that the upgrade stores the initial l
 `Run.getBeaconProposerIndex_of_upgradeToFulu` takes a run that contains a slot step from Electra to Fulu or later, and ends at a slot that the initial lookahead covers.
 The last state of the run then computes the proposer that the Electra state draws for that slot.
 That Electra state is the state after the slot step of Electra, with the epoch transition, and before any upgrade.
-Upgrades to Gloas and to Heze at the same slot copy the lookahead, so the result also holds when they follow.
+The upgrade to Gloas at the same slot copies the lookahead, so the result also holds when it follows.
 
 The data API lists the payloads that a relay delivered to proposers and the bids from builders that it received and verified ([`proposer_payload_delivered.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/data/proposer_payload_delivered.yaml), [`builder_blocks_received.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/data/builder_blocks_received.yaml)).
 A delivered payload is a bid trace with `block_number` and `num_tx`, and a received bid adds `timestamp` and `timestamp_ms` ([`bids.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/types/bids.yaml)).
@@ -12534,7 +12517,6 @@ The source leaves fourteen points about the requests open, and EthLib reads each
 - The rule that the authentication data is not empty is in the description of its schema, not in a schema keyword.
   EthLib refuses empty data.
 - The source defines only `GLOAS` for the five kinds that Gloas adds.
-  From Hegotá the bid keeps the fields of Gloas.
 
 ### What cannot be proved yet
 
@@ -12756,10 +12738,9 @@ A creation at an address that holds storage but no code and nonce 0 has two read
 [EIP-7610](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-7610.md#specification), in Last Call, makes it fail at every fork, but no fork activates it: Glamsterdam declined it ([EIP-7773 at `f9976e6`](https://github.com/ethereum/EIPs/blob/f9976e6848a26919b98369d5ed21dc2d5fd7aca1/EIPS/eip-7773.md#declined-for-inclusion)).
 EthLib follows [EIP-684](https://eips.ethereum.org/EIPS/eip-684#specification) alone, as execution-specs does: such a creation succeeds (`accountDeployable`, `Execution/State/Tracker.lean`).
 It wipes the old storage, since section 7 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex), Shanghai version, gives a new account the empty trie as its storage.
-Implementations differ on this case, and execution-specs skips its tests as undefined until EIP-8253.
+Implementations differ on this case, and execution-specs skips its tests as undefined.
 Mainnet holds 28 such accounts, all from before EIP-161.
-A creation reaches one only through a spent nonce of its deployer, or a preimage of a Keccak-256 hash cut to 160 bits ([EIP-8253, Security Considerations](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-8253.md#security-considerations)).
-[EIP-8253](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-8253.md#specification), which [EIP-8081](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-8081.md#considered-for-inclusion) considers for Hegotá, would give each of them nonce 1, after which no creation lands on one.
+A creation reaches one only through a spent nonce of its deployer, or a preimage of a Keccak-256 hash cut to 160 bits.
 A chain whose genesis allocates such an account still reaches the case.
 [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-new-accounts) still describes the storage collision of EIP-7610, and [EIPs#12732](https://github.com/ethereum/EIPs/pull/12732), still open, removes it.
 
@@ -12860,7 +12841,7 @@ The upgrade to Gloas (`onboardDeposit`) checks `isValidDepositSignature`, under 
 By `keyValidatePoint_of_isValidDepositMessageSignature`, a signature that either check accepts verifies only under a key that passes validation.
 A new builder may take the position of a builder whose withdrawable epoch is at most the current epoch and whose balance is zero, and then that position holds the new key.
 Every other step keeps the key at each position of the builder registry.
-Top-ups, exits and withdrawals write only other fields of a builder, and the upgrade to Heze carries the registry.
+Top-ups, exits and withdrawals write only other fields of a builder.
 For validity the proof needs no other check of those two steps.
 It does not need the builder credential prefix, or the lookup `findBuilderByPubkey`: a key that names no builder needs only the signature, and a known key stays as it is.
 It does not read which position `addBuilderToRegistry` picks (`getIndexForNewBuilder`, `isReusableBuilder`), or the 64-bit overflow checks of the index, the balance and the withdrawable epoch of a top-up.
@@ -12900,14 +12881,14 @@ The last slot of the epoch queues the withdrawals of exactly those payments.
 A run of slots and blocks over the whole chain (`PaymentChain`) releases each of them, and releases no payment twice.
 The withdrawals of such a run are fixed by the states that each step computes.
 Its payments are fixed too, up to their order: a slot lists only payments that reach the quorum, and a block only the payment of its parent.
-`paymentChain_of_chainSteps` proves that every chain that starts from Gloas on is such a run, including one across the upgrade to Heze.
+`paymentChain_of_chainSteps` proves that every chain that starts from Gloas on is such a run.
 `PaymentChain.nodup` gives "at most once" for any such run, and takes only the run.
 The run itself takes a Gloas bound only at each step, on the fork of its state.
 So a run with no step may start before Gloas.
 `PaymentChain.paymentRun` turns a run whose first and last states are of one fork into a run of payment steps (`PaymentRun`) with the same lists, since inside one fork the upgrades after each slot change nothing.
 A slot releases its payments on the state it reaches, before the upgrades due at that slot.
 So the last slot of Gloas releases its payments on a Gloas state.
-`paymentOpen_of_processUpgrades` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that those upgrades open no payment, since the upgrade to Heze copies the slot, the pending payments and the latest block header, and of the latest bid it keeps the slot and the value.
+`paymentOpen_of_processUpgrades` (`Consensus/Proofs/Transition/PaymentReleaseRun.lean`) shows that those upgrades open no payment, since Gloas has no next fork.
 `processUpgrades_slot` (`Consensus/Proofs/Transition/ForkBoundary.lean`) shows that they keep the slot.
 `paymentChain_of_chainSteps` and `chainSteps_paysQuorum` take the same standing premises.
 The preset needs a positive payment quorum (`PaymentQuorumPositive`) and at least two slots in an epoch.
@@ -12915,11 +12896,11 @@ The facts on the payments must hold at the first state.
 At the last state, the registry of validators must hold at most 2^40 entries, and so must that of builders, for each Gloas bound on its fork.
 `chainSteps_paysQuorum` also takes a slot that ends an epoch.
 The facts on the payments at the first state hold at the result of the upgrade to Gloas, by `paymentFacts_upgradeToGloas`.
-When the upgrades to Gloas and to Heze fall at one slot, `ForkedPaymentFacts.processUpgrades` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) gives the facts at the result of both.
+`ForkedPaymentFacts.processUpgrades` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) gives the facts at the result of the upgrades at one slot.
 `paymentQuorumPositive_presets` and `twoSlotsPerEpoch_presets` prove the two premises on the preset for the mainnet and minimal presets.
 For the validators, 2^40 is `VALIDATOR_REGISTRY_LIMIT`.
 The registry of the builders has no limit in the specification, so for it the bound is an assumption, which matches `BUILDER_INDEX_FLAG`.
-`registries_le_of_chainSteps` (`Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) bounds how both registries grow along a chain whose first state is from Gloas on, also one across the upgrade to Heze.
+`registries_le_of_chainSteps` (`Consensus/Proofs/Transition/PaymentReleaseRoom.lean`) bounds how both registries grow along a chain whose first state is from Gloas on.
 That upgrade keeps the validators, the number of builders and the latest block header (`DirectSafety.processUpgrades_validators_of_electra`, `Consensus/Proofs/Transition/DepartureQueue/Frames.lean`; `processUpgrades_builders_size`, `Consensus/Proofs/Transition/PaymentFactsRun.lean`; `latestBlockHeader_processUpgrades`, `Consensus/Proofs/Transition/RootLinks.lean`).
 The validators grow only in [`process_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/36888ee87b0faa6ad7804b017a0184e8e6e6a1c6/specs/gloas/beacon-chain.md#modified-process_pending_deposits) at the end of an epoch, which applies at most `MAX_PENDING_DEPOSITS_PER_EPOCH` deposits.
 So they grow by at most that many for each epoch from the current epoch of the first state to that of the last (`advanceSlot_validators_size_le` for one slot, `Consensus/Proofs/Transition/Totality/EpochBounds.lean`, and `registries_le_of_chainSteps` for the chain).
@@ -12942,9 +12923,6 @@ The Fulu queue holds at most `PENDING_DEPOSITS_LIMIT` deposits, `2^27` on mainne
 For a chain that starts at the result of the upgrade, `registriesFit_of_upgradeToGloas` takes a room of the builders that reads only the preset, the horizon and the slot of the latest block header, which the upgrade copies from the Fulu state.
 On mainnet that room lasts `2^34 - 2^21` slots after the slot of that header.
 The room of the validators stays a premise there: the upgrade keeps the Fulu registry, whose type allows up to `2^40` validators, so the upgrade guarantees no spare validator capacity.
-When the upgrades to Gloas and to Heze fall at one slot, the chain starts at a Heze state, so `registriesFit_of_upgradeToGloas` does not apply.
-No theorem yet derives the room of the builders of that state from the Fulu queue, so the caller supplies it to `registriesFit_of_chainSteps`.
-The five facts that the runs assume hold through the upgrade to Heze, by `PaymentFacts.upgradeToHeze`.
 The "at least once" half is stated for a chain split at the epoch step, which fixes the step that pays.
 The quorum is read on the state that the epoch transition reaches before its step of the payments.
 A bid whose payment a slashing cancels may still be paid by the late path of the bid, and then the run releases it once.
@@ -13008,7 +12986,7 @@ The same facts bound the builder index of each queued withdrawal.
 A step queues only the withdrawal of an open payment, which has a positive amount, so each queued withdrawal of the builders has one (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).
 The balance of its builder covers that amount, and an index past the registry has no balance.
 So the withdrawal names a builder of the registry (`PaymentFacts.builderWithdrawalsInside`).
-A run of payment steps (`PaymentRun`) stays inside one fork, but the facts themselves cross forks, as `PaymentChain` does: `ForkedPaymentFacts.chainStep` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) carries them across one step of a chain, with the upgrades to Gloas and to Heze.
+A run of payment steps (`PaymentRun`) stays inside one fork, but the facts themselves cross forks, as `PaymentChain` does: `ForkedPaymentFacts.chainStep` (`Consensus/Proofs/Transition/PaymentFactsRun.lean`) carries them across one step of a chain, with the upgrade to Gloas.
 `Run.paymentFacts` gives them for the last state of a run from genesis, and `reachable_builderWithdrawalsInside` states the bound on the index there.
 These theorems take the same positive quorum and at least two slots in an epoch, and at most 2^40 entries in each registry of the last state.
 
@@ -13194,7 +13172,7 @@ It needs no bound on the number of transactions: from Fusaka, a block that passe
 It also assumes that the block wipes no storage of an account that had nonce 0, no code and storage before it (`WipeAllowed`, `Execution/Proofs/Evm/Call/Rebuild.lean`).
 A creation at such an account wipes its storage, and the list records no slot that the block does not touch, so the list cannot rebuild that state.
 This is an assumption on the run of the block: the theorem reads it on the wipes that the body leaves in its block state.
-On mainnet, the accounts of that shape are the 28 of EIP-8253, and each holds a balance ([EIP-8253, `mainnet-prestate-alloc.json`](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/assets/eip-8253/mainnet-prestate-alloc.json)).
+On mainnet, the accounts of that shape are 28, and each holds a balance ([`mainnet-prestate-alloc.json`](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/assets/eip-8253/mainnet-prestate-alloc.json)).
 Such an account loses ether only after it signs a transaction or an authorization, each of which raises its nonce, so none of the 28 becomes empty and is deleted as one.
 Only a creation at one of them wipes its storage, and a creation reaches none of them without a spent nonce or a Keccak-256 preimage, as the paragraph on EIP-7610 under A1 explains.
 So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
@@ -13355,7 +13333,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   It hashes under the message tag in the deposit domain, so it shares the oracle of the other signatures.
   `computeSigningRoot_ne_or_collision_of_domainType_ne` (`Consensus/Proofs/Signing.lean`) shows the part that domains give: a signing root in one domain type is never one in another, unless the node hash collides on the signing data.
   So no honest signature on an attestation, a block or a sync message signs the signing root of a deposit, unless SHA-256 collides.
-  `Run.depositsWitnessed` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves an invariant of the transition for a run from a Phase 0 genesis built from deposits, through each later fork up to Hegotá.
+  `Run.depositsWitnessed` (`Consensus/Proofs/Transition/RegisteredDeposits.lean`) proves an invariant of the transition for a run from a Phase 0 genesis built from deposits, through each later fork up to Gloas.
   Each key of the registry is the key of a deposit that the run took in: a deposit of the genesis, a deposit that a block carries, or a deposit request of a block through Fulu or of the parent payload from Gloas.
   `isValidDepositSignature` accepts that deposit, with the signature that the deposit carries.
   From Electra each queued deposit is one of those deposits, or it is for a key of the registry, as the upgrade to Electra and a switch to compounding credentials queue it.
@@ -13573,7 +13551,7 @@ When the message of a transaction succeeds, the refund counter that it settles i
 The theorem assumes three facts of the block state.
 Each code matches its hash, and every delegation indicator comes with a nonce (`DelegationsHaveNonce`).
 No empty account, with nonce 0, no code and balance 0, holds a nonzero word of storage (`EmptyAccountsHoldNoStorage`).
-The 28 mainnet accounts of EIP-8253 hold storage with nonce 0 and no code, but each holds a balance, so mainnet meets the third fact.
+The 28 mainnet accounts with nonce 0 and no code that hold storage each hold a balance, so mainnet meets the third fact.
 The proof shows that each storage that the first frame wipes held only zeros, or is at an empty account (`TransactionRun.wipes`).
 The third fact is needed: from Prague, an authorization that clears the code of an account with nonce 0, balance 0 and storage deletes that storage.
 A later write to a slot of that account then takes back a refund that no clear paid, and the counter can end below zero.

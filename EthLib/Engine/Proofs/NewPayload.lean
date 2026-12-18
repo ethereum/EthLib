@@ -46,16 +46,15 @@ theorem PayloadError.code_injective (e₁ e₂ : PayloadError) (h : e₁.code = 
 
 /-- Some version of the method takes a fork exactly when the fork is from Paris to Glamsterdam. -/
 theorem exists_acceptsNewPayloadFork_iff (fork : Fork) :
-    (∃ version, acceptsNewPayloadFork version fork = true) ↔ .paris ≤ fork ∧ fork < .hegota := by
+    (∃ version, acceptsNewPayloadFork version fork = true) ↔ .paris ≤ fork := by
   constructor
   · rintro ⟨version, h⟩
     revert h
     unfold acceptsNewPayloadFork
     split <;> cases fork <;> decide
-  · intro ⟨hLow, hHigh⟩
+  · intro hLow
     cases fork <;> first
       | exact absurd hLow (by decide)
-      | exact absurd hHigh (by decide)
       | exact ⟨1, rfl⟩
       | exact ⟨2, rfl⟩
       | exact ⟨3, rfl⟩
@@ -76,7 +75,7 @@ Each ends where the next one starts, and version 5 ends after Glamsterdam.
 Version 2 takes Paris and Shapella, and version 1 Paris alone. -/
 theorem acceptsNewPayloadFork_eq_true_iff (version : Nat) (fork : Fork) :
     acceptsNewPayloadFork version fork = true ↔
-      1 ≤ version ∧ version ≤ 5 ∧ .paris ≤ fork ∧ fork < .hegota ∧
+      1 ≤ version ∧ version ≤ 5 ∧ .paris ≤ fork ∧
         (version = 1 → fork < .shapella) ∧ (3 ≤ version ↔ .dencun ≤ fork) ∧
         (4 ≤ version ↔ .pectra ≤ fork) ∧ (5 ≤ version ↔ .glamsterdam ≤ fork) := by
   match version with

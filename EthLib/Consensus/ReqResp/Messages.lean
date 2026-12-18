@@ -12,7 +12,7 @@ public import EthLib.Serialization.Ssz.Typed.Since
 /-!
 # `Consensus.ReqResp.Messages`
 
-The messages of the request and response protocols of the consensus layer, up to Heze.
+The messages of the request and response protocols of the consensus layer, up to Gloas.
 
 Each protocol has an ID, the string `/eth2/beacon_chain/req/N/V/ssz_snappy`.
 

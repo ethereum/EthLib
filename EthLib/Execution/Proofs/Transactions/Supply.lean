@@ -379,8 +379,6 @@ theorem processTransaction_supply
           (State.TransactionState.ofBlock block).supply) := by
   rw [processTransaction_unfold] at h
   split at h
-  · cases h
-  split at h
   · exact runTransaction_supply hMin hPrice h
   · exact runTransaction_supply hMin hPrice h
 

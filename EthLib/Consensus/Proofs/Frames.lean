@@ -59,14 +59,14 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
 /-- The fields that the registry mutators, the deposits and the validator requests write. -/
 structure RegistryWrites (preset : Preset) (fork : Base.Fork) where
-  eth1DepositIndex : Until .hegota fork UInt64
+  eth1DepositIndex : UInt64
   validators : Validators preset fork
   balances : Balances preset fork
   slashings : RootedVector Gwei preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat
   previousEpochParticipation : Since .altair fork (EpochParticipation preset fork)
   currentEpochParticipation : Since .altair fork (EpochParticipation preset fork)
   inactivityScores : Since .altair fork (InactivityScores preset fork)
-  depositRequestsStartIndex : During .pectra .hegota fork UInt64
+  depositRequestsStartIndex : Since .pectra fork UInt64
   exitBalanceToConsume : Since .pectra fork Gwei
   earliestExitEpoch : Since .pectra fork Epoch
   consolidationBalanceToConsume : Since .pectra fork Gwei

@@ -517,8 +517,8 @@ theorem lives_processAttesterSlashing {slashing : AttesterSlashing preset fork}
 /-- A deposit keeps every old validator.
 
 The new one keeps both of its epochs unassigned. -/
-theorem lives_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before s deposit = .ok t) : Lives s t := by
+theorem lives_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks s deposit = .ok t) : Lives s t := by
   refine Lives.of_prefix ?_ fun index w none read =>
     (UnassignedKept.processDeposit computed s.validators.data.size (unassignedFrom_size s) index w
       (Nat.le_of_not_lt fun inside => by
@@ -715,9 +715,9 @@ theorem ledger_processRandao {body : BeaconBlockBody preset fork}
   obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact Ledger.of_eq rfl rfl
 
-theorem ledger_processEth1Data {before : fork < .hegota}
+theorem ledger_processEth1Data
     {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data before s body = .ok t) : Ledger s t ∅ ∅ 0 0 0 := by
+    (computed : processEth1Data s body = .ok t) : Ledger s t ∅ ∅ 0 0 0 := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   exact Ledger.of_eq (by rw [← rest]) (by rw [← rest])
 
@@ -1279,14 +1279,14 @@ Before Electra a known key has its balance raised by the amount.
 A new key gets a new validator, with the amount as its balance.
 
 The balances must match the validators, so that a new validator gets a new balance. -/
-theorem ledger_processDeposit {before : fork < .hegota} {deposit : Deposit}
+theorem ledger_processDeposit {deposit : Deposit}
     (matched : BalancesMatch s)
-    (computed : processDeposit config checks before s deposit = .ok t) :
+    (computed : processDeposit config checks s deposit = .ok t) :
     ∃ (key : ValidatorIndex) (amount : ℕ),
       Ledger s t ∅ ∅ 0 (fun v => if v = key then amount else 0) 0 ∧
       amount ≤ deposit.data.amount.toNat ∧ (.pectra ≤ fork → amount = 0) := by
   obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok computed
-  generalize hs' : { s with eth1DepositIndex := fun _ => next } = s' at applied
+  generalize hs' : { s with eth1DepositIndex := next } = s' at applied
   have balances' : s'.balances = s.balances := by rw [← hs']
   have validators' : s'.validators = s.validators := by rw [← hs']
   have matched' : BalancesMatch s' := by
@@ -1837,12 +1837,9 @@ section Index
 
 variable {fork : Fork} {s t : BeaconState preset fork}
 
-/-- The index of the next deposit of the deposit contract.
-
-It is meaningful only before Heze: from Heze the state holds no such index, and it reads as zero.
--/
+/-- The index of the next deposit of the deposit contract. -/
 def depositIndexAt (s : BeaconState preset fork) : ℕ :=
-  if before : fork < .hegota then (s.eth1DepositIndex before).toNat else 0
+  s.eth1DepositIndex.toNat
 
 /-- A step that keeps the index of the next deposit. -/
 def IndexKept (s t : BeaconState preset fork) : Prop :=
@@ -1988,8 +1985,8 @@ theorem indexKept_processRandao {body : BeaconBlockBody preset fork}
   obtain ⟨_, rfl⟩ := processRandao_eq computed
   rfl
 
-theorem indexKept_processEth1Data {before : fork < .hegota} {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data before s body = .ok t) : IndexKept s t := by
+theorem indexKept_processEth1Data {body : BeaconBlockBody preset fork}
+    (computed : processEth1Data s body = .ok t) : IndexKept s t := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   rw [← rest]
   rfl

@@ -11,7 +11,7 @@ from ethlib import consensus
 from ethlib.networking import snappy
 from raising import raises
 
-from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
+from .containers import FORKS
 from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "epoch_processing"
@@ -27,7 +27,6 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "inactivity_updates": (
         "altair",
@@ -37,7 +36,6 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "rewards_and_penalties": (
         "phase0",
@@ -48,7 +46,6 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "registry_updates": (
         "phase0",
@@ -59,7 +56,6 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "slashings": (
         "phase0",
@@ -70,9 +66,7 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
-    # Heze removes the reset of the deposit votes.
     "eth1_data_reset": (
         "phase0",
         "altair",
@@ -92,7 +86,6 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "slashings_reset": (
         "phase0",
@@ -103,7 +96,6 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "randao_mixes_reset": (
         "phase0",
@@ -114,10 +106,9 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "historical_roots_update": ("phase0", "altair", "bellatrix"),
-    "historical_summaries_update": ("capella", "deneb", "electra", "fulu", "gloas", "heze"),
+    "historical_summaries_update": ("capella", "deneb", "electra", "fulu", "gloas"),
     "participation_record_updates": ("phase0",),
     "participation_flag_updates": (
         "altair",
@@ -127,7 +118,6 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
     "sync_committee_updates": (
         "altair",
@@ -137,14 +127,13 @@ HANDLERS: dict[str, tuple[str, ...]] = {
         "electra",
         "fulu",
         "gloas",
-        "heze",
     ),
-    "ptc_window": ("gloas", "heze"),
-    "builder_pending_payments": ("gloas", "heze"),
-    "proposer_lookahead": ("fulu", "gloas", "heze"),
-    "pending_deposits": ("electra", "fulu", "gloas", "heze"),
-    "pending_deposits_churn": ("gloas", "heze"),
-    "pending_consolidations": ("electra", "fulu", "gloas", "heze"),
+    "ptc_window": ("gloas",),
+    "builder_pending_payments": ("gloas",),
+    "proposer_lookahead": ("fulu", "gloas"),
+    "pending_deposits": ("electra", "fulu", "gloas"),
+    "pending_deposits_churn": ("gloas",),
+    "pending_consolidations": ("electra", "fulu", "gloas"),
 }
 
 # A mainnet sync committee period is 256 epochs, so the release has no mainnet case of its update.
@@ -227,7 +216,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                         id=f"{preset}/{case.relative_to(base).as_posix()}",
                         marks=[
                             pytest.mark.archive(name),
-                            *([PQ_DATA_XFAIL] if holds_pq_data(fork, None) else []),
                         ],
                     )
                 )

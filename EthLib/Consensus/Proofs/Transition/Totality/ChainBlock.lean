@@ -948,12 +948,8 @@ private theorem slashingTurn_proposer
     · exact (frame_processBlockExecution (run.executedOk bellatrix)).registryGrows
     -- Before Bellatrix the execution part is skipped.
     · exact Nat.le_of_eq (by rw [run.executedBefore (Nat.lt_of_not_le bellatrix)])
-  have growsInput : run.revealed.validators.data.size ≤ run.result.validators.data.size := by
-    by_cases early : fork < .hegota
-    · exact (frame_processEth1Data (run.votedOk early)).registryGrows
-    -- From Heze the vote is skipped.
-    · exact Nat.le_of_eq (by
-        rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt early)])
+  have growsInput : run.revealed.validators.data.size ≤ run.result.validators.data.size :=
+    (frame_processEth1Data run.votedOk).registryGrows
   have proposerRegistered : block.proposerIndex.toNat < turn.validators.data.size :=
     Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp proposerFound)).1
       ((frame_processBlockHeader headerOk).registryGrows.trans <| growsExecuted.trans <|

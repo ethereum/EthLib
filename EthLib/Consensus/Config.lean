@@ -10,7 +10,7 @@ public import EthLib.Networking.Gossip.Parameters
 
 A configuration fixes the values of one network, such as its genesis and the epochs of its forks.
 
-It holds each value under the name of its source, from Phase 0 to Heze.
+It holds each value under the name of its source, from Phase 0 to Gloas.
 
 The values of Gloas come from EIP-7732, EIP-8061 and EIP-8261, in Last Call on 2026-11-03.
 
@@ -41,7 +41,7 @@ structure GasLimitScheduleEntry where
   GAS_LIMIT : UInt64
   deriving DecidableEq, Repr
 
-/-- The values of a configuration, from Phase 0 to Heze. -/
+/-- The values of a configuration, from Phase 0 to Gloas. -/
 structure Config extends Networking.Gossip.SubnetParameters where
   /-- The name of the preset that the configuration uses. -/
   PRESET_BASE : String
@@ -89,10 +89,6 @@ structure Config extends Networking.Gossip.SubnetParameters where
   GLOAS_FORK_VERSION : Version
   /-- The first epoch of Gloas. -/
   GLOAS_FORK_EPOCH : Epoch
-  /-- The version of Heze. -/
-  HEZE_FORK_VERSION : Version
-  /-- The first epoch of Heze. -/
-  HEZE_FORK_EPOCH : Epoch
   /-- The length of a slot, in milliseconds. -/
   SLOT_DURATION_MS : UInt64
   /-- The expected time between two blocks of the deposit chain, in seconds. -/
@@ -252,8 +248,6 @@ def mainnet : Config where
   FULU_FORK_EPOCH := 411392
   GLOAS_FORK_VERSION := #v[0x07, 0x00, 0x00, 0x00]
   GLOAS_FORK_EPOCH := 505600
-  HEZE_FORK_VERSION := #v[0x08, 0x00, 0x00, 0x00]
-  HEZE_FORK_EPOCH := FAR_FUTURE_EPOCH
   SLOT_DURATION_MS := 12000
   SECONDS_PER_ETH1_BLOCK := 14
   MIN_VALIDATOR_WITHDRAWABILITY_DELAY := 2 ^ 8
@@ -344,7 +338,6 @@ def minimal : Config :=
     FULU_FORK_EPOCH := FAR_FUTURE_EPOCH
     GLOAS_FORK_VERSION := #v[0x07, 0x00, 0x00, 0x01]
     GLOAS_FORK_EPOCH := FAR_FUTURE_EPOCH
-    HEZE_FORK_VERSION := #v[0x08, 0x00, 0x00, 0x01]
     SLOT_DURATION_MS := 6000
     MIN_BUILDER_WITHDRAWABILITY_DELAY := 2
     SHARD_COMMITTEE_PERIOD := 64
@@ -368,9 +361,9 @@ def minimal : Config :=
 
 Every value that differs from mainnet is set below.
 
-The file sets no Heze values, no lower gas bound of a transaction and no confirmation threshold.
+The file sets no lower gas bound of a transaction and no confirmation threshold.
 
-Those keep their mainnet values, so Heze never starts on Sepolia.
+Those keep their mainnet values.
 
 [sepolia]: https://github.com/eth-clients/sepolia/blob/7b1b9d9549787b6bbf538f943304c4cf84f7e39e/metadata/config.yaml
 -/
@@ -421,9 +414,7 @@ def sepolia : Config :=
 
 Every value that differs from mainnet is set below.
 
-The file sets no Heze values and no confirmation threshold.
-
-Those keep their mainnet values, so Heze never starts on Hoodi.
+The file sets no confirmation threshold, which keeps its mainnet value.
 
 [hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/config.yaml
 -/

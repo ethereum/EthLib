@@ -1,4 +1,4 @@
-"""Report newer releases of the pinned test suites, their unplaced assets and the next fork."""
+"""Report newer releases of the pinned test suites and their unplaced assets."""
 
 # uv run --no-project --python 3.12 python scripts/check_spec_releases.py
 
@@ -30,10 +30,6 @@ MAX_RELEASE_PAGES: Final = 10000 // PER_PAGE
 # The repositories whose releases the parity suites follow.
 WATCHED = ("ethereum/consensus-specs", "ethereum/execution-specs")
 
-# The next execution fork, whose rules wait until its tests leave the devnet branches.
-# Its tests appear in this directory once an EIP merges into the fork branch.
-NEXT_FORK = ("ethereum/execution-specs", "tests/bogota")
-
 
 @dataclass(frozen=True)
 class Release:
@@ -45,7 +41,7 @@ class Release:
 
 
 def line_of(tag: str) -> str:
-    """The release line of a tag: the part before `@`, such as `tests` or `tests-bogota-devnet`."""
+    """The release line of a tag: the part before `@`, such as `tests` or `tests-heze-devnet`."""
     return tag.partition("@")[0] if "@" in tag else ""
 
 
@@ -82,17 +78,6 @@ def _get(path: str):
         if isinstance(error.reason, TimeoutError):
             raise TimeoutError(f"{url}: no answer within {TIMEOUT} seconds") from error
         raise
-
-
-def holds(repository: str, ref: str, directory: str) -> bool:
-    """Whether the tree of `ref` in the repository holds `directory`."""
-    try:
-        _get(f"repos/{repository}/contents/{directory}?ref={urllib.parse.quote(ref)}")
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return False
-        raise
-    return True
 
 
 def assets(repository: str, tag: str) -> list[str]:
@@ -175,23 +160,8 @@ def report(found: dict[tuple[str, str], list[Release]]) -> list[str]:
     return lines
 
 
-def next_fork(found: dict[tuple[str, str], list[Release]]) -> list[str]:
-    """One line for each place on GitHub that holds the tests of the next fork."""
-    # The places are the default branch, and the newest release of the pinned stable line.
-    repository, directory = NEXT_FORK
-    refs = [_get(f"repos/{repository}")["default_branch"]]
-    for (name, pinned), later in found.items():
-        if name == repository and not line_of(pinned).startswith("tests-"):
-            refs.append(later[0].tag if later else pinned)
-    return [
-        f"{repository}: {ref} holds {directory}, so the rules of that fork are due"
-        for ref in refs
-        if holds(repository, ref, directory)
-    ]
-
-
 def main() -> int:
-    """Print the state of each pin, and fail on a newer release, an unplaced asset or the fork."""
+    """Print the state of each pin, and fail on a newer release or an unplaced asset."""
     cache: dict[str, list[Release]] = {}
     found = {}
     downloads = {}
@@ -201,7 +171,7 @@ def main() -> int:
         published = cache[repository]
         found[(repository, pinned)] = newer(pinned, published)
         downloads[(repository, pinned)] = assets(repository, pinned)
-    lines = unplaced(downloads, placed()) + next_fork(found)
+    lines = unplaced(downloads, placed())
     for line in report(found) + lines:
         print(line)
     return 1 if any(found.values()) or lines else 0

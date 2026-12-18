@@ -12,7 +12,7 @@ Each slot of an epoch draws its proposer with a seed of its own.
 
 That seed hashes the seed of the epoch with the slot.
 
-Before Heze a proposer votes for Eth1 data from the start of the voting period of its slot.
+A proposer votes for Eth1 data from the start of the voting period of its slot.
 
 An Eth1 block is a candidate when it is between one and two follow distances old at that start.
 

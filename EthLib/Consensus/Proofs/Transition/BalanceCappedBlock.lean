@@ -325,11 +325,11 @@ private theorem rise_applyDeposit {pubkey : Cryptography.Bls.BLSPubkey}
     · exact rise_addValidatorToRegistry added inside
 
 /-- A deposit of a block keeps a balance of the registry from falling. -/
-private theorem rise_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after) {index : Nat}
+private theorem rise_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after) {index : Nat}
     (inside : index < state.validators.data.size) : Rise index state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
-  exact (Rise.of_eq (after := { state with eth1DepositIndex := fun _ => next }) rfl rfl
+  exact (Rise.of_eq (after := { state with eth1DepositIndex := next }) rfl rfl
     index).trans (rise_applyDeposit applied inside)
 
 /-- The BLS prefix is not the compounding prefix. -/
@@ -558,8 +558,8 @@ theorem balanceRises_processAttestation {attestation : Attestation preset fork}
   (rise_processAttestation computed index).1
 
 /-- A deposit of a block keeps a balance of the registry from falling. -/
-theorem balanceRises_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after) {index : Nat}
+theorem balanceRises_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after) {index : Nat}
     (inside : index < state.validators.data.size) : BalanceRises index state after :=
   (rise_processDeposit computed inside).1
 
@@ -841,14 +841,10 @@ theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
       run.input.result.validators = run.input.executed.validators ∧
       run.input.result.currentSyncCommittee = run.input.executed.currentSyncCommittee := by
     obtain ⟨_, revealedEq⟩ := processRandao_eq run.input.revealedOk
-    by_cases voting : fork < .hegota
-    · obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.input.votedOk voting)
-      rw [revealedEq] at rest
-      exact ⟨congrArg (·.balances) rest, congrArg (·.validators) rest,
-        congrArg (·.currentSyncCommittee) rest⟩
-    · rw [StateBeforeOperationsRun.result, run.input.votedSkipped (Nat.le_of_not_lt voting),
-        revealedEq]
-      exact ⟨rfl, rfl, rfl⟩
+    obtain ⟨_, _, rest⟩ := processEth1Data_eq run.input.votedOk
+    rw [revealedEq] at rest
+    exact ⟨congrArg (·.balances) rest, congrArg (·.validators) rest,
+      congrArg (·.currentSyncCommittee) rest⟩
   have atExecuted : run.input.executed.validators.data[index]? = some validator := by
     rw [execution.2.1]
     exact atHeaded

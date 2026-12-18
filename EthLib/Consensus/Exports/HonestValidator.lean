@@ -8,7 +8,7 @@ public import EthLib.Consensus.HonestValidator
 
 C-ABI exports of the duties of an honest validator.
 
-They take a state as SSZ bytes, and accept forks up to Heze.
+They take a state as SSZ bytes, and accept forks up to Gloas.
 
 One export finds the committee assignment of a validator, and one whether it proposes.
 

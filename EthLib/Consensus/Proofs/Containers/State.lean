@@ -49,10 +49,9 @@ theorem BeaconState.names_nodup : (BeaconState.names fork).Nodup := by
       List String).Nodup := by decide
   refine all.sublist ?_
   unfold BeaconState.names
-  exact ((((((((((((((List.Sublist.refl _).append (untilNames_sublist _)).append
-    (List.Sublist.refl _)).append (untilNames_sublist _)).append (sinceNames_sublist _)).append
-    (List.Sublist.refl _)).append (sinceNames_sublist _)).append (duringNames_sublist _)).append
-    (sinceNames_sublist _)).append (sinceNames_sublist _)).append (duringNames_sublist _)).append
+  exact (((((((((((List.Sublist.refl _).append (untilNames_sublist _)).append
+    (sinceNames_sublist _)).append (List.Sublist.refl _)).append (sinceNames_sublist _)).append
+    (duringNames_sublist _)).append (sinceNames_sublist _)).append (sinceNames_sublist _)).append
     (sinceNames_sublist _)).append (sinceNames_sublist _)).append (sinceNames_sublist _))
 
 /-- At Fulu, the fields of a state are those of Electra and the proposer lookahead. -/
@@ -109,74 +108,6 @@ theorem BeaconState.names_glamsterdam :
         "payload_expected_withdrawals", "ptc_window"] := by
   decide
 
-/-- At Heze, the deposit contract data, its votes and the two deposit indices leave the state. -/
-theorem BeaconState.names_hegota :
-    -- The names of the fields of a Heze state, in their order.
-    BeaconState.names .hegota =
-      -- The fields of Phase 0 up to the historical roots.
-      ["genesis_time", "genesis_validators_root", "slot", "fork", "latest_block_header",
-        "block_roots", "state_roots", "historical_roots",
-        -- The validators, balances, mixes and slashings, with no deposit data, votes or index.
-        "validators", "balances", "randao_mixes", "slashings",
-        -- The participation flags of Altair, then the checkpoints of Phase 0.
-        "previous_epoch_participation", "current_epoch_participation", "justification_bits",
-        "previous_justified_checkpoint", "current_justified_checkpoint", "finalized_checkpoint",
-        -- Altair adds the inactivity scores and the two sync committees.
-        "inactivity_scores", "current_sync_committee", "next_sync_committee",
-        -- Gloas puts the latest block hash in place of the payload header.
-        "latest_block_hash",
-        -- Capella adds the two withdrawal indices and the historical summaries.
-        "next_withdrawal_index", "next_withdrawal_validator_index", "historical_summaries",
-        -- The churn balances and the queues of Electra, without the start of the deposit requests.
-        "deposit_balance_to_consume", "exit_balance_to_consume", "earliest_exit_epoch",
-        "consolidation_balance_to_consume", "earliest_consolidation_epoch", "pending_deposits",
-        "pending_partial_withdrawals", "pending_consolidations",
-        -- Fulu adds the proposer lookahead.
-        "proposer_lookahead",
-        -- Gloas adds the builders, their next withdrawal index and the payload availability.
-        "builders", "next_withdrawal_builder_index", "execution_payload_availability",
-        -- Then the payments and withdrawals pending for builders, and the latest bid.
-        "builder_pending_payments", "builder_pending_withdrawals", "latest_execution_payload_bid",
-        -- Then the withdrawals that the latest payload must apply, and the PTC window.
-        "payload_expected_withdrawals", "ptc_window"] := by
-  decide
-
-/-- Every field of a state at Heze sits at the place it has at Gloas.
-
-So a proof of one of these fields against a Gloas state root keeps its path at Heze. -/
-theorem BeaconState.fieldPlace_hegota :
-    ∀ name ∈ BeaconState.names .hegota,
-      fieldPlace (BeaconState.activeFields .hegota) (BeaconState.names .hegota) name =
-        fieldPlace (BeaconState.activeFields .glamsterdam) (BeaconState.names .glamsterdam)
-          name := by
-  decide
-
-/-- Every field of a state at Heze has the generalized index it has at Gloas, at every preset. -/
-theorem BeaconState.getGeneralizedIndex_hegota {name : String}
-    (kept : name ∈ BeaconState.names .hegota) :
-    SszType.getGeneralizedIndex (BeaconState preset .hegota) [.field name] =
-      SszType.getGeneralizedIndex (BeaconState preset .glamsterdam) [.field name] := by
-  have placed : ∀ name ∈ BeaconState.names .hegota,
-      (fieldPlace (BeaconState.activeFields .hegota) (BeaconState.names .hegota)
-        name).isSome := by
-    decide
-  obtain ⟨place, found⟩ := Option.isSome_iff_exists.mp (placed name kept)
-  unfold SszType.getGeneralizedIndex
-  refine getGeneralizedIndex_eq_of_fieldPlace (leftActive := BeaconState.activeFields .hegota)
-    (rightActive := BeaconState.activeFields .glamsterdam) ?_ ?_ found
-    ((BeaconState.fieldPlace_hegota name kept) ▸ found) <;> rfl
-
-/-- At Gloas, the four fields that Heze removes sit at places 8, 9, 10 and 28.
-
-Those places are the gaps of the Heze layout. -/
-theorem BeaconState.fieldPlace_removed_hegota :
-    ["eth1_data", "eth1_data_votes", "eth1_deposit_index", "deposit_requests_start_index"].map
-        (fieldPlace (BeaconState.activeFields .glamsterdam) (BeaconState.names .glamsterdam)) =
-      [some 8, some 9, some 10, some 28] ∧
-      [8, 9, 10, 28].map ((BeaconState.activeFields .hegota)[·]?) =
-        [some false, some false, some false, some false] := by
-  decide
-
 /-- Before Gloas, the registry holds at most the number of validators that the preset allows. -/
 theorem BeaconState.registryWithinLimit_of_lt (before : fork < .glamsterdam)
     (state : BeaconState preset fork) : state.RegistryWithinLimit :=
@@ -226,14 +157,12 @@ theorem BeaconState.sized_of_lt [LawfulSszType (BeaconState preset fork)]
     Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_lt_of_lt (UInt64.toNat_lt x) (UInt64.toNat_lt y))
       (by decide)
   have gloas : ¬Fork.glamsterdam ≤ fork := not_switch_of_lt before
-  have heze : ¬Fork.hegota ≤ fork := fun later => gloas (Nat.le_trans (by decide) later)
-  have beforeHeze : fork < .hegota := Nat.lt_of_not_le heze
   unfold SszType.desc BeaconState.instSszType SszType.forkContainer
   by_cases altair : Fork.altair ≤ fork <;> by_cases bellatrix : Fork.bellatrix ≤ fork <;>
     by_cases capella : Fork.shapella ≤ fork <;> by_cases electra : Fork.pectra ≤ fork <;>
     by_cases fulu : Fork.fusaka ≤ fork <;>
     simp [SszType.desc, SszType.container, SszFields.descs, Desc.countsBounded,
-      Desc.allCountsBounded, altair, bellatrix, capella, electra, fulu, gloas, before, beforeHeze,
+      Desc.allCountsBounded, altair, bellatrix, capella, electra, fulu, gloas, before,
       bound, product, Desc.uint64, not_lt_of_switch, lt_of_not_switch]
   -- The blob gas fields of the header of the latest payload are integers.
   all_goals by_cases deneb : Fork.dencun ≤ fork <;>
@@ -256,22 +185,16 @@ instance : LawfulSszType (BeaconState preset fork) :=
       have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) gloas
       have electra : Fork.pectra ≤ fork := Nat.le_trans (by decide) gloas
       have fulu : Fork.fusaka ≤ fork := Nat.le_trans (by decide) gloas
-      by_cases heze : Fork.hegota ≤ fork
-      · exact ⟨by simp [BeaconState.activeFields, heze],
-          by simp [BeaconState.activeFields, heze, maxActiveFields], by
-          simp [BeaconState.activeFields, SszFields.descs, altair, capella, electra, fulu, gloas,
-            heze, not_lt_of_switch gloas, not_lt_of_switch altair, not_lt_of_switch heze]⟩
-      · exact ⟨by simp [BeaconState.activeFields, heze],
-          by simp [BeaconState.activeFields, heze, maxActiveFields], by
-          simp [BeaconState.activeFields, SszFields.descs, altair, capella, electra, fulu, gloas,
-            heze, not_lt_of_switch gloas, not_lt_of_switch altair, lt_of_not_switch heze]⟩)
+      exact ⟨by simp [BeaconState.activeFields],
+        by simp [BeaconState.activeFields, maxActiveFields], by
+        simp [BeaconState.activeFields, SszFields.descs, altair, capella, electra, fulu, gloas,
+          not_lt_of_switch gloas, not_lt_of_switch altair]⟩)
     ⟨by
       by_cases altair : Fork.altair ≤ fork <;> by_cases bellatrix : Fork.bellatrix ≤ fork <;>
         by_cases capella : Fork.shapella ≤ fork <;> by_cases electra : Fork.pectra ≤ fork <;>
         by_cases fulu : Fork.fusaka ≤ fork <;> by_cases gloas : Fork.glamsterdam ≤ fork <;>
-        by_cases heze : Fork.hegota ≤ fork <;>
         simp [BeaconState.names, sinceNames, untilNames, duringNames, SszFields.descs, altair,
-          bellatrix, capella, electra, fulu, gloas, heze, not_lt_of_switch, lt_of_not_switch],
+          bellatrix, capella, electra, fulu, gloas, not_lt_of_switch, lt_of_not_switch],
      by simp [BeaconState.names],
      BeaconState.names_nodup⟩
     (fun _ => rfl) (fun _ => rfl)

@@ -201,8 +201,6 @@ def verifyDataColumnSidecarKzgProofs {preset : Preset} {fork : Fork} (setup : Tr
 
 It is the size of a sidecar with a cell and a proof for each blob of the largest blob limit.
 
-Heze keeps the sidecar of Gloas, so the size reads the layout of Gloas.
-
 It is the largest 64-bit integer when the size does not fit. -/
 def computeMaxDataColumnSidecarSize (preset : Preset) (config : Config) : UInt64 :=
   -- Let `m` be the largest blob limit, among that of Electra and those of the blob schedule.

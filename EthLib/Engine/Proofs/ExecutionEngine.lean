@@ -247,27 +247,15 @@ theorem executionEngine_accepts_newPayloadRequest_iff
   exact forall_congr' fun deneb => by
     simp [Consensus.BeaconBlockBody.newPayloadRequest]
 
-/-- From Bellatrix to Gloas, the version of the method at a fork takes some fork. -/
-theorem exists_acceptsNewPayloadFork_newPayloadVersion (h : .bellatrix ≤ fork ∧ fork < .hegota) :
+/-- From Bellatrix, the version of the method at a fork takes some fork. -/
+theorem exists_acceptsNewPayloadFork_newPayloadVersion (low : .bellatrix ≤ fork) :
     ∃ f, acceptsNewPayloadFork (newPayloadVersion fork) f = true := by
-  obtain ⟨low, high⟩ := h
   cases fork <;> first
     | exact absurd low (by decide)
-    | exact absurd high (by decide)
     | exact ⟨.paris, by decide⟩
     | exact ⟨.dencun, by decide⟩
     | exact ⟨.pectra, by decide⟩
     | exact ⟨.glamsterdam, by decide⟩
-
-/-- From Heze, no payload of the beacon chain has a block here. -/
-theorem payloadBlock_of_hegota_le (h : .hegota ≤ fork) {config : ChainConfig}
-    {p : Consensus.ExecutionPayload preset fork} {root : Since .dencun fork Consensus.Root}
-    {requests : Since .pectra fork (List ByteArray)} :
-    payloadBlock config p root requests = none := by
-  have zero : newPayloadVersion fork = 0 := by simp [newPayloadVersion, h]
-  unfold payloadBlock
-  cases anyPayloadOf p <;> cases config.activeFork p.blockNumber.toNat p.timestamp.toNat <;>
-    simp [zero, acceptsNewPayloadFork]
 
 /-- A payload with a block has it at a fork that the version of the method takes. -/
 theorem acceptsNewPayloadFork_of_payloadBlock {config : ChainConfig}
@@ -278,19 +266,13 @@ theorem acceptsNewPayloadFork_of_payloadBlock {config : ChainConfig}
   let ⟨_, _, _, accepted, _⟩ := payloadBlock_eq_some_iff.mp h
   accepted
 
-/-- From Gloas, a payload with a block has a block of Amsterdam.
-
-From Heze no payload has a block. -/
+/-- From Gloas, a payload with a block has a block of Amsterdam. -/
 theorem fork_of_payloadBlock_of_gloas (gloas : .glamsterdam ≤ fork) {config : ChainConfig}
     {p : Consensus.ExecutionPayload preset fork}
     {root : Since .dencun fork Consensus.Root} {requests : Since .pectra fork (List ByteArray)}
     {f : Fork} {b : Block f Transaction} (h : payloadBlock config p root requests = some ⟨f, b⟩) :
     f = .glamsterdam := by
-  -- From Heze no payload has a block, so the fork is Gloas.
-  by_cases heze : .hegota ≤ fork
-  · rw [payloadBlock_of_hegota_le heze] at h
-    cases h
-  have version : newPayloadVersion fork = 5 := by simp [newPayloadVersion, heze, gloas]
+  have version : newPayloadVersion fork = 5 := by simp [newPayloadVersion, gloas]
   have accepted := acceptsNewPayloadFork_of_payloadBlock h
   rw [version] at accepted
   simpa [acceptsNewPayloadFork] using accepted

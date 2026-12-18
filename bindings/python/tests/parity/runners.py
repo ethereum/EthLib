@@ -11,9 +11,7 @@ import pytest
 from consensus.containers import (
     CONTAINERS,
     FORKS as CONSENSUS_FORK,
-    PQ_DATA_SIZES,
     case_forks,
-    holds_pq_data,
 )
 from consensus.test_epoch_processing import HANDLERS as EPOCH_STEPS, runs as runs_epoch_step
 from consensus.test_fork import runs as runs_upgrade
@@ -52,7 +50,7 @@ from yaml_values import load as load_yaml
 
 from . import legacy, reorg
 from .block_exceptions import names_block_error
-from .catalogue import BOGOTA_NETWORKS, Case
+from .catalogue import Case
 
 # The groups that no runner covers yet, with the pull requests of the plan that bring them.
 # A key is a runner, or a runner and a handler, of consensus-spec-tests.
@@ -68,7 +66,6 @@ NOT_YET = {
     "transition": "a fork or handler that the runner of transition does not cover yet",
     # The bare list types of the suite of limits, which EthLib names only as fields of a container.
     # Each is a field of a container whose cases of that suite run, so they check the same limit.
-    # At Heze the block body holds no deposits, so EthLib has no list of deposits there.
     **{
         f"ssz_static/{name}": "a bare list type, whose limit the cases of its container check"
         for name in (
@@ -95,23 +92,12 @@ NOT_YET = {
     },
 }
 
-# The plan at Gloas and Heze, by the steps of the track for Glamsterdam and Hegotá.
+# The plan at Gloas, by the steps of the track for Glamsterdam.
 # A key is a runner, a runner and a handler, or a format, as in NOT_YET.
-# At these forks an entry here comes before the entry of NOT_YET.
+# At Gloas an entry here comes before the entry of NOT_YET.
 _GLOAS: dict[str, str] = {}
-_HEZE: dict[str, str] = {}
-# The plan for the Bogota networks of each devnet, whose EIPs differ.
-# The steps wait for a merge into the Bogota fork branch, or a release of Bogota.
-_BOGOTA = {
-    "tests-heze-devnet": "the Bogota of the Heze devnet: EIP-7805 (G89) and EIP-8198 (G94)",
-    "tests-bogota-devnet": (
-        "the Bogota of the Bogota devnet: EIP-8141 (G90 to G93) and "
-        "EIP-8250, 8272, 7906, 8298, 8151, 4758 and 8253 (G95 to G101)"
-    ),
-}
 NOT_YET_AT = {
     "gloas": _GLOAS,
-    "heze": _HEZE,
 }
 
 # The fixtures use the deposit contract of mainnet, at the address of EIP-6110.
@@ -860,24 +846,6 @@ RUNNERS = {
 }
 
 
-# The Heze groups whose cases read no state, so that no PQ registration of EIP-8483 is in them.
-_HEZE_WITHOUT_STATE = (
-    "networking/get_custody_groups",
-    "networking/compute_columns_for_custody_group",
-)
-
-
-def _holds_pq_data(case: Case) -> bool:
-    """Whether a Heze case holds the PQ registrations of EIP-8483, so that it waits for them."""
-    if case.fork != "heze":
-        return False
-    runner, *rest = case.group.split("/")
-    if runner != "ssz_static":
-        return case.group not in _HEZE_WITHOUT_STATE
-    # The four containers of EIP-8483 and their lists are not in EthLib.
-    return "PQRegistration" in rest[0] or holds_pq_data(case.fork, rest[0])
-
-
 def _sends_to_pool(case: Case) -> bool:
     """Whether a case comes from a reorg test that sends transactions to the pool."""
     test = case.id.partition("[")[0]
@@ -886,9 +854,7 @@ def _sends_to_pool(case: Case) -> bool:
 
 def runner(case: Case):
     """The runner of a case, or `None` if EthLib cannot run it yet."""
-    if _holds_pq_data(case) or _sends_to_pool(case):
-        return None
-    if case.fork in BOGOTA_NETWORKS:
+    if _sends_to_pool(case):
         return None
     run = RUNNERS.get(case.group)
     if run is _ssz_static and case.fork not in case_forks(case.group.split("/")[1]):
@@ -922,10 +888,6 @@ def runner(case: Case):
 
 def plan(case: Case) -> str | None:
     """The plan for a case that no runner covers: its fork's entry first, then the general one."""
-    if case.fork in BOGOTA_NETWORKS:
-        return _BOGOTA[case.suite]
-    if _holds_pq_data(case):
-        return PQ_DATA_SIZES
     if _sends_to_pool(case):
         return reorg.POOL
     for table in (NOT_YET_AT.get(case.fork, {}), NOT_YET):

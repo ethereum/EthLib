@@ -36,7 +36,6 @@ touched dencun ProofCoverageTest.eligible
 touched pectra ProofCoverageTest.eligible
 touched fusaka ProofCoverageTest.eligible
 touched glamsterdam ProofCoverageTest.eligible
-touched hegota ProofCoverageTest.eligible
 touched glamsterdam ProofCoverageTest.payload
 characterized altair ProofCoverageTest.sync
 characterized bellatrix ProofCoverageTest.sync
@@ -45,7 +44,6 @@ touched dencun ProofCoverageTest.sync
 touched pectra ProofCoverageTest.sync
 touched fusaka ProofCoverageTest.sync
 touched glamsterdam ProofCoverageTest.sync
-touched hegota ProofCoverageTest.sync
 END
 
 if coverage --update >"$WORK/out" && diff -u "$WORK/expected" "$WORK/baseline"; then
@@ -60,7 +58,7 @@ for line in \
   "proof-coverage: 6 rules, 5 property theorems" \
   "phase0: 2 rules, 2 touched, 0 characterized" \
   "altair: 3 rules, 2 touched, 1 characterized" \
-  "fusaka: 3 rules, 2 touched, 0 characterized" \
+  "fusaka: 4 rules, 2 touched, 0 characterized" \
   "glamsterdam: 4 rules, 3 touched, 0 characterized" \
   "unread fork hypotheses, at no fork: ProofCoverageTest.odd" \
   "unread fork hypotheses, at no fork: ProofCoverageTest.sync_odd"; do
@@ -92,8 +90,8 @@ expect_fail() {
   fi
 }
 
-{ cat "$WORK/expected"; echo "touched hegota ProofCoverageTest.payload"; } >"$WORK/baseline"
-expect_fail "a pair that drops a tier" "- touched hegota ProofCoverageTest.payload"
+{ cat "$WORK/expected"; echo "touched fusaka ProofCoverageTest.payload"; } >"$WORK/baseline"
+expect_fail "a pair that drops a tier" "- touched fusaka ProofCoverageTest.payload"
 
 grep -vxF "touched glamsterdam ProofCoverageTest.payload" "$WORK/expected" >"$WORK/baseline"
 expect_fail "an unrecorded new pair" "+ touched glamsterdam ProofCoverageTest.payload"

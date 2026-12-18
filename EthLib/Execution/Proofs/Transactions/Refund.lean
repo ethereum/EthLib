@@ -201,7 +201,7 @@ theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : B
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     -- The state that the message starts from has the rebuild property on the block state.
     (valid : RebuildState block state)
-    -- The block state can be rebuilt, which 28 mainnet accounts break until EIP-8253.
+    -- The block state can be rebuilt, which 28 mainnet accounts break.
     (empty : Rebuildable block)
     -- The state that the message starts from has written no word of storage.
     (hw : NoStorageWrite state)
@@ -317,7 +317,7 @@ theorem processMessageCall_refundCounter_nonneg [LawfulGasMeter Meter] {block : 
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
     -- The state that the message starts from has the rebuild property on the block state.
     (valid : RebuildState block state)
-    -- The block state can be rebuilt, which 28 mainnet accounts break until EIP-8253.
+    -- The block state can be rebuilt, which 28 mainnet accounts break.
     (empty : Rebuildable block)
     -- The state that the message starts from has written no word of storage.
     (hw : NoStorageWrite state)

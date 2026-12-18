@@ -38,7 +38,7 @@ BEFORE_BLOCK = {
 }
 
 # The forks from Gloas on, where a sidecar names its block by root.
-GLOAS = ("glamsterdam", "hegota")
+GLOAS = ("glamsterdam",)
 
 # The bytes of a cell, of a proof, of a commitment and of a matrix entry.
 CELL = 2048

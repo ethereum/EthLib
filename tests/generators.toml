@@ -223,11 +223,6 @@ computes = "EELS, the Python execution specification, run as the transition tool
 version = "ethereum-execution 2.19.0 at execution-specs 0548fdc5, read from a sample of the fixtures"
 source = "_info of each fixture"
 
-[generators."EELS 2.19.0, bogota devnet"]
-computes = "EELS, the Python execution specification, run as the transition tool by the execution-specs filler"
-version = "ethereum-execution 2.19.0 at execution-specs ca8c6094, read from a sample of the fixtures"
-source = "_info of each fixture"
-
 [generators."execution-specs filler, no transition tool"]
 computes = "the execution-specs filler alone, which drops the transition tool for a transaction test and computes the hash, the sender and the intrinsic gas itself"
 version = "ethereum-execution-testing 1.0.0 at execution-specs 391d8a05"
@@ -811,10 +806,6 @@ generator = "execution-specs filler, no transition tool"
 [[archives."execution-specs/tests-heze-devnet@v3.0.0/fixtures"]]
 cases = ["**"]
 generator = "EELS 2.19.0, heze devnet"
-
-[[archives."execution-specs/tests-bogota-devnet@v2.0.0/fixtures"]]
-cases = ["**"]
-generator = "EELS 2.19.0, bogota devnet"
 
 [[archives."nist-cavp/gcmtestvectors"]]
 cases = ["**"]

@@ -33,8 +33,6 @@ A header then keeps only the hash of the parent execution block, which the bid n
 Its branch proves that hash against the body root.
 
 Gloas makes the state a progressive container, so the branches into the state change length.
-
-Heze keeps the light client of Gloas, and its state and body keep these indices.
 -/
 
 @[expose] public section

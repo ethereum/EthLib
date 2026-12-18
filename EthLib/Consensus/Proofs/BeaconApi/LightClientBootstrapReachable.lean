@@ -44,12 +44,11 @@ theorem bootstrapFor_valid_of_reachable
     -- The handlers build the store from an anchor block and the state after it.
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
     {bootstrap : LightClientBootstrap preset fork}
-    -- The fork schedule puts the epochs of the forks from Capella to Heze in order.
+    -- The fork schedule puts the epochs of the forks from Capella to Gloas in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
-      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
-      config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
+      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH)
     -- The store serves the bootstrap for the block of `root`.
     (served : bootstrapFor config store root = .ok bootstrap) :
     -- A light client that trusts the block of `root` starts from the bootstrap.
@@ -89,8 +88,6 @@ theorem bootstrapFor_ok_of_reachable
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
     -- The fork schedule puts Electra at or before Fulu.
     (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
-    -- It puts Gloas at or before Heze.
-    (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     -- The store holds the block of the root.
     (held : store.blocks[root]? = some block)
@@ -108,7 +105,7 @@ theorem bootstrapFor_ok_of_reachable
   have altair : Fork.altair ≤ fork :=
     scheduled ▸ Config.le_consensusForkAtEpoch (fork := .altair) rfl (atBlock ▸ fromAltair)
   have layout := (stateForkAtSlot_gindices altair (Nat.le_refl _) (atBlock ▸ scheduled)
-    electraFulu gloasHeze).2.1
+    electraFulu).2.1
   -- The state gives the header of the block, since its root is the state root of the block.
   have stated : SszType.hashTreeRoot state = .ok block.stateRoot :=
     stateRoot_blockStates reachable heldState held
@@ -145,8 +142,6 @@ theorem bootstrapFor_error_iff_of_reachable
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
     -- The fork schedule puts Electra at or before Fulu.
     (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
-    -- It puts Gloas at or before Heze.
-    (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     -- The store holds the block of the root.
     (held : store.blocks[root]? = some block)
@@ -161,7 +156,7 @@ theorem bootstrapFor_error_iff_of_reachable
   constructor
   · intro refused scheduled
     obtain ⟨bootstrap, served⟩ := bootstrapFor_ok_of_reachable reachable anchorSlot
-      anchorHeader electraFulu gloasHeze held heldState fromAltair scheduled
+      anchorHeader electraFulu held heldState fromAltair scheduled
     rw [served] at refused
     cases refused
   · intro other
@@ -194,12 +189,11 @@ theorem bootstrapFor_valid_of_onInvalidPayload
     -- The handler of an invalid payload turns the store into `after`.
     (invalidated : store.onInvalidPayload invalid latestValidHash = .ok after)
     {root : Root} {bootstrap : LightClientBootstrap preset fork}
-    -- The fork schedule puts the forks from Capella to Heze in order.
+    -- The fork schedule puts the forks from Capella to Gloas in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
-      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
-      config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
+      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH)
     -- The store `after` serves the bootstrap for the block of `root`.
     (served : bootstrapFor config after root = .ok bootstrap) :
     -- A light client that trusts the block of `root` starts from the bootstrap.

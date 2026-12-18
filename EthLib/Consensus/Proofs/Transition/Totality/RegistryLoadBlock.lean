@@ -8,7 +8,7 @@ import EthLib.Consensus.Proofs.Transition.EffectiveKept
 
 A block adds validators and pending deposits through three kinds of operations only:
 
-- Before Heze, a block carries deposits of the deposit contract.
+- A block carries deposits of the deposit contract.
 - From Electra, a block runs the deposit requests of [EIP-6110].
 - From Electra, a block runs consolidation requests.
 
@@ -48,11 +48,9 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 /-- The number of deposits of the deposit contract that a block applies, before Gloas. -/
 def blockDepositCount (body : BeaconBlockBody preset fork) : Nat :=
-  -- Before Heze a block carries deposits of the deposit contract.
-  --
   -- From Fulu a block must carry no such deposit, and from Gloas it applies none.
-  if before : fork < .glamsterdam then
-    (body.deposits (Nat.lt_trans before (by decide))).data.size
+  if fork < .glamsterdam then
+    body.deposits.data.size
   else 0
 
 /-- The number of deposit requests plus consolidation requests that a block runs.
@@ -85,7 +83,7 @@ theorem blockDepositCount_le (body : BeaconBlockBody preset fork) :
   unfold blockDepositCount
   split
   · rename_i before
-    exact (body.deposits (Nat.lt_trans before (by decide))).size_le before
+    exact body.deposits.size_le before
   · exact Nat.zero_le _
 
 /-! ## Steps that keep the count -/
@@ -307,11 +305,11 @@ private theorem applyPendingDeposit_registryLoad_le (early : ¬ .pectra ≤ fork
   omega
 
 /-- A deposit of a block raises the count by at most one, and from Electra by at most two. -/
-private theorem processDeposit_registryLoad_le {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after) :
+private theorem processDeposit_registryLoad_le {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after) :
     registryLoad after ≤ registryLoad state + (if .pectra ≤ fork then 2 else 1) := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
-  have indexed : LoadKept state { state with eth1DepositIndex := fun _ => next } :=
+  have indexed : LoadKept state { state with eth1DepositIndex := next } :=
     LoadKept.of_validators
   rw [← indexed.registryLoad_eq]
   unfold applyDeposit at applied
@@ -461,7 +459,7 @@ private theorem processOperations_registryLoad_le {body : BeaconBlockBody preset
   have one := before.registryLoad_eq
   have two := changes.registryLoad_eq
   have preGloas : fork < .glamsterdam := Nat.lt_of_not_le early
-  simp only [early, ↓reduceIte, blockDepositCount, preGloas, ↓reduceDIte]
+  simp only [early, ↓reduceIte, blockDepositCount, preGloas]
   simp only [Array.length_toList] at deposited
   generalize (if Fork.pectra ≤ fork then 2 else 1) = perDeposit at *
   omega
@@ -489,12 +487,9 @@ private theorem operationsInput_parented {block : BeaconBlock preset fork}
     rw [same]
     exact LoadKept.of_validators
   have eth1 : LoadKept run.revealed run.voted := by
-    by_cases early : fork < .hegota
-    · obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.votedOk early)
-      rw [← rest]
-      exact LoadKept.of_validators
-    · rw [run.votedSkipped (Nat.le_of_not_lt early)]
-      exact LoadKept.refl _
+    obtain ⟨_, _, rest⟩ := processEth1Data_eq run.votedOk
+    rw [← rest]
+    exact LoadKept.of_validators
   exact ⟨run.parented, run.parentedStepOk, header.trans (execution.trans (randao.trans eth1))⟩
 
 /-- From Gloas the steps before the operations raise the count by at most the parent requests.
@@ -535,7 +530,7 @@ theorem processBlock_registryLoad_le {block : BeaconBlock preset fork}
   by_cases gloas : .glamsterdam ≤ fork
   · have none : blockDepositCount block.body = 0 := by
       unfold blockDepositCount
-      rw [dite_eq_right_iff]
+      rw [ite_eq_right_iff]
       exact fun below => absurd below (Nat.not_lt.mpr gloas)
     simp only [gloas, ↓reduceIte] at one two
     rw [none, Nat.mul_zero]
@@ -554,8 +549,8 @@ theorem applySignedBlock_registryLoad_le {signed : SignedBeaconBlock preset fork
 /-! ## The registry alone -/
 
 /-- A deposit of a block adds at most one validator. -/
-private theorem processDeposit_size_le {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after) :
+private theorem processDeposit_size_le {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after) :
     after.validators.data.size ≤ state.validators.data.size + 1 := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, applied⟩
@@ -588,7 +583,7 @@ private theorem processOperations_size_le {body : BeaconBlockBody preset fork}
   have one := before.1
   have two := changes.1
   have preGloas : fork < .glamsterdam := Nat.lt_of_not_le early
-  simp only [early, ↓reduceIte, blockDepositCount, preGloas, ↓reduceDIte]
+  simp only [early, ↓reduceIte, blockDepositCount, preGloas]
   simp only [Array.length_toList] at deposited
   omega
 
@@ -609,7 +604,7 @@ theorem processBlock_validators_size_le {block : BeaconBlock preset fork}
   by_cases gloas : .glamsterdam ≤ fork
   · have none : blockDepositCount block.body = 0 := by
       unfold blockDepositCount
-      rw [dite_eq_right_iff]
+      rw [ite_eq_right_iff]
       exact fun below => absurd below (Nat.not_lt.mpr gloas)
     simp only [gloas, ↓reduceIte] at two
     rw [none]

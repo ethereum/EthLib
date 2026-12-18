@@ -238,7 +238,7 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
 
 /-- The containers whose form EthLib holds from Glamsterdam on.
 
-Gloas and Heze change some containers, and EthLib holds those forms only as specified. -/
+Gloas changes some containers, and EthLib holds those forms only as specified. -/
 def specifiedFromGlamsterdam : List String := [
   "BuilderRequestAuth", "SignedBuilderRequestAuth", "BuilderPreferences",
   "BuilderPreferencesRequest", "BuilderEntry", "BuilderConfig", "BuilderPreferencesEntry",

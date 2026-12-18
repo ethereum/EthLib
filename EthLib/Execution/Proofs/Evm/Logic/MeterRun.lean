@@ -426,9 +426,9 @@ noncomputable def tableRunner (start : Evm fork Nat × Evm fork StateGasMeter) (
         if lt : message'.gas < bound then
           (fun child => ⟨lowerMeter child.1 message, gasHeld_lowerMeter_le _ _⟩) <$>
             runChild caller' message' lt
-        else .error (.forkNotYetSpecified fork)
-      | _ => .error (.forkNotYetSpecified fork)
-    else .error (.forkNotYetSpecified fork)
+        else .error (.unknownBlockHash 0)
+      | _ => .error (.unknownBlockHash 0)
+    else .error (.unknownBlockHash 0)
 
 /-- On a message of a pair of the joint run, the runner under one counter ends the other message. -/
 theorem tableRunner_eq {start : Evm fork Nat × Evm fork StateGasMeter} {boundLow : Nat}

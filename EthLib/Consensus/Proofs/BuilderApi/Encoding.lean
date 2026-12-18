@@ -6,7 +6,7 @@ public import EthLib.Consensus.Proofs.ConsensusVersion
 /-!
 # Proofs: the versioned bodies of the Builder API
 
-A fork has a version of the Builder API exactly from Bellatrix up to, but not including, Hegotá.
+A fork has a version of the Builder API exactly from Bellatrix on.
 
 Forks with the same version give a bid and a blinded body the same top-level field names.
 
@@ -14,7 +14,7 @@ The Builder API names exactly the consensus versions from Bellatrix on.
 
 The version header passes exactly when it is the exact name of a version of the Builder API.
 
-The version of every fork from Bellatrix up to Hegotá passes.
+The version of every fork from Bellatrix on passes.
 -/
 
 @[expose] public section
@@ -23,10 +23,9 @@ namespace EthLib.Consensus.BuilderApi
 
 open Base
 
-/-- A fork has a version of the Builder API exactly from Bellatrix up to, but not including, Hegotá.
--/
+/-- A fork has a version of the Builder API exactly from Bellatrix on. -/
 theorem builderVersion?_isSome_iff (fork : Fork) :
-    (builderVersion? fork).isSome ↔ .bellatrix ≤ fork ∧ fork < .hegota := by
+    (builderVersion? fork).isSome ↔ .bellatrix ≤ fork := by
   cases fork <;> decide
 
 /-- Every version that the Builder API gives a fork is a version of the Builder API. -/

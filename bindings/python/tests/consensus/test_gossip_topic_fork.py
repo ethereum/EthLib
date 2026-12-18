@@ -105,17 +105,17 @@ def test_unknown_digest() -> None:
 
 
 def test_unscheduled_digest() -> None:
-    # Mainnet leaves Gloas (`glamsterdam`) and Heze (`hegota`) at the far future epoch.
-    # So no epoch but the far future one has its digest, which uses the version of Heze.
+    # The minimal configuration leaves Gloas (`glamsterdam`) at the far future epoch.
+    # So no epoch but the far future one has its digest, which uses the version of Gloas.
     # No slot has that epoch, so no message has that digest.
-    digest = consensus.compute_fork_digest("mainnet", ROOT, FAR_FUTURE_EPOCH)
-    assert consensus.fork_of_digest("mainnet", ROOT, digest) == (FAR_FUTURE_EPOCH, "hegota")
-    # The topic exists at Heze and the data fits its bound, so only the digest is wrong.
+    digest = consensus.compute_fork_digest("minimal", ROOT, FAR_FUTURE_EPOCH)
+    assert consensus.fork_of_digest("minimal", ROOT, digest) == (FAR_FUTURE_EPOCH, "glamsterdam")
+    # The topic exists at Gloas and the data fits its bound, so only the digest is wrong.
     with raises(
         ConsensusError, f"only the far future epoch has the digest 0x{digest.hex()}"
     ) as info:
         consensus.gossip_decode_at_topic(
-            _topic(digest, "beacon_block"), ROOT, snappy.compress(bytes(8))
+            _topic(digest, "beacon_block"), ROOT, snappy.compress(bytes(8)), "minimal"
         )
     assert info.value.code == 306
 

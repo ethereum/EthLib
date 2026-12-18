@@ -129,10 +129,8 @@ def quorumReserve (config : Config) (state ancestor : BeaconState preset fork) :
   let slashBack (i : ℕ) :=
     if slashed i then effective i / p.MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0
   let syncP (i : ℕ) := nP * sync i
-  let blockDeposits := if h : fork < .hegota then
-      (if .pectra ≤ fork then 0
-       else min (preset.MAX_DEPOSITS.toNat * nP) (state.eth1DepositIndex h).toNat)
-    else 0
+  let blockDeposits := if .pectra ≤ fork then 0
+    else min (preset.MAX_DEPOSITS.toNat * nP) state.eth1DepositIndex.toNat
   let creditedP :=
     (if proposerCredit = 0 ∧ seatReward = 0 ∧ positions.filter (slashed ·) = ∅ then 0 else nP) +
       blockDeposits

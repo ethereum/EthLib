@@ -10,7 +10,7 @@ C-ABI exports that run any precompile, and give its price, at a fork named by th
 
 A fork with no precompile at the address gives an error with code 0.
 
-Glamsterdam keeps the precompiles of BPO2, and Hegotá is not yet specified.
+Glamsterdam keeps the precompiles of BPO2.
 -/
 
 public section

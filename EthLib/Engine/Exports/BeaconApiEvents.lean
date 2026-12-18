@@ -74,7 +74,7 @@ def payloadAttributesEventGloasOf
     feeRecipient, targetGasLimit, verify, replacements) := args
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
   let config ← configWithValue name replacements
-  let ⟨forks⟩ ← holds (.glamsterdam ≤ fork ∧ fork < .hegota)
+  let ⟨gloas⟩ ← holds (.glamsterdam ≤ fork)
     s!"no payload attributes event on a store at {fork.name}"
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   let anchorState ← decodeInput (BeaconState preset fork) anchorState
@@ -86,10 +86,10 @@ def payloadAttributesEventGloasOf
   let safe ← decodeInput Root safe
   let feeRecipient ← decodeInput ExecutionAddress feeRecipient
   let finalized ← toResult none
-    ((store.getFinalizedExecutionBlockHash (Nat.le_trans (by decide) forks.1)).mapError
+    ((store.getFinalizedExecutionBlockHash (Nat.le_trans (by decide) gloas)).mapError
       ProposerError.forkChoice)
   let event ← toResult none (proposerPayloadAttributesEventGloas config checks store head state
-    forks safe finalized feeRecipient targetGasLimit)
+    gloas safe finalized feeRecipient targetGasLimit)
   return eventRecord event.toApiEvent
 
 /-- Gloas: the event of the payload attributes of a proposer.

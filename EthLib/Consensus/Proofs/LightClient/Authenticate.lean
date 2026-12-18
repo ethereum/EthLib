@@ -328,9 +328,7 @@ theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fo
     -- The fork schedule gives that fork at the epoch of the slot.
     (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset slot) = stateFork)
     -- The fork schedule must start Electra no later than Fulu.
-    (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
-    -- It must start Gloas no later than Heze.
-    (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH) :
+    (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH) :
     -- The finalized root sits at its index for the fork of the slot, as the theorems below assume.
     finalizedRootGindexAtSlot (preset := preset) (fork := fork) config slot =
         -- From Electra the three are the deeper indices of Electra, and from Gloas those of Gloas.

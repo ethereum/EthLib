@@ -4,17 +4,16 @@ A preset or a configuration of the beacon chain is a list of named values.
 EthLib writes each list in Lean, and a typo in one value would change every rule that reads it.
 So the Python suite compares the Lean values with the files that consensus-specs publishes.
 
-The directory `parameters/` holds those files: the mainnet and minimal presets from Phase 0 to Heze, and the mainnet and minimal configurations.
+The directory `parameters/` holds those files: the mainnet and minimal presets from Phase 0 to Gloas, and the mainnet and minimal configurations.
 They come from `ethereum/consensus-specs` at commit `2c9db45badf116acf6b96fb256cdeb47c04a9b1a`, the release `v1.7.0`.
 Each file keeps its upstream bytes and its upstream path below `parameters/`, and `parameters/SHA256SUMS` records its digest.
 
 `bindings/python/tests/consensus/test_parameters.py` reads them and runs three comparisons:
 
 - Each preset in Lean holds every value of the preset files, under the same name.
-  The Heze preset files are not read: at this release they hold only values of EIP-7805, which Heze dropped.
 - Each configuration in Lean holds every value of its file, except three kinds.
   The gossip message ID defines the two message domains of the file as constants, so the configuration leaves them out.
-  It leaves out Izar, the fork after Heze in the release, which EthLib does not define: its fork version and epoch, and its withdrawal delay of unregistered validators.
+  It leaves out Heze and Izar, the forks after Gloas in the release, which EthLib does not define: their fork versions and epochs, and the withdrawal delay of unregistered validators of Izar.
   It also leaves out the values of the feature forks of EIP-8198 and EIP-7805, which no fork schedules.
 - At each fork from Phase 0 on, the parameters in Lean hold each value that a fork replaces.
   Each one is the value of the latest fork that names it.
@@ -27,36 +26,24 @@ The directory `networking/` holds the custody vectors of Fulu from the test rele
 They are the cases of the handlers `get_custody_groups` and `compute_columns_for_custody_group`, copied byte for byte under their path in `mainnet.tar.gz` and `minimal.tar.gz`.
 The minimal cases hold the same values as the mainnet ones, because the two presets share every custody parameter.
 They still run the Lean definitions on the minimal preset.
-The release repeats the same cases for Gloas and Heze, with only the fork name changed, so the directory keeps those of Fulu.
+The release repeats the same cases for Gloas, with only the fork name changed, so the directory keeps those of Fulu.
 `bindings/python/tests/consensus/test_custody.py` runs each case through the Lean definitions.
 
 The directory `ssz_static/` holds static SSZ cases of the containers that EthLib defines.
 A case gives the bytes of a container, compressed with Snappy, and the root of its value.
-They are copied byte for byte under their path in `minimal.tar.gz` and `mainnet.tar.gz`, from Phase 0 to Heze.
+They are copied byte for byte under their path in `minimal.tar.gz` and `mainnet.tar.gz`, from Phase 0 to Gloas.
 From each archive the directory keeps the first case of each suite.
 The suite `ssz_limit` is the exception, and the directory keeps only its minimal cases.
-At Gloas and Heze it gives one case at the limit and one case past it for each list whose limit the release tests.
+At Gloas it gives one case at the limit and one case past it for each list whose limit the release tests.
 The directory keeps every case of the suite for the containers that EthLib defines.
 A case keeps the file `meta.yaml` that says whether it is valid, and a case past the limit has no `roots.yaml`.
 Such a case must fail to decode at that limit, with one element more than the limit allows.
 The suite also gives cases of bare list types, such as `Attestations`, which EthLib names only as fields of a container.
 Each of those lists is a field of a container whose cases the directory keeps, so the directory leaves them out.
-The exception is the list of deposits at Heze, whose block body holds no deposits.
 It keeps the files `serialized.ssz_snappy` and `roots.yaml` of each case, and leaves out `value.yaml`.
 `bindings/python/tests/consensus/test_ssz_static.py` decodes each case in Lean, then checks the root and the bytes encoded again.
 Every week, the same test also runs every case of both archives for the containers that EthLib defines.
 It then checks that the vendored files are copies of the archived ones.
-
-At Heze the release adds the PQ registrations of [EIP-8483](https://eips.ethereum.org/EIPS/eip-8483) to the beacon state and to the execution requests.
-So every Heze state holds two lists of registrations, and so does every Heze block body, through its execution requests.
-EIP-8081 schedules EIP-8483 for Hegotá, but EthLib leaves it out of Heze until [#2011](https://github.com/ethereum/EthLib/issues/2011) is decided.
-So EthLib cannot decode eight Heze containers yet.
-They are the state, the block body, the block, the signed block, the execution requests, the payload envelope, the signed envelope and the request to the engine.
-The Heze cases of these containers stay in `ssz_static/`, and the test expects each of them to fail to decode.
-A list of a Heze body past its limit is the exception: its decoding fails at that list, before the execution requests.
-The directory keeps no case of the four containers that EIP-8483 adds, since EthLib does not define them.
-The other directories below keep no Heze case, since every such case reads a state or a block.
-Their weekly runs of the archives take the Heze cases too, and expect each of them to fail.
 
 The directory `shuffling/` holds the shuffling cases of Phase 0 from the same test release, for the minimal and the mainnet presets.
 They are copied byte for byte under their path in `minimal.tar.gz` and `mainnet.tar.gz`.
@@ -266,7 +253,7 @@ Two of those references, in `types/altair/sync_committee.yaml`, pass through `be
 Some other references of these files point to files that the directory does not hold, and the tests follow none of them.
 
 `bindings/python/tests/consensus/test_beacon_api_json.py` writes the JSON of the `ssz_static/` cases through the bindings, and checks it against the schemas.
-It checks every case of a fork that has a consensus version, so it leaves out the Heze cases.
+It checks every case of a fork that has a consensus version.
 It also leaves out the containers that no schema defines, such as `SigningData`, and it asserts that list of names.
 It reads the JSON back, in lowercase and in uppercase hex, and compares the bytes with the case.
 The schemas give the lengths of lists and strings for the mainnet preset, so the test checks them only on mainnet cases.

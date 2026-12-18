@@ -10,7 +10,7 @@ public import EthLib.Cryptography.Bls.Signatures
 
 What an honest validator computes to propose a block.
 
-Before Heze, the block carries a vote on the Eth1 data, the state of the deposit contract.
+The block carries a vote on the Eth1 data, the state of the deposit contract.
 
 The proposer votes for the data of a recent Eth1 block.
 
@@ -130,7 +130,7 @@ instance : ToString ProposerError where
 
 /-! ## The Eth1 vote -/
 
-/-- Before Heze: the time at the start of the Eth1 voting period of the slot of a state.
+/-- The time at the start of the Eth1 voting period of the slot of a state.
 
 It fails when the period has no slot, and when a 64-bit operation overflows. -/
 def votingPeriodStartTime (config : Config) (state : BeaconState preset fork) :
@@ -147,7 +147,7 @@ def votingPeriodStartTime (config : Config) (state : BeaconState preset fork) :
   -- The time of that slot, from the genesis time.
   (computeTimeAtSlot config state.genesisTime startSlot).mapError .arith
 
-/-- Before Heze: whether an Eth1 block with a timestamp is a candidate for a voting period.
+/-- Whether an Eth1 block with a timestamp is a candidate for a voting period.
 
 The bound of two follow distances is computed only once the bound of one follow distance holds.
 
@@ -165,19 +165,19 @@ def isCandidateBlock (config : Config) (timestamp periodStart : UInt64) :
     return periodStart ≤ (← (addChecked timestamp twice).mapError .arith)
   else return false
 
-/-- Before Heze: the Eth1 data of the blocks of a chain that a proposer may vote for, in order.
+/-- The Eth1 data of the blocks of a chain that a proposer may vote for, in order.
 
 It fails when a 64-bit operation overflows. -/
 def votesToConsider {Block : Type} (config : Config) (state : BeaconState preset fork)
-    (before : fork < .hegota) (timestamp : Block → UInt64) (getEth1Data : Block → Eth1Data)
-    (periodStart : UInt64) : List Block → Except ProposerError (List Eth1Data)
+    (timestamp : Block → UInt64) (getEth1Data : Block → Eth1Data) (periodStart : UInt64) :
+    List Block → Except ProposerError (List Eth1Data)
   | [] => return []
   | block :: rest => do
     -- A block counts when it is a candidate for the period.
     let candidate ← isCandidateBlock config (timestamp block) periodStart
-    let others ← votesToConsider config state before timestamp getEth1Data periodStart rest
+    let others ← votesToConsider config state timestamp getEth1Data periodStart rest
     -- Its deposit count is at least that of the state, so that the vote never moves back.
-    if candidate ∧ (state.eth1Data before).depositCount ≤ (getEth1Data block).depositCount then
+    if candidate ∧ state.eth1Data.depositCount ≤ (getEth1Data block).depositCount then
       return getEth1Data block :: others
     else return others
 
@@ -200,7 +200,7 @@ def mostVoted (votes : List Eth1Data) (default : Eth1Data) : Eth1Data :=
   | first :: rest => rest.foldl (fun best vote => if beatsVote votes vote best then vote else best)
       first
 
-/-- Before Heze: the Eth1 data that an honest proposer votes for in its block.
+/-- The Eth1 data that an honest proposer votes for in its block.
 
 From Fulu it is the Eth1 data of the state, as the honest validator guide of Fulu says.
 
@@ -212,26 +212,26 @@ It fails when the voting period has no slot, and when a 64-bit operation overflo
 
 [EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#eth1data-poll-deprecation -/
 def getEth1Vote {Block : Type} (config : Config) (state : BeaconState preset fork)
-    (before : fork < .hegota) (timestamp : Block → UInt64) (getEth1Data : Block → Eth1Data)
-    (eth1Chain : List Block) : Except ProposerError Eth1Data := do
+    (timestamp : Block → UInt64) (getEth1Data : Block → Eth1Data) (eth1Chain : List Block) :
+    Except ProposerError Eth1Data := do
   -- From Fulu, the vote is the data of the state, and the proposer polls no chain.
   if .fusaka ≤ fork then
-    return state.eth1Data before
+    return state.eth1Data
   -- From Electra, the vote is the data of the state once the deposits of the contract are all in.
   --
   -- They are all in when the next deposit index is the start index of the requests.
   --
   -- That ends the poll of the chain ([EIP-6110]).
   if electra : .pectra ≤ fork then
-    if state.eth1DepositIndex before = state.depositRequestsStartIndex ⟨electra, before⟩ then
-      return state.eth1Data before
+    if state.eth1DepositIndex = state.depositRequestsStartIndex electra then
+      return state.eth1Data
   -- The data of the blocks that count, in the order of the chain.
   let periodStart ← votingPeriodStartTime config state
-  let votes ← votesToConsider config state before timestamp getEth1Data periodStart eth1Chain
+  let votes ← votesToConsider config state timestamp getEth1Data periodStart eth1Chain
   -- The votes already cast in this period for a block that counts.
-  let validVotes := (state.eth1DataVotes before).data.toList.filter (· ∈ votes)
+  let validVotes := state.eth1DataVotes.data.toList.filter (· ∈ votes)
   -- The default is the data of the last block that counts, or with none the data of the state.
-  let defaultVote := votes.getLast?.getD (state.eth1Data before)
+  let defaultVote := votes.getLast?.getD state.eth1Data
   -- The cast vote with the most copies, the one first cast on a tie, or else the default.
   return mostVoted validVotes defaultVote
 
@@ -246,15 +246,13 @@ This function takes a fork before Fulu.
 [EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#consensus-layer -/
 def getEth1PendingDepositCount (state : BeaconState preset fork)
     (electra : .pectra ≤ fork ∧ fork < .fusaka) : UInt64 :=
-  have before : fork < .hegota := Nat.lt_trans electra.2 (by decide)
   -- Let `n` be the deposit count of the Eth1 data, and `r` the start index of the requests.
   --
   -- The deposits of the contract end at `L = min(n, r)`.
-  let limit := min (state.eth1Data before).depositCount
-    (state.depositRequestsStartIndex ⟨electra.1, before⟩)
+  let limit := min state.eth1Data.depositCount (state.depositRequestsStartIndex electra.1)
   -- Let `i` be the next deposit index; for `i < L` the count is `min(MAX_DEPOSITS, L - i)`.
-  if state.eth1DepositIndex before < limit then
-    min preset.MAX_DEPOSITS (limit - state.eth1DepositIndex before)
+  if state.eth1DepositIndex < limit then
+    min preset.MAX_DEPOSITS (limit - state.eth1DepositIndex)
   -- Else those deposits are all in, and the count is 0.
   else 0
 

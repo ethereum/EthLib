@@ -82,7 +82,7 @@ def test_each_digest_epoch(start: int, fork: str) -> None:
         fork, _id("beacon_blocks_by_root", 1 if fork == "phase0" else 2)
     )
     decoded = consensus.reqresp_decode_chunk(
-        "hegota", _id("beacon_blocks_by_root", 2), ROOT, _success(digest, bytes(low))
+        "glamsterdam", _id("beacon_blocks_by_root", 2), ROOT, _success(digest, bytes(low))
     )
     assert decoded == (fork, ResponseChunk(0, digest, bytes(low)))
 
@@ -90,7 +90,7 @@ def test_each_digest_epoch(start: int, fork: str) -> None:
 def test_digest_epochs_are_the_listed_ones() -> None:
     # The list above holds every epoch at which the digest of mainnet changes.
     starts = [start for start, _ in MAINNET_DIGEST_FORKS]
-    assert consensus.digest_epochs("mainnet") == [*starts, FAR_FUTURE_EPOCH]
+    assert consensus.digest_epochs("mainnet") == starts
 
 
 def test_blocks_by_head_phase0_digest() -> None:
@@ -164,33 +164,35 @@ def test_digest_of_a_scheduled_fork(exchange: str) -> None:
     assert decoded == ("fusaka", ResponseChunk(0, digest, bytes(low)))
 
 
-@pytest.mark.parametrize("exchange", ["fusaka", "glamsterdam", "hegota"])
+@pytest.mark.parametrize("exchange", ["fusaka", "glamsterdam"])
 def test_unscheduled_digest(exchange: str) -> None:
-    # Mainnet leaves Gloas (`glamsterdam`) and Heze (`hegota`) at the far future epoch.
-    # So no epoch but the far future one has its digest, which uses the version of Heze.
+    # The minimal configuration leaves Gloas (`glamsterdam`) at the far future epoch.
+    # So no epoch but the far future one has its digest, which uses the version of Gloas.
     # No slot has that epoch, so no payload has that digest, whatever the fork of the exchange.
-    digest = consensus.compute_fork_digest("mainnet", ROOT, FAR_FUTURE_EPOCH)
-    assert consensus.fork_of_digest("mainnet", ROOT, digest) == (FAR_FUTURE_EPOCH, "hegota")
-    # A payload that fits the bounds of Heze, so only the digest is wrong.
-    low, _ = consensus.reqresp_response_bounds("hegota", _id("beacon_blocks_by_range", 2))
+    digest = consensus.compute_fork_digest("minimal", ROOT, FAR_FUTURE_EPOCH)
+    unscheduled = (FAR_FUTURE_EPOCH, "glamsterdam")
+    assert consensus.fork_of_digest("minimal", ROOT, digest) == unscheduled
+    # A payload that fits the bounds of Gloas, so only the digest is wrong.
+    protocol = _id("beacon_blocks_by_range", 2)
+    low, _ = consensus.reqresp_response_bounds("glamsterdam", protocol, "minimal")
     data = _success(digest, bytes(low))
     message = f"only the far future epoch has the digest 0x{digest.hex()}"
     with raises(ConsensusError, message) as info:
-        consensus.reqresp_decode_chunk(exchange, _id("beacon_blocks_by_range", 2), ROOT, data)
+        consensus.reqresp_decode_chunk(exchange, protocol, ROOT, data, "minimal")
     assert info.value.code == 306
 
 
 def test_digest_of_the_last_scheduled_fork() -> None:
     # On a chain that gives each fork an epoch, the far future epoch has the digest of the last one.
-    # The first epoch with that digest starts Heze, so the chunk decodes at Heze.
-    config = {"GLOAS_FORK_EPOCH": 500000, "HEZE_FORK_EPOCH": 600000}
+    # The first epoch with that digest starts Gloas, so the chunk decodes at Gloas.
+    config = {"GLOAS_FORK_EPOCH": 500000}
     digest = consensus.compute_fork_digest("mainnet", ROOT, FAR_FUTURE_EPOCH, config)
-    assert consensus.fork_of_digest("mainnet", ROOT, digest, config) == (600000, "hegota")
+    assert consensus.fork_of_digest("mainnet", ROOT, digest, config) == (500000, "glamsterdam")
     protocol = _id("beacon_blocks_by_range", 2)
-    low, _ = consensus.reqresp_response_bounds("hegota", protocol)
+    low, _ = consensus.reqresp_response_bounds("glamsterdam", protocol)
     data = _success(digest, bytes(low))
-    decoded = consensus.reqresp_decode_chunk("hegota", protocol, ROOT, data, config=config)
-    assert decoded == ("hegota", ResponseChunk(0, digest, bytes(low)))
+    decoded = consensus.reqresp_decode_chunk("glamsterdam", protocol, ROOT, data, config=config)
+    assert decoded == ("glamsterdam", ResponseChunk(0, digest, bytes(low)))
 
 
 def test_unknown_digest() -> None:

@@ -133,7 +133,7 @@ def consensusVersion? (fork : Fork) : Option ConsensusVersion :=
     | .pectra => some .electra
     | .fusaka => some .fulu
     | .glamsterdam => some .gloas
-    -- The schema names no version for Heze yet, so Hegotá has none.
+    -- The consensus fork of a fork is one of those above, so no other case is reached.
     | _ => none
 
 end EthLib.Base.Fork

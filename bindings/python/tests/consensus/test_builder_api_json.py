@@ -161,12 +161,6 @@ def test_body_whose_data_does_not_read():
     [
         pytest.param("phase0", "SignedBuilderBid", "no Builder API version at phase0", id="before"),
         pytest.param(
-            "hegota",
-            "SignedExecutionPayloadBid",
-            "no Builder API version at hegota",
-            id="after",
-        ),
-        pytest.param(
             "glamsterdam",
             "SignedBuilderBid",
             "no versioned body SignedBuilderBid at glamsterdam",

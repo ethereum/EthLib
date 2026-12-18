@@ -43,12 +43,6 @@ def forkLimit (switch fork : Fork) (limit : Nat) (progressive : Option Nat) : Op
 theorem withinBound_zero (bound : Option Nat) : withinBound bound 0 := by
   cases bound <;> simp [withinBound]
 
-/-- Two forks past the switch have the same limit, that of the progressive list. -/
-theorem forkLimit_eq_of_switch {switch fork fork' : Fork} {limit : Nat} {progressive : Option Nat}
-    (after : switch ≤ fork) (after' : switch ≤ fork') :
-    forkLimit switch fork limit progressive = forkLimit switch fork' limit progressive := by
-  simp [forkLimit, after, after']
-
 /-- A count below one within a limit is within it too. -/
 theorem withinBound_of_le {bound : Option Nat} {count larger : Nat} (le : count ≤ larger)
     (within : withinBound bound larger) : withinBound bound count := by

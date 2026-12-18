@@ -711,7 +711,7 @@
   "The value of a builder's bid from its two payments and the proposer's execution payment cap."
 
 #define DOC_consensus_consensus_version \
-  "The name of the consensus version of a fork, or none before Phase 0 and at Hegotá."
+  "The name of the consensus version of a fork, or none before Phase 0."
 
 #define DOC_consensus_consensus_version_fork \
   "The name of the first fork of a consensus version, read from its exact name."
@@ -891,7 +891,7 @@
   "Whether an optimistic validator may not sign under a domain type of 4 bytes."
 
 #define DOC_consensus_get_eth1_vote \
-  "Before Heze: the Eth1 vote of a proposer on a state, as the SSZ bytes of the Eth1 data."
+  "The Eth1 vote of a proposer on a state, as the SSZ bytes of the Eth1 data."
 
 #define DOC_consensus_get_eth1_pending_deposit_count \
   "In Electra: the number of deposits of the deposit contract that a proposer includes."

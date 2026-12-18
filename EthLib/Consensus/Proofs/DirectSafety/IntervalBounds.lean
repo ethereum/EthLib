@@ -1723,12 +1723,8 @@ private theorem intervalLoss_sites_epoch {fork : Fork} {s : BeaconState preset f
               ⟨nofun, nofun, nofun, nofun⟩, by simp⟩)
           step⟩
     case eth1Reset =>
-      split at step
-      · rename_i before
-        exact carried (fun _ _ ok => kept (k := .eth1Reset)
-          (by simp only [EpochStage.Edge, before, ↓reduceDIte]; exact ok) ⟨nofun, nofun, nofun⟩
-          (frame_processEth1DataReset ok).toFrame) step
-      · cases step; exact held
+      exact carried (fun _ _ ok => kept (k := .eth1Reset) ok ⟨nofun, nofun, nofun⟩
+        (frame_processEth1DataReset ok).toFrame) step
     case pendingDeposits =>
       split at step
       · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
@@ -1790,12 +1786,7 @@ private theorem intervalLoss_sites_epoch {fork : Fork} {s : BeaconState preset f
   case slashings =>
     exact lateHeld.record (fun t ok => keptLate (k := .slashings) ok ⟨nofun, nofun, nofun⟩) step
   case eth1Reset =>
-    split at step
-    · rename_i before
-      exact lateHeld.carry (fun t ok => keptLate (k := .eth1Reset)
-        (by simp only [EpochStage.Edge, before, ↓reduceDIte]; exact ok) ⟨nofun, nofun, nofun⟩)
-        step
-    · cases step; exact lateHeld
+    exact lateHeld.carry (fun t ok => keptLate (k := .eth1Reset) ok ⟨nofun, nofun, nofun⟩) step
   case pendingDeposits =>
     split at step
     · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
@@ -2145,20 +2136,16 @@ private theorem intervalLoss_sites_block_gloas {fork : Fork} {s : BeaconState pr
     simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at randaoOk
     obtain ⟨_, randaoComputed, rfl⟩ := randaoOk
     exact (sameSizes_processRandao randaoComputed).1.trans executedSize
-  -- The vote runs only before Heze.
+  -- The vote on the deposit contract keeps the sites and the registry size.
   obtain ⟨votedSites, votedSize⟩ : intervalLoss_BlockSites (config := config) (checks := checks)
       s voted ∧ voted.1.validators.data.size = s.validators.data.size := by
-    split at votedOk
-    · refine ⟨intervalLoss_block_carry (fun _ _ ok => ⟨.of_frame
-        (registryLifecycle_processEth1Data ok) (frame_processEth1Data ok).toFrame,
-        .of_data (congrArg (·.validators.data) (processEth1Data_eq ok).2.2)⟩)
-        randaoSites votedOk, ?_⟩
-      simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at votedOk
-      obtain ⟨_, votedComputed, rfl⟩ := votedOk
-      exact (sameSizes_processEth1Data votedComputed).1.trans randaoSize
-    · simp only [pure, Except.pure, Except.ok.injEq] at votedOk
-      subst votedOk
-      exact ⟨randaoSites, randaoSize⟩
+    refine ⟨intervalLoss_block_carry (fun _ _ ok => ⟨.of_frame
+      (registryLifecycle_processEth1Data ok) (frame_processEth1Data ok).toFrame,
+      .of_data (congrArg (·.validators.data) (processEth1Data_eq ok).2.2)⟩)
+      randaoSites votedOk, ?_⟩
+    simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at votedOk
+    obtain ⟨_, votedComputed, rfl⟩ := votedOk
+    exact (sameSizes_processEth1Data votedComputed).1.trans randaoSize
   have proposedSites := foldlM_ok_invariant
     (fun pre => intervalLoss_BlockSites (config := config) (checks := checks) s pre ∧
       pre.1.validators.data.size = s.validators.data.size)
@@ -2531,36 +2518,6 @@ theorem replay_event_provenance_any_fork {g x y : ForkedBeaconState preset}
       exact ⟨pre.registryLifecycle.trans first, during, final, ordered, matched,
         (runEpoch pre).trans lo, hi⟩
 
-/-- Before Heze, a replay event inherits registry, exit-order, balance and epoch bounds. -/
-theorem replay_event_provenance_of_lt_hegota {g x y : ForkedBeaconState preset}
-    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    -- The state `g` is a genesis state.
-    (genesis : Genesis (config := config) (checks := checks) g)
-    -- The state `y` is before Heze.
-    (_early : y.fork < .hegota)
-    -- An epoch bound `high`; the current epoch of `y` is at most `high + 1`.
-    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    -- The `events` are the balance events of the later run's steps that start by epoch `high + 1`.
-    (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
-    -- An event of those events.
-    (event : BalanceEvent preset) (member : event ∈ events) :
-    -- Each validator of `x` keeps its index and assigned epochs up to the start of the event.
-    RegistryLifecycle x.state event.before.state ∧
-      -- Each validator keeps its index and assigned epochs across the event.
-      RegistryLifecycle event.before.state event.after.state ∧
-      -- Each validator keeps its index and assigned epochs from the end of the event to `y`.
-      RegistryLifecycle event.after.state y.state ∧
-      -- At the start of the event, each validator may withdraw no earlier than it exits.
-      ExitsOrdered event.before.state ∧
-      -- At its end, the registry and the balances have one entry for each validator.
-      BalancesMatch event.after.state ∧
-      -- The event starts at an epoch at least that of `x`.
-      (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch event.before.state).toNat ∧
-      -- The event starts at an epoch at most that of `y`.
-      (getCurrentEpoch event.before.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
-  replay_event_provenance_any_fork shared tail genesis high endEpoch events replayed event member
-
 /-- Before Gloas, a replay event inherits registry, exit-order, balance and epoch bounds. -/
 theorem replay_event_provenance {g x y : ForkedBeaconState preset}
     -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
@@ -2648,16 +2605,6 @@ theorem replay_event_fork_le_any_fork {g x y : ForkedBeaconState preset}
         (intervalLoss_step_sites step (run_justified_separated (shared.append pre) genesis).1
           addedOk).1 event added
       exact bound
-
-/-- Before Heze, the fork before a replay event is no later than the run's endpoint fork. -/
-theorem replay_event_fork_le_of_lt_hegota {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g)
-    (_early : y.fork < .hegota) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
-    (event : BalanceEvent preset) (member : event ∈ events) : event.before.fork ≤ y.fork :=
-  replay_event_fork_le_any_fork shared tail genesis high endEpoch events replayed event member
 
 /-- Before Gloas, the fork before a replay event is no later than the run's endpoint fork. -/
 theorem replay_event_fork_le {g x y : ForkedBeaconState preset}
@@ -3493,12 +3440,8 @@ private theorem gloasBlockBalanceReplay_no_penalties {fork : Fork}
       decide
   have one := intervalLoss_carry_event P paidFree headedOk
   have two := intervalLoss_carry_event P (record (by decide) one executedOk) revealedOk
-  -- The vote runs only before Heze.
-  have votedFree : ∀ e ∈ voted.2, P e := by
-    split at votedOk
-    · exact intervalLoss_carry_event P two votedOk
-    · simp only [pure, Except.pure, Except.ok.injEq] at votedOk
-      exact votedOk ▸ two
+  -- The vote on the deposit contract records no event.
+  have votedFree : ∀ e ∈ voted.2, P e := intervalLoss_carry_event P two votedOk
   have three := fold (by decide) (fold (by decide) votedFree proposedOk) slashedOk
   have four := intervalLoss_carry_event P (intervalLoss_carry_event P
     (fold (by decide) three attestedOk) exitedOk) changedOk
@@ -3609,16 +3552,6 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources_any_fork
       exact zero
     · exact epoch.2.2.2.2
   cases source : e.source <;> simp_all
-
-/-- Before Heze, only reward, sync, slashing, deposit and consolidation events have credit. -/
-theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources_of_lt_hegota
-    {x y : ForkedBeaconState preset} (step : Step config checks x y)
-    (_early : y.fork < .hegota) (holds : Invariant x.state)
-    {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
-    ∀ e ∈ events, x.fork ≤ e.before.fork ∧
-      (0 < e.creditLimit → e.source = .rewards ∨ e.source = .sync ∨
-        e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) :=
-  step.balanceEvents_credit_sources_any_fork holds replayed
 
 /-- Before Gloas, only reward, sync, slashing, deposit and consolidation events have credit. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources

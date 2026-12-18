@@ -863,11 +863,11 @@ private theorem Plain.add {a b : BeaconState preset fork} {key : Cryptography.Bl
     by simp [keys, pushed], by simp [getValidatorFromDeposit]⟩, shape.2.1, shape.2.2.1,
     shape.2.2.2⟩
 
-private theorem Plain.deposit {a b : BeaconState preset fork} {before : fork < .hegota}
-    {deposit : Deposit} (ok : processDeposit config checks before a deposit = .ok b) :
+private theorem Plain.deposit {a b : BeaconState preset fork}
+    {deposit : Deposit} (ok : processDeposit config checks a deposit = .ok b) :
     Plain a b := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
-  refine (Plain.of_validators : Plain a { a with eth1DepositIndex := fun _ => next }).trans ?_
+  refine (Plain.of_validators : Plain a { a with eth1DepositIndex := next }).trans ?_
   rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, pending⟩
   · exact Plain.refl _
   · exact Plain.of_validators
@@ -1035,8 +1035,8 @@ private theorem moves_slashings (rates : Rates preset config) {body : BeaconBloc
 That cost counts each amount up to a cap on the sum of the balances where the requests start. -/
 private theorem moves_operations (rates : Rates preset config)
     {a b : BeaconState preset fork} {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    {cap : Nat} (capped : ∀ (before : fork < .hegota) changed,
-      RequestsStart config checks body parentSlot before a changed → balanceSum changed ≤ cap)
+    {cap : Nat} (capped : ∀ changed,
+      RequestsStart config checks body parentSlot a changed → balanceSum changed ≤ cap)
     (ok : processOperations config checks a body parentSlot = .ok b) :
     Moves config start ceiling
       (if .glamsterdam ≤ fork then 0 else partialExitCost preset cap body) a b := by
@@ -1074,7 +1074,7 @@ private theorem moves_operations (rates : Rates preset config)
         change changesOk
     have requested : Moves config start ceiling (partialExitCost preset cap body) changed b := by
       split at requestsOk
-      · exact moves_executionRequests rates (capped _ changed ⟨_, _, _, _, _, proposersOk,
+      · exact moves_executionRequests rates (capped changed ⟨_, _, _, _, _, proposersOk,
           attestersOk, attestedOk, depositedOk, exitsOk, changesOk⟩) requestsOk
       · simp only [pure, Except.pure, Except.ok.injEq] at requestsOk
         exact requestsOk ▸ (Moves.refl _).mono (Nat.zero_le _)
@@ -1118,12 +1118,9 @@ private theorem moves_operationsInput (rates : Rates preset config)
     rw [same]
     exact Plain.of_validators
   have eth1 : Plain run.revealed run.voted := by
-    by_cases early : fork < .hegota
-    · obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.votedOk early)
-      rw [← rest]
-      exact Plain.of_validators
-    · rw [run.votedSkipped (Nat.le_of_not_lt early)]
-      exact Plain.refl _
+    obtain ⟨_, _, rest⟩ := processEth1Data_eq run.votedOk
+    rw [← rest]
+    exact Plain.of_validators
   exact (paid.trans (header.trans (execution.trans (randao.trans eth1))).moves).mono
     (Nat.le_of_eq (Nat.add_zero _))
 
@@ -1189,7 +1186,7 @@ private theorem processBlock_exits_churn
   have whole := ((moves_operationsInput (start := state) (ceiling := ceiling) rates
     (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_trans (Nat.le_add_right _ _)
       (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_trans (Nat.le_add_right _ _) capped))))
-    started).trans (moves_operations rates (fun _ _ reached =>
+    started).trans (moves_operations rates (fun _ reached =>
       Nat.le_trans (Nat.le_trans (Nat.le_add_right _ _)
         (processBlock_supply_le_cap_of_requestsStart computed started reached)) capped)
       run.operatedOk)).trans tail.moves

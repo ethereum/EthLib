@@ -193,13 +193,13 @@ theorem consolidationRequest_balance {fork : Fork}
 
 Before Electra it raises the funding by at most the balance it credits. -/
 private theorem funding_block_deposit {fork : Fork} {s t : BeaconState preset fork}
-    (matched : BalancesMatch s) {before : fork < .hegota} {deposit : Deposit}
-    (ok : processDeposit config checks before s deposit = .ok t) :
+    (matched : BalancesMatch s) {deposit : Deposit}
+    (ok : processDeposit config checks s deposit = .ok t) :
     fundingPotential t (fundingSources t ++ extra) ≤
       fundingPotential s (fundingSources s ++ extra) +
       if .pectra ≤ fork then 0 else balanceCredits s t := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
-  let site := { s with eth1DepositIndex := fun _ => next }
+  let site := { s with eth1DepositIndex := next }
   have siteMatched : BalancesMatch site := matched
   change applyDeposit config checks site _ _ _ _ = .ok t at applied
   change fundingPotential t (fundingSources t ++ extra) ≤
@@ -749,20 +749,17 @@ private theorem funding_block_replay_gloas {fork : Fork} {s : BeaconState preset
       (fun _ _ ok _ => by obtain ⟨_, rfl⟩ := processRandao_eq ok; rfl)
       (fun _ _ ok => by obtain ⟨_, rfl⟩ := processRandao_eq ok; rfl) executedBound randaoOk
   obtain ⟨voted, votedOk, ok⟩ := bind_ok_iff.mp ok
-  -- The vote on the deposit contract runs only before Heze.
+  -- The vote on the deposit contract keeps the funding replay.
   have votedBound : FundingReplay extra s voted := by
-    split at votedOk
-    · apply funding_block_carry_same (fun _ _ ok => (frame_processEth1Data ok).toFrame)
-        (fun _ _ ok => registryLifecycle_processEth1Data ok)
-        (fun _ _ ok => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq])
-        (fun _ _ ok => by
-          obtain ⟨_, _, eq⟩ := processEth1Data_eq ok
-          rw [← eq]; exact EffectiveKept.refl _)
-        (fun _ _ ok _ => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq]; rfl)
-        (fun _ _ ok => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq])
-        randaoBound votedOk
-    · cases votedOk
-      exact randaoBound
+    apply funding_block_carry_same (fun _ _ ok => (frame_processEth1Data ok).toFrame)
+      (fun _ _ ok => registryLifecycle_processEth1Data ok)
+      (fun _ _ ok => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq])
+      (fun _ _ ok => by
+        obtain ⟨_, _, eq⟩ := processEth1Data_eq ok
+        rw [← eq]; exact EffectiveKept.refl _)
+      (fun _ _ ok _ => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq]; rfl)
+      (fun _ _ ok => by obtain ⟨_, _, eq⟩ := processEth1Data_eq ok; rw [← eq])
+      randaoBound votedOk
   obtain ⟨proposed, proposedOk, ok⟩ := bind_ok_iff.mp ok
   have proposedBound := foldlM_ok_invariant (FundingReplay extra s)
     (fun _ sl _ h ok => funding_block_record_kept (by decide) (by decide)

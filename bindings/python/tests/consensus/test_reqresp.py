@@ -83,7 +83,6 @@ GLOAS = FULU + [
         ("fusaka", FULU),
         ("bpo2", FULU),
         ("glamsterdam", GLOAS),
-        ("hegota", GLOAS),
     ],
 )
 def test_protocol_ids(fork: str, expected: list[str]) -> None:
@@ -315,9 +314,9 @@ def test_error_message_limit() -> None:
 @pytest.mark.parametrize(
     ("name", "before", "after"), [("mainnet", 33024, 14299), ("minimal", 272, 262)]
 )
-@pytest.mark.parametrize("fork", ["london", "phase0", "fusaka", "bpo5", "glamsterdam", "hegota"])
+@pytest.mark.parametrize("fork", ["london", "phase0", "fusaka", "bpo5", "glamsterdam"])
 def test_min_epochs_for_block_requests(name: str, before: int, after: int, fork: str) -> None:
-    expected = after if fork in ("glamsterdam", "hegota") else before
+    expected = after if fork == "glamsterdam" else before
     assert consensus.compute_min_epochs_for_block_requests(fork, name) == expected
 
 

@@ -214,12 +214,8 @@ private theorem replayQueue_epoch {s : BeaconState preset fork} {post : BalanceR
         (by rw [events])
     · cases step; exact held
   case eth1Reset =>
-    split at step
-    · rename_i before
-      obtain ⟨edge, events⟩ := carry_eq step
-      exact edgeOf (by decide) member (by simp only [EpochStage.Edge, before]; exact edge)
-        (by rw [events])
-    · cases step; exact held
+    obtain ⟨edge, events⟩ := carry_eq step
+    exact edgeOf (by decide) member edge (by rw [events])
   case rewards => exact held.rewards step
   case slashings =>
     obtain ⟨edge, credits⟩ := record_credits (by decide) step

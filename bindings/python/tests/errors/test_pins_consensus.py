@@ -337,14 +337,6 @@ INTERCHANGE = (
             lambda: consensus.get_eth1_vote("mainnet", "phase0", STATE, [(2**64 - 1, bytes(72))]),
             id="proposer",
         ),
-        # Heze has no Eth1 vote.
-        pytest.param(
-            ProposerError,
-            0,
-            "no Eth1 vote at hegota",
-            lambda: consensus.get_eth1_vote("mainnet", "hegota", b"", []),
-            id="proposer-fork",
-        ),
         # Phase 0 has no blob sidecar topic.
         pytest.param(
             ConsensusError,

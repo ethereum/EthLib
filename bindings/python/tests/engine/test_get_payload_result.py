@@ -217,11 +217,11 @@ def test_bundle_fields() -> None:
     [
         ("engine_getPayloadV7", "glamsterdam", "no method engine_getPayloadV7"),
         ("engine_newPayloadV1", "paris", "no method engine_newPayloadV1"),
-        ("engine_getPayloadV1", "hegota", "fork hegota not yet specified"),
+        ("engine_getPayloadV1", "osaka2", "no fork named osaka2"),
     ],
 )
 def test_unknown_method_or_fork(method: str, fork: str, message: str) -> None:
-    """A method other than a version of engine_getPayload, or a fork after Glamsterdam, gives 0."""
+    """A method other than a version of engine_getPayload, or an unknown fork, gives 0."""
     with raises(engine.EngineError, message) as error:
         engine.read_get_payload_result(method, fork, EXAMPLES["engine_getPayloadV1"])
     assert error.value.code == 0

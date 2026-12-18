@@ -30,8 +30,6 @@ open EthLib.Execution.Transactions (calculateDataFee)
 /-- The blob schedule of a named fork, from Dencun on. -/
 def blobScheduleOfName (name : String) : Result (Fork × BlobSchedule) := do
   -- An unknown fork fails with code 0.
-  --
-  -- So does Hegotá, whose blob schedule is not yet specified.
   let fork ← forkUpTo .glamsterdam name.toUTF8
   if h : .dencun ≤ fork then
     pure (fork, blobSchedule fork h)

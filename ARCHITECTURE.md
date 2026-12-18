@@ -443,7 +443,7 @@ Such a component is specified on its own, outside `Fork`, so no rule of an upgra
 It joins the timeline by the rule above, when an upgrade includes it.
 
 The stages apply to changes, not to forks.
-On the branch of an upgrade, its constructor of `Fork`, such as Hegotá, exists from the first change that enters.
+On the branch of an upgrade, its constructor of `Fork` exists from the first change that enters.
 On `master`, the constructor appears when the upgrade merges.
 The rules that wait for its other changes reject it as not yet specified.
 The parity catalogue lists the cases of each pinned devnet, and a case runs only once its change has entered.

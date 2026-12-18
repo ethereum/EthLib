@@ -714,8 +714,8 @@ theorem frame_processRandao {body : BeaconBlockBody preset fork}
   obtain ⟨_, rfl⟩ := processRandao_eq computed
   exact BlockFrame.of_validators ⟨rfl, rfl⟩
 
-theorem frame_processEth1Data {before : fork < .hegota} {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data before state body = .ok after) : BlockFrame state after := by
+theorem frame_processEth1Data {body : BeaconBlockBody preset fork}
+    (computed : processEth1Data state body = .ok after) : BlockFrame state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   rw [← rest]
   exact BlockFrame.of_validators ⟨rfl, rfl⟩
@@ -1339,11 +1339,11 @@ variable {R : BeaconState preset fork → BeaconState preset fork → Prop}
 
 include laws keep
 
-theorem processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : Consensus.processDeposit config checks before state deposit = .ok after) :
+theorem processDeposit {deposit : Deposit}
+    (computed : Consensus.processDeposit config checks state deposit = .ok after) :
     R state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
-  exact laws.trans (keep (after := { state with eth1DepositIndex := fun _ => next })
+  exact laws.trans (keep (after := { state with eth1DepositIndex := next })
     (BlockFrame.of_validators ⟨rfl, rfl⟩) rfl) (laws.applyDeposit applied)
 
 /-- A request of a partial withdrawal follows the relation.
@@ -1753,8 +1753,8 @@ theorem processWithdrawals {capella : .shapella ≤ fork}
 
 end EpochFrameLaws
 
-theorem frame_processDeposit {before : fork < .hegota} {deposit : Deposit}
-    (computed : processDeposit config checks before state deposit = .ok after) :
+theorem frame_processDeposit {deposit : Deposit}
+    (computed : processDeposit config checks state deposit = .ok after) :
     BlockFrame state after :=
   blockEpochFrameLaws.processDeposit (fun frame _ => frame) computed
 
@@ -2002,21 +2002,21 @@ theorem processOperations_depositsExitsChanges_of
     (refl : ∀ s, R s s)
     -- The relation is transitive.
     (trans : ∀ {s t u}, R s t → R t u → R s u)
-    -- Before Heze, each deposit relates its states.
-    (deposit : ∀ {s t} {before : fork < .hegota} {deposit : Deposit},
-      processDeposit config checks before s deposit = .ok t → R s t)
+    -- Each deposit relates its states.
+    (deposit : ∀ {s t} {deposit : Deposit},
+      processDeposit config checks s deposit = .ok t → R s t)
     -- Each voluntary exit relates its states.
     (exit : ∀ {s t} {signed : SignedVoluntaryExit},
       processVoluntaryExit config checks s signed = .ok t → R s t)
     -- Each credential change relates its states.
     (change : ∀ {s t} {signed : SignedBLSToExecutionChange},
       processBlsToExecutionChange config checks s signed = .ok t → R s t)
-    -- A block body before Heze, and the states between its folds.
-    {body : BeaconBlockBody preset fork} {before : fork < .hegota}
+    -- A block body, and the states between its folds.
+    {body : BeaconBlockBody preset fork}
     {deposited exited : BeaconState preset fork}
     -- The deposits of the body take `state` to `deposited`.
-    (depositedOk : (body.deposits before).data.toList.foldlM
-      (processDeposit config checks before) state = .ok deposited)
+    (depositedOk : body.deposits.data.toList.foldlM
+      (processDeposit config checks) state = .ok deposited)
     -- The voluntary exits take `deposited` to `exited`.
     (exitedOk : body.voluntaryExits.data.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
@@ -2035,14 +2035,12 @@ theorem processOperations_preGloas_folds
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     -- The operations of the body take `state` to `after`.
     (computed : processOperations config checks state body parentSlot = .ok after) :
-    -- The fork is then before Heze.
-    let before : fork < .hegota := Nat.lt_trans early (by decide)
     -- The states between the folds exist.
     ∃ expected proposers slashings attested deposited exited changed,
       -- The state expects `expected` deposits.
-      expectedDepositCount state before = .ok expected ∧
+      expectedDepositCount state = .ok expected ∧
       -- The body holds that many deposits.
-      (body.deposits before).data.size = expected ∧
+      body.deposits.data.size = expected ∧
       -- The proposer slashings take `state` to `proposers`.
       body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks) state =
         .ok proposers ∧
@@ -2053,7 +2051,7 @@ theorem processOperations_preGloas_folds
       body.attestations.data.toList.foldlM (processAttestation config checks · parentSlot ·)
         slashings = .ok attested ∧
       -- The deposits take `attested` to `deposited`.
-      (body.deposits before).data.toList.foldlM (processDeposit config checks before) attested =
+      body.deposits.data.toList.foldlM (processDeposit config checks) attested =
         .ok deposited ∧
       -- The voluntary exits take `deposited` to `exited`.
       body.voluntaryExits.data.toList.foldlM (processVoluntaryExit config checks) deposited =
@@ -2081,9 +2079,9 @@ theorem processOperations_folds_of
     (refl : ∀ state, step state state)
     -- The relation is transitive.
     (trans : ∀ {first second third}, step first second → step second third → step first third)
-    -- Each deposit before Heze relates its states; the operations run deposits before Gloas.
-    (deposit : ∀ {state after} {before : fork < .hegota} {deposit : Deposit},
-      processDeposit config checks before state deposit = .ok after → step state after)
+    -- Each deposit relates its states; the operations run deposits before Gloas.
+    (deposit : ∀ {state after} {deposit : Deposit},
+      processDeposit config checks state deposit = .ok after → step state after)
     -- Each voluntary exit relates its states, and the exits run at every fork.
     (exit : ∀ {state after} {signed : SignedVoluntaryExit},
       processVoluntaryExit config checks state signed = .ok after → step state after)
@@ -2189,9 +2187,7 @@ theorem processOperations_cut_of
         -- The slashings and the attestations relate `state` to `attested`.
         step state attested ∧
         -- The deposits of the block take `attested` to `deposited`.
-        (body.deposits (Nat.lt_trans (Nat.lt_of_not_le early) (by decide))).data.toList.foldlM
-          (processDeposit config checks (Nat.lt_trans (Nat.lt_of_not_le early) (by decide)))
-          attested = .ok deposited ∧
+        body.deposits.data.toList.foldlM (processDeposit config checks) attested = .ok deposited ∧
         -- The exits and the credential changes relate `deposited` to `changed`.
         step deposited changed ∧
         -- From Electra the requests take `changed` to `after`; before, `after` is `changed`.
@@ -2278,9 +2274,8 @@ def OperationsInput (config : Config) (checks : SignatureChecks) {fork : Fork}
       else pure headed) = .ok executed ∧
     -- At every fork the RANDAO reveal follows.
     processRandao config checks executed block.body = .ok revealed ∧
-    -- The vote on the deposit contract comes last, before Heze.
-    (if early : fork < .hegota then processEth1Data early revealed block.body
-      else pure revealed) = .ok input
+    -- At every fork the vote on the deposit contract comes last.
+    processEth1Data revealed block.body = .ok input
 
 /-- A state at which a block starts its operations is the result of the steps before them.
 
@@ -2357,9 +2352,9 @@ theorem OperationsInput.step_of
     -- The RANDAO reveal of the block relates its states.
     (randao : ∀ {state after},
       processRandao config checks state block.body = .ok after → step state after)
-    -- Before Heze, the vote on the deposit contract relates its states.
-    (eth1 : ∀ {state after} (before : fork < .hegota),
-      processEth1Data before state block.body = .ok after → step state after)
+    -- The vote on the deposit contract relates its states.
+    (eth1 : ∀ {state after},
+      processEth1Data state block.body = .ok after → step state after)
     -- From `state`, the block starts its operations at `input`.
     (started : OperationsInput config checks engine state block input) :
     -- The relation holds from `state` to `input`.
@@ -2377,12 +2372,8 @@ theorem OperationsInput.step_of
     · exact execution bellatrix (run.executedOk bellatrix)
     · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
       exact refl _
-  -- Heze drops the vote on the deposit contract.
-  have eth1Step : step run.revealed run.voted := by
-    by_cases early : fork < .hegota
-    · exact eth1 early (run.votedOk early)
-    · rw [run.votedSkipped (Nat.le_of_not_lt early)]
-      exact refl _
+  -- The vote on the deposit contract runs last.
+  have eth1Step : step run.revealed run.voted := eth1 run.votedOk
   exact trans paidStep <| trans (header run.headedOk) <|
     trans executionStep <| trans (randao run.revealedOk) eth1Step
 
@@ -2394,7 +2385,7 @@ theorem frame_operationsInput {engine : ExecutionEngine preset fork}
   started.step_of BlockFrame BlockFrame.refl BlockFrame.trans
     (fun _ ok => frame_processParentExecutionPayload ok) frame_processBlockHeader
     (fun _ ok => frame_processBlockExecution ok) frame_processRandao
-    (fun _ ok => frame_processEth1Data ok)
+    (fun ok => frame_processEth1Data ok)
 
 /-- The steps of a block before its operations keep the size of the registry.
 
@@ -2416,7 +2407,7 @@ theorem OperationsInput.validators_size_eq {engine : ExecutionEngine preset fork
       (fun one two => two.trans one) (fun _ same => by rw [same])
       (fun ok => (sameSizes_processWithdrawals ok).1) ok)
     (fun ok => (sameSizes_processRandao ok).1)
-    (fun _ ok => (sameSizes_processEth1Data ok).1)
+    (fun ok => (sameSizes_processEth1Data ok).1)
 
 /-- What a block gives: the run of the steps before its operations, then each later state.
 
@@ -2799,8 +2790,8 @@ theorem processSlashings (computed : Consensus.processSlashings state = .ok afte
     exact laws.foldlM (fun _ _ _ ok => laws.applySlashingPenaltyElectra ok) applied
   · exact laws.foldlM (fun _ _ _ ok => laws.applySlashingPenalty ok) computed
 
-theorem processEth1DataReset {before : fork < .hegota}
-    (computed : Consensus.processEth1DataReset before state = .ok after) : R state after := by
+theorem processEth1DataReset
+    (computed : Consensus.processEth1DataReset state = .ok after) : R state after := by
   rw [processEth1DataReset_frame computed]
   exact laws.eth1DataVotes _ _
 
@@ -2932,10 +2923,10 @@ theorem epochEdge {stage : EpochStage}
     | exact laws.processEffectiveBalanceUpdates edge
     | exact laws.processSlashingsReset edge
     | exact laws.processRandaoMixesReset edge
+    | exact laws.processEth1DataReset edge
     | (split at edge
        · first
          | exact laws.processInactivityUpdates edge
-         | exact laws.processEth1DataReset edge
          | exact laws.processPendingConsolidations edge
          | exact laws.processHistoricalSummariesUpdate edge
          | exact laws.processSyncCommitteeUpdates edge
@@ -3147,8 +3138,8 @@ theorem frame_processSlashings (computed : processSlashings state = .ok after) :
     MutatorFrame state after :=
   mutatorEpochFrameLaws.processSlashings computed
 
-theorem frame_processEth1DataReset {before : fork < .hegota}
-    (computed : processEth1DataReset before state = .ok after) : MutatorFrame state after :=
+theorem frame_processEth1DataReset
+    (computed : processEth1DataReset state = .ok after) : MutatorFrame state after :=
   mutatorEpochFrameLaws.processEth1DataReset computed
 
 theorem frame_updateEffectiveBalance {index : Nat}

@@ -450,31 +450,20 @@ def addValidatorToRegistry (state : BeaconState preset fork) (pubkey : BLSPubkey
 
 A known key at a position of `2^64` or more has no validator index, an overflow.
 
-Before Electra a deposit is credited at once; from Electra it waits in the pending deposits.
-
-From Heze a deposit to a new key with BLS withdrawal credentials changes nothing.
-
-It is not refunded, as [EIP-8365] specifies.
-
-[EIP-8365]: https://eips.ethereum.org/EIPS/eip-8365#deposit-processing
--/
+Before Electra a deposit is credited at once; from Electra it waits in the pending deposits. -/
 def applyPendingDeposit (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (deposit : PendingDeposit) :
     Except TransitionError (BeaconState preset fork) :=
   -- The first validator with the key, if any.
   match state.validators.data.findIdx? (·.pubkey == deposit.pubkey) with
-  | none =>
-    -- From Heze a new key with BLS withdrawal credentials changes nothing, as EIP-8365 specifies.
-    if .hegota ≤ fork ∧ deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] then
-      pure state
-    else do
-      -- A new key gets a new validator if the deposit carries its signature.
-      --
-      -- An invalid signature changes nothing.
-      if ← isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
-          deposit.amount deposit.signature then
-        addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials deposit.amount
-      else return state
+  | none => do
+    -- A new key gets a new validator if the deposit carries its signature.
+    --
+    -- An invalid signature changes nothing.
+    if ← isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
+        deposit.amount deposit.signature then
+      addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials deposit.amount
+    else return state
   -- A known key adds the amount to the balance of that validator.
   | some position => liftAccessor do
     increaseBalance state (← liftArith (ofNatChecked position)) deposit.amount
@@ -514,11 +503,9 @@ def applyDeposit (config : Config) (checks : SignatureChecks) (state : BeaconSta
     applyPendingDeposit config checks state
       { pubkey, withdrawalCredentials, amount, signature, slot := GENESIS_SLOT }
 
-/-- The state after a deposit of a block.
-
-The step exists only before Heze, which removes deposits from blocks. -/
-def processDeposit (config : Config) (checks : SignatureChecks) (before : fork < .hegota)
-    (state : BeaconState preset fork) (deposit : Deposit) :
+/-- The state after a deposit of a block. -/
+def processDeposit (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
+    (deposit : Deposit) :
     Except TransitionError (BeaconState preset fork) := do
   -- The Merkle branch leads from the root of the deposit data to the deposit root.
   --
@@ -526,13 +513,13 @@ def processDeposit (config : Config) (checks : SignatureChecks) (before : fork <
   --
   -- The extra level mixes in the number of deposits.
   let leaf ← liftSsz (hashTreeRoot deposit.data)
-  let index := state.eth1DepositIndex before
+  let index := state.eth1DepositIndex
   ensure (isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-    index.toNat (state.eth1Data before).depositRoot = true)
-    (.invalidDepositProof index leaf (state.eth1Data before).depositRoot)
+    index.toNat state.eth1Data.depositRoot = true)
+    (.invalidDepositProof index leaf state.eth1Data.depositRoot)
   -- The next deposit index grows by 1, then the deposit applies.
   let next ← liftAccessor (liftArith (addChecked index 1))
-  applyDeposit config checks { state with eth1DepositIndex := fun _ => next } deposit.data.pubkey
+  applyDeposit config checks { state with eth1DepositIndex := next } deposit.data.pubkey
     deposit.data.withdrawalCredentials deposit.data.amount deposit.data.signature
 
 /-- In Electra: the state that records the index of the first deposit request.
@@ -544,7 +531,7 @@ def recordDepositRequestsStart (state : BeaconState preset fork) (index : UInt64
     BeaconState preset fork :=
   -- In Electra a start index still unset takes the index of the request.
   if electra : .pectra ≤ fork ∧ fork < .fusaka then
-    if state.depositRequestsStartIndex ⟨electra.1, Nat.lt_trans electra.2 (by decide)⟩ =
+    if state.depositRequestsStartIndex electra.1 =
         UNSET_DEPOSIT_REQUESTS_START_INDEX then
       { state with depositRequestsStartIndex := fun _ => index }
     else state
@@ -639,7 +626,7 @@ def processVoluntaryExit (config : Config) (checks : SignatureChecks)
 
 /-! ## All the operations of a block -/
 
-/-- The number of deposits that a block must hold, before Heze.
+/-- The number of deposits that a block must hold.
 
 In Electra the deposits of the contract stop at the first deposit request, as [EIP-6110] specifies.
 
@@ -647,18 +634,17 @@ Before Electra, a deposit index past the deposit count is a 64-bit underflow, an
 
 [EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#consensus-layer
 -/
-def expectedDepositCount (state : BeaconState preset fork) (before : fork < .hegota) :
-    Except TransitionError Nat :=
+def expectedDepositCount (state : BeaconState preset fork) : Except TransitionError Nat :=
   -- The next deposit index `i` and the deposit count `n` of the agreed deposit root.
-  let index := state.eth1DepositIndex before
-  let count := (state.eth1Data before).depositCount
+  let index := state.eth1DepositIndex
+  let count := state.eth1Data.depositCount
   -- From Fulu a block holds no deposit.
   if .fusaka ≤ fork then pure 0
   -- In Electra the limit is `l = min(n, start)`, for the index `start` of the first request.
   --
   -- A block holds `min(MAX_DEPOSITS, l - i)` deposits if `i < l`, and else none.
   else if electra : .pectra ≤ fork then
-    let limit := min count (state.depositRequestsStartIndex ⟨electra, before⟩)
+    let limit := min count (state.depositRequestsStartIndex electra)
     pure (if index < limit then (min preset.MAX_DEPOSITS (limit - index)).toNat else 0)
   -- Before Electra a block holds `min(MAX_DEPOSITS, n - i)` deposits.
   else do
@@ -693,7 +679,7 @@ The requests of the execution layer run with the parent payload, as [EIP-7732] s
 
 The type of each list of the body bounds its count, so decoding checks every count.
 
-Before Heze that bound leaves the deposits of a block empty.
+That bound leaves the deposits of a block empty.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
 -/
@@ -722,17 +708,16 @@ def processOperations (config : Config) (checks : SignatureChecks)
   if gloas : .glamsterdam ≤ fork then
     processOperationsGloas config checks state body gloas parentSlot
   else do
-    have before : fork < .hegota := Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide)
     -- The block holds the number of deposits that the state expects, so from Fulu none runs.
-    let expected ← expectedDepositCount state before
-    let deposits := (body.deposits before).data
+    let expected ← expectedDepositCount state
+    let deposits := body.deposits.data
     ensure (deposits.size = expected) (.wrongDepositCount deposits.size expected)
     -- The proposer slashings, the attester slashings, the attestations, the deposits, the exits.
     let state ← body.proposerSlashings.data.foldlM (processProposerSlashing config checks) state
     let state ← body.attesterSlashings.data.foldlM (processAttesterSlashing config checks) state
     let state ←
       body.attestations.data.foldlM (processAttestation config checks · parentSlot ·) state
-    let state ← deposits.foldlM (processDeposit config checks before) state
+    let state ← deposits.foldlM (processDeposit config checks) state
     let state ← body.voluntaryExits.data.foldlM (processVoluntaryExit config checks) state
     -- From Capella the changes of BLS credentials follow.
     let state ← processBlsToExecutionChanges config checks state body

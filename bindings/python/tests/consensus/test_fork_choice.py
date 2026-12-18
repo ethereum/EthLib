@@ -17,7 +17,7 @@ from raising import raises
 from records import conforms
 
 from . import rejections
-from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
+from .containers import FORKS
 from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork_choice"
@@ -45,7 +45,7 @@ GLOAS_HANDLERS = (
     "payload_timeliness",
     "should_apply_proposer_boost",
 )
-SPECIFIED = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
+SPECIFIED = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
 
 # The suites of the fast confirmation cases, which EthLib runs at every fork above.
 FAST_CONFIRMATION = (
@@ -369,7 +369,7 @@ def _archive_cases() -> list[pytest.ParameterSet]:
     for preset, name in ARCHIVES.items():
         paths = [f"tests/{preset}/{fork}/fork_choice" for fork in SPECIFIED]
         # The optimistic sync cases run from Bellatrix to Fulu.
-        sync = [fork for fork in SPECIFIED if fork not in ("altair", "gloas", "heze")]
+        sync = [fork for fork in SPECIFIED if fork not in ("altair", "gloas")]
         paths += [f"tests/{preset}/{fork}/sync" for fork in sync]
         # The fast confirmation cases are minimal only.
         if preset == "minimal":
@@ -393,8 +393,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                 )
                 if listed is not None:
                     marks.append(archives.expected_failure(listed))
-                if holds_pq_data(fork, None):
-                    marks.append(PQ_DATA_XFAIL)
                 cases.append(pytest.param(preset, fork, case, id=path, marks=marks))
     # An empty list would skip the test in silence, so a wrong path in an archive fails here.
     if not cases:

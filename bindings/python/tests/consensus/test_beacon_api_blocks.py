@@ -43,8 +43,6 @@ def _query(fork: str, query: str) -> dict[str, Any]:
     return consensus.api_block_query("minimal", FORKS[fork], _signed(fork), query)
 
 
-# The Heze blocks of the pinned release hold PQ data of the sizes that containers.py names.
-# EthLib cannot decode them yet, so Heze has no block here.
 ALL = ["phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
 
 

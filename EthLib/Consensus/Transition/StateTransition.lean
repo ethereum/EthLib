@@ -97,13 +97,10 @@ def processPendingBalances (config : Config) (checks : SignatureChecks)
 
 /-- From Altair: the state after the epoch transition.
 
-Heze drops a step, as [EIP-8015] specifies.
-
 Fulu and Gloas add steps, as [EIP-7917] and [EIP-7732] specify.
 
 [EIP-7917]: https://eips.ethereum.org/EIPS/eip-7917#specification
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
-[EIP-8015]: https://eips.ethereum.org/EIPS/eip-8015#validation-changes
 -/
 def processEpochAltair (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (altair : .altair ≤ fork) :
@@ -116,8 +113,8 @@ def processEpochAltair (config : Config) (checks : SignatureChecks)
   -- Then the registry updates and the slashings.
   let state ← processRegistryUpdates config state
   let state ← processSlashings state
-  -- Then the reset of the deposit votes, which Heze drops, as EIP-8015 specifies.
-  let state ← (if before : fork < .hegota then processEth1DataReset before state else pure state)
+  -- Then the reset of the deposit votes.
+  let state ← processEth1DataReset state
   -- From Electra, the pending deposits and the pending consolidations.
   let state ← processPendingBalances config checks state
   -- From Gloas, the builder payments settle, as EIP-7732 specifies.
@@ -150,14 +147,13 @@ def processEpoch (config : Config) (checks : SignatureChecks) (state : BeaconSta
   if altair : .altair ≤ fork then processEpochAltair config checks state altair
   else do
     have phase0 : fork < .altair := Nat.lt_of_not_le altair
-    have before : fork < .hegota := Nat.lt_trans phase0 (by decide)
     -- In Phase 0, justification and finalization, then the rewards and penalties.
     let state ← processJustificationAndFinalization state
     let state ← processRewardsAndPenalties config state
     -- Then the registry updates, the slashings and the reset of the deposit votes.
     let state ← processRegistryUpdates config state
     let state ← processSlashings state
-    let state ← processEth1DataReset before state
+    let state ← processEth1DataReset state
     -- Then the effective balances, the resets of the slashings and of the RANDAO mix.
     let state ← processEffectiveBalanceUpdates state
     let state ← processSlashingsReset state
@@ -227,10 +223,7 @@ def processBlockExecution (config : Config) (checks : SignatureChecks)
 
 Gloas adds the payload of the parent block, as [EIP-7732] specifies.
 
-Heze drops the deposit vote, as [EIP-8015] specifies.
-
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
-[EIP-8015]: https://eips.ethereum.org/EIPS/eip-8015#validation-changes
 -/
 def stateBeforeOperations (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
@@ -251,8 +244,8 @@ def stateBeforeOperations (config : Config) (checks : SignatureChecks)
     else pure state)
   -- Then the RANDAO reveal.
   let state ← processRandao config checks state block.body
-  -- Then the vote on the deposit contract, which Heze drops, as EIP-8015 specifies.
-  if before : fork < .hegota then processEth1Data before state block.body else pure state
+  -- Then the vote on the deposit contract.
+  processEth1Data state block.body
 
 /-- From Altair: the state after a block. -/
 def processBlockAltair (config : Config) (checks : SignatureChecks)

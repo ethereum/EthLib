@@ -27,8 +27,6 @@ Fulu computes the proposers of the current epoch and of the lookahead.
 
 From Gloas: the upgrade of a Fulu state to a Gloas state.
 
-From Heze: the upgrade of a Gloas state to a Heze state, at the first slot of its fork epoch.
-
 The Gloas state keeps every Fulu field but the latest payload header.
 
 The hash of that header becomes the latest block hash, and its fields seed the latest bid.
@@ -47,13 +45,8 @@ Last, only pending deposits with builder credentials can fund builders, and the 
 
 [EIP-8282] keeps that onboarding and specifies the contract for later builder deposits.
 
-The Heze state keeps every Gloas field but those that [EIP-8015] removes.
-
-These are the deposit contract data, its votes and the two deposit indices.
-
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#specification
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#fork-transition-onboarding
-[EIP-8015]: https://eips.ethereum.org/EIPS/eip-8015#beaconstate-modifications
 -/
 
 @[expose] public section
@@ -104,7 +97,6 @@ Every other new field is zero or empty, and the upgrade to each fork computes th
 def carryFields (config : Config) (post : Fork) {fork : Fork} (pre : BeaconState preset fork)
     (upgrade : fork < post) (before : post < .glamsterdam) : BeaconState preset post :=
   have early : fork < .glamsterdam := Nat.lt_trans upgrade before
-  have beforeHeze : fork < .hegota := Nat.lt_trans early (by decide)
   -- The new values are built here, once, so that a read of a field does not build them again.
   let previousEpochParticipation : EpochParticipation preset post :=
     if altair : .altair ≤ fork then carryList upgrade (pre.previousEpochParticipation altair)
@@ -147,9 +139,9 @@ def carryFields (config : Config) (post : Fork) {fork : Fork} (pre : BeaconState
     blockRoots := pre.blockRoots
     stateRoots := pre.stateRoots
     historicalRoots := pre.historicalRoots
-    eth1Data := fun _ => pre.eth1Data beforeHeze
-    eth1DataVotes := fun _ => pre.eth1DataVotes beforeHeze
-    eth1DepositIndex := fun _ => pre.eth1DepositIndex beforeHeze
+    eth1Data := pre.eth1Data
+    eth1DataVotes := pre.eth1DataVotes
+    eth1DepositIndex := pre.eth1DepositIndex
     validators := carryRooted upgrade pre.validators
     balances := carryList upgrade pre.balances
     randaoMixes := pre.randaoMixes
@@ -177,7 +169,7 @@ def carryFields (config : Config) (post : Fork) {fork : Fork} (pre : BeaconState
       if capella : .shapella ≤ fork then pre.historicalSummaries capella
       else ⟨#[], Nat.zero_le _⟩
     depositRequestsStartIndex := fun _ =>
-      if electra : .pectra ≤ fork then pre.depositRequestsStartIndex ⟨electra, beforeHeze⟩
+      if electra : .pectra ≤ fork then pre.depositRequestsStartIndex electra
       else UNSET_DEPOSIT_REQUESTS_START_INDEX
     depositBalanceToConsume := fun _ =>
       if electra : .pectra ≤ fork then pre.depositBalanceToConsume electra else 0
@@ -454,9 +446,9 @@ def upgradeGloasFields (config : Config) (pre : BeaconState preset .fusaka) (req
     blockRoots := pre.blockRoots
     stateRoots := pre.stateRoots
     historicalRoots := pre.historicalRoots
-    eth1Data := fun _ => pre.eth1Data (by decide)
-    eth1DataVotes := fun _ => pre.eth1DataVotes (by decide)
-    eth1DepositIndex := fun _ => pre.eth1DepositIndex (by decide)
+    eth1Data := pre.eth1Data
+    eth1DataVotes := pre.eth1DataVotes
+    eth1DepositIndex := pre.eth1DepositIndex
     validators := carryRooted (by decide) pre.validators
     balances := toGloasList pre.balances
     randaoMixes := pre.randaoMixes
@@ -512,105 +504,5 @@ def upgradeToGloas (config : Config) (checks : SignatureChecks) (pre : BeaconSta
   let window ← liftAccessor (initializePtcWindow post)
   -- Then the pending deposits of builders become builders, as EIP-7732 specifies.
   onboardBuildersFromPendingDeposits config checks { post with ptcWindow := fun _ => window }
-
-/-- A list of a Gloas state as the same list of a Heze state, with the same limit. -/
-def toHezeList {α : Type} {limit : Nat} {progressive : Option Nat}
-    (list : ForkList .glamsterdam .glamsterdam α limit progressive) :
-    ForkList .glamsterdam .hegota α limit progressive :=
-  -- Both forks are past the switch, so both take the limit of the progressive list.
-  ⟨list.data, by
-    rw [forkLimit_eq_of_switch (fork' := .glamsterdam) (by decide) (by decide)]
-    exact list.bound⟩
-
-/-- The latest bid of a fresh Heze state: the Gloas bid, field by field. -/
-def upgradeBidToHeze (bid : ExecutionPayloadBid preset .glamsterdam) :
-    ExecutionPayloadBid preset .hegota :=
-  { parentBlockHash := bid.parentBlockHash
-    parentBlockRoot := bid.parentBlockRoot
-    blockHash := bid.blockHash
-    prevRandao := bid.prevRandao
-    feeRecipient := bid.feeRecipient
-    gasLimit := bid.gasLimit
-    builderIndex := bid.builderIndex
-    slot := bid.slot
-    value := bid.value
-    executionPayment := bid.executionPayment
-    blobKzgCommitments := toHezeList bid.blobKzgCommitments
-    executionRequestsRoot := bid.executionRequestsRoot }
-
-/-- The Heze state of a Gloas state, with the fields of the deposit contract removed.
-
-Every other field carries over. -/
-def upgradeHezeFields (config : Config) (pre : BeaconState preset .glamsterdam) :
-    BeaconState preset .hegota :=
-  { genesisTime := pre.genesisTime
-    genesisValidatorsRoot := pre.genesisValidatorsRoot
-    slot := pre.slot
-    forkVersions :=
-      { previousVersion := pre.forkVersions.currentVersion
-        currentVersion := config.HEZE_FORK_VERSION
-        epoch := getCurrentEpoch pre }
-    latestBlockHeader := pre.latestBlockHeader
-    blockRoots := pre.blockRoots
-    stateRoots := pre.stateRoots
-    historicalRoots := pre.historicalRoots
-    eth1Data := fun before => absurd before (by decide)
-    eth1DataVotes := fun before => absurd before (by decide)
-    eth1DepositIndex := fun before => absurd before (by decide)
-    validators := carryRooted (by decide) pre.validators
-    balances := toHezeList pre.balances
-    randaoMixes := pre.randaoMixes
-    slashings := pre.slashings
-    previousEpochAttestations := fun before => absurd before (by decide)
-    currentEpochAttestations := fun before => absurd before (by decide)
-    previousEpochParticipation := fun _ => toHezeList (pre.previousEpochParticipation (by decide))
-    currentEpochParticipation := fun _ => toHezeList (pre.currentEpochParticipation (by decide))
-    justificationBits := pre.justificationBits
-    previousJustifiedCheckpoint := pre.previousJustifiedCheckpoint
-    currentJustifiedCheckpoint := pre.currentJustifiedCheckpoint
-    finalizedCheckpoint := pre.finalizedCheckpoint
-    inactivityScores := fun _ => toHezeList (pre.inactivityScores (by decide))
-    currentSyncCommittee := fun _ => pre.currentSyncCommittee (by decide)
-    nextSyncCommittee := fun _ => pre.nextSyncCommittee (by decide)
-    latestExecutionPayloadHeader := fun during => absurd during.2 (by decide)
-    latestBlockHash := fun _ => pre.latestBlockHash (by decide)
-    nextWithdrawalIndex := fun _ => pre.nextWithdrawalIndex (by decide)
-    nextWithdrawalValidatorIndex := fun _ => pre.nextWithdrawalValidatorIndex (by decide)
-    historicalSummaries := fun _ => pre.historicalSummaries (by decide)
-    depositRequestsStartIndex := fun during => absurd during.2 (by decide)
-    depositBalanceToConsume := fun _ => pre.depositBalanceToConsume (by decide)
-    exitBalanceToConsume := fun _ => pre.exitBalanceToConsume (by decide)
-    earliestExitEpoch := fun _ => pre.earliestExitEpoch (by decide)
-    consolidationBalanceToConsume := fun _ => pre.consolidationBalanceToConsume (by decide)
-    earliestConsolidationEpoch := fun _ => pre.earliestConsolidationEpoch (by decide)
-    pendingDeposits := fun _ => toHezeList (pre.pendingDeposits (by decide))
-    pendingPartialWithdrawals := fun _ => toHezeList (pre.pendingPartialWithdrawals (by decide))
-    pendingConsolidations := fun _ => toHezeList (pre.pendingConsolidations (by decide))
-    proposerLookahead := fun _ => pre.proposerLookahead (by decide)
-    builders := fun _ => pre.builders (by decide)
-    nextWithdrawalBuilderIndex := fun _ => pre.nextWithdrawalBuilderIndex (by decide)
-    executionPayloadAvailability := fun _ => pre.executionPayloadAvailability (by decide)
-    builderPendingPayments := fun _ => pre.builderPendingPayments (by decide)
-    builderPendingWithdrawals := fun _ => pre.builderPendingWithdrawals (by decide)
-    latestExecutionPayloadBid := fun _ =>
-      upgradeBidToHeze (pre.latestExecutionPayloadBid (by decide))
-    payloadExpectedWithdrawals := fun _ => toHezeList (pre.payloadExpectedWithdrawals (by decide))
-    ptcWindow := fun _ => pre.ptcWindow (by decide) }
-
-/-- The Heze state of a Gloas state, at the first slot of the fork epoch, which never fails. -/
-def upgradeToHeze (config : Config) (pre : BeaconState preset .glamsterdam) :
-    Except TransitionError (BeaconState preset .hegota) :=
-  -- The result type is that of the other upgrades, so the fork boundary runs each alike.
-  --
-  -- Unlike the activation condition of EIP-8015, no check compares the two deposit indices.
-  --
-  -- That condition constrains the choice of the fork epoch, not the upgrade.
-  --
-  -- Both indices stopped changing at Fulu, so no such check protects a deposit.
-  --
-  -- A network that starts at Fulu or later never sets the start index of the requests.
-  --
-  -- The fields of the deposit contract go, and the others carry over.
-  pure (upgradeHezeFields config pre)
 
 end EthLib.Consensus

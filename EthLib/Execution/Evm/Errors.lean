@@ -54,8 +54,6 @@ inductive EvmError where
   | unspecifiedOpcode (code : UInt8)
   /-- The address of a creation has no RLP preimage, which no nonce below 2^256 gives. -/
   | encoding (e : Serialization.Rlp.RlpError)
-  /-- The rules of a transaction at the fork are not yet specified here. -/
-  | forkNotYetSpecified (fork : Base.Fork)
   /-- An instruction pushes `value`, a value of the block or the transaction of `2^256` or more.
 
   No word holds it, and no source says what the instruction does then. -/
@@ -72,12 +70,9 @@ A state that lacks data aborts, and so does an opcode whose instruction is not y
 
 So does a creation whose address has no preimage, which no nonce below 2^256 gives.
 
-So does a transaction at a fork whose rules are not yet specified.
-
 So does a value of the environment that no word holds, and a block hash that the node lacks. -/
 def EvmError.aborts : EvmError → Bool
-  | .state _ | .unspecifiedOpcode _ | .encoding _ | .forkNotYetSpecified _ | .wordOverflow _
-  | .unknownBlockHash _ => true
+  | .state _ | .unspecifiedOpcode _ | .encoding _ | .wordOverflow _ | .unknownBlockHash _ => true
   -- Every other error is a halt of one frame.
   --
   -- Each of them but a revert is an exceptional halt, which consumes all the gas of the frame.

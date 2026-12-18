@@ -15,7 +15,7 @@ The upgrade to Fulu draws the proposers of this epoch and of the next epochs of 
 
 The epoch step moves each kept entry back by one epoch, and fills the last epoch with a fresh draw.
 
-Blocks keep the lookahead, and so do the upgrades to Gloas and to Heze.
+Blocks keep the lookahead, and so does the upgrade to Gloas.
 
 So along a run, the entry of a slot names one proposer until the run reaches that slot.
 
@@ -248,7 +248,7 @@ theorem upgradeToFulu_proposerLookahead {pre : BeaconState preset .pectra}
     (other := carryFields config .fusaka pre (by decide) (by decide)) epoch rfl rfl (by decide)
     (by decide)).symm.trans row⟩
 
-/-- From Fulu, an upgrade keeps the lookahead: those to Gloas and to Heze copy it. -/
+/-- From Fulu, an upgrade keeps the lookahead: the upgrade to Gloas copies it. -/
 theorem upgradeNext_proposerLookahead {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (computed : upgradeNext config checks pre = .ok post) (early : .fusaka ≤ pre.fork) :
@@ -263,12 +263,7 @@ theorem upgradeNext_proposerLookahead {pre : ForkedBeaconState preset}
     obtain ⟨_, _, _, _, onboarded⟩ := upgraded
     obtain ⟨⟨_, _, rfl⟩, _⟩ := onboardBuildersFromPendingDeposits_spec onboarded
     rfl
-  case glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    rfl
-  -- Every earlier fork is before Fulu, and Heze and the blob forks have no next fork.
+  -- Every earlier fork is before Fulu, and Gloas and the blob forks have no next fork.
   all_goals first
     | exact absurd early (by dsimp only; decide)
     | (simp only [upgradeNext] at computed; cases computed)

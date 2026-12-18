@@ -255,20 +255,13 @@ url = "https://github.com/ethereum/execution-specs/releases/download/tests%40v21
 size = 944748649
 sha256 = "46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24"
 
-# The devnet pre-releases of execution-spec-tests, beside the pinned release line.
+# The devnet pre-release of execution-spec-tests, beside the pinned release line.
 [archives."execution-specs/tests-heze-devnet@v3.0.0/fixtures"]
 repository = "ethereum/execution-specs"
 release = "tests-heze-devnet@v3.0.0"
 url = "https://github.com/ethereum/execution-specs/releases/download/tests-heze-devnet%40v3.0.0/fixtures_heze-devnet.tar.gz"
 size = 1362887469
 sha256 = "dec34d67d34a0b51bfb0a2b82305aec9935188263d9b87fe386fa2f5dca91386"
-
-[archives."execution-specs/tests-bogota-devnet@v2.0.0/fixtures"]
-repository = "ethereum/execution-specs"
-release = "tests-bogota-devnet@v2.0.0"
-url = "https://github.com/ethereum/execution-specs/releases/download/tests-bogota-devnet%40v2.0.0/fixtures_bogota-devnet.tar.gz"
-size = 1541726145
-sha256 = "ce07656975fdd80bd2308453ab0910487ec452e380f2562b54aec2cff988c441"
 
 [archives."nist-cavp/gcmtestvectors"]
 source = "NIST CAVP"

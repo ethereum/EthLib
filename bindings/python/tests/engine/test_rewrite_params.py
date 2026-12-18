@@ -18,12 +18,12 @@ from .cases import (
 
 PAYLOADS = new_payload_cases()
 CHAINS = forkchoice_chains()
-# The Bogota methods of the source are those of EIP-7805, which Hegota does not hold.
-FOCIL_METHODS = frozenset(
+# The methods of the source that EthLib does not define: those of the inclusion lists of EIP-7805.
+UNDEFINED_METHODS = frozenset(
     {"engine_newPayloadV6", "engine_forkchoiceUpdatedV5", "engine_getInclusionListV1"}
 )
-EXAMPLES = tuple(case for case in openrpc_examples() if case.method not in FOCIL_METHODS)
-FOCIL_EXAMPLES = tuple(case for case in openrpc_examples() if case.method in FOCIL_METHODS)
+EXAMPLES = tuple(case for case in openrpc_examples() if case.method not in UNDEFINED_METHODS)
+UNDEFINED_EXAMPLES = tuple(case for case in openrpc_examples() if case.method in UNDEFINED_METHODS)
 
 _INVALID = "engine error: EthLib.Engine.EngineError.invalidParams "
 
@@ -100,9 +100,11 @@ def test_openrpc_example(case: Example) -> None:
             engine.rewrite_params(case.method, case.params)
 
 
-@pytest.mark.parametrize("case", FOCIL_EXAMPLES, ids=[case.label for case in FOCIL_EXAMPLES])
-def test_openrpc_example_of_eip_7805(case: Example) -> None:
-    """Each example of a method of EIP-7805 names no method that EthLib defines."""
+@pytest.mark.parametrize(
+    "case", UNDEFINED_EXAMPLES, ids=[case.label for case in UNDEFINED_EXAMPLES]
+)
+def test_openrpc_example_of_an_undefined_method(case: Example) -> None:
+    """Each example of a method that EthLib does not define names no method."""
     with raises(engine.EngineError, f"no method {case.method}"):
         engine.rewrite_params(case.method, case.params)
 

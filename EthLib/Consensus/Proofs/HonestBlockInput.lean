@@ -65,15 +65,14 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
   parent : hashTreeRoot state.latestBlockHeader = .ok block.parentRoot
   /-- Its RANDAO reveal is the signature of the epoch of its slot by the key. -/
   reveal : getEpochSignature config state block key = .ok block.body.randaoReveal
-  /-- Before Heze it repeats the vote on the deposit contract that the state already holds. -/
-  eth1 : ∀ before : fork < .hegota, block.body.eth1Data before = state.eth1Data before
+  /-- It repeats the vote on the deposit contract that the state already holds. -/
+  eth1 : block.body.eth1Data = state.eth1Data
   /-- It carries no proposer slashing. -/
   proposerSlashings : block.body.proposerSlashings.data = #[]
   /-- It carries no attester slashing. -/
   attesterSlashings : block.body.attesterSlashings.data = #[]
-  /-- Before Heze it carries as many deposits as the state expects. -/
-  deposits : ∀ before : fork < .hegota,
-    expectedDepositCount state before = .ok (block.body.deposits before).data.size
+  /-- It carries as many deposits as the state expects. -/
+  deposits : expectedDepositCount state = .ok block.body.deposits.data.size
   /-- It carries no voluntary exit. -/
   voluntaryExits : block.body.voluntaryExits.data = #[]
   /-- From Capella it carries no change of withdrawal credentials. -/
@@ -142,10 +141,10 @@ structure HonestBlock (config : Config) (state : BeaconState preset fork)
 theorem HonestBlock.deposits_eq_empty_of_fusaka {config : Config}
     {state : BeaconState preset fork} {key : Signatures.SecretKey}
     {block : BeaconBlock preset fork} (honest : HonestBlock config state key block)
-    (fulu : .fusaka ≤ fork) (before : fork < .hegota) :
-    (block.body.deposits before).data = #[] := by
+    (fulu : .fusaka ≤ fork) :
+    block.body.deposits.data = #[] := by
   -- From Fulu the state expects no deposit, and the block carries as many as it expects.
-  have expected := honest.deposits before
+  have expected := honest.deposits
   rw [expectedDepositCount_of_fusaka fulu, Except.ok.injEq] at expected
   exact Array.eq_empty_of_size_eq_zero expected.symm
 
@@ -174,9 +173,8 @@ structure AttestationReadsKept (state input : BeaconState preset fork) : Prop wh
   /-- The committees of the previous and of the current epoch are the same. -/
   committees : ∀ epoch, getPreviousEpoch state ≤ epoch → epoch ≤ getCurrentEpoch state →
     CommitteesKept epoch state input
-  /-- Before Heze, the number of deposits that a block must carry is the same. -/
-  deposits : ∀ before : fork < .hegota,
-    expectedDepositCount input before = expectedDepositCount state before
+  /-- The number of deposits that a block must carry is the same. -/
+  deposits : expectedDepositCount input = expectedDepositCount state
   /-- The current sync committee is the same. -/
   syncCommittee : input.currentSyncCommittee = state.currentSyncCommittee
   /-- Every budget of the first state is a budget of the second. -/
@@ -442,17 +440,17 @@ private theorem processRandao_honest {state : BeaconState preset fork}
   exact ⟨_, rfl⟩
 
 /-- The vote on the deposit contract passes when the votes leave room for one more. -/
-private theorem processEth1Data_room (before : fork < .hegota) {state : BeaconState preset fork}
+private theorem processEth1Data_room {state : BeaconState preset fork}
     {body : BeaconBlockBody preset fork}
-    (room : (state.eth1DataVotes before).data.size <
+    (room : state.eth1DataVotes.data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
     (fits : preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
-    ∃ after, processEth1Data before state body = .ok after := by
+    ∃ after, processEth1Data state body = .ok after := by
   -- The length of the period is a product that does not overflow.
   have product : Uint64.mulChecked preset.EPOCHS_PER_ETH1_VOTING_PERIOD preset.SLOTS_PER_EPOCH =
       .ok (preset.EPOCHS_PER_ETH1_VOTING_PERIOD * preset.SLOTS_PER_EPOCH) :=
     Uint64.mulChecked_ok_iff.mpr ⟨fits, by rw [UInt64.toNat_mul]; omega⟩
-  have bound : ((state.eth1DataVotes before).data.push (body.eth1Data before)).size ≤
+  have bound : (state.eth1DataVotes.data.push body.eth1Data).size ≤
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat := by
     rw [Array.size_push]
     omega
@@ -549,8 +547,8 @@ theorem stateBeforeOperations_honestBlock_deposits
       validator.pubkey = Signatures.skToPk key ∧ validator.slashed = false)
     -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
-    -- Before Heze, the votes on the deposit contract leave room for one more in the period.
-    (votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
+    -- The votes on the deposit contract leave room for one more in the period.
+    (votesRoom : state.eth1DataVotes.data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
     -- The number of slots of a voting period fits in 64 bits.
     (periodFits :
@@ -575,8 +573,8 @@ theorem stateBeforeOperations_honestBlock_deposits
       AttestationReadsKept state input ∧
       -- The state `input` keeps the next deposit index.
       input.eth1DepositIndex = state.eth1DepositIndex ∧
-      -- Before Heze, `input` keeps the deposit contract data.
-      (∀ before : fork < .hegota, input.eth1Data before = state.eth1Data before) ∧
+      -- The state `input` keeps the deposit contract data.
+      input.eth1Data = state.eth1Data ∧
       -- The state `input` keeps the pending deposits.
       input.pendingDeposits = state.pendingDeposits ∧
       -- The state `input` keeps the inactivity scores.
@@ -713,18 +711,13 @@ theorem stateBeforeOperations_honestBlock_deposits
   obtain ⟨_, revealedEq⟩ := processRandao_eq randaoOk
   have revealedPayments : revealed.builderPendingPayments = executed.builderPendingPayments := by
     rw [revealedEq]
-  -- Before Heze the vote passes, since the earlier steps keep the votes.
-  have votedExists : ∃ input, (if early : fork < .hegota then
-      processEth1Data early revealed block.body else pure revealed) = .ok input := by
-    by_cases early : fork < .hegota
-    · simp only [early, ↓reduceDIte]
-      refine processEth1Data_room early ?_ periodFits
-      rw [revealedEq]
-      show (executed.eth1DataVotes early).data.size < _
-      rw [votesE]
-      exact votesRoom early
-    · simp only [early, ↓reduceDIte]
-      exact ⟨_, rfl⟩
+  -- The vote passes, since the earlier steps keep the votes.
+  have votedExists : ∃ input, processEth1Data revealed block.body = .ok input := by
+    refine processEth1Data_room ?_ periodFits
+    rw [revealedEq]
+    show executed.eth1DataVotes.data.size < _
+    rw [votesE]
+    exact votesRoom
   obtain ⟨input, eth1Ok⟩ := votedExists
   -- The steps before the operations run in order, from the parent payload to the vote.
   have computed : stateBeforeOperations config .bls engine state block = .ok input := by
@@ -739,18 +732,13 @@ theorem stateBeforeOperations_honestBlock_deposits
   -- The vote changes only the votes and the deposit contract data.
   have rest : { input with
       eth1DataVotes := revealed.eth1DataVotes, eth1Data := revealed.eth1Data } = revealed := by
-    split at eth1Ok
-    · exact (processEth1Data_eq eth1Ok).2.2
-    · cases eth1Ok
-      rfl
+    exact (processEth1Data_eq eth1Ok).2.2
   -- The vote repeats the data of the state, so the data stays.
-  have eth1Same : ∀ early : fork < .hegota, input.eth1Data early = state.eth1Data early := by
-    intro early
-    simp only [early, ↓reduceDIte] at eth1Ok
-    rw [(processEth1Data_eq eth1Ok).2.1, honest.eth1 early]
-    have kept : revealed.eth1Data early = state.eth1Data early := by
+  have eth1Same : input.eth1Data = state.eth1Data := by
+    rw [(processEth1Data_eq eth1Ok).2.1, honest.eth1]
+    have kept : revealed.eth1Data = state.eth1Data := by
       rw [revealedEq]
-      exact congrFun eth1E early
+      exact eth1E
     rw [kept]
     split <;> rfl
   -- The RANDAO step writes only the mix of the current epoch.
@@ -790,9 +778,8 @@ theorem stateBeforeOperations_honestBlock_deposits
     exact CommitteesKept.of_activeKept apart
       (ActiveKept.of_validators (by rw [validators]) _) mixes high (by omega)
   -- The deposits read the deposit index, the deposit contract data and the start of requests.
-  · intro early
-    unfold expectedDepositCount
-    rw [eth1Same early, indexI, startI]
+  · unfold expectedDepositCount
+    rw [eth1Same, indexI, startI]
   -- The budget reads the registry, the balances that do not rise and fields kept.
   · exact fun _ _ holds => withinBudget_kept validators frame.balancesMatch down pendingI
       slashingsI scoresI depositI exitI holds
@@ -817,8 +804,8 @@ theorem stateBeforeOperations_honestBlock
       validator.pubkey = Signatures.skToPk key ∧ validator.slashed = false)
     -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
-    -- Before Heze, the votes on the deposit contract leave room for one more in the period.
-    (votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
+    -- The votes on the deposit contract leave room for one more in the period.
+    (votesRoom : state.eth1DataVotes.data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
     -- The number of slots of a voting period fits in 64 bits.
     (periodFits :

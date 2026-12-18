@@ -75,7 +75,7 @@ theorem requestsHash_of_newPayloadOnChain {transition : TransitionConfiguration}
   obtain ⟨-, checked', hCheck', hTransition, -⟩ := of_newPayloadOnChain_some h
   -- The checks give one block, so the block that runs is the checked one.
   obtain rfl : checked' = checked := Except.ok.inj (Except.ok.inj (hCheck'.symm.trans hCheck))
-  obtain ⟨-, -, -, bodyHashes', output', _, hHashes', hBody', -, hOutput, -⟩ :=
+  obtain ⟨-, -, bodyHashes', output', _, hHashes', hBody', -, hOutput, -⟩ :=
     stateTransition_eq_ok hTransition
   -- The recent hashes and the body run are functions, so they give the same values.
   obtain rfl : bodyHashes' = bodyHashes := Except.ok.inj (hHashes'.symm.trans hHashes)

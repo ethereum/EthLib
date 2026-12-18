@@ -258,10 +258,10 @@ def test_limit_below_128() -> None:
     assert e.value.code == 0
 
 
-def test_fork_not_specified() -> None:
-    """The method is specified up to Glamsterdam, so a later fork is malformed input."""
-    with raises(engine.EngineError, "fork hegota not yet specified") as e:
-        engine.get_blobs(POOL, "hegota", "engine_getBlobsV4", [REQUEST, _bitarray(0)])
+def test_unknown_fork() -> None:
+    """A fork of no known name is malformed input."""
+    with raises(engine.EngineError, "no fork named osaka2") as e:
+        engine.get_blobs(POOL, "osaka2", "engine_getBlobsV4", [REQUEST, _bitarray(0)])
     assert e.value.code == 0
 
 

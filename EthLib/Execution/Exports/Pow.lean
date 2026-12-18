@@ -16,8 +16,6 @@ The difficulty, the forks of a chain, the seal hash and the proof-of-work check 
 A number crosses as an `int`, and a fork as its name, a `str`.
 
 An unknown name fails with code 0.
-
-Hegotá fails with code 0 too, since it is not yet specified.
 -/
 
 public section

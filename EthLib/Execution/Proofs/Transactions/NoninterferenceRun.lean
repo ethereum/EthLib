@@ -424,10 +424,6 @@ theorem processTransaction_agrees
       AgreesOn account slot code output.state output'.state := by
   rw [processTransaction_unfold] at h ⊢
   split at h
-  · cases h
-  rename_i hhegota
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hhegota)]
-  split at h
   · rename_i hglam
     rw [ite_eq_left_of_eq_true _ _ (eq_true hglam)]
     exact runTransaction_agrees hfork covers hagree h hreads
@@ -452,8 +448,6 @@ private theorem settleGas_of_processTransaction {env : BlockEnvironment fork}
     obtain ⟨_, _, _, _, _, -, -, -, -, -, hsettle, hfinal⟩ := runTransaction_eq_ok h
     exact ⟨_, _, _, _, _, hsettle, readsLe_deleteAccounts hfinal⟩
   rw [processTransaction_unfold] at h
-  split at h
-  · cases h
   split at h
   · exact run h
   · exact run h

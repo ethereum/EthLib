@@ -12,7 +12,7 @@ A state, a block and an attestation come as SSZ bytes, the requests as the lists
 
 The exports that take a state take the tuple of their arguments as typed Python values.
 
-In those, the preset, the configuration and the fork are named by `str`, at a fork up to Heze.
+In those, the preset, the configuration and the fork are named by `str`, at a fork up to Gloas.
 
 A configuration replacement comes as a `dict`.
 
@@ -39,21 +39,20 @@ def holds (condition : Prop) [Decidable condition] (message : String) :
     Result (PLift condition) :=
   if proof : condition then return ⟨proof⟩ else rejectArgument none message
 
-/-- Before Heze: the Eth1 vote of a proposer on a state, as the SSZ bytes of the Eth1 data. -/
+/-- The Eth1 vote of a proposer on a state, as the SSZ bytes of the Eth1 data. -/
 def getEth1VoteOf
     (args : String × String × ByteArray × Option PyValue × List (UInt64 × ByteArray)) :
     Result ByteArray := do
   let (name, fork, state, replacements, chain) := args
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
   let config ← configWithValue name replacements
-  let ⟨before⟩ ← holds (fork < .hegota) s!"no Eth1 vote at {fork.name}"
   let state ← decodeInput (BeaconState preset fork) state
   let blocks ← chain.mapM fun (timestamp, data) => return (timestamp, ← decodeInput Eth1Data data)
-  let vote ← toResult none (getEth1Vote config state before Prod.fst Prod.snd blocks)
+  let vote ← toResult none (getEth1Vote config state Prod.fst Prod.snd blocks)
   toResult none ((SszType.serialize vote).mapError fun e =>
     UnreadArgument.mk s!"vote rejected: {reprStr e}")
 
-/-- Before Heze: the Eth1 vote of a proposer on a state, as the SSZ bytes of the Eth1 data.
+/-- The Eth1 vote of a proposer on a state, as the SSZ bytes of the Eth1 data.
 
 Each block of the Eth1 chain is its timestamp and its Eth1 data, by increasing height. -/
 @[export eth_consensus_get_eth1_vote]

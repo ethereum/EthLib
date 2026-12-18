@@ -65,11 +65,11 @@ def altairWitnessState : BeaconState Preset.mainnet .altair where
   stateRoots := .ofVector (Vector.replicate _ (Vector.replicate 32 0))
   historicalRoots := ⟨#[], by simp⟩
   -- The deposit data counts one deposit.
-  eth1Data := fun _ =>
+  eth1Data :=
     { depositRoot := Vector.replicate 32 0, depositCount := 1, blockHash := Vector.replicate 32 0 }
-  eth1DataVotes := fun _ => ⟨#[], by simp⟩
+  eth1DataVotes := ⟨#[], by simp⟩
   -- The deposit index is past that one deposit.
-  eth1DepositIndex := fun _ => 1
+  eth1DepositIndex := 1
   -- The registry holds the one validator of the witness.
   validators := .ofData #[witnessValidator]
     (Serialization.Ssz.withinBound_forkLimit_none fun _ => by decide)
@@ -99,7 +99,7 @@ def altairWitnessState : BeaconState Preset.mainnet .altair where
   nextWithdrawalIndex := fun since => absurd since (by decide)
   nextWithdrawalValidatorIndex := fun since => absurd since (by decide)
   historicalSummaries := fun since => absurd since (by decide)
-  depositRequestsStartIndex := fun during => absurd during.1 (by decide)
+  depositRequestsStartIndex := fun since => absurd since (by decide)
   depositBalanceToConsume := fun since => absurd since (by decide)
   exitBalanceToConsume := fun since => absurd since (by decide)
   earliestExitEpoch := fun since => absurd since (by decide)

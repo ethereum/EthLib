@@ -10,7 +10,7 @@ import archives
 from ethlib import consensus
 from ethlib.networking import snappy
 
-from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
+from .containers import FORKS
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "light_client"
 
@@ -24,7 +24,7 @@ CASE_NAMES = {
 }
 
 # The forks that have a light client.
-SPECIFIED = ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"]
+SPECIFIED = ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
 
 
 def _cases(base: Path) -> list[tuple[str, str, str, Path]]:
@@ -69,10 +69,8 @@ def test_every_case_is_a_known_case():
 
 
 def test_every_preset_and_fork_has_cases():
-    # The Heze cases prove fields of a state or a body that holds PQ registrations, so none is here.
     found = {(preset, fork) for preset, fork, _, _ in _cases(FILES)}
-    forks = [fork for fork in SPECIFIED if fork != "heze"]
-    assert found == {(preset, fork) for preset in ("minimal", "mainnet") for fork in forks}
+    assert found == {(preset, fork) for preset in ("minimal", "mainnet") for fork in SPECIFIED}
 
 
 @pytest.mark.parametrize(
@@ -114,7 +112,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                     id=case.relative_to(base).as_posix(),
                     marks=[
                         pytest.mark.archive(name),
-                        *([PQ_DATA_XFAIL] if holds_pq_data(fork, None) else []),
                     ],
                 )
             )

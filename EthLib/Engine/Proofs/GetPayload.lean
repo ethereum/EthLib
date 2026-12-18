@@ -37,7 +37,7 @@ Each ends where the next one starts, and version 6 ends after Glamsterdam.
 Version 2 returns Paris and Shapella, and version 1 Paris alone. -/
 theorem acceptsGetPayloadFork_eq_true_iff (version : Nat) (fork : Fork) :
     acceptsGetPayloadFork version fork = true ↔
-      1 ≤ version ∧ version ≤ 6 ∧ .paris ≤ fork ∧ fork < .hegota ∧
+      1 ≤ version ∧ version ≤ 6 ∧ .paris ≤ fork ∧
         (version = 1 → fork < .shapella) ∧ (3 ≤ version ↔ .dencun ≤ fork) ∧
         (4 ≤ version ↔ .pectra ≤ fork) ∧ (5 ≤ version ↔ .fusaka ≤ fork) ∧
         (6 ≤ version ↔ .glamsterdam ≤ fork) := by
@@ -47,15 +47,13 @@ theorem acceptsGetPayloadFork_eq_true_iff (version : Nat) (fork : Fork) :
 
 /-- Some version returns a payload of a fork exactly when the fork is from Paris to Glamsterdam. -/
 theorem exists_acceptsGetPayloadFork_iff (fork : Fork) :
-    (∃ version, acceptsGetPayloadFork version fork = true) ↔ .paris ≤ fork ∧ fork < .hegota := by
+    (∃ version, acceptsGetPayloadFork version fork = true) ↔ .paris ≤ fork := by
   constructor
   · rintro ⟨version, h⟩
-    obtain ⟨-, -, hLow, hHigh, -⟩ := (acceptsGetPayloadFork_eq_true_iff version fork).mp h
-    exact ⟨hLow, hHigh⟩
-  · intro ⟨hLow, hHigh⟩
+    exact ((acceptsGetPayloadFork_eq_true_iff version fork).mp h).2.2.1
+  · intro hLow
     cases fork <;> first
       | exact absurd hLow (by decide)
-      | exact absurd hHigh (by decide)
       | exact ⟨1, rfl⟩
       | exact ⟨2, rfl⟩
       | exact ⟨3, rfl⟩
@@ -577,9 +575,9 @@ theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
       -- The checks give the stored block, at the fork of the build.
       .ok (.ok { fork := r.stored.fork, accepted := accepts, block := r.stored.built.block }) := by
   obtain ⟨-, hActive, hServes, hReq, -, hPay, -, -⟩ := of_getPayload_eq_ok h
-  obtain ⟨-, -, -, -, -, three, four, five⟩ :=
+  obtain ⟨-, -, -, -, three, four, five⟩ :=
     (acceptsNewPayloadFork_eq_true_iff version' r.stored.fork).mp accepts
-  obtain ⟨-, -, -, -, -, threeGet, -⟩ :=
+  obtain ⟨-, -, -, -, threeGet, -⟩ :=
     (acceptsGetPayloadFork_eq_true_iff version r.stored.fork).mp hServes
   -- The parameters read back, with the payload at the fork of the build.
   obtain ⟨any, hDecode, hAt⟩ := newPayloadParams_json r.payload

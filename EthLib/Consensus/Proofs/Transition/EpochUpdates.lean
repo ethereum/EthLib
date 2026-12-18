@@ -17,7 +17,7 @@ Each other step changes one part of the state:
 - The update of the effective balances changes only the registry.
 - The slashings reset clears the slashed balance of the next epoch.
 - The RANDAO reset copies the mix of the current epoch to the next.
-- Before Heze, the reset of the deposit votes changes only those votes.
+- The reset of the deposit votes changes only those votes.
 - From Altair, the update of the inactivity scores changes only those scores.
 - Before Altair, the rotation moves the pending attestations of the current epoch to the previous.
 - At the start of a span, a successful update adds a historical root, or from Capella a summary.
@@ -1840,9 +1840,9 @@ theorem processParticipationRecordUpdates_eq (before : fork < .altair) :
         currentEpochAttestations := state.currentEpochAttestations } = state := by
   exact ⟨_, rfl, rfl, rfl, rfl⟩
 
-/-- Before Heze, the reset of the deposit votes fails exactly on epoch overflow or a period of 0. -/
-theorem processEth1DataReset_eq_error_iff {before : fork < .hegota} {error : TransitionError} :
-    processEth1DataReset before state = .error error ↔
+/-- The reset of the deposit votes fails exactly on epoch overflow or a period of 0. -/
+theorem processEth1DataReset_eq_error_iff {error : TransitionError} :
+    processEth1DataReset state = .error error ↔
       (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
       (error = .accessor (.arith .divisionByZero) ∧
         (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
@@ -2071,9 +2071,9 @@ theorem processEffectiveBalanceUpdates_frame {after : BeaconState preset fork}
     fun validators => by rw [kept]
   exact swap _
 
-/-- Before Heze, the reset of the deposit votes changes only those votes. -/
-theorem processEth1DataReset_frame {hegota : fork < .hegota}
-    {after : BeaconState preset fork} (computed : processEth1DataReset hegota state = .ok after) :
+/-- The reset of the deposit votes changes only those votes. -/
+theorem processEth1DataReset_frame
+    {after : BeaconState preset fork} (computed : processEth1DataReset state = .ok after) :
     after = { state with eth1DataVotes := after.eth1DataVotes } := by
   simp only [processEth1DataReset, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, computed⟩ := computed

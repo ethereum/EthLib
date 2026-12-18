@@ -39,7 +39,6 @@ def newPayloadRoutesOf (args : PyValue × String × String × ByteArray) :
   let config ← configOfJson config.toJson
   let (preset, fork) ← transitionPresetAndFork name.toUTF8 fork.toUTF8
   let ⟨_⟩ ← holds (.bellatrix ≤ fork) s!"no payload request at {fork.name}"
-  let ⟨_⟩ ← holds (fork < .hegota) s!"no version of engine_newPayload at {fork.name}"
   let request ← decodeInput (Consensus.NewPayloadRequest preset fork) request
   let chain : Execution.Blocks.BlockChain :=
     { config, state := { accounts := ∅, storage := ∅, code := ∅ }, recent := [] }

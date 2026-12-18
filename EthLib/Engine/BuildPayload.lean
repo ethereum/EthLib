@@ -164,8 +164,6 @@ def buildPayload (chain : BlockChain) (attributes : PayloadAttributes fork)
   --
   -- Step 6 does not apply here, since EthLib keeps no build between calls.
 
-  -- From Hegotá the build fails, since the rules of that fork are not here yet.
-  if .hegota ≤ fork then throw (.aborted (.forkNotYetSpecified fork))
   -- The parent is the last block of the chain.
   let some parent := chain.recent.getLast? | throw .noParent
   let number := parent.header.number + 1

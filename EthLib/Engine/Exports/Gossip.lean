@@ -28,7 +28,7 @@ Then come the later blocks, the finalized checkpoint or none, the topic and the 
 
 Then come replacements of values of the configuration, and whether the signature checks run.
 
-Every topic is specified here up to Heze. -/
+Every topic is specified here up to Gloas. -/
 @[export eth_consensus_gossip_validation]
 def gossipValidationExport (args : PyValue) : Result PyValue :=
   pyExport (gossipValidationOf envelopeBlockHash) args

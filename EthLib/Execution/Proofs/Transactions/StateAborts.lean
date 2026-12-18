@@ -8,7 +8,7 @@ import EthLib.Execution.Proofs.Evm.Call.ContractAddress
 /-!
 # Proofs: a transaction aborts only with an error of the state
 
-Before Hegotá, a transaction aborts only with an error of the state.
+A transaction aborts only with an error of the state.
 
 Every nonce of its block must be at most `2^64 - 1`.
 -/
@@ -225,12 +225,12 @@ end Meter
 
 /-- A transaction that passes its inclusion check fails only with an error of the state.
 
-The fork must be before Hegotá, and every nonce of the block must fit.
+Every nonce of the block must fit.
 
 The numbers that the block pushes as words must fit them. -/
 theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : BlockState}
     {chainId : UInt64} {used : BlockGas} {included : Included} {tx : Transaction}
-    {e : EvmError} (before : fork < .hegota)
+    {e : EvmError}
     (hfit : (TransactionState.ofBlock block).NoncesFit) (hwords : env.WordsFit)
     (hcheck : checkInclusion chainId env used (.ofBlock block) tx = .ok included)
     (h : processTransaction env block included tx = .error e) :
@@ -249,10 +249,7 @@ theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : Block
   have hprice : included.gasPrice < 2 ^ 256 := by
     refine Nat.lt_of_le_of_lt (checkInclusion_gasPrice_le hcheck) ?_
     cases tx <;> exact BitVec.isLt _
-  -- From Hegotá on, a transaction aborts because its fork is not yet specified.
-  have hhegota : ¬.hegota ≤ fork := Nat.not_le_of_lt before
   rw [processTransaction_unfold] at h
-  simp only [hhegota, ↓reduceIte] at h
   split at h
   · exact runTransaction_eq_error hfit hwords hprice hsender h
   · exact runTransaction_eq_error hfit hwords hprice hsender h

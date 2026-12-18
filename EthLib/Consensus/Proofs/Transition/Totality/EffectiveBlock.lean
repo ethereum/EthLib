@@ -102,9 +102,9 @@ private theorem getValidatorFromDeposit_effectiveBalance_le_max
 /-- A deposit of a block keeps each effective balance and adds at most one validator.
 
 That validator has an effective balance at most `MAX_EFFECTIVE_BALANCE`. -/
-private theorem joined_processDeposit {before : fork < .hegota} {deposit : Deposit}
+private theorem joined_processDeposit {deposit : Deposit}
     {s t : BeaconState preset fork}
-    (computed : processDeposit config checks before s deposit = .ok t) :
+    (computed : processDeposit config checks s deposit = .ok t) :
     Joined preset.MAX_EFFECTIVE_BALANCE.toNat s t := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   rcases applyDeposit_cases applied with rfl | ⟨_, middle, _, rfl | ⟨-, added⟩, -, rfl⟩ |
@@ -137,11 +137,11 @@ private theorem processBlock_cut_of
     (computed : processBlock config checks engine state block = .ok after) :
     -- The relation holds across the whole block.
     R state after ∨
-      -- Or, before Heze, it holds up to a state `attested` and from a state `deposited`.
-      ∃ (before : fork < .hegota) (attested deposited : BeaconState preset fork),
+      -- Or it holds up to a state `attested` and from a state `deposited`.
+      ∃ attested deposited : BeaconState preset fork,
         R state attested ∧
         -- The deposits of the block take `attested` to `deposited`.
-        (block.body.deposits before).data.toList.foldlM (processDeposit config checks before)
+        block.body.deposits.data.toList.foldlM (processDeposit config checks)
           attested = .ok deposited ∧
         -- The relation holds from `deposited` to `after`.
         R deposited after := by
@@ -164,7 +164,7 @@ private theorem processBlock_cut_of
       (fun revealed => by
         obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact same rfl)
-      (fun _ voted => by
+      (fun voted => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         rw [← rest]
         exact same rfl)
@@ -185,7 +185,7 @@ private theorem processBlock_cut_of
       run.operatedOk with
     ⟨-, whole⟩ | ⟨_, attested, deposited, changed, toAttested, depositedOk, toChanged, requested⟩
   · exact .inl (trans head (trans whole tail))
-  refine .inr ⟨_, attested, deposited, trans head toAttested, depositedOk,
+  refine .inr ⟨attested, deposited, trans head toAttested, depositedOk,
     trans toChanged (trans ?_ tail)⟩
   -- From Electra the requests keep the registry.
   split at requested
@@ -200,7 +200,7 @@ private theorem joined_processBlock {engine : ExecutionEngine preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     Joined preset.MAX_EFFECTIVE_BALANCE.toNat state after := by
   rcases processBlock_cut_of _ (Joined.refl _) Joined.trans Joined.of_kept computed with
-    whole | ⟨_, _, _, toAttested, depositedOk, toAfter⟩
+    whole | ⟨_, _, toAttested, depositedOk, toAfter⟩
   · exact whole
   exact toAttested.trans <| (foldlM_ok_rel _ (Joined.refl _) Joined.trans
     (fun _ _ _ ok => joined_processDeposit ok) depositedOk).trans toAfter
@@ -235,9 +235,9 @@ theorem processBlock_effectiveBalanceSum_le {engine : ExecutionEngine preset for
 /-- A deposit of a block raises the sum of the effective balances by at most its amount.
 
 From Electra a new key adds a validator at zero, and its amount waits in the queue. -/
-private theorem effectiveBalanceSum_processDeposit_le {before : fork < .hegota}
+private theorem effectiveBalanceSum_processDeposit_le
     {deposit : Deposit} {s t : BeaconState preset fork}
-    (computed : processDeposit config checks before s deposit = .ok t) :
+    (computed : processDeposit config checks s deposit = .ok t) :
     effectiveBalanceSum t ≤ effectiveBalanceSum s + deposit.data.amount.toNat := by
   -- The steps other than a new validator keep the registry, so they keep the sum.
   have keep {u v : BeaconState preset fork} (same : v.validators = u.validators) :
@@ -245,7 +245,7 @@ private theorem effectiveBalanceSum_processDeposit_le {before : fork < .hegota}
     unfold effectiveBalanceSum
     rw [same]
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
-  have indexed := keep (u := s) (v := { s with eth1DepositIndex := fun _ => next }) rfl
+  have indexed := keep (u := s) (v := { s with eth1DepositIndex := next }) rfl
   rcases applyDeposit_cases applied with rfl | ⟨_, middle, pending, rfl | ⟨-, added⟩, -, rfl⟩ |
     ⟨-, applied⟩
   · exact Nat.le_add_right_of_le indexed.le
@@ -267,16 +267,14 @@ theorem processBlock_effectiveBalanceSum_le_deposits {engine : ExecutionEngine p
   rcases processBlock_cut_of (fun s t => effectiveBalanceSum t ≤ effectiveBalanceSum s)
       (fun _ => Nat.le_refl _) (fun one two => two.trans one)
       (fun keeps size => (effectiveBalanceSum_eq_of_effectiveKept size keeps).le) computed with
-    whole | ⟨before, attested, deposited, toAttested, depositedOk, toAfter⟩
+    whole | ⟨attested, deposited, toAttested, depositedOk, toAfter⟩
   · exact whole.trans (Nat.le_add_right _ _)
   -- The deposits of the block raise the sum by at most their amounts.
   have raised := foldlM_ok_le_add_sum effectiveBalanceSum (·.data.amount.toNat)
     (fun _ _ _ ok => effectiveBalanceSum_processDeposit_le ok) depositedOk
-  have amount : ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum ≤
-      blockDepositAmount block.body := by
-    unfold blockDepositAmount
-    simp only [before, ↓reduceDIte]
-    omega
+  have amount : (block.body.deposits.data.toList.map (·.data.amount.toNat)).sum ≤
+      blockDepositAmount block.body :=
+    Nat.le_add_right _ _
   omega
 
 end EthLib.Consensus

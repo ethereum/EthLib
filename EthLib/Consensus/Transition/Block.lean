@@ -77,24 +77,22 @@ def processRandao (config : Config) (checks : SignatureChecks) (state : BeaconSt
   let randaoMixes ← liftAccessor (writeCircularRooted state.randaoMixes epoch mix)
   return { state with randaoMixes }
 
-/-- The state after the vote of a block on the deposit contract.
-
-The step exists only before Heze, which removes the vote. -/
-def processEth1Data (before : fork < .hegota) (state : BeaconState preset fork)
-    (body : BeaconBlockBody preset fork) : Except TransitionError (BeaconState preset fork) := do
+/-- The state after the vote of a block on the deposit contract. -/
+def processEth1Data (state : BeaconState preset fork) (body : BeaconBlockBody preset fork) :
+    Except TransitionError (BeaconState preset fork) := do
   -- The vote `v` of the block joins the votes of the period.
-  let vote := body.eth1Data before
-  let votes := (state.eth1DataVotes before).data.push vote
+  let vote := body.eth1Data
+  let votes := state.eth1DataVotes.data.push vote
   -- The list holds at most one vote per slot of the period, so a vote past it is an error.
   if bound : votes.size ≤ preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat
   then
     -- The period has `EPOCHS_PER_ETH1_VOTING_PERIOD * SLOTS_PER_EPOCH` slots.
     let slots ← liftAccessor (liftArith
       (mulChecked preset.EPOCHS_PER_ETH1_VOTING_PERIOD preset.SLOTS_PER_EPOCH))
-    let state := { state with eth1DataVotes := fun _ => ⟨votes, bound⟩ }
+    let state := { state with eth1DataVotes := ⟨votes, bound⟩ }
     -- `v` wins once twice its count of votes exceeds the slots of the period.
     if slots.toNat < votes.count vote * 2 then
-      return { state with eth1Data := fun _ => vote }
+      return { state with eth1Data := vote }
     else return state
   else throw (.tooManyEth1Votes votes.size
     (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat))

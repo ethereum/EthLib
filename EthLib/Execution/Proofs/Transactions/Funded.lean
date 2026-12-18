@@ -229,8 +229,6 @@ theorem processTransaction_ne_insufficientBalance {fork : Fork} {env : BlockEnvi
   obtain ⟨run, rfl⟩ := checkInclusion_steps checked
   rw [processTransaction_unfold]
   split
-  · nofun
-  split
   · exact runTransaction_ne_insufficientBalance funds address
   · exact runTransaction_ne_insufficientBalance funds address
 

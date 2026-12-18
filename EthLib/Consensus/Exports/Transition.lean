@@ -30,11 +30,11 @@ One export runs a block operation on a state, and another one step of the epoch 
 
 Two more advance a state by some slots, and run the whole transition of a signed block.
 
-They take and return states as SSZ bytes, and accept forks up to Heze.
+They take and return states as SSZ bytes, and accept forks up to Gloas.
 
 From Gloas, only the steps whose Gloas rule EthLib holds run.
 
-Another export upgrades a state to the next consensus fork, from Altair to Heze.
+Another export upgrades a state to the next consensus fork, from Altair to Gloas.
 
 Another runs a signed block from a state of an earlier fork, across the fork epochs between.
 
@@ -90,10 +90,8 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
     -- Before a block runs, its parent is the latest block header, as the vectors take it.
     toResult none (processAttestation config checks state state.latestBlockHeader.slot
       (← decodeInput (Attestation preset fork) operation))
-  | "deposit" =>
-    if before : fork < .hegota then do
-      toResult none (processDeposit config checks before state (← decodeInput Deposit operation))
-    else rejectArgument none s!"no operation deposit at {fork.name}"
+  | "deposit" => do
+    toResult none (processDeposit config checks state (← decodeInput Deposit operation))
   | "sync_aggregate" =>
     if altair : .altair ≤ fork then do
       toResult none (processSyncAggregate config checks state altair
@@ -173,7 +171,7 @@ def gloasOperations : List String :=
     "deposit_request", "parent_execution_payload", "attestation", "sync_aggregate",
     "bls_to_execution_change"]
 
-/-- The preset and the fork that UTF-8 names name, at a fork up to Heze. -/
+/-- The preset and the fork that UTF-8 names name, at a fork up to Gloas. -/
 def transitionPresetAndFork (name fork : ByteArray) : Result (Preset × Fork) := do
   return (← presetOf (← nameOf name), ← forkOf fork)
 
@@ -189,9 +187,7 @@ def runEpochStep {preset : Preset} {fork : Fork} (config : Config) (handler : St
   | "rewards_and_penalties" => toResult none (processRewardsAndPenalties config state)
   | "registry_updates" => toResult none (processRegistryUpdates config state)
   | "slashings" => toResult none (processSlashings state)
-  | "eth1_data_reset" =>
-    if before : fork < .hegota then toResult none (processEth1DataReset before state)
-    else rejectArgument none s!"no epoch step eth1_data_reset at {fork.name}"
+  | "eth1_data_reset" => toResult none (processEth1DataReset state)
   | "effective_balance_updates" => toResult none (processEffectiveBalanceUpdates state)
   | "slashings_reset" => toResult none (processSlashingsReset state)
   | "randao_mixes_reset" => toResult none (processRandaoMixesReset state)
@@ -324,7 +320,7 @@ The execution layer accepts every payload, as in the vectors, which fix no answe
 @[export eth_consensus_state_transition]
 def stateTransitionExport (args : PyValue) : Result PyValue := pyExport stateTransitionOf args
 
-/-- The consensus fork before a fork, from Altair to Heze. -/
+/-- The consensus fork before a fork, from Altair to Gloas. -/
 def forkBefore : Fork → Result Fork
   | .altair => pure .phase0
   | .bellatrix => pure .altair
@@ -333,7 +329,6 @@ def forkBefore : Fork → Result Fork
   | .pectra => pure .dencun
   | .fusaka => pure .pectra
   | .glamsterdam => pure .fusaka
-  | .hegota => pure .glamsterdam
   | fork => rejectArgument none s!"no upgrade to {fork.name}"
 
 /-- The state that the upgrade to a fork makes of a state of the fork before, as SSZ bytes. -/
@@ -343,7 +338,7 @@ def upgradeStateOf
   let (name, fork, pre, replacements, verify) := args
   let preset ← presetOf name
   -- The name is read as it is: a fork that is not a consensus fork, such as BPO2, has no upgrade.
-  let previous ← forkBefore (← forkUpTo .hegota fork.toUTF8)
+  let previous ← forkBefore (← forkUpTo .glamsterdam fork.toUTF8)
   let config ← configWithValue name replacements
   let checks := if verify then SignatureChecks.bls else SignatureChecks.acceptAll
   let state ← decodeInput (BeaconState preset previous) pre
@@ -355,7 +350,7 @@ def upgradeStateOf
 
 The preset, the configuration and the target fork are named by `str`.
 
-The upgrades are those from Altair to Heze, each from the consensus fork before it.
+The upgrades are those from Altair to Gloas, each from the consensus fork before it.
 
 The signature checks of the deposits at the upgrade to Gloas run unless the last argument is false.
 -/
@@ -386,7 +381,7 @@ The fork epochs are those of the configuration, with its replacements.
 
 The block must be of the fork that the state then has.
 
-The preset, the configuration and both forks are named by `str`, each fork up to Heze.
+The preset, the configuration and both forks are named by `str`, each fork up to Gloas.
 
 The signature checks run unless the last argument is false.
 
@@ -449,7 +444,7 @@ Before each block, the state advances to the slot of the block and upgrades at e
 
 Each block names its fork, which must be the fork that the state then has.
 
-The preset, the configuration and every fork are named by `str`, each fork up to Heze.
+The preset, the configuration and every fork are named by `str`, each fork up to Gloas.
 
 The first block that fails stops the call with its error, as does a count of forks that differs.
 

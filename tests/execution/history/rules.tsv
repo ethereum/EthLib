@@ -41,7 +41,6 @@ Execution.Blocks.Header.fieldCount ·	bpo3	21
 Execution.Blocks.Header.fieldCount ·	bpo4	21
 Execution.Blocks.Header.fieldCount ·	bpo5	21
 Execution.Blocks.Header.fieldCount ·	glamsterdam	23
-Execution.Blocks.Header.fieldCount ·	hegota	23
 Execution.Blocks.INITIAL_BASE_FEE	-	1000000000
 Execution.Blocks.MAX_BLOCK_SIZE	-	10485760
 Execution.Blocks.MAX_EXTRA_DATA_BYTES	-	32
@@ -79,7 +78,6 @@ Execution.Blocks.blockReward ·	bpo3	2000000000000000000
 Execution.Blocks.blockReward ·	bpo4	2000000000000000000
 Execution.Blocks.blockReward ·	bpo5	2000000000000000000
 Execution.Blocks.blockReward ·	glamsterdam	2000000000000000000
-Execution.Blocks.blockReward ·	hegota	2000000000000000000
 Execution.Blocks.bombDelay ·	frontier	0
 Execution.Blocks.bombDelay ·	homestead	0
 Execution.Blocks.bombDelay ·	daoFork	0
@@ -108,7 +106,6 @@ Execution.Blocks.bombDelay ·	bpo3	11400000
 Execution.Blocks.bombDelay ·	bpo4	11400000
 Execution.Blocks.bombDelay ·	bpo5	11400000
 Execution.Blocks.bombDelay ·	glamsterdam	11400000
-Execution.Blocks.bombDelay ·	hegota	11400000
 Execution.Blocks.systemReservoir ·	frontier	0
 Execution.Blocks.systemReservoir ·	homestead	0
 Execution.Blocks.systemReservoir ·	daoFork	0
@@ -137,7 +134,6 @@ Execution.Blocks.systemReservoir ·	bpo3	0
 Execution.Blocks.systemReservoir ·	bpo4	0
 Execution.Blocks.systemReservoir ·	bpo5	0
 Execution.Blocks.systemReservoir ·	glamsterdam	1566720
-Execution.Blocks.systemReservoir ·	hegota	1566720
 Execution.Evm.DELEGATION_SIZE	-	23
 Execution.Evm.GasCosts.ACCOUNT_WRITE	-	9000
 Execution.Evm.GasCosts.AUTH_BASE_STATE_GAS	-	35190
@@ -284,7 +280,6 @@ Execution.Evm.Precompiles.AltBn128.ecaddGas ·	bpo3	150
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	bpo4	150
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	bpo5	150
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	glamsterdam	150
-Execution.Evm.Precompiles.AltBn128.ecaddGas ·	hegota	150
 Execution.Evm.Precompiles.AltBn128.ecmulGas ·	frontier	40000
 Execution.Evm.Precompiles.AltBn128.ecmulGas ·	homestead	40000
 Execution.Evm.Precompiles.AltBn128.ecmulGas ·	daoFork	40000
@@ -313,7 +308,6 @@ Execution.Evm.Precompiles.AltBn128.ecmulGas ·	bpo3	6000
 Execution.Evm.Precompiles.AltBn128.ecmulGas ·	bpo4	6000
 Execution.Evm.Precompiles.AltBn128.ecmulGas ·	bpo5	6000
 Execution.Evm.Precompiles.AltBn128.ecmulGas ·	glamsterdam	6000
-Execution.Evm.Precompiles.AltBn128.ecmulGas ·	hegota	6000
 Execution.Evm.Precompiles.Blake2f.GAS_PER_ROUND	-	1
 Execution.Evm.Precompiles.Blake2f.INPUT_BYTES	-	213
 Execution.Evm.Precompiles.Blake2f.OUTPUT_BYTES	-	64
@@ -389,7 +383,6 @@ Execution.Evm.accountAccessCost · false	bpo3	100
 Execution.Evm.accountAccessCost · false	bpo4	100
 Execution.Evm.accountAccessCost · false	bpo5	100
 Execution.Evm.accountAccessCost · false	glamsterdam	100
-Execution.Evm.accountAccessCost · false	hegota	100
 Execution.Evm.accountAccessCost · true	frontier	2600
 Execution.Evm.accountAccessCost · true	homestead	2600
 Execution.Evm.accountAccessCost · true	daoFork	2600
@@ -418,7 +411,6 @@ Execution.Evm.accountAccessCost · true	bpo3	2600
 Execution.Evm.accountAccessCost · true	bpo4	2600
 Execution.Evm.accountAccessCost · true	bpo5	2600
 Execution.Evm.accountAccessCost · true	glamsterdam	3000
-Execution.Evm.accountAccessCost · true	hegota	3000
 Execution.Evm.balanceCost · false	frontier	20
 Execution.Evm.balanceCost · false	homestead	20
 Execution.Evm.balanceCost · false	daoFork	20
@@ -447,7 +439,6 @@ Execution.Evm.balanceCost · false	bpo3	100
 Execution.Evm.balanceCost · false	bpo4	100
 Execution.Evm.balanceCost · false	bpo5	100
 Execution.Evm.balanceCost · false	glamsterdam	100
-Execution.Evm.balanceCost · false	hegota	100
 Execution.Evm.balanceCost · true	frontier	20
 Execution.Evm.balanceCost · true	homestead	20
 Execution.Evm.balanceCost · true	daoFork	20
@@ -476,7 +467,6 @@ Execution.Evm.balanceCost · true	bpo3	2600
 Execution.Evm.balanceCost · true	bpo4	2600
 Execution.Evm.balanceCost · true	bpo5	2600
 Execution.Evm.balanceCost · true	glamsterdam	3000
-Execution.Evm.balanceCost · true	hegota	3000
 Execution.Evm.callBaseCost · false	frontier	40
 Execution.Evm.callBaseCost · false	homestead	40
 Execution.Evm.callBaseCost · false	daoFork	40
@@ -505,7 +495,6 @@ Execution.Evm.callBaseCost · false	bpo3	100
 Execution.Evm.callBaseCost · false	bpo4	100
 Execution.Evm.callBaseCost · false	bpo5	100
 Execution.Evm.callBaseCost · false	glamsterdam	100
-Execution.Evm.callBaseCost · false	hegota	100
 Execution.Evm.callBaseCost · true	frontier	40
 Execution.Evm.callBaseCost · true	homestead	40
 Execution.Evm.callBaseCost · true	daoFork	40
@@ -534,7 +523,6 @@ Execution.Evm.callBaseCost · true	bpo3	2600
 Execution.Evm.callBaseCost · true	bpo4	2600
 Execution.Evm.callBaseCost · true	bpo5	2600
 Execution.Evm.callBaseCost · true	glamsterdam	3000
-Execution.Evm.callBaseCost · true	hegota	3000
 Execution.Evm.createBaseCost ·	frontier	32000
 Execution.Evm.createBaseCost ·	homestead	32000
 Execution.Evm.createBaseCost ·	daoFork	32000
@@ -563,7 +551,6 @@ Execution.Evm.createBaseCost ·	bpo3	32000
 Execution.Evm.createBaseCost ·	bpo4	32000
 Execution.Evm.createBaseCost ·	bpo5	32000
 Execution.Evm.createBaseCost ·	glamsterdam	12000
-Execution.Evm.createBaseCost ·	hegota	12000
 Execution.Evm.extcodehashCost · false	frontier	400
 Execution.Evm.extcodehashCost · false	homestead	400
 Execution.Evm.extcodehashCost · false	daoFork	400
@@ -592,7 +579,6 @@ Execution.Evm.extcodehashCost · false	bpo3	100
 Execution.Evm.extcodehashCost · false	bpo4	100
 Execution.Evm.extcodehashCost · false	bpo5	100
 Execution.Evm.extcodehashCost · false	glamsterdam	100
-Execution.Evm.extcodehashCost · false	hegota	100
 Execution.Evm.extcodehashCost · true	frontier	400
 Execution.Evm.extcodehashCost · true	homestead	400
 Execution.Evm.extcodehashCost · true	daoFork	400
@@ -621,7 +607,6 @@ Execution.Evm.extcodehashCost · true	bpo3	2600
 Execution.Evm.extcodehashCost · true	bpo4	2600
 Execution.Evm.extcodehashCost · true	bpo5	2600
 Execution.Evm.extcodehashCost · true	glamsterdam	3000
-Execution.Evm.extcodehashCost · true	hegota	3000
 Execution.Evm.externalBaseCost · false	frontier	20
 Execution.Evm.externalBaseCost · false	homestead	20
 Execution.Evm.externalBaseCost · false	daoFork	20
@@ -650,7 +635,6 @@ Execution.Evm.externalBaseCost · false	bpo3	100
 Execution.Evm.externalBaseCost · false	bpo4	100
 Execution.Evm.externalBaseCost · false	bpo5	100
 Execution.Evm.externalBaseCost · false	glamsterdam	200
-Execution.Evm.externalBaseCost · false	hegota	200
 Execution.Evm.externalBaseCost · true	frontier	20
 Execution.Evm.externalBaseCost · true	homestead	20
 Execution.Evm.externalBaseCost · true	daoFork	20
@@ -679,7 +663,6 @@ Execution.Evm.externalBaseCost · true	bpo3	2600
 Execution.Evm.externalBaseCost · true	bpo4	2600
 Execution.Evm.externalBaseCost · true	bpo5	2600
 Execution.Evm.externalBaseCost · true	glamsterdam	3100
-Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).BLOCK_REWARD	frontier	5000000000000000000
 (Execution.Evm.gasSchedule ·).BLOCK_REWARD	homestead	5000000000000000000
 (Execution.Evm.gasSchedule ·).BLOCK_REWARD	daoFork	5000000000000000000
@@ -708,7 +691,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).BLOCK_REWARD	bpo4	2000000000000000000
 (Execution.Evm.gasSchedule ·).BLOCK_REWARD	bpo5	2000000000000000000
 (Execution.Evm.gasSchedule ·).BLOCK_REWARD	glamsterdam	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	hegota	2000000000000000000
 (Execution.Evm.gasSchedule ·).BOMB_DELAY	frontier	0
 (Execution.Evm.gasSchedule ·).BOMB_DELAY	homestead	0
 (Execution.Evm.gasSchedule ·).BOMB_DELAY	daoFork	0
@@ -737,7 +719,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).BOMB_DELAY	bpo4	11400000
 (Execution.Evm.gasSchedule ·).BOMB_DELAY	bpo5	11400000
 (Execution.Evm.gasSchedule ·).BOMB_DELAY	glamsterdam	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	hegota	11400000
 (Execution.Evm.gasSchedule ·).COLD_ACCOUNT_ACCESS	frontier	2600
 (Execution.Evm.gasSchedule ·).COLD_ACCOUNT_ACCESS	homestead	2600
 (Execution.Evm.gasSchedule ·).COLD_ACCOUNT_ACCESS	daoFork	2600
@@ -766,7 +747,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).COLD_ACCOUNT_ACCESS	bpo4	2600
 (Execution.Evm.gasSchedule ·).COLD_ACCOUNT_ACCESS	bpo5	2600
 (Execution.Evm.gasSchedule ·).COLD_ACCOUNT_ACCESS	glamsterdam	3000
-(Execution.Evm.gasSchedule ·).COLD_ACCOUNT_ACCESS	hegota	3000
 (Execution.Evm.gasSchedule ·).CREATE_BASE	frontier	32000
 (Execution.Evm.gasSchedule ·).CREATE_BASE	homestead	32000
 (Execution.Evm.gasSchedule ·).CREATE_BASE	daoFork	32000
@@ -795,7 +775,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).CREATE_BASE	bpo4	32000
 (Execution.Evm.gasSchedule ·).CREATE_BASE	bpo5	32000
 (Execution.Evm.gasSchedule ·).CREATE_BASE	glamsterdam	12000
-(Execution.Evm.gasSchedule ·).CREATE_BASE	hegota	12000
 (Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	frontier	49152
 (Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	homestead	49152
 (Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	daoFork	49152
@@ -824,7 +803,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	bpo4	49152
 (Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	bpo5	49152
 (Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	glamsterdam	131072
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	hegota	131072
 (Execution.Evm.gasSchedule ·).MAX_REFUND_QUOTIENT	frontier	2
 (Execution.Evm.gasSchedule ·).MAX_REFUND_QUOTIENT	homestead	2
 (Execution.Evm.gasSchedule ·).MAX_REFUND_QUOTIENT	daoFork	2
@@ -853,7 +831,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).MAX_REFUND_QUOTIENT	bpo4	5
 (Execution.Evm.gasSchedule ·).MAX_REFUND_QUOTIENT	bpo5	5
 (Execution.Evm.gasSchedule ·).MAX_REFUND_QUOTIENT	glamsterdam	5
-(Execution.Evm.gasSchedule ·).MAX_REFUND_QUOTIENT	hegota	5
 (Execution.Evm.gasSchedule ·).OPCODE_EXP_PER_BYTE	frontier	10
 (Execution.Evm.gasSchedule ·).OPCODE_EXP_PER_BYTE	homestead	10
 (Execution.Evm.gasSchedule ·).OPCODE_EXP_PER_BYTE	daoFork	10
@@ -882,7 +859,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).OPCODE_EXP_PER_BYTE	bpo4	50
 (Execution.Evm.gasSchedule ·).OPCODE_EXP_PER_BYTE	bpo5	50
 (Execution.Evm.gasSchedule ·).OPCODE_EXP_PER_BYTE	glamsterdam	50
-(Execution.Evm.gasSchedule ·).OPCODE_EXP_PER_BYTE	hegota	50
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_BASE	frontier	0
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_BASE	homestead	0
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_BASE	daoFork	0
@@ -911,7 +887,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_BASE	bpo4	5000
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_BASE	bpo5	5000
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_BASE	glamsterdam	5000
-(Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_BASE	hegota	5000
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_NEW_ACCOUNT	frontier	0
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_NEW_ACCOUNT	homestead	0
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_NEW_ACCOUNT	daoFork	0
@@ -940,7 +915,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_NEW_ACCOUNT	bpo4	25000
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_NEW_ACCOUNT	bpo5	25000
 (Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_NEW_ACCOUNT	glamsterdam	9000
-(Execution.Evm.gasSchedule ·).OPCODE_SELFDESTRUCT_NEW_ACCOUNT	hegota	9000
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECADD	frontier	500
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECADD	homestead	500
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECADD	daoFork	500
@@ -969,7 +943,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECADD	bpo4	150
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECADD	bpo5	150
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECADD	glamsterdam	150
-(Execution.Evm.gasSchedule ·).PRECOMPILE_ECADD	hegota	150
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECMUL	frontier	40000
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECMUL	homestead	40000
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECMUL	daoFork	40000
@@ -998,7 +971,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECMUL	bpo4	6000
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECMUL	bpo5	6000
 (Execution.Evm.gasSchedule ·).PRECOMPILE_ECMUL	glamsterdam	6000
-(Execution.Evm.gasSchedule ·).PRECOMPILE_ECMUL	hegota	6000
 (Execution.Evm.gasSchedule ·).REFUND_SELF_DESTRUCT	frontier	24000
 (Execution.Evm.gasSchedule ·).REFUND_SELF_DESTRUCT	homestead	24000
 (Execution.Evm.gasSchedule ·).REFUND_SELF_DESTRUCT	daoFork	24000
@@ -1027,7 +999,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).REFUND_SELF_DESTRUCT	bpo4	0
 (Execution.Evm.gasSchedule ·).REFUND_SELF_DESTRUCT	bpo5	0
 (Execution.Evm.gasSchedule ·).REFUND_SELF_DESTRUCT	glamsterdam	0
-(Execution.Evm.gasSchedule ·).REFUND_SELF_DESTRUCT	hegota	0
 (Execution.Evm.gasSchedule ·).REFUND_STORAGE_CLEAR	frontier	15000
 (Execution.Evm.gasSchedule ·).REFUND_STORAGE_CLEAR	homestead	15000
 (Execution.Evm.gasSchedule ·).REFUND_STORAGE_CLEAR	daoFork	15000
@@ -1056,7 +1027,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).REFUND_STORAGE_CLEAR	bpo4	4800
 (Execution.Evm.gasSchedule ·).REFUND_STORAGE_CLEAR	bpo5	4800
 (Execution.Evm.gasSchedule ·).REFUND_STORAGE_CLEAR	glamsterdam	11616
-(Execution.Evm.gasSchedule ·).REFUND_STORAGE_CLEAR	hegota	11616
 (Execution.Evm.gasSchedule ·).SSTORE_READ	frontier	50
 (Execution.Evm.gasSchedule ·).SSTORE_READ	homestead	50
 (Execution.Evm.gasSchedule ·).SSTORE_READ	daoFork	50
@@ -1085,7 +1055,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).SSTORE_READ	bpo4	100
 (Execution.Evm.gasSchedule ·).SSTORE_READ	bpo5	100
 (Execution.Evm.gasSchedule ·).SSTORE_READ	glamsterdam	100
-(Execution.Evm.gasSchedule ·).SSTORE_READ	hegota	100
 (Execution.Evm.gasSchedule ·).SSTORE_RESET	frontier	5000
 (Execution.Evm.gasSchedule ·).SSTORE_RESET	homestead	5000
 (Execution.Evm.gasSchedule ·).SSTORE_RESET	daoFork	5000
@@ -1114,7 +1083,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).SSTORE_RESET	bpo4	2900
 (Execution.Evm.gasSchedule ·).SSTORE_RESET	bpo5	2900
 (Execution.Evm.gasSchedule ·).SSTORE_RESET	glamsterdam	2900
-(Execution.Evm.gasSchedule ·).SSTORE_RESET	hegota	2900
 (Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	frontier	0
 (Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	homestead	0
 (Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	daoFork	0
@@ -1143,7 +1111,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	bpo4	0
 (Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	bpo5	0
 (Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	glamsterdam	1566720
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	hegota	1566720
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_ADDRESS	frontier	2400
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_ADDRESS	homestead	2400
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_ADDRESS	daoFork	2400
@@ -1172,7 +1139,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_ADDRESS	bpo4	2400
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_ADDRESS	bpo5	2400
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_ADDRESS	glamsterdam	2900
-(Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_ADDRESS	hegota	2900
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_STORAGE_KEY	frontier	1900
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_STORAGE_KEY	homestead	1900
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_STORAGE_KEY	daoFork	1900
@@ -1201,7 +1167,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_STORAGE_KEY	bpo4	1900
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_STORAGE_KEY	bpo5	1900
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_STORAGE_KEY	glamsterdam	2000
-(Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_STORAGE_KEY	hegota	2000
 (Execution.Evm.gasSchedule ·).TX_AUTHORIZATION	frontier	25000
 (Execution.Evm.gasSchedule ·).TX_AUTHORIZATION	homestead	25000
 (Execution.Evm.gasSchedule ·).TX_AUTHORIZATION	daoFork	25000
@@ -1230,7 +1195,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).TX_AUTHORIZATION	bpo4	25000
 (Execution.Evm.gasSchedule ·).TX_AUTHORIZATION	bpo5	25000
 (Execution.Evm.gasSchedule ·).TX_AUTHORIZATION	glamsterdam	7816
-(Execution.Evm.gasSchedule ·).TX_AUTHORIZATION	hegota	7816
 (Execution.Evm.gasSchedule ·).TX_CREATE	frontier	0
 (Execution.Evm.gasSchedule ·).TX_CREATE	homestead	32000
 (Execution.Evm.gasSchedule ·).TX_CREATE	daoFork	32000
@@ -1259,7 +1223,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).TX_CREATE	bpo4	32000
 (Execution.Evm.gasSchedule ·).TX_CREATE	bpo5	32000
 (Execution.Evm.gasSchedule ·).TX_CREATE	glamsterdam	32000
-(Execution.Evm.gasSchedule ·).TX_CREATE	hegota	32000
 (Execution.Evm.gasSchedule ·).TX_DATA_PER_NON_ZERO	frontier	68
 (Execution.Evm.gasSchedule ·).TX_DATA_PER_NON_ZERO	homestead	68
 (Execution.Evm.gasSchedule ·).TX_DATA_PER_NON_ZERO	daoFork	68
@@ -1288,7 +1251,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).TX_DATA_PER_NON_ZERO	bpo4	16
 (Execution.Evm.gasSchedule ·).TX_DATA_PER_NON_ZERO	bpo5	16
 (Execution.Evm.gasSchedule ·).TX_DATA_PER_NON_ZERO	glamsterdam	16
-(Execution.Evm.gasSchedule ·).TX_DATA_PER_NON_ZERO	hegota	16
 (Execution.Evm.gasSchedule ·).TX_DATA_TOKEN_FLOOR	frontier	10
 (Execution.Evm.gasSchedule ·).TX_DATA_TOKEN_FLOOR	homestead	10
 (Execution.Evm.gasSchedule ·).TX_DATA_TOKEN_FLOOR	daoFork	10
@@ -1317,7 +1279,6 @@ Execution.Evm.externalBaseCost · true	hegota	3100
 (Execution.Evm.gasSchedule ·).TX_DATA_TOKEN_FLOOR	bpo4	10
 (Execution.Evm.gasSchedule ·).TX_DATA_TOKEN_FLOOR	bpo5	10
 (Execution.Evm.gasSchedule ·).TX_DATA_TOKEN_FLOOR	glamsterdam	16
-(Execution.Evm.gasSchedule ·).TX_DATA_TOKEN_FLOOR	hegota	16
 Execution.Evm.maxCodeSize ·	frontier	none
 Execution.Evm.maxCodeSize ·	homestead	none
 Execution.Evm.maxCodeSize ·	daoFork	none
@@ -1346,7 +1307,6 @@ Execution.Evm.maxCodeSize ·	bpo3	some 24576
 Execution.Evm.maxCodeSize ·	bpo4	some 24576
 Execution.Evm.maxCodeSize ·	bpo5	some 24576
 Execution.Evm.maxCodeSize ·	glamsterdam	some 65536
-Execution.Evm.maxCodeSize ·	hegota	some 65536
 Execution.Evm.maxInitCodeSize ·	frontier	49152
 Execution.Evm.maxInitCodeSize ·	homestead	49152
 Execution.Evm.maxInitCodeSize ·	daoFork	49152
@@ -1375,7 +1335,6 @@ Execution.Evm.maxInitCodeSize ·	bpo3	49152
 Execution.Evm.maxInitCodeSize ·	bpo4	49152
 Execution.Evm.maxInitCodeSize ·	bpo5	49152
 Execution.Evm.maxInitCodeSize ·	glamsterdam	131072
-Execution.Evm.maxInitCodeSize ·	hegota	131072
 Execution.Evm.selfdestructStateGas · false	frontier	0
 Execution.Evm.selfdestructStateGas · false	homestead	0
 Execution.Evm.selfdestructStateGas · false	daoFork	0
@@ -1404,7 +1363,6 @@ Execution.Evm.selfdestructStateGas · false	bpo3	0
 Execution.Evm.selfdestructStateGas · false	bpo4	0
 Execution.Evm.selfdestructStateGas · false	bpo5	0
 Execution.Evm.selfdestructStateGas · false	glamsterdam	0
-Execution.Evm.selfdestructStateGas · false	hegota	0
 Execution.Evm.selfdestructStateGas · true	frontier	0
 Execution.Evm.selfdestructStateGas · true	homestead	0
 Execution.Evm.selfdestructStateGas · true	daoFork	0
@@ -1433,7 +1391,6 @@ Execution.Evm.selfdestructStateGas · true	bpo3	0
 Execution.Evm.selfdestructStateGas · true	bpo4	0
 Execution.Evm.selfdestructStateGas · true	bpo5	0
 Execution.Evm.selfdestructStateGas · true	glamsterdam	183600
-Execution.Evm.selfdestructStateGas · true	hegota	183600
 Execution.Evm.sloadCost · false	frontier	50
 Execution.Evm.sloadCost · false	homestead	50
 Execution.Evm.sloadCost · false	daoFork	50
@@ -1462,7 +1419,6 @@ Execution.Evm.sloadCost · false	bpo3	100
 Execution.Evm.sloadCost · false	bpo4	100
 Execution.Evm.sloadCost · false	bpo5	100
 Execution.Evm.sloadCost · false	glamsterdam	100
-Execution.Evm.sloadCost · false	hegota	100
 Execution.Evm.sloadCost · true	frontier	50
 Execution.Evm.sloadCost · true	homestead	50
 Execution.Evm.sloadCost · true	daoFork	50
@@ -1491,7 +1447,6 @@ Execution.Evm.sloadCost · true	bpo3	2100
 Execution.Evm.sloadCost · true	bpo4	2100
 Execution.Evm.sloadCost · true	bpo5	2100
 Execution.Evm.sloadCost · true	glamsterdam	2100
-Execution.Evm.sloadCost · true	hegota	2100
 Execution.Evm.sstoreReadCost ·	frontier	50
 Execution.Evm.sstoreReadCost ·	homestead	50
 Execution.Evm.sstoreReadCost ·	daoFork	50
@@ -1520,7 +1475,6 @@ Execution.Evm.sstoreReadCost ·	bpo3	100
 Execution.Evm.sstoreReadCost ·	bpo4	100
 Execution.Evm.sstoreReadCost ·	bpo5	100
 Execution.Evm.sstoreReadCost ·	glamsterdam	100
-Execution.Evm.sstoreReadCost ·	hegota	100
 Execution.Evm.sstoreResetCost ·	frontier	5000
 Execution.Evm.sstoreResetCost ·	homestead	5000
 Execution.Evm.sstoreResetCost ·	daoFork	5000
@@ -1549,7 +1503,6 @@ Execution.Evm.sstoreResetCost ·	bpo3	2900
 Execution.Evm.sstoreResetCost ·	bpo4	2900
 Execution.Evm.sstoreResetCost ·	bpo5	2900
 Execution.Evm.sstoreResetCost ·	glamsterdam	2900
-Execution.Evm.sstoreResetCost ·	hegota	2900
 Execution.Fees.BaseFee.BASE_FEE_MAX_CHANGE_DENOMINATOR	-	8
 Execution.Fees.BaseFee.ELASTICITY_MULTIPLIER	-	2
 Execution.Fees.BlobBaseFee.BLOB_BASE_COST	-	8192
@@ -1582,7 +1535,6 @@ Execution.Fees.BlobBaseFee.MIN_BASE_FEE_PER_BLOB_GAS	-	1
 (Execution.Fees.BlobBaseFee.blobSchedule · _).baseFeeUpdateFraction	bpo4	some 11684671
 (Execution.Fees.BlobBaseFee.blobSchedule · _).baseFeeUpdateFraction	bpo5	some 11684671
 (Execution.Fees.BlobBaseFee.blobSchedule · _).baseFeeUpdateFraction	glamsterdam	some 11684671
-(Execution.Fees.BlobBaseFee.blobSchedule · _).baseFeeUpdateFraction	hegota	some 11684671
 (Execution.Fees.BlobBaseFee.blobSchedule · _).max	frontier	none
 (Execution.Fees.BlobBaseFee.blobSchedule · _).max	homestead	none
 (Execution.Fees.BlobBaseFee.blobSchedule · _).max	daoFork	none
@@ -1611,7 +1563,6 @@ Execution.Fees.BlobBaseFee.MIN_BASE_FEE_PER_BLOB_GAS	-	1
 (Execution.Fees.BlobBaseFee.blobSchedule · _).max	bpo4	some 21
 (Execution.Fees.BlobBaseFee.blobSchedule · _).max	bpo5	some 21
 (Execution.Fees.BlobBaseFee.blobSchedule · _).max	glamsterdam	some 21
-(Execution.Fees.BlobBaseFee.blobSchedule · _).max	hegota	some 21
 (Execution.Fees.BlobBaseFee.blobSchedule · _).target	frontier	none
 (Execution.Fees.BlobBaseFee.blobSchedule · _).target	homestead	none
 (Execution.Fees.BlobBaseFee.blobSchedule · _).target	daoFork	none
@@ -1640,7 +1591,6 @@ Execution.Fees.BlobBaseFee.MIN_BASE_FEE_PER_BLOB_GAS	-	1
 (Execution.Fees.BlobBaseFee.blobSchedule · _).target	bpo4	some 14
 (Execution.Fees.BlobBaseFee.blobSchedule · _).target	bpo5	some 14
 (Execution.Fees.BlobBaseFee.blobSchedule · _).target	glamsterdam	some 14
-(Execution.Fees.BlobBaseFee.blobSchedule · _).target	hegota	some 14
 Execution.Fees.GasLimit.LIMIT_ADJUSTMENT_FACTOR	-	1024
 Execution.Fees.GasLimit.LIMIT_MINIMUM	-	5000
 Execution.History.ACCUMULATOR_PROOF_DEPTH	-	15
@@ -1711,7 +1661,6 @@ Execution.Transactions.authorizationCost ·	bpo3	25000
 Execution.Transactions.authorizationCost ·	bpo4	25000
 Execution.Transactions.authorizationCost ·	bpo5	25000
 Execution.Transactions.authorizationCost ·	glamsterdam	7816
-Execution.Transactions.authorizationCost ·	hegota	7816
 Execution.Transactions.maxRefundQuotient ·	frontier	2
 Execution.Transactions.maxRefundQuotient ·	homestead	2
 Execution.Transactions.maxRefundQuotient ·	daoFork	2
@@ -1740,4 +1689,3 @@ Execution.Transactions.maxRefundQuotient ·	bpo3	5
 Execution.Transactions.maxRefundQuotient ·	bpo4	5
 Execution.Transactions.maxRefundQuotient ·	bpo5	5
 Execution.Transactions.maxRefundQuotient ·	glamsterdam	5
-Execution.Transactions.maxRefundQuotient ·	hegota	5

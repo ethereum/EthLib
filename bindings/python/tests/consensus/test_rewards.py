@@ -10,7 +10,7 @@ from ethlib import consensus
 from ethlib.networking import snappy
 from raising import raises
 
-from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
+from .containers import FORKS
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "rewards"
 
@@ -24,7 +24,6 @@ SPECIFIED = (
     "electra",
     "fulu",
     "gloas",
-    "heze",
 )
 
 # The groups of cases of the vectors.
@@ -92,7 +91,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                         id=f"{preset}/{case.relative_to(base).as_posix()}",
                         marks=[
                             pytest.mark.archive(name),
-                            *([PQ_DATA_XFAIL] if holds_pq_data(fork, None) else []),
                         ],
                     )
                 )

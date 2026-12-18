@@ -222,7 +222,7 @@ def test_unknown_and_early_names_ignored() -> None:
     """An entry under a name that no fork has, or of Shanghai, is ignored."""
     config = copy.deepcopy(EXAMPLE)
     config["shanghaiTime"] = 0
-    for name in ["shanghai", "bogota"]:
+    for name in ["shanghai", "osaka2"]:
         config["blobSchedule"][name] = {"target": 1, "max": 2, "baseFeeUpdateFraction": 3}
     assert chain.execution_blob_schedule(BASE, config, 0, 0) == (6, 9, 5007716)
     assert chain.execution_blob_schedule(BASE, config, 0, 1767387784) == (14, 21, 11684671)

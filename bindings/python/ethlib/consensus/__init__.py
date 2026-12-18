@@ -432,7 +432,7 @@ def builder_bid_value(value: int, execution_payment: int, max_execution_payment:
 
 
 def consensus_version(fork: str) -> str | None:
-    """The Beacon API name of a fork's consensus version, or None before Phase 0 and at Hegotá."""
+    """The Beacon API name of a fork's consensus version, or None before Phase 0."""
     return _native.consensus_consensus_version(fork)
 
 

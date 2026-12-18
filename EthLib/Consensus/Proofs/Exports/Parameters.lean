@@ -24,7 +24,7 @@ open EthLib.Exports (forkUpTo rejectArgument)
 theorem forkOf_consensus {name : ByteArray} {fork : Fork} (read : forkOf name = .ok fork) :
     fork.consensus = fork := by
   unfold forkOf at read
-  cases named : forkUpTo .hegota name with
+  cases named : forkUpTo .glamsterdam name with
   | error _ => simp [named, bind, Except.bind] at read
   | ok named' =>
     -- A name before Phase 0 is refused, and any other reads as its consensus fork.
@@ -36,13 +36,13 @@ theorem forkOf_consensus {name : ByteArray} {fork : Fork} (read : forkOf name = 
 
 /-- From Phase 0, the reader returns the consensus fork in force at the fork of the name. -/
 theorem forkOf_of_forkUpTo {name : ByteArray} {fork : Fork}
-    (named : forkUpTo .hegota name = .ok fork) (started : .phase0 ≤ fork) :
+    (named : forkUpTo .glamsterdam name = .ok fork) (started : .phase0 ≤ fork) :
     forkOf name = .ok fork.consensus := by
   simp [forkOf, named, started, bind, Except.bind, pure, Except.pure]
 
 /-- The reader reads each of Fusaka and BPO1 to BPO5 as Fusaka. -/
 theorem forkOf_of_fusaka {name : ByteArray} {fork : Fork}
-    (named : forkUpTo .hegota name = .ok fork) (fulu : .fusaka ≤ fork)
+    (named : forkUpTo .glamsterdam name = .ok fork) (fulu : .fusaka ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
     forkOf name = .ok .fusaka := by
   rw [forkOf_of_forkUpTo named (Nat.le_trans (by decide) fulu),

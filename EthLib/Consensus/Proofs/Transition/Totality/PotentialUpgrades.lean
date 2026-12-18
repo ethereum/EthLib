@@ -455,13 +455,6 @@ theorem upgradeNext_supplyPotential_le {pre : ForkedBeaconState preset}
     refine (pendingDepositSum_of_electra (fork := .glamsterdam) (by decide)).trans_le ?_
     rw [pendingDepositSum_of_electra (state := state) (by decide)]
     exact Nat.le_trans (Nat.le_add_left _ _) funded
-  case glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
-    obtain ⟨validators, balances, -⟩ := upgradeHezeFields_lists (config := config) state
-    exact (supplyPotential_le_of_kept validators balances rfl (Nat.le_of_eq rfl) epoch).trans
-      (Nat.le_add_right _ _)
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- An upgrade before Deneb keeps the balances that the upgrade to Electra would queue. -/

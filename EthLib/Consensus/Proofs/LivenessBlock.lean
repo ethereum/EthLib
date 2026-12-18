@@ -56,8 +56,8 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
   participation : ParticipationMatches state
   /-- The inactivity scores match the registry. -/
   scores : InactivityScoresMatch state
-  /-- Before Heze, the votes on the deposit contract leave room for one more. -/
-  votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
+  /-- The votes on the deposit contract leave room for one more. -/
+  votesRoom : state.eth1DataVotes.data.size <
     preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat
   /-- From Altair, each key of the current sync committee is in the registry. -/
   syncKeys : ∀ altair : .altair ≤ fork,
@@ -156,22 +156,21 @@ structure ProposalConditions (config : Config) (honest : Finset ValidatorIndex)
       (fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
         ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
           processBlockExecution config .bls engine headed block.body bellatrix = .ok executed) ∧
-      (∀ (before : fork < .hegota) (position : Nat)
-        (inside : position < (block.body.deposits before).data.size), ∃ leaf,
-          hashTreeRoot (block.body.deposits before).data[position].data = .ok leaf ∧
-          isValidMerkleBranch leaf (block.body.deposits before).data[position].proof.toList
+      (∀ (position : Nat)
+        (inside : position < block.body.deposits.data.size), ∃ leaf,
+          hashTreeRoot block.body.deposits.data[position].data = .ok leaf ∧
+          isValidMerkleBranch leaf block.body.deposits.data[position].proof.toList
             (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-            ((state.eth1DepositIndex before).toNat + position)
-            (state.eth1Data before).depositRoot = true) ∧
-      (∀ before : fork < .hegota, state.validators.data.size +
-        (block.body.deposits before).data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat) ∧
-      (∀ (electra : .pectra ≤ fork) (before : fork < .hegota),
-        (state.pendingDeposits electra).data.size + (block.body.deposits before).data.size ≤
+            (state.eth1DepositIndex.toNat + position)
+            state.eth1Data.depositRoot = true) ∧
+      (state.validators.data.size +
+        block.body.deposits.data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat) ∧
+      (∀ electra : .pectra ≤ fork,
+        (state.pendingDeposits electra).data.size + block.body.deposits.data.size ≤
           preset.PENDING_DEPOSITS_LIMIT.toNat) ∧
-      (fork < .pectra → ∀ before : fork < .hegota,
-        budget + (parameters preset fork).MAX_ATTESTATIONS.toNat *
+      (fork < .pectra → budget + (parameters preset fork).MAX_ATTESTATIONS.toNat *
           (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
-        ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64) ∧
+        (block.body.deposits.data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64) ∧
       (.glamsterdam ≤ fork → Sized block.body) ∧
       (∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
         processParentExecutionPayload config .bls state gloas block.body = .ok parented →
@@ -577,7 +576,7 @@ theorem exists_honestBlock_gathersVotes
       electra apart honestBlock'
       (by rw [proposerIs]; exact registered)
       (by rw [proposerIs]; exact conditions.unslashed) fresh conditions.votesRoom periodFits proven
-      registryRoom (fun before => pendingRoom electra before) conditions.scores executes
+      registryRoom (pendingRoom electra) conditions.scores executes
       (conditions.syncKeys _) roots conditions.slotRoom increment scaled incrementLe
       conditions.holds conditions.participation (by omega)
       (fun data listed => by
@@ -744,7 +743,7 @@ theorem exists_honestBlock_gathersVotes
       roots
       conditions.slotRoom increment scaled incrementLe conditions.holds conditions.participation
       (by omega)
-      (fun lt before => by have := depositRoom lt before; omega)
+      (fun lt => by have := depositRoom lt; omega)
       (fun vote listed => by
         obtain ⟨slot, -, committeeIndex, -, -, -, -, rfl⟩ := (votesMem vote).mp listed
         rw [voteDataEq]

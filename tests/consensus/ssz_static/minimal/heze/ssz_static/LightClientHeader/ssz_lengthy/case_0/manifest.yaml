@@ -1,6 +1,0 @@
-preset: minimal
-fork: heze
-runner: ssz_static
-handler: LightClientHeader
-suite: ssz_lengthy
-case: case_0

@@ -708,7 +708,6 @@ theorem UpgradeReady.of_run
         sizeLe.trans load.2.2,
         Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ sizeLe))
           loadRoom.2.2, conditions.rounds⟩, by omega⟩
-  | glamsterdam => exact draws
   | _ => simp [upgradeDue, Config.nextConsensusFork] at due
 
 /-- The bounds at the start of a run on mainnet, from a given epoch. -/

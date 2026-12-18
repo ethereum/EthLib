@@ -311,7 +311,7 @@ theorem processTransactionWith_inv_of_accessListWarm (inv : σ → Prop)
     {s : σ} (start : inv s)
     -- The output of the transaction and the final record.
     {r : TransactionOutput × σ}
-    -- The transaction runs with no error, as when a call reverts or halts; from Hegotá it fails.
+    -- The transaction runs with no error, as when a call reverts or halts.
     (run : processTransactionWith (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
@@ -349,7 +349,7 @@ theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
     {s : σ} (start : inv s)
     -- The output of the transaction and the final record.
     {r : TransactionOutput × σ}
-    -- The transaction runs with no error, as when a call reverts or halts; from Hegotá it fails.
+    -- The transaction runs with no error, as when a call reverts or halts.
     (run : processTransactionWith (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :

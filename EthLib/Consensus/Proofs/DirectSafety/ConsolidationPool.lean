@@ -403,10 +403,11 @@ private theorem exact_epoch {fork : Fork} {s : BeaconState preset fork}
   intro k member pre after step held
   cases k <;> simp only [epochReplayAction] at step
   case justification | registry => exact exact_carry held step
-  case inactivity | eth1Reset =>
+  case inactivity =>
     split at step
     · exact exact_carry held step
     · cases step; exact held
+  case eth1Reset => exact exact_carry held step
   case rewards =>
     exact replayRewards_induction (fun p => ConsolidationsExact p.2)
       (fun prior ok => exact_record (by decide) prior ok)

@@ -265,8 +265,6 @@ theorem stateTransition_unfold {fork : Fork}
     (chain : BlockChain) (block : Block fork Transaction) (checkSeal : Bool) :
     -- The transition equals these steps.
     stateTransition chain block checkSeal = (do
-      -- From Hegotá, the transition aborts, as that fork is not yet specified.
-      if .hegota ≤ fork then throw (.aborted (.forkNotYetSpecified fork))
       -- The fork active at the number and the time of the block is read from the configuration.
       let active := chain.config.activeFork block.header.number block.header.timestamp.toNat
       -- The block fails unless that fork is the fork of the block.
@@ -282,12 +280,9 @@ theorem stateTransition_unfold {fork : Fork}
   rw [stateTransition, stateTransitionWith]
   simp only [liftExcept_except]
   -- Each branch maps the result of the body to the state after it.
-  by_cases hfork : .hegota ≤ fork
-  · simp only [hfork, ↓reduceIte, map_bind]
-    rfl
   by_cases hactive :
       chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork
-  all_goals simp only [hfork, hactive, ↓reduceIte, map_bind, map_pure]
+  all_goals simp only [hactive, ↓reduceIte, map_bind, map_pure]
   all_goals rfl
 
 end EthLib.Execution.Blocks

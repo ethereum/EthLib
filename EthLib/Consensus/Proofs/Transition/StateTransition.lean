@@ -503,12 +503,10 @@ structure StateBeforeOperationsRun (config : Config) (checks : SignatureChecks)
   revealedOk : processRandao config checks executed block.body = .ok revealed
   /-- The state after the vote on the deposit contract. -/
   voted : BeaconState preset fork
-  /-- Before Heze, the vote step succeeds from the state after the RANDAO reveal. -/
-  votedOk : ∀ early : fork < .hegota, processEth1Data early revealed block.body = .ok voted
-  /-- From Heze, no vote step runs, so it is the state after the RANDAO reveal. -/
-  votedSkipped : .hegota ≤ fork → voted = revealed
+  /-- The vote step succeeds from the state after the RANDAO reveal. -/
+  votedOk : processEth1Data revealed block.body = .ok voted
 
-/-- The state at which a block starts its operations: the state after the vote, if one runs. -/
+/-- The state at which a block starts its operations: the state after the vote. -/
 abbrev StateBeforeOperationsRun.result {block : BeaconBlock preset fork}
     (run : StateBeforeOperationsRun config checks engine state block) : BeaconState preset fork :=
   run.voted
@@ -528,8 +526,7 @@ theorem StateBeforeOperationsRun.parentedStepOk {block : BeaconBlock preset fork
 
 /-- When the steps of a block before its operations succeed, a run of them gives the same state.
 
-The parent payload runs from Gloas, the execution part from Bellatrix, and the vote before Heze.
--/
+The parent payload runs from Gloas, and the execution part from Bellatrix. -/
 theorem stateBeforeOperations_ok {block : BeaconBlock preset fork}
     (computed : stateBeforeOperations config checks engine state block = .ok after) :
     ∃ run : StateBeforeOperationsRun config checks engine state block, after = run.result := by
@@ -537,8 +534,7 @@ theorem stateBeforeOperations_ok {block : BeaconBlock preset fork}
   obtain ⟨parented, parentedOk, headed, headedOk, executed, executedOk, revealed, revealedOk,
     votedOk⟩ := computed
   refine ⟨⟨parented, fun gloas => ?_, fun early => ?_, headed, headedOk, executed,
-    fun bellatrix => ?_, fun early => ?_, revealed, revealedOk, after, fun early => ?_,
-    fun heze => ?_⟩, rfl⟩
+    fun bellatrix => ?_, fun early => ?_, revealed, revealedOk, after, votedOk⟩, rfl⟩
   -- A step under a fork bound runs on one side of the bound, and keeps the state on the other.
   · simpa only [gloas, ↓reduceDIte] using parentedOk
   · have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
@@ -548,10 +544,6 @@ theorem stateBeforeOperations_ok {block : BeaconBlock preset fork}
   · have notBellatrix : ¬ .bellatrix ≤ fork := Nat.not_le_of_lt early
     simp only [notBellatrix, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at executedOk
     exact executedOk.symm
-  · simpa only [early, ↓reduceDIte] using votedOk
-  · have dropped : ¬ fork < .hegota := Nat.not_lt_of_le heze
-    simp only [dropped, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at votedOk
-    exact votedOk.symm
 
 /-- Given a run, the steps of a block before its operations succeed and return its result. -/
 theorem stateBeforeOperations_eq_result {block : BeaconBlock preset fork}
@@ -566,16 +558,8 @@ theorem stateBeforeOperations_eq_result {block : BeaconBlock preset fork}
     · rename_i bellatrix
       rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
       rfl
-  -- From Heze no vote runs, so the result is the state after the RANDAO reveal.
-  have voted : (if early : fork < .hegota then processEth1Data early run.revealed block.body
-      else pure run.revealed) = .ok run.voted := by
-    split
-    · exact run.votedOk _
-    · rename_i early
-      rw [run.votedSkipped (Nat.le_of_not_lt early)]
-      rfl
   simp only [stateBeforeOperations, bind_ok_iff]
-  exact ⟨_, run.parentedStepOk, _, run.headedOk, _, executed, _, run.revealedOk, voted⟩
+  exact ⟨_, run.parentedStepOk, _, run.headedOk, _, executed, _, run.revealedOk, run.votedOk⟩
 
 /-- The signature check of a block passes exactly when its proposer's signature verifies.
 

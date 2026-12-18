@@ -231,8 +231,6 @@ private theorem keys_chainStep {forked after : ForkedBeaconState preset}
     --
     -- A deposit with an invalid signature adds none.
     --
-    -- From Heze, a pending deposit to a new key with BLS withdrawal credentials adds none.
-    --
     -- Before Electra a block credits a deposit at once.
     --
     -- From Electra a block registers a new key with no balance and queues the deposit.

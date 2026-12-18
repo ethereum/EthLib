@@ -325,8 +325,6 @@ theorem processTransaction_sameOutside_of_error {env : BlockEnvironment fork}
       (State.TransactionState.ofBlock block) out.state := by
   rw [processTransaction_unfold] at h
   split at h
-  · cases h
-  split at h
   · exact runTransaction_sameOutside_of_error h failed
   · exact runTransaction_sameOutside_of_error h failed
 
@@ -822,7 +820,7 @@ theorem runTransaction_values_of_error {Meter : Type} [GasMeter Meter] [LawfulGa
         rw [ofFrame_of_error failed]
         exact hrefund
 
-/-- Before Hegotá, a transaction whose message fails leaves the fees and the nonce of the sender.
+/-- A transaction whose message fails leaves the fees and the nonce of the sender.
 
 It also leaves the authorizations that its first frame commits.
 
@@ -830,16 +828,11 @@ Up to BPO5 it runs with one counter of gas, and from Glamsterdam with the meter 
 theorem processTransaction_values_of_error {block : State.BlockState}
     (h : processTransaction env block included tx = .ok out) (failed : out.error.isSome = true) :
     (fork < .glamsterdam ∧ FailedRun Nat tx env block included out) ∨
-      (.glamsterdam ≤ fork ∧ fork < .hegota ∧
+      (.glamsterdam ≤ fork ∧
         FailedRun StateGasMeter tx env block included out) := by
-  by_cases hhegota : .hegota ≤ fork
-  -- From Hegotá a transaction is not yet specified, so none runs.
-  · rw [processTransaction_of_hegota_le hhegota] at h
-    cases h
-  have hlt_hegota : fork < .hegota := Nat.lt_of_not_le hhegota
   by_cases hglam : .glamsterdam ≤ fork
-  · rw [processTransaction_of_glamsterdam hglam hlt_hegota] at h
-    exact .inr ⟨hglam, hlt_hegota, runTransaction_values_of_error h failed⟩
+  · rw [processTransaction_of_glamsterdam hglam] at h
+    exact .inr ⟨hglam, runTransaction_values_of_error h failed⟩
   · have hlt_glam : fork < .glamsterdam := Nat.lt_of_not_le hglam
     rw [processTransaction_of_lt_glamsterdam hlt_glam] at h
     exact .inl ⟨hlt_glam, runTransaction_values_of_error h failed⟩
@@ -1060,7 +1053,7 @@ private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
     fun hs hc => by rw [hbal hs hc, hkeep.1, hb_bal hs], fun key hcoinbase => ?_⟩
   rw [hstore key hcoinbase, hkeep.2 key, hb_store key]
 
-/-- Before Hegotá, a failed message leaves each authority what it accepts, by [EIP-7702][e7702].
+/-- A failed message leaves each authority what it accepts, by [EIP-7702][e7702].
 
 [e7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 theorem processTransaction_authority_of_error {block : State.BlockState}
@@ -1092,7 +1085,7 @@ theorem processTransaction_authority_of_error {block : State.BlockState}
       (authority ≠ included.sender → authority ≠ env.coinbase →
         (out.state.getAccount authority).balance.toNat =
           (pre.getAccount authority).balance.toNat) := by
-  rcases processTransaction_values_of_error h failed with ⟨hlt, hrun⟩ | ⟨hglam, -, hrun⟩
+  rcases processTransaction_values_of_error h failed with ⟨hlt, hrun⟩ | ⟨hglam, hrun⟩
   -- Before Glamsterdam, a call halts before its first frame only on a missing code, which aborts.
   · exact failedRun_authority_of_starts hrun (.inl hlt) hcode hdelegable
   · exact failedRun_authority_of_starts hrun (.inr (hstarts hglam)) hcode hdelegable
@@ -1122,11 +1115,11 @@ theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockStat
       (authority ≠ included.sender → authority ≠ env.coinbase →
         (out.state.getAccount authority).balance.toNat =
           (pre.getAccount authority).balance.toNat) := by
-  rcases processTransaction_values_of_error h failed with ⟨hlt, -⟩ | ⟨-, -, hrun⟩
+  rcases processTransaction_values_of_error h failed with ⟨hlt, -⟩ | ⟨-, hrun⟩
   · exact absurd hglam (Nat.not_le_of_lt hlt)
   · exact failedRun_authority_of_halts hrun hhalt authority
 
-/-- Before Hegotá, a transaction whose message fails keeps an authority with real code. -/
+/-- A transaction whose message fails keeps an authority with real code. -/
 theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
     -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
@@ -1159,7 +1152,7 @@ theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
       (∀ key, (authority ≠ env.coinbase ∨ out.state.getAccountOptional env.coinbase ≠ none) →
         out.state.getStorage authority key = pre.getStorage authority key) := by
   -- When each code sits under its own hash, only a collision of Keccak-256 breaks the assumption.
-  rcases processTransaction_values_of_error h failed with ⟨-, hrun⟩ | ⟨-, -, hrun⟩
+  rcases processTransaction_values_of_error h failed with ⟨-, hrun⟩ | ⟨-, hrun⟩
   · exact failedRun_authority_keeps hrun hcode hsize hindicator hhash
   · exact failedRun_authority_keeps hrun hcode hsize hindicator hhash
 
@@ -1217,7 +1210,7 @@ private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
       · exact .inr (.inr (.inr (by rw [hb_nonce]; exact hf)))
   rw [hstore key hcoinbase, hkept, (buyGas_keeps hbought).2.1 authority key]
 
-/-- Before Hegotá, a failed message keeps the storage of a delegable authority ([EIP-7702][e7702]).
+/-- A failed message keeps the storage of a delegable authority ([EIP-7702][e7702]).
 
 [e7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 theorem processTransaction_authority_storage_of_error {block : State.BlockState}
@@ -1253,7 +1246,7 @@ theorem processTransaction_authority_storage_of_error {block : State.BlockState}
     out.state.getStorage authority key =
       (State.TransactionState.ofBlock block).getStorage authority key := by
   -- After the first accepted authorization the nonce grows, so no later one deletes the account.
-  rcases processTransaction_values_of_error h failed with ⟨-, hrun⟩ | ⟨-, -, hrun⟩
+  rcases processTransaction_values_of_error h failed with ⟨-, hrun⟩ | ⟨-, hrun⟩
   · exact failedRun_authority_storage hrun hcode hdelegable hkeep key hcoinbase
   · exact failedRun_authority_storage hrun hcode hdelegable hkeep key hcoinbase
 

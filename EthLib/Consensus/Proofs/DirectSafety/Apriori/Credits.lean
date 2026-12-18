@@ -747,15 +747,12 @@ private theorem gloas_block_credits {f : Fork} {b t : BeaconState preset f}
     effectiveKept_data (by
       obtain ⟨_, same⟩ := processRandao_eq ok
       rw [same]), activeStep_processRandao ok⟩) revealedOk two
-  -- The vote on the deposit contract runs only before Heze.
-  have four : BlockKept b previous current base voted ∧ SiteKept b voted := by
-    split at votedOk
-    · exact SiteKept.carry inside (fun _ _ ok => ⟨frame_processEth1Data ok,
-        by obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
-           exact effectiveKept_data (congrArg (·.validators.data) rest),
-        activeStep_processEth1Data ok⟩) votedOk three
-    · cases votedOk
-      exact three
+  -- The vote on the deposit contract keeps the sites.
+  have four : BlockKept b previous current base voted ∧ SiteKept b voted :=
+    SiteKept.carry inside (fun _ _ ok => ⟨frame_processEth1Data ok,
+      by obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
+         exact effectiveKept_data (congrArg (·.validators.data) rest),
+      activeStep_processEth1Data ok⟩) votedOk three
   have five := foldlM_ok_invariant
     (fun pre => BlockKept b previous current base pre ∧ SiteKept b pre)
     (fun _ _ _ prior computed => SiteKept.record inside (fun _ _ ok =>

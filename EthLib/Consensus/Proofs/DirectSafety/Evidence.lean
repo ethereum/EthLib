@@ -291,7 +291,7 @@ private theorem slashedKept_operationsInput {fork : Fork}
     (fun ok => ?_)
     (fun _ ok => processBlockExecution_step_of SlashedKept .refl (·.trans ·) SlashedKept.keep
       (laws.processWithdrawals SlashedKept.keep) ok)
-    (fun ok => ?_) (fun _ ok => ?_), started.validators_size_eq⟩
+    (fun ok => ?_) (fun ok => ?_), started.validators_size_eq⟩
   · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
     exact SlashedKept.keep (frame_processBlockHeader ok) rfl
   · obtain ⟨_, rfl⟩ := processRandao_eq ok

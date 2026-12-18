@@ -357,16 +357,6 @@ theorem upgradeToGloas_registryLoad_le {pre : BeaconState preset .fusaka}
   rw [dite_eq_left (by decide), dite_eq_left (by decide)]
   rfl
 
-/-- The upgrade to Heze never raises the validators plus the pending deposits. -/
-theorem upgradeToHeze_registryLoad_le {pre : BeaconState preset .glamsterdam}
-    {after : BeaconState preset .hegota} (computed : upgradeToHeze config pre = .ok after) :
-    registryLoad after ≤ registryLoad pre := by
-  -- The upgrade to Heze carries the queue over unchanged.
-  obtain rfl := upgradeToHeze_ok_iff.mp computed
-  unfold registryLoad
-  rw [dite_eq_left (by decide), dite_eq_left (by decide)]
-  exact Nat.le_refl _
-
 /-- One upgrade at most doubles the count when it leads to Electra.
 
 It never raises the count otherwise. -/
@@ -413,10 +403,6 @@ private theorem upgradeNext_registryLoad_le_double {pre : ForkedBeaconState pres
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
     exact le_ite_mul _ (upgradeToGloas_registryLoad_le upgraded)
-  case glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    exact le_ite_mul _ (upgradeToHeze_registryLoad_le upgraded)
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- The upgrades due at a slot at most double the count when they cross Electra.

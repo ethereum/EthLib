@@ -176,15 +176,10 @@ private theorem epochReplay_event_slot {fork : Fork} {s : BeaconState preset for
   case slashings =>
     exact record (fun _ _ ok => edge .slashings ok) held step
   case eth1Reset =>
-    split at step
-    · rename_i early
-      have keeps (a b : BeaconState preset fork)
-          (ok : processEth1DataReset early a = .ok b) : b.slot = a.slot := by
-        apply edge .eth1Reset
-        simpa only [EpochStage.Edge, early, ↓reduceDIte] using ok
-      exact carry keeps held step
-    · cases step
-      exact held
+    have keeps (a b : BeaconState preset fork)
+        (ok : processEth1DataReset a = .ok b) : b.slot = a.slot :=
+      edge .eth1Reset ok
+    exact carry keeps held step
   case pendingDeposits =>
     split at step
     · rename_i electra

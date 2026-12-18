@@ -27,7 +27,7 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 The calls and the creations may give a message to run first, so they are not here.
 
-The instructions are those of the forks up to Glamsterdam, and Hegotá is not specified. -/
+The instructions are those of the forks up to Glamsterdam. -/
 def instruction (fork : Fork) (op : Op) :
     Option (Evm fork Meter → Except EvmError (Evm fork Meter)) :=
   stackOnlyStep fork op <|> controlFlowStep op <|> memoryDataStep op <|> returnOpStep fork op <|>

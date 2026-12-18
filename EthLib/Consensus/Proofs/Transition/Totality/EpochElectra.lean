@@ -16,8 +16,6 @@ From Fulu it moves the lookahead of proposers.
 
 From Gloas it pays builders and moves the window of payload timeliness committees.
 
-From Heze it skips the reset of the deposit votes.
-
 The supply and the size of the registry stay bounded from the start, so the draws can succeed.
 -/
 
@@ -392,17 +390,14 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     action_cases.mpr slashedOk
   have frame5 := processSlashings_frame slashedOk
   have matched5 := (frame_processSlashings slashedOk).balancesMatch matched4
-  -- The reset of the deposit votes changes only those votes, and Heze skips it.
+  -- The reset of the deposit votes changes only those votes.
   obtain ⟨reset, resetOk, frame6⟩ : ∃ reset,
       action config checks .eth1Reset slashed = .ok reset ∧
         reset = { slashed with eth1DataVotes := reset.eth1DataVotes } := by
-    by_cases hegota : fork < .hegota
-    · obtain ⟨reset, ok⟩ := processEth1DataReset_total (state := slashed) hegota
-        positive.votingPeriod
-        (by rw [frame5, slot4, slot3]; exact next)
-      exact ⟨reset, action_cases.mpr (by simp only [Edge, hegota, ↓reduceDIte]; exact ok),
-        processEth1DataReset_frame ok⟩
-    · exact ⟨slashed, action_cases.mpr (by simp only [Edge, hegota, ↓reduceDIte]), rfl⟩
+    obtain ⟨reset, ok⟩ := processEth1DataReset_total (state := slashed)
+      positive.votingPeriod
+      (by rw [frame5, slot4, slot3]; exact next)
+    exact ⟨reset, action_cases.mpr ok, processEth1DataReset_frame ok⟩
   have supply6 : balanceSum reset + pendingDepositSum reset ≤
       balanceSum rewarded + pendingDepositSum rewarded := by
     have registry := supply_le_of_action (by simp) registeredAction

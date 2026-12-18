@@ -250,11 +250,11 @@ private theorem listed_add {key : Cryptography.Bls.BLSPubkey} {credentials : Byt
   exact ⟨Nat.lt_of_lt_of_le held.1 grows, Nat.lt_of_lt_of_le held.2 grows⟩
 
 /-- A deposit keeps the facts. -/
-private theorem listed_deposit {before : fork < .hegota} {deposit : Deposit}
-    (ok : processDeposit config checks before s deposit = .ok t) (listed : Listed s) :
+private theorem listed_deposit {deposit : Deposit}
+    (ok : processDeposit config checks s deposit = .ok t) (listed : Listed s) :
     Listed t := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
-  have start : Listed { s with eth1DepositIndex := fun _ => next } := listed
+  have start : Listed { s with eth1DepositIndex := next } := listed
   rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, pending⟩
   · exact start
   · exact start
@@ -380,7 +380,7 @@ private theorem processBlock_listed {block : BeaconBlock preset fork}
       (fun revealed => by
         obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact id)
-      (fun _ voted held => by
+      (fun voted held => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         rw [← rest] at held
         exact held)
@@ -522,10 +522,10 @@ private theorem kept_addValidator {key : Cryptography.Bls.BLSPubkey} {credential
   · exact .inl rfl
 
 /-- A deposit keeps the history and the carry, and from Altair adds at most a zero score. -/
-private theorem kept_deposit {before : fork < .hegota} {deposit : Deposit}
-    (ok : processDeposit config checks before s deposit = .ok t) : BlockKept s t := by
+private theorem kept_deposit {deposit : Deposit}
+    (ok : processDeposit config checks s deposit = .ok t) : BlockKept s t := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
-  have start : BlockKept s { s with eth1DepositIndex := fun _ => next } := BlockKept.of_eq
+  have start : BlockKept s { s with eth1DepositIndex := next } := BlockKept.of_eq
   rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, pending⟩
   · exact start
   · exact start.trans BlockKept.of_eq
@@ -551,7 +551,7 @@ theorem processBlock_blockKept {block : BeaconBlock preset fork}
       (fun revealed => by
         obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact BlockKept.of_eq)
-      (fun _ voted => by
+      (fun voted => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         rw [← rest]
         exact BlockKept.of_eq)

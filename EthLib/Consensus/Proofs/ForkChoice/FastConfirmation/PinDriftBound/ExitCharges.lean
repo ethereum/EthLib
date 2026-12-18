@@ -2055,11 +2055,8 @@ private theorem gloas_block_flip_balance
   have three : Calm key.toNat withdrawn revealed := Calm.carry revealedOk fun ok =>
     quiet_of_ledger (BlockLedger.ledger_processRandao ok)
   obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
-  have four : Calm key.toNat revealed voted := by
-    split at votedOk
-    · exact Calm.carry votedOk fun ok => quiet_of_ledger (BlockLedger.ledger_processEth1Data ok)
-    · cases votedOk
-      exact Calm.refl _ _
+  have four : Calm key.toNat revealed voted :=
+    Calm.carry votedOk fun ok => quiet_of_ledger (BlockLedger.ledger_processEth1Data ok)
   obtain ⟨proposed, proposedOk, rest⟩ := bind_ok_iff.mp rest
   have five : Calm key.toNat voted proposed :=
     foldlM_ok_invariant (fun q => Calm key.toNat voted q)

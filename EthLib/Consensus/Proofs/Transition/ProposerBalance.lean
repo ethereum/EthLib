@@ -75,9 +75,9 @@ private theorem BalanceStays.of_balances {index : Nat} (same : after.balances = 
 /-- A deposit of a block to another key keeps the balance at the position of a validator.
 
 It neither lowers that balance nor raises it. -/
-private theorem stays_processDeposit {before : fork < .hegota} {deposit : Deposit} {index : Nat}
+private theorem stays_processDeposit {deposit : Deposit} {index : Nat}
     {validator : Validator}
-    (computed : processDeposit config checks before state deposit = .ok after)
+    (computed : processDeposit config checks state deposit = .ok after)
     (found : state.validators.data[index]? = some validator)
     (other : deposit.data.pubkey ≠ validator.pubkey) : BalanceStays index state after := by
   intro earlier atIndex
@@ -92,12 +92,12 @@ private theorem stays_processDeposit {before : fork < .hegota} {deposit : Deposi
 
 It only queues a pending deposit, after a new validator with no balance at most. -/
 private theorem stays_processDeposit_of_electra (electra : .pectra ≤ fork)
-    {before : fork < .hegota} {deposit : Deposit} {index : Nat}
-    (computed : processDeposit config checks before state deposit = .ok after)
+    {deposit : Deposit} {index : Nat}
+    (computed : processDeposit config checks state deposit = .ok after)
     (inside : index < state.validators.data.size) : BalanceStays index state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   refine (BalanceStays.of_balances
-    (after := { state with eth1DepositIndex := fun _ => next }) rfl).trans ?_
+    (after := { state with eth1DepositIndex := next }) rfl).trans ?_
   rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
   · exact BalanceStays.refl _ _
   · exact BalanceStays.of_balances rfl
@@ -203,9 +203,9 @@ theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSl
     (unslashedByAttesters : ∀ slashing ∈ body.attesterSlashings.data,
       ∀ slashed ∈ slashingIndices slashing, slashed.toNat ≠ index)
     -- Before Electra, no deposit of the block may carry its key.
-    (undeposited : ∀ before : fork < .pectra,
+    (undeposited : fork < .pectra →
       -- Each deposit carries another key; only a deposit to its key raises its balance at once.
-      ∀ deposit ∈ (body.deposits (Nat.lt_trans before (by decide))).data,
+      ∀ deposit ∈ body.deposits.data,
         deposit.data.pubkey ≠ validator.pubkey)
     -- From Electra to Fulu, no consolidation request may come from its key either.
     (unswitched : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,

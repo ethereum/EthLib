@@ -438,8 +438,8 @@ def test_transactions_not_in_the_header() -> None:
     [
         pytest.param(
             "Cancun",
-            lambda: _entry("Cancun", fork="hegota"),
-            "fork hegota not yet specified",
+            lambda: _entry("Cancun", fork="osaka2"),
+            "no fork named osaka2",
             id="unknown-fork",
         ),
         pytest.param(

@@ -193,10 +193,10 @@ private theorem operationReplay_randao {x : ForkedBeaconState preset} {high : Na
 /-- The eth1 vote records nothing. -/
 private theorem operationReplay_eth1 {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} (electra : .pectra ≤ fork)
-    {s t : BeaconState preset fork} {body : BeaconBlockBody preset fork} {early : fork < .hegota}
-    (ok : processEth1Data early s body = .ok t) :
+    {s t : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    (ok : processEth1Data s body = .ok t) :
     OperationReplay (config := config) (checks := checks) x high rounding electra s t [] [] := by
-  have path : FramePath config checks ⟨fork, s⟩ ⟨fork, t⟩ := .cons (.eth1 early ok) .nil
+  have path : FramePath config checks ⟨fork, s⟩ ⟨fork, t⟩ := .cons (.eth1 ok) .nil
   have same := (processEth1Data_eq ok).2.2
   exact operationReplay_carry path (congrArg (·.validators) same) (congrArg (·.balances) same)
     (congrArg (·.slot) same) (congrArg (·.pendingConsolidations) same)
@@ -774,7 +774,6 @@ private theorem blockReplay_early
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) electra
   have bellatrix : Fork.bellatrix ≤ fork := Nat.le_trans (by decide) electra
   have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) electra
-  have before : fork < .hegota := Nat.lt_trans early (by decide)
   have notGloas : ¬ Fork.glamsterdam ≤ fork := Nat.not_le_of_lt early
   have whole := Step.balanceEvents_block (config := config) (checks := checks) early replayed
   have replay := whole
@@ -873,15 +872,14 @@ private theorem blockReplay_early
           kept.1 kept.2 lifeBT sizeX ?_, (runFacts_consolidationRequest (x := x) actionOk).1,
           (runFacts_consolidationRequest (x := x) actionOk).2⟩
         intro grows
-        -- Before Gloas no parent payload runs, and before Heze the vote runs.
+        -- Before Gloas no parent payload runs.
         exact Step.consolidationSites_of_request electra early
           (.of_run
             { parented := s, parentedOk := fun gloas => absurd gloas notGloas,
               parentedBefore := fun _ => rfl, headed, headedOk := headerOk, executed,
               executedOk := fun _ => executionOk,
               executedBefore := fun pre => absurd bellatrix (Nat.not_le_of_lt pre), revealed,
-              revealedOk := randaoOk, voted, votedOk := fun _ => eth1Ok,
-              votedSkipped := fun late => absurd before (Nat.not_lt_of_le late) })
+              revealedOk := randaoOk, voted, votedOk := eth1Ok })
           expectedOk countOk (by simpa only [← Array.foldlM_toList] using proposedOk)
           (by simpa only [← Array.foldlM_toList] using slashedOk)
           (by simpa only [← Array.foldlM_toList] using attestedOk)
@@ -893,7 +891,7 @@ private theorem blockReplay_early
   obtain ⟨addedD, depEq, replayD, epochD, factsD⟩ :=
     GuardedReplay.recordFold (config := config) (checks := checks) (x := x) (high := high)
       (rounding := rounding) (guard := G) (wide := [])
-      (all := (signed.message.body.deposits before).data.toList) (start := attested)
+      (all := (signed.message.body.deposits).data.toList) (start := attested)
       (fun _ _ item a b credit debit _ _ limitsOk actionOk bnd => by
         have r := operationReplay_deposit (x := x) (high := high) (rounding := rounding) electra
           item a b credit debit limitsOk actionOk bnd
@@ -1219,18 +1217,14 @@ private theorem blockReplay_gloas
   have lower : ∀ o o' : Ownership, G o → (∀ i, o'.original i ≤ o.original i) → G o' :=
     fun _ _ held below => blockAssigned_lower held below
   let wide := (Step.block (checks := checks) engine signed due ok).consolidationSites
-  -- The vote runs only before Heze; from Heze the state carries over.
+  -- The vote on the deposit contract records no event.
   have eth1Stage : execEvents = votedEvents ∧ RegistryLifecycle revealed voted ∧
       Stage (config := config) (checks := checks) G x high rounding electra revealed voted [] []
       := by
-    split at eth1Rec
-    · obtain ⟨eth1Ok, rfl⟩ := carryBalance_ok eth1Rec
-      exact ⟨rfl, registryLifecycle_processEth1Data eth1Ok,
-        Stage.silent (operationReplay_eth1 electra eth1Ok) (frame_processEth1Data eth1Ok)
-          (registryLifecycle_processEth1Data eth1Ok)⟩
-    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at eth1Rec
-      obtain ⟨rfl, rfl⟩ := eth1Rec
-      exact ⟨rfl, .refl _, Stage.kept .nil ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ (.refl _)⟩
+    obtain ⟨eth1Ok, rfl⟩ := carryBalance_ok eth1Rec
+    exact ⟨rfl, registryLifecycle_processEth1Data eth1Ok,
+      Stage.silent (operationReplay_eth1 electra eth1Ok) (frame_processEth1Data eth1Ok)
+        (registryLifecycle_processEth1Data eth1Ok)⟩
   obtain ⟨rfl, eth1Life, eth1Stage⟩ := eth1Stage
   have syncLife : RegistryLifecycle changed t := by
     obtain ⟨_, rfl⟩ := processSyncAggregate_eq syncOk

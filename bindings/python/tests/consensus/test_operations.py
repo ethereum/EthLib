@@ -13,7 +13,7 @@ from ethlib.serialization import ssz
 from raising import raises, raises_shape
 
 from . import rejections
-from .containers import FORKS, PQ_DATA_XFAIL, holds_pq_data
+from .containers import FORKS
 from .test_data_column import replacements
 from .test_gossip_validation import disagreement
 
@@ -26,44 +26,44 @@ FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "operation
 HANDLERS: dict[str, tuple[str, tuple[str, ...]]] = {
     "block_header": (
         "block",
-        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
+        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
     ),
     "proposer_slashing": (
         "proposer_slashing",
-        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
+        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
     ),
     "attester_slashing": (
         "attester_slashing",
-        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
+        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
     ),
     "attestation": (
         "attestation",
-        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
+        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
     ),
     "deposit": ("deposit", ("phase0", "altair", "bellatrix", "capella", "deneb", "electra")),
-    "deposit_request": ("deposit_request", ("electra", "fulu", "gloas", "heze")),
-    "withdrawal_request": ("withdrawal_request", ("electra", "fulu", "gloas", "heze")),
-    "consolidation_request": ("consolidation_request", ("electra", "fulu", "gloas", "heze")),
+    "deposit_request": ("deposit_request", ("electra", "fulu", "gloas")),
+    "withdrawal_request": ("withdrawal_request", ("electra", "fulu", "gloas")),
+    "consolidation_request": ("consolidation_request", ("electra", "fulu", "gloas")),
     "sync_aggregate": (
         "sync_aggregate",
-        ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
+        ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
     ),
     "voluntary_exit": (
         "voluntary_exit",
-        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
+        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
     ),
-    "voluntary_exit_churn": ("voluntary_exit", ("gloas", "heze")),
+    "voluntary_exit_churn": ("voluntary_exit", ("gloas",)),
     "execution_payload": ("body", ("bellatrix", "capella", "deneb", "electra", "fulu")),
-    "withdrawals": ("execution_payload", ("capella", "deneb", "electra", "fulu", "gloas", "heze")),
+    "withdrawals": ("execution_payload", ("capella", "deneb", "electra", "fulu", "gloas")),
     "bls_to_execution_change": (
         "address_change",
-        ("capella", "deneb", "electra", "fulu", "gloas", "heze"),
+        ("capella", "deneb", "electra", "fulu", "gloas"),
     ),
-    "payload_attestation": ("payload_attestation", ("gloas", "heze")),
-    "execution_payload_bid": ("execution_payload_bid", ("gloas", "heze")),
-    "builder_deposit_request": ("builder_deposit_request", ("gloas", "heze")),
-    "builder_exit_request": ("builder_exit_request", ("gloas", "heze")),
-    "parent_execution_payload": ("block", ("gloas", "heze")),
+    "payload_attestation": ("payload_attestation", ("gloas",)),
+    "execution_payload_bid": ("execution_payload_bid", ("gloas",)),
+    "builder_deposit_request": ("builder_deposit_request", ("gloas",)),
+    "builder_exit_request": ("builder_exit_request", ("gloas",)),
+    "parent_execution_payload": ("block", ("gloas",)),
 }
 
 # The release archives, and the forks whose archived cases this file runs.
@@ -71,7 +71,7 @@ ARCHIVES = {
     "minimal": "consensus-specs/v1.7.0/minimal",
     "mainnet": "consensus-specs/v1.7.0/mainnet",
 }
-ARCHIVE_FORKS = ("electra", "fulu", "gloas", "heze")
+ARCHIVE_FORKS = ("electra", "fulu", "gloas")
 
 
 def runs(fork: str, handler: str) -> bool:
@@ -82,7 +82,7 @@ def runs(fork: str, handler: str) -> bool:
 def run_case(preset: str, fork: str, handler: str, case: Path) -> None:
     """Run one case: the state after the operation, or a rejection when the case has no post."""
     pre = snappy.decompress((case / "pre.ssz_snappy").read_bytes())
-    if handler == "withdrawals" and fork in ("gloas", "heze"):
+    if handler == "withdrawals" and fork == "gloas":
         operation = b""
     else:
         operation = snappy.decompress((case / f"{HANDLERS[handler][0]}.ssz_snappy").read_bytes())
@@ -164,7 +164,6 @@ def _archive_cases() -> list[pytest.ParameterSet]:
                         marks=[
                             pytest.mark.archive(name),
                             *disagreement(f"{preset}/{case.relative_to(base).as_posix()}"),
-                            *([PQ_DATA_XFAIL] if holds_pq_data(fork, None) else []),
                         ],
                     )
                 )

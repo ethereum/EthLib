@@ -92,11 +92,7 @@ private theorem ScoresAtMost.of_action {altair : .altair ≤ fork} {bound : Nat}
   case rewards => exact scored.of_eq (by rw [processRewardsAndPenalties_frame edge])
   case registry => exact scored.of_eq (processRegistryUpdates_fields edge).2.2.2.1
   case slashings => exact scored.of_eq (by rw [processSlashings_frame edge])
-  case eth1Reset =>
-    split at edge
-    · exact scored.of_eq (by rw [processEth1DataReset_frame edge])
-    · subst edge
-      exact scored
+  case eth1Reset => exact scored.of_eq (by rw [processEth1DataReset_frame edge])
   case pendingDeposits =>
     split at edge
     · obtain ⟨run, rfl⟩ := processPendingDeposits_applied edge
