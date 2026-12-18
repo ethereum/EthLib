@@ -5437,6 +5437,7 @@ Not yet released.
   `Execution/Proofs/FrameTransactions/Claims.lean` (new) bounds a valid claim between 66 and 130 bytes and shows that new proof bytes keep the claim.
   A leanSPHINCS proof frame now has 5748 bytes of data, so the floor of 45 such frames is 367936 gas.
   The transaction hash vectors follow EIP-8141 at 17e50434, which has the same claims.
+
 - In Lean and Python on the PQ branch, the Heze PQ registration containers follow EIP-8483 for devnet-1 ([#6701](https://github.com/ethereum/EthLib/pull/6701), closes [#6688](https://github.com/ethereum/EthLib/issues/6688)).
   A validator request carries 80 bytes of PQ data and a 2-byte sweep threshold, so it has 150 bytes instead of 140.
   A validator registration carries the same data, a target index, the sweep threshold and the slot of its write: 106 bytes instead of 80.
