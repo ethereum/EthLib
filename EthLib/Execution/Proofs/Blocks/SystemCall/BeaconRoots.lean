@@ -413,7 +413,7 @@ theorem systemCall_set
     -- The fork is Dencun or later.
     (hfork : .dencun ≤ fork)
     -- The account at the beacon roots address must hold the code of EIP-4788.
-    (hcode : codeAt block BEACON_ROOTS_ADDRESS = .ok CODE) :
+    (hcode : (TransactionState.ofBlock block).getAccountCode BEACON_ROOTS_ADDRESS = .ok CODE) :
     -- The call succeeds, whatever its data.
     ∃ out, systemCall env block BEACON_ROOTS_ADDRESS data = .ok out ∧
       -- It ends with no error.
@@ -443,7 +443,8 @@ theorem startSystemCalls_of_empty
     -- The fork is Dencun or later, with either gas meter.
     (hfork : .dencun ≤ fork)
     -- The account at the beacon roots address has no code.
-    (hcode : codeAt body.blockState BEACON_ROOTS_ADDRESS = .ok .empty) :
+    (hcode : (TransactionState.ofBlock body.blockState).getAccountCode BEACON_ROOTS_ADDRESS =
+        .ok .empty) :
     -- The start calls of the block are the steps below.
     startSystemCalls env parentHash body = (do
       -- The beacon roots call records its address and changes no block state.
@@ -748,7 +749,7 @@ theorem systemCall_writeTrace
     -- The fork is Dencun or later.
     (hfork : .dencun ≤ fork)
     -- The contract holds the code of EIP-4788.
-    (hcode : codeAt block BEACON_ROOTS_ADDRESS = .ok CODE)
+    (hcode : (TransactionState.ofBlock block).getAccountCode BEACON_ROOTS_ADDRESS = .ok CODE)
     -- The initial storage and the writes so far.
     {initial : U256 → U256} {events : List (U256 × ByteArray)}
     -- The storage of the contract is the storage after those writes.
@@ -756,7 +757,7 @@ theorem systemCall_writeTrace
     -- The call succeeds.
     ∃ out, systemCall env block BEACON_ROOTS_ADDRESS data = .ok out ∧
       -- The contract keeps its code.
-      codeAt out.block BEACON_ROOTS_ADDRESS = .ok CODE ∧
+      (TransactionState.ofBlock out.block).getAccountCode BEACON_ROOTS_ADDRESS = .ok CODE ∧
       -- Its storage gains one write: the timestamp of the block and the data.
       storageOf (.ofBlock out.block) BEACON_ROOTS_ADDRESS =
         writeTrace initial (events ++ [(env.timestamp, data)]) := by
@@ -766,11 +767,10 @@ theorem systemCall_writeTrace
         (TransactionState.ofBlock block).getAccount BEACON_ROOTS_ADDRESS := by
       unfold TransactionState.getAccount
       rw [hwrites.2.2.1]
-    unfold codeAt SystemCallOutput.block
-    dsimp only
+    unfold TransactionState.getAccountCode SystemCallOutput.block
     rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-    change (out.state.incorporateTxIntoBlock.getCode
-      (out.state.getAccount BEACON_ROOTS_ADDRESS).codeHash).mapError EvmError.state = _
+    change out.state.incorporateTxIntoBlock.getCode
+      (out.state.getAccount BEACON_ROOTS_ADDRESS).codeHash = _
     rw [TransactionState.getCode_incorporateTxIntoBlock, ha, hwrites.2.2.2]
     exact hcode
   · funext slot

@@ -13,6 +13,7 @@ They read and write accounts, storage and transient storage, and never the code 
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Fork)
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -27,7 +28,7 @@ theorem accountStep_swapsCode {op : Op}
     | cases hstep
     | (intro evm code jumps _ _
        try simp only [balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep,
-         accountCode]
+         TransactionState.getAccountCode]
        swap_code)
 
 /-- SLOAD and SSTORE run the same on code with the same bytes. -/

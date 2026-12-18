@@ -31,6 +31,7 @@ namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (Fork U256 Address Bytes32)
 open GasCosts
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
 
@@ -2080,9 +2081,10 @@ theorem extcodesize_of_berlin_leG
   apply At.ruleG hlt hbyte (ofByte_of_decode (op := .extcodesize) rfl (Fork.frontier_le _)) rfl
     runMono_extcodesize
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
-  have found : accountCode evm (Base.toAddressMasked word) = .ok c := by
-    simp [accountCode, hs, hcode, Except.mapError]
-  rw [extcodesizeStep_of_accountCode hst found]
+  have found : (evm.state.getAccountCode (Base.toAddressMasked word)).mapError EvmError.state =
+      .ok c := by
+    simp [TransactionState.getAccountCode, hs, hcode, Except.mapError]
+  rw [extcodesizeStep_of_getAccountCode hst found]
   simp only [accessAddress, hfork, ↓reduceIte, hss, hcold, hg, charge_nat hgas]
   exact ⟨_, rfl, hc, hj, hm, by simp [hpc], rfl, hmem, rfl, hrun, herr, hout, by simp [hs],
     by simp, hrd⟩

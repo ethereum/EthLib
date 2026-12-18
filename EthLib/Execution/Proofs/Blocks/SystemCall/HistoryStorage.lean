@@ -467,7 +467,7 @@ theorem systemCall_set
     -- The fork is Pectra or later.
     (hfork : .pectra ≤ fork)
     -- The account at the history storage address must hold the code of EIP-2935.
-    (hcode : codeAt block HISTORY_STORAGE_ADDRESS = .ok CODE)
+    (hcode : (TransactionState.ofBlock block).getAccountCode HISTORY_STORAGE_ADDRESS = .ok CODE)
     -- The block number is at least 1.
     (hnumber : 1 ≤ env.number)
     -- The block number is less than `2^256`.
@@ -513,7 +513,8 @@ theorem startSystemCalls_of_empty
     -- Joining the state of that call to the body gives `mid`.
     (hjoin : body.joinCall out.state = .ok mid)
     -- The history storage code is empty in `mid`, not necessarily before the beacon call.
-    (hcode : codeAt mid.blockState HISTORY_STORAGE_ADDRESS = .ok .empty) :
+    (hcode : (TransactionState.ofBlock mid.blockState).getAccountCode HISTORY_STORAGE_ADDRESS =
+        .ok .empty) :
     -- The calls that start the block give `mid` with the history storage address recorded.
     startSystemCalls env parentHash body =
       .ok { mid with

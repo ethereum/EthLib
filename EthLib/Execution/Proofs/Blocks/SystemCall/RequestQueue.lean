@@ -1337,7 +1337,7 @@ theorem systemCall_dequeue
     -- The scaled budget fits in the gas of a system call.
     (hbudget : budget * storageGasScale fork ≤ SYSTEM_TRANSACTION_GAS)
     -- The account at the address of the contract holds its code.
-    (hcode : codeAt block c.entry.address = .ok c.code)
+    (hcode : (TransactionState.ofBlock block).getAccountCode c.entry.address = .ok c.code)
     -- The counters of its storage meet the bounds of the queue.
     (hbounded : Bounded (storageOf (.ofBlock block) c.entry.address)) :
     -- The call with the input `data` runs with the gas meter of its fork and returns `out`.

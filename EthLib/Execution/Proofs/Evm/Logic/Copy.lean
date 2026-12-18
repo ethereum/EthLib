@@ -25,6 +25,7 @@ namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (Fork U256)
 open GasCosts
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat}
   {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
@@ -302,10 +303,11 @@ theorem extcodecopy_of_berlin_le
   apply At.rule hlt hbyte (ofByte_of_decode (op := .extcodecopy) rfl (Fork.frontier_le _))
     instruction_extcodecopy
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩
-  have found : accountCode evm (Base.toAddressMasked word) = .ok c := by
-    simp [accountCode, hs, hcode, Except.mapError]
+  have found : (evm.state.getAccountCode (Base.toAddressMasked word)).mapError EvmError.state =
+      .ok c := by
+    simp [TransactionState.getAccountCode, hs, hcode, Except.mapError]
   have hword : OPCODE_COPY_PER_WORD = 3 := rfl
-  rw [extcodecopyStep_of_accountCode hst found]
+  rw [extcodecopyStep_of_getAccountCode hst found]
   simp only [accessAddress, hfork, ↓reduceIte, hss, hcold, hword, hg, hmem, charge_nat hgas]
   exact ⟨_, rfl, hc, hj, hm, by simp [hpc], rfl, rfl, rfl, hrun, herr, hout, by simp [hs],
     by simp, hrd⟩

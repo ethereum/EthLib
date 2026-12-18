@@ -34,6 +34,7 @@ namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (Fork U256 Address toAddressMasked)
 open GasCosts
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
 
@@ -187,7 +188,7 @@ theorem callStep_of_routes
       simp only [routeCost] at hdc
       subst hdc
       simp only [Nat.add_zero, hk1, ↓reduceIte]
-      simp [accessDelegation, bindDelegation, accountCode, hcode', hdel,
+      simp [accessDelegation, bindDelegation, TransactionState.getAccountCode, hcode', hdel,
         Except.mapError, bind, Except.bind,
         pure, Except.pure, routeAddr, routeCode, routeState, routeSub]
     · obtain ⟨hpec, hdel, hdcode⟩ := hroute
@@ -199,7 +200,7 @@ theorem callStep_of_routes
       have hdcode' : e.state.getCode (e.state.getAccount d).codeHash = .ok dCode := by
         rw [hs]
         simpa using hdcode
-      simp [accessDelegation, bindDelegation, accountCode, hcode', hdel',
+      simp [accessDelegation, bindDelegation, TransactionState.getAccountCode, hcode', hdel',
         Except.mapError, bind, Except.bind,
         pure, Except.pure, routeAddr, routeCode, routeState, routeSub, accessAddress, hfork,
         checkGas, hdc', hg, recordAccountRead, hdcode', GasMeter.gasLeft]

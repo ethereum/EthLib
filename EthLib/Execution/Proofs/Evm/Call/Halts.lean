@@ -91,7 +91,8 @@ local macro "errkept_tac" : tactic => `(tactic| (
     stopStep, jumpStep, jumpiStep, jumpdestStep, mloadStep, mstoreStep, mstore8Step, mcopyStep,
     calldataloadStep, copyToMemory, returndatacopyStep, haltWithOutput, returnStep, revertStep,
     blockhashStep, blobhashStep, balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep,
-    accessAddress, accessStorageKey, accountCode, sloadStep, tloadStep, tstoreStep,
+    accessAddress, accessStorageKey, TransactionState.getAccountCode, sloadStep, tloadStep,
+    tstoreStep,
     logStep, selfdestructStep, finishSelfdestruct, checkGas, bind_assoc, pure_bind] at h
   repeat' (first
     | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h)
@@ -278,7 +279,7 @@ private theorem error_popCallOperands {kind : CallKind} {evm : Evm fork Meter}
 private theorem error_accessDelegation {evm : Evm fork Meter} {address : Base.Address}
     {known : Nat} {r : Callee × Evm fork Meter} (h : accessDelegation evm address known = .ok r) :
     r.2.error = evm.error := by
-  simp only [accessDelegation, bindDelegation, accessAddress, accountCode,
+  simp only [accessDelegation, bindDelegation, accessAddress, TransactionState.getAccountCode,
     checkGas, recordAccountRead] at h
   repeat' (first | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h) | split at h)
   all_goals first | (cases h; done) | (cases h; rfl)

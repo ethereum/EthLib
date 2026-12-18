@@ -213,7 +213,9 @@ structure BodyLeaves (config : ChainConfig) (env : BlockEnvironment fork)
   skip_inv : ¬.shapella ≤ fork → ∀ s, Inv s → Inv' s := by
     intros; trivial
   /-- The read of the code of a request contract aborts in the property. -/
-  code : ∀ s target, Inv' s → ∀ e, codeAt s target = .error e → P (.aborted e)
+  code : ∀ s target, Inv' s → ∀ e,
+    ((TransactionState.ofBlock s).getAccountCode target).mapError EvmError.state = .error e →
+    P (.aborted e)
   /-- A call to a request contract aborts in the property. -/
   call : ∀ s target data, Inv' s →
     ∀ e, systemCall env s target data = .error e → P (.aborted e)

@@ -28,6 +28,7 @@ namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (Fork U256 toAddressMasked)
 open GasCosts
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
 
@@ -290,7 +291,7 @@ theorem callStep_value
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
       bindDelegation,
-      accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
+      TransactionState.getAccountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
       callExtraGas, callNewAccountExecutionGas, callNewAccountGas,
       callNewAccountCost,
       callNewAccountStateGas, hC, hv',
@@ -317,7 +318,7 @@ theorem callStep_value
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
       bindDelegation,
-      accountCode, recordAccountRead, hcode, hdel', htw, hsd, Except.mapError,
+      TransactionState.getAccountCode, recordAccountRead, hcode, hdel', htw, hsd, Except.mapError,
       callExtraGas, callNewAccountExecutionGas,
       callNewAccountCost, callNewAccountStateGas,
       callValueCost, hv',
@@ -429,7 +430,7 @@ theorem callStep_value_skip
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
       bindDelegation,
-      accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
+      TransactionState.getAccountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
       callExtraGas, callNewAccountExecutionGas, callNewAccountGas,
       callNewAccountCost,
       callNewAccountStateGas, hC, hv',
@@ -455,7 +456,7 @@ theorem callStep_value_skip
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
       Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
       bindDelegation,
-      accountCode, recordAccountRead, hcode, hdel', htw, hsd, Except.mapError,
+      TransactionState.getAccountCode, recordAccountRead, hcode, hdel', htw, hsd, Except.mapError,
       callExtraGas, callNewAccountExecutionGas,
       callNewAccountCost, callValueCost, hv',
       payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
@@ -533,7 +534,8 @@ theorem callStep_callcode_value
     omega
   simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
     Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, accessDelegation,
-    bindDelegation, accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
+    bindDelegation, TransactionState.getAccountCode, recordAccountRead, hcode, hdel', htw,
+    Except.mapError,
     callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas,
     payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
     finishCall, finishCallUsing, genericCall, keepReads,
@@ -615,7 +617,8 @@ theorem callStep_callcode_value_skip
     omega
   simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
     Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, accessDelegation,
-    bindDelegation, accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
+    bindDelegation, TransactionState.getAccountCode, recordAccountRead, hcode, hdel', htw,
+    Except.mapError,
     callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas,
     payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
     keepReads, GasMeter.gasLeft, hE, hM, hgas, Nat.not_lt.mpr hgas, Nat.not_lt.mpr hmin]
@@ -684,7 +687,8 @@ theorem callStep_value_fails
     have c2 : gas - (B + callValueCost fork v + M) < N := by omega
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
       bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, hS', hB, hM, c1,
-      accessDelegation, bindDelegation, accountCode, recordAccountRead, hcode, hdel',
+      accessDelegation, bindDelegation, TransactionState.getAccountCode, recordAccountRead, hcode,
+      hdel',
       Except.mapError, callExtraGas, callNewAccountExecutionGas, callNewAccountCost,
       callNewAccountStateGas, payCall_eq, chargeGas, chargeStateGas, GasMeter.charge,
       GasMeter.chargeState, keepReads, GasMeter.gasLeft, hN, c2]
@@ -708,7 +712,8 @@ theorem callStep_value_fails
       omega
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
       bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
-      bindDelegation, accountCode, recordAccountRead, hcode, hdel', Except.mapError,
+      bindDelegation, TransactionState.getAccountCode, recordAccountRead, hcode, hdel',
+      Except.mapError,
       callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas, payCall_eq, chargeGas,
       GasMeter.charge, keepReads, GasMeter.gasLeft, hread, hE, hM, charge]
     exact .inr ⟨_, rfl, rfl, nofun⟩
@@ -763,7 +768,8 @@ theorem callStep_callcode_value_fails
       omega
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
       bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
-      bindDelegation, accountCode, recordAccountRead, hcode, hdel', Except.mapError,
+      bindDelegation, TransactionState.getAccountCode, recordAccountRead, hcode, hdel',
+      Except.mapError,
       callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas, payCall_eq, chargeGas,
       GasMeter.charge, keepReads, GasMeter.gasLeft, hE, hM, charge]
     exact .inr ⟨_, rfl, rfl, nofun⟩

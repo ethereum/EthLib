@@ -752,7 +752,7 @@ private theorem checkSender_signed {fork : Fork} {state : State.TransactionState
       -- First the check of a sender that no signature names.
       checkSender fork state sender tx false skip
       -- Then the code of the sender, else the error that the state misses that code.
-      let code ← (state.getCode (state.getAccount sender).codeHash).mapError fun _ =>
+      let code ← (state.getAccountCode sender).mapError fun _ =>
         InclusionError.missingCode (state.getAccount sender).codeHash
       -- Then a sender with code fails, unless from Pectra its code is a valid delegation.
       failIf ((state.getAccount sender).codeHash ≠ State.EMPTY_CODE_HASH ∧
@@ -773,7 +773,7 @@ private theorem checkInclusion_none_eq {fork : Fork} {chainId : UInt64}
       -- First it runs the check with `sender` given.
       let inc ← checkInclusion chainId env used state tx (some sender) lifted
       -- Then the code of the sender, else the error that the state misses that code.
-      let code ← (state.getCode (state.getAccount sender).codeHash).mapError fun _ =>
+      let code ← (state.getAccountCode sender).mapError fun _ =>
         InclusionError.missingCode (state.getAccount sender).codeHash
       -- Then a sender with code fails, unless from Pectra its code is a valid delegation.
       failIf ((state.getAccount sender).codeHash ≠ State.EMPTY_CODE_HASH ∧
@@ -805,7 +805,7 @@ private theorem checkInclusion_none_of_some {fork : Fork} {chainId : UInt64}
         -- That error is a sender with code, or a code that the state misses.
         (e = .senderNotEoa sender ∨ ∃ codeHash, e = .missingCode codeHash) := by
   rw [checkInclusion_none_eq hChain hSender, h]
-  cases hc : state.getCode (state.getAccount sender).codeHash with
+  cases hc : state.getAccountCode sender with
   | error _ =>
     exact Or.inr ⟨.missingCode (state.getAccount sender).codeHash,
       by simp [Except.mapError, bind, Except.bind], Or.inr ⟨_, rfl⟩⟩

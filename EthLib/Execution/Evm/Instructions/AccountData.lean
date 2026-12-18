@@ -56,13 +56,6 @@ def accessAddress (evm : Evm fork Meter) (address : Address) : Bool × Evm fork 
       { evm with substate := { evm.substate with accessedAddresses := accessed.insert address } })
   else (false, evm)
 
-/-- The code of the account at an address, or empty for an address with no account. -/
-def accountCode (evm : Evm fork Meter) (address : Address) : Except EvmError ByteArray :=
-  -- From Pectra, the code of a delegated account is its delegation indicator, by EIP-7702.
-  --
-  -- The instructions read that indicator as the code.
-  (evm.state.getCode (evm.state.getAccount address).codeHash).mapError .state
-
 /-- BALANCE: replace an address with the balance of its account. -/
 def balanceStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let (word, evm) ← popWord evm
@@ -94,7 +87,7 @@ def extcodesizeStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) :=
   -- The read of the account, which the block access list of EIP-7928 records once paid.
   let evm := recordAccountRead evm address
   -- `mu'_s[0] = ||b||`, the size of the code `b` of the account.
-  let code ← accountCode evm address
+  let code ← (evm.state.getAccountCode address).mapError .state
   let evm ← pushWord evm (BitVec.ofNat 256 code.size)
   return advance evm
 
@@ -120,7 +113,7 @@ def extcodecopyStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) :=
   -- `mu'_m[mu_s[1] ... mu_s[1] + mu_s[3] - 1] = b[mu_s[2] ... mu_s[2] + mu_s[3] - 1]`.
   --
   -- A byte of `b` past its end reads as 0.
-  let code ← accountCode evm address
+  let code ← (evm.state.getAccountCode address).mapError .state
   let value := bufferBytes code offset.toNat size.toNat
   return advance { evm with memory := memoryWrite evm.memory start.toNat value }
 

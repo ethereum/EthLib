@@ -338,9 +338,8 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   skip_inv _ _ available := available
   code s target available _ h := by
     obtain ⟨code, hcode⟩ := available target
-    have hat : codeAt s target = .ok code := by
-      simp only [codeAt, hcode]
-      rfl
+    have hat : (TransactionState.ofBlock s).getAccountCode target = .ok code := by
+      simp only [TransactionState.getAccountCode, hcode]
     rw [hat] at h
     cases h
   call _ target data available := notMissing_aborted (systemCall_ne_missingCode env target data

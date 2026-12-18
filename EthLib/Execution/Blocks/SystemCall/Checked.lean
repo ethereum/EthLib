@@ -22,7 +22,7 @@ namespace EthLib.Execution.Blocks
 
 open EthLib.Base
 open EthLib.Execution.Evm
-open EthLib.Execution.State (BlockState)
+open EthLib.Execution.State (BlockState TransactionState)
 
 /-- Make a system call that must succeed, to `target` with the data `data`.
 
@@ -33,7 +33,9 @@ def checkedSystemCallWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadEx
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
     (env : BlockEnvironment fork) (block : BlockState) (target : Address) (data : ByteArray) :
     N SystemCallOutput := do
-  let code ← obs.abort (liftExcept (codeAt block target))
+  -- The code of the contract, in the block state so far.
+  let code ← obs.abort (liftExcept
+    (((TransactionState.ofBlock block).getAccountCode target).mapError EvmError.state))
   -- EIP-7002: a block whose request contract has no code is invalid.
   --
   -- EIP-7251 says the same; EIP-8282 says it of either of its contracts.

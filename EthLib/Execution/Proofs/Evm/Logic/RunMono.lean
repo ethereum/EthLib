@@ -578,10 +578,11 @@ theorem runMono_extcodesize : RunMono (fork := fork) extcodesizeStep := by
       addGas k (recordAccountRead c (Base.toAddressMasked word)) := rfl
   rw [hrec]
   generalize recordAccountRead c (Base.toAddressMasked word) = d
-  have hcode : accountCode (addGas k d) (Base.toAddressMasked word) =
-      accountCode d (Base.toAddressMasked word) := rfl
+  have hcode : ((addGas k d).state.getAccountCode
+    (Base.toAddressMasked word)).mapError EvmError.state =
+      (d.state.getAccountCode (Base.toAddressMasked word)).mapError EvmError.state := rfl
   rw [hcode]
-  rcases accountCode d (Base.toAddressMasked word) with e | code
+  rcases (d.state.getAccountCode (Base.toAddressMasked word)).mapError EvmError.state with e | code
   · exact .inl (.inl ⟨e, rfl⟩)
   -- The push fails on a full stack, or gives its frame with `k` more gas.
   by_cases room : d.stack.val.length = STACK_LIMIT

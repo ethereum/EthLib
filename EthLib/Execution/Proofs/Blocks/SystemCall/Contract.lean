@@ -309,7 +309,7 @@ private theorem processSystemMessage_of_run
     -- The fork is Paris or later.
     (hparis : .paris ≤ fork)
     -- The account at the target holds `code`.
-    (hcode : codeAt block target = .ok code)
+    (hcode : (TransactionState.ofBlock block).getAccountCode target = .ok code)
     -- The target is not the address of a precompile.
     (hpre : Precompiles.addedAt target.toU256.toNat = none)
     -- The code is not a delegation indicator.
@@ -348,7 +348,7 @@ private theorem processSystemMessage_of_run
   have hfirst := prepareFirstFrame_of_value_eq_zero (Meter := Meter)
     (chainId := env.chainId.toNat) (message := systemMessage env target data)
     (state := .ofBlock block) (substate := systemSubstate env target) (paid := ∅) rfl rfl
-    (EthLib.Base.mapError_ok_iff.mp hcode) (fun _ => hdelegate)
+    hcode (fun _ => hdelegate)
   generalize hF : Transactions.FirstFrame.ofMeter (Meter := Meter) _ _ _ _ _ = first at hfirst
   have hstart : startState fork first.message first.state = first.state :=
     ((startState_cases first.message first.state).resolve_left
@@ -394,7 +394,7 @@ theorem systemCall_of_spec
     -- From Glamsterdam, the code passes the opcode check.
     (supported : .glamsterdam ≤ fork → SupportedCode code = true)
     -- The account at the target holds `code`.
-    (hcode : codeAt block target = .ok code)
+    (hcode : (TransactionState.ofBlock block).getAccountCode target = .ok code)
     -- The code is not empty.
     (hsize : code.size ≠ 0)
     -- The target is not the address of a precompile.
@@ -425,7 +425,7 @@ theorem systemCall_of_spec
       state = (TransactionState.ofBlock block).recordAccountRead target →
       (state.getAccountOptional target).isSome = true := by
     rintro _ rfl
-    exact isSome_of_getCode hsize (EthLib.Base.mapError_ok_iff.mp hcode)
+    exact isSome_of_getCode hsize hcode
   by_cases hglam : fork < .glamsterdam
   · rw [systemCall_of_lt_glamsterdam hglam,
       ← systemSubstate_of_lt_glamsterdam (env := env) (target := target) hglam]
@@ -470,7 +470,7 @@ theorem systemCall_of_writesStorage
     -- From Glamsterdam, the code passes the opcode check.
     (supported : .glamsterdam ≤ fork → SupportedCode code = true)
     -- The account at the target holds `code`.
-    (hcode : codeAt block target = .ok code)
+    (hcode : (TransactionState.ofBlock block).getAccountCode target = .ok code)
     -- The code is not empty.
     (hsize : code.size ≠ 0)
     -- The target is not the address of a precompile.
@@ -543,7 +543,7 @@ theorem systemCall_of_mem_systemContracts
     -- The contract is one of the system contracts of the fork.
     (hmem : contract ∈ systemContracts fork)
     -- The account at the address of the contract holds `code`.
-    (hcode : codeAt block contract.address = .ok code)
+    (hcode : (TransactionState.ofBlock block).getAccountCode contract.address = .ok code)
     -- The code is not empty.
     (hsize : code.size ≠ 0)
     -- From Glamsterdam, the code passes the opcode check.
@@ -587,7 +587,7 @@ private theorem processSystemMessage_empty
     -- The fork is Paris or later.
     (hfork : .paris ≤ fork)
     -- The account at the target holds the empty code.
-    (hcode : codeAt block target = .ok .empty)
+    (hcode : (TransactionState.ofBlock block).getAccountCode target = .ok .empty)
     -- The target is not the address of a precompile.
     (hpre : Precompiles.addedAt target.toU256.toNat = none) :
     -- The system message, with its output mapped to that of a system call, succeeds.
@@ -609,7 +609,7 @@ It returns no output and records only the read of its target, with either gas me
 The code lookup must succeed: unavailable code is not empty code. -/
 theorem systemCall_of_empty {env : BlockEnvironment fork} {block : State.BlockState}
     {target : Address} {data : ByteArray} (hfork : .paris ≤ fork)
-    (hcode : codeAt block target = .ok .empty)
+    (hcode : (TransactionState.ofBlock block).getAccountCode target = .ok .empty)
     (hpre : Precompiles.addedAt target.toU256.toNat = none) :
     systemCall env block target data =
       .ok ⟨(TransactionState.ofBlock block).recordAccountRead target, .empty, none⟩ := by

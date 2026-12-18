@@ -23,6 +23,7 @@ They stay even when the call then fails its balance or depth check.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork U256)
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -37,7 +38,8 @@ theorem state_accessDelegation {evm after : Evm fork Meter} {address : Address} 
     after.state =
       -- From Pectra, the delegate is the address that a delegation indicator at `address` names.
       match (generalizing := false) (if fork ≥ .pectra then
-        (accountCode evm address).toOption.bind delegatedAddress else none) with
+        ((evm.state.getAccountCode address).mapError EvmError.state).toOption.bind
+          delegatedAddress else none) with
       -- Only the delegate is recorded, once its gas check passes.
       | some delegate => evm.state.recordAccountRead delegate
       -- With no delegate, it keeps the transaction state.
@@ -65,15 +67,24 @@ That gas is the price known before and the price of the access to the delegate.
 
 Every other failure aborts the whole execution. -/
 theorem accessDelegation_halt {evm : Evm fork Meter} {address : Address} {known : Nat}
-    {e : EvmError} (h : accessDelegation evm address known = .error e) (keep : e.aborts = false) :
+    {e : EvmError}
+    -- The resolution of the delegation fails with `e`.
+    (h : accessDelegation evm address known = .error e)
+    -- The error `e` halts the frame rather than the whole execution.
+    (keep : e.aborts = false) :
+    -- The fork is Glamsterdam or later, and the frame ran out of gas.
     fork ≥ .glamsterdam ∧ e = .outOfGas ∧
+      -- The code of the address names a delegate.
       ∃ delegate, (if fork ≥ .pectra then
-        (accountCode evm address).toOption.bind delegatedAddress else none) = some delegate ∧
+          ((evm.state.getAccountCode address).mapError EvmError.state).toOption.bind
+            delegatedAddress
+        else none) = some delegate ∧
+        -- The gas left is below the known price plus the access to the delegate.
         GasMeter.gasLeft (accessAddress evm delegate).2.gas <
           known + accountAccessCost fork (accessAddress evm delegate).1 := by
   unfold accessDelegation at h
   rcases Base.bind_eq_error h with h | ⟨code, hcode, h⟩
-  · rw [aborts_of_accountCode h] at keep
+  · rw [aborts_of_getAccountCode h] at keep
     cases keep
   simp only [hcode, Except.toOption, Option.bind_some]
   dsimp only at h
@@ -91,7 +102,7 @@ theorem accessDelegation_halt {evm : Evm fork Meter} {address : Address} {known 
         exact ⟨glamsterdam.1, rfl, delegate, rfl, glamsterdam.2⟩
       · cases h
     · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · rw [aborts_of_accountCode h] at keep
+      · rw [aborts_of_getAccountCode h] at keep
         cases keep
       · cases h
 
@@ -110,7 +121,7 @@ private theorem accessDelegation_of_delegate {evm after : Evm fork Meter} {addre
     -- That code is a delegation indicator that names `delegate`.
     {delegate : Address} (hd : delegatedAddress code = some delegate) :
     -- The delegate holds a code `delegateCode`.
-    ∃ delegateCode, accountCode evm delegate = .ok delegateCode ∧
+    ∃ delegateCode, (evm.state.getAccountCode delegate).mapError EvmError.state = .ok delegateCode ∧
       -- The callee runs that code at the delegate, as delegated, at the price of its access.
       callee = ⟨delegate, delegateCode, true,
         accountAccessCost fork (accessAddress evm delegate).1⟩ ∧
@@ -119,7 +130,7 @@ private theorem accessDelegation_of_delegate {evm after : Evm fork Meter} {addre
   unfold accessDelegation at h
   obtain ⟨read, hread, h⟩ := Base.bind_ok_iff.mp h
   have hsame : read = code := by
-    unfold accountCode at hread
+    unfold TransactionState.getAccountCode at hread
     rw [hc] at hread
     exact (Except.ok.inj hread).symm
   subst hsame
@@ -130,7 +141,7 @@ private theorem accessDelegation_of_delegate {evm after : Evm fork Meter} {addre
   cases h
   refine ⟨delegateCode, ?_, rfl, rfl⟩
   rw [← hdc]
-  unfold accountCode recordAccountRead
+  unfold TransactionState.getAccountCode recordAccountRead
   rw [state_accessAddress]
   rfl
 
@@ -167,7 +178,7 @@ theorem accessDelegation_code_of_delegate {evm after : Evm fork Meter}
     (hdc : evm.state.getCode (evm.state.getAccount delegate).codeHash = .ok delegateCode) :
     callee.code = delegateCode := by
   obtain ⟨read, hread, rfl, -⟩ := accessDelegation_of_delegate h pectra hc hd
-  unfold accountCode at hread
+  unfold TransactionState.getAccountCode at hread
   rw [hdc] at hread
   exact (Except.ok.inj hread).symm
 
@@ -254,7 +265,8 @@ theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : C
     (h : callStep kind evm = .ok result) :
     -- From Pectra, the delegate named by the code at the target, if any.
     let resolved := if fork ≥ .pectra then
-      (accountCode evm call.address).toOption.bind delegatedAddress else none
+      ((evm.state.getAccountCode call.address).mapError EvmError.state).toOption.bind
+        delegatedAddress else none
     -- A call records its target, once its gas check passes, before resolving a delegation.
     let target := evm.state.recordAccountRead call.address
     -- The state with the target read and the read of any resolved delegate.
@@ -291,8 +303,9 @@ theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : C
     change ((accessAddress popped call.address).2.state.recordAccountRead call.address) = _
     rw [accessedState]
   have readMessage : read.message = evm.message := accessedMessage
-  have readCode : accountCode read call.address = accountCode evm call.address := by
-    simp only [accountCode, read, recordAccountRead,
+  have readCode : (read.state.getAccountCode call.address).mapError EvmError.state =
+      (evm.state.getAccountCode call.address).mapError EvmError.state := by
+    simp only [TransactionState.getAccountCode, read, recordAccountRead,
       State.TransactionState.getAccount_recordAccountRead,
       State.TransactionState.getCode_recordAccountRead, accessedState]
   rw [callStep_eq] at h

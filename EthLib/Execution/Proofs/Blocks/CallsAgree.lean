@@ -171,9 +171,9 @@ theorem checkedSystemCall_agrees
   -- The run records that contract as read, so the sets name its code hash.
   have ha : account target := hreads.account _ (mem_accountReads_systemCall hsc)
   have hfresh := AgreesOn.ofBlock hagree
-  have hcode : codeAt other target = codeAt block target := by
-    unfold codeAt
-    dsimp only
+  have hcode : (TransactionState.ofBlock other).getAccountCode target =
+      (TransactionState.ofBlock block).getAccountCode target := by
+    unfold TransactionState.getAccountCode
     rw [hfresh.getAccount_eq (.inr ha), hfresh.getCode_eq (.inr (.inr (covers.code _ ha)))]
   obtain ⟨out', ho', hsame, hag⟩ := systemCall_agrees covers hagree hsc hreads
   refine ⟨out', ?_, hsame, hag⟩

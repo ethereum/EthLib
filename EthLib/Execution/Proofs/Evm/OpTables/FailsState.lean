@@ -50,7 +50,7 @@ theorem extcodesizeStep_fails {evm : Evm fork Meter} {e : EvmError}
     (chargeGas_moves h2)).trans (recordAccountRead_moves _ (Base.toAddressMasked word))
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-  · exact .of_aborts m (by omega) (aborts_of_accountCode h)
+  · exact .of_aborts m (by omega) (aborts_of_getAccountCode h)
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
   · exact .push m h
   · cases h
@@ -77,7 +77,7 @@ theorem extcodecopyStep_fails {evm : Evm fork Meter} {e : EvmError}
     (recordAccountRead_moves _ (Base.toAddressMasked word))
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-  · exact .of_aborts m (by omega) (aborts_of_accountCode h)
+  · exact .of_aborts m (by omega) (aborts_of_getAccountCode h)
   · cases h
 
 /-- EXTCODEHASH fails by its tables. -/

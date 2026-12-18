@@ -194,15 +194,17 @@ theorem exists_rebuildReady_systemCall {fork : Fork}
     rw [BEACON_ROOTS_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat]
     rfl
   -- The call goes to the beacon roots address, which holds no code in the empty block state.
-  have hcode : codeAt block BEACON_ROOTS_ADDRESS = .ok .empty := by
-    unfold codeAt TransactionState.getAccount TransactionState.getAccountOptional
+  have hcode : (TransactionState.ofBlock block).getAccountCode BEACON_ROOTS_ADDRESS =
+      .ok .empty := by
+    unfold TransactionState.getAccountCode TransactionState.getAccount
+      TransactionState.getAccountOptional
       TransactionState.getCode TransactionState.ofBlock State.getAccountOptional
     dsimp only [block]
     have hnone : (∅ : Std.ExtTreeMap Address (Option Account))[BEACON_ROOTS_ADDRESS]? = none :=
       Std.ExtTreeMap.getElem?_empty
     have hnone' : (∅ : Std.ExtTreeMap Address Account)[BEACON_ROOTS_ADDRESS]? = none :=
       Std.ExtTreeMap.getElem?_empty
-    simp only [hnone, hnone', Option.getD_none, EMPTY_ACCOUNT, ↓reduceIte, Except.mapError]
+    simp only [hnone, hnone', Option.getD_none, EMPTY_ACCOUNT, ↓reduceIte]
   have hdeleg : DelegationsHaveNonce (.ofBlock block) := by
     intro address code _ hhash _
     exfalso

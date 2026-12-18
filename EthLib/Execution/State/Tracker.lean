@@ -185,6 +185,13 @@ def getCode (tx : TransactionState) (codeHash : Hash32) : Except StateError Byte
       | some code => .ok code
       | none => tx.blockState.preState.getCode codeHash
 
+/-- The code of the account at an address, through its code hash. -/
+def getAccountCode (tx : TransactionState) (address : Address) : Except StateError ByteArray :=
+  -- An address with no account has the empty code; a code hash with no code is an error.
+  --
+  -- From Pectra, the code of a delegated account is its delegation indicator, by EIP-7702.
+  tx.getCode (tx.getAccount address).codeHash
+
 /-- The word at a key of the storage of an address, or zero if none is set.
 
 A wipe of the storage hides every earlier word. -/

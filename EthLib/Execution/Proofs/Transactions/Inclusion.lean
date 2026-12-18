@@ -96,14 +96,15 @@ theorem checkSender_ok_iff {fork : Fork} {state : TransactionState} {sender : Ad
   · rintro ⟨hLow, hHigh, hBal, code, hCode, hEoa⟩
     refine ⟨by omega, hBal, code, ?_, ?_⟩
     · cases hc : state.getCode (state.getAccount sender).codeHash with
-      | error e => simp [hc, Except.mapError] at hCode
-      | ok c => simp_all [Except.mapError]
+      | error e => simp [hc, Except.mapError, TransactionState.getAccountCode] at hCode
+      | ok c => simp_all [Except.mapError, TransactionState.getAccountCode]
     · by_cases hEmpty : (state.getAccount sender).codeHash = State.EMPTY_CODE_HASH
       · exact .inl hEmpty
       · right
         simpa [hEmpty] using hEoa
   · rintro ⟨hNonce, hBal, code, hCode, hEoa⟩
-    refine ⟨by omega, by omega, hBal, code, by simp [hCode, Except.mapError], ?_⟩
+    refine ⟨by omega, by omega, hBal, code,
+      by simp [hCode, Except.mapError, TransactionState.getAccountCode], ?_⟩
     rcases hEoa with hempty | ⟨hp, hd⟩
     · simp [hempty]
     · simp [hp, hd]
