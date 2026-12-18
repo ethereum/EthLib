@@ -484,7 +484,8 @@ theorem instruction_covers {op : Op}
     · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h2, -⟩ := Base.bind_ok_iff.mp h
       exact pops_covers (gas_popWord h1) h2
-    · obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+    all_goals
+      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h3, -⟩ := Base.bind_ok_iff.mp h
       exact pops_covers ((gas_popWord h2).trans (gas_popWord h1)) h3

@@ -639,7 +639,13 @@ private theorem tstoreStep_keeps : Keeps (tstoreStep (fork := fork) (Meter := Me
   simp only [tstoreStep]
   prepend_free
 
-/-- Each instruction of transient storage keeps the logs in front. -/
+/-- VOUCH keeps the logs in front. -/
+private theorem vouchStep_keeps : Keeps (vouchStep (fork := fork) (Meter := Meter)) := by
+  intro logs evm
+  simp only [vouchStep]
+  prepend_free
+
+/-- Each instruction of transient or vouch storage keeps the logs in front. -/
 private theorem transientStorageStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : transientStorageStep fork op = some run) : Keeps run := by
@@ -649,6 +655,8 @@ private theorem transientStorageStep_keeps {op : Op}
     exact tloadStep_keeps
   · subst hstep
     exact tstoreStep_keeps
+  · subst hstep
+    exact vouchStep_keeps
 
 omit [GasMeter Meter] in
 /-- The end of SELFDESTRUCT puts its transfer log after the logs in front. -/

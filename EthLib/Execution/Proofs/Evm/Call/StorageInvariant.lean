@@ -338,6 +338,7 @@ theorem stepRules_keepsAt (hyp : CodeHyp code)
   -- SSTORE writes the storage of the account of the frame, which is another one.
   sstore _ _ _ _ h _ := ⟨rfl, fun hne => keepsAt_setStorage h (Ne.symm hne)⟩
   tstore _ _ _ := ⟨rfl, fun _ => .of_eq rfl (fun _ => rfl) rfl⟩
+  vouch _ _ _ := ⟨rfl, fun _ => .of_eq rfl (fun _ => rfl) rfl⟩
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, fun _ => by
     obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
@@ -518,6 +519,7 @@ theorem goodAt_runFrame (hyp : CodeHyp code)
       static := fun h => conv (T.static h)
       sstore := fun e k v st h hr => conv (T.sstore e k v st h hr)
       tstore := fun e k v => conv (T.tstore e k v)
+      vouch := fun e k v => conv (T.vouch e k v)
       log := fun l hs hsub hm hc => conv (T.log l hs hsub hm hc)
       incrementNonce := fun e st hn h => conv (T.incrementNonce e st hn h)
       selfDelegate := fun hf e d c hc hd hz => conv (T.selfDelegate hf e d c hc hd hz)

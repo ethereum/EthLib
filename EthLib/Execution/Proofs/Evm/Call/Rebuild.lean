@@ -423,6 +423,15 @@ theorem RebuildState.setTransientStorage {block : BlockState} {tx : TransactionS
       valid.delegations.congr (fun _ => rfl) fun _ => rfl⟩, valid.created⟩,
     keepsNonceOrCode_setTransientStorage tx address key value⟩
 
+/-- Writing vouch storage keeps the rebuild property. -/
+theorem RebuildState.setVouchStorage {block : BlockState} {tx : TransactionState}
+    (valid : RebuildState fork block tx) (address : Address) (key : Bytes32) (value : U256) :
+    RebuildState fork block (tx.setVouchStorage address key value) ∧
+      KeepsNonceOrCode tx (tx.setVouchStorage address key value) :=
+  ⟨⟨⟨valid.parent, valid.code, valid.plain, valid.clears,
+      valid.delegations.congr (fun _ => rfl) fun _ => rfl⟩, valid.created⟩,
+    keepsNonceOrCode_setVouchStorage tx address key value⟩
+
 /-- Touching an account keeps the rebuild property. -/
 theorem RebuildState.touchAccount {block : BlockState} {tx : TransactionState}
     (valid : RebuildState fork block tx) (address : Address) :
@@ -1056,8 +1065,8 @@ private theorem RebuildStep.of_sameWrites {block : BlockState} {a b : Evm fork M
 omit [GasMeter Meter] in
 private theorem RebuildStep.of_sameContext {block : BlockState} {a b : Evm fork Meter}
     (h : SameContext a b) : RebuildStep block a b :=
-  RebuildStep.of_sameWrites ⟨by rw [h.state], by rw [h.state], by rw [h.state], by rw [h.state],
-    by rw [h.state]⟩ (by rw [h.state]) h.message h.code (by rw [h.state])
+  RebuildStep.of_sameWrites (by rw [h.state]; exact .refl _) (by rw [h.state])
+    h.message h.code (by rw [h.state])
 
 omit [GasMeter Meter] in
 private theorem RebuildStep.advance {block : BlockState} {a b : Evm fork Meter}
@@ -1093,23 +1102,23 @@ private theorem rebuildStep_accessStorageKey {block : BlockState} (evm : Evm for
 
 private theorem rebuildStep_exceptionalHalt {block : BlockState} (evm : Evm fork Meter)
     (e : EvmError) : RebuildStep block evm (exceptionalHalt evm e) :=
-  RebuildStep.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
+  RebuildStep.of_sameWrites (.refl _) rfl rfl rfl rfl
 
 private theorem rebuildStep_skipCall {block : BlockState} {evm after : Evm fork Meter}
     {gas reservoir : Nat} (h : skipCall evm gas reservoir = .ok after) :
     RebuildStep block evm after := by
   obtain ⟨_, -, rfl⟩ := skipCall_eq_ok h
-  exact RebuildStep.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
+  exact RebuildStep.of_sameWrites (.refl _) rfl rfl rfl rfl
 
 private theorem rebuildStep_runPrecompile {block : BlockState} {address : Nat}
     {evm after : Evm fork Meter} (h : runPrecompile fork address evm = .ok (some after)) :
     RebuildStep block evm after := by
   rcases runPrecompile_eq_ok h with ⟨e, rfl⟩ | ⟨gas, output, -, rfl | ⟨signer, -, -, -, hk⟩⟩
   · exact rebuildStep_exceptionalHalt evm _
-  · exact RebuildStep.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl
+  · exact RebuildStep.of_sameWrites (.refl _) rfl rfl rfl rfl
   · refine (RebuildStep.of_sameWrites
       (b := { evm with gas := gas, output := output, running := false })
-      ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl).trans ?_
+      (.refl _) rfl rfl rfl rfl).trans ?_
     -- The check accesses the account, pays, records the read, and keeps or empties the output.
     unfold checkSignerCode at hk
     dsimp only at hk
@@ -1187,7 +1196,7 @@ private theorem rebuildStep_accountStep {block : BlockState} {op : Op}
       (rebuildStep_accessAddress (block := block) e4 _)).trans
       (.of_sameContext (chargeGasAndMemory_sameContext h6))).trans
       (rebuildStep_recordAccountRead _ _)).trans
-      (RebuildStep.of_sameWrites ⟨rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl rfl) |>.advance
+      (RebuildStep.of_sameWrites (.refl _) rfl rfl rfl rfl) |>.advance
   case selfbalance =>
     split at hstep
     · cases hstep
@@ -1279,6 +1288,18 @@ private theorem rebuildStep_tstoreStep {block : BlockState} {evm after : Evm for
     exact (RebuildStep.of_sameContext ((popWord_sameContext h1).trans
       ((popWord_sameContext h2).trans (chargeGas_sameContext h3)))).trans
       ⟨fun ve3 => (ve3.setTransientStorage _ _ _).1, rfl, rfl⟩
+
+private theorem rebuildStep_vouchStep {block : BlockState} {evm after : Evm fork Meter}
+    (h : vouchStep evm = .ok after) : RebuildStep block evm after := by
+  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · simp [throw, throwThe, MonadExceptOf.throw] at h
+  · cases h
+    exact (RebuildStep.of_sameContext ((popWord_sameContext h1).trans
+      ((popWord_sameContext h2).trans (chargeGas_sameContext h3)))).trans
+      ⟨fun ve3 => (ve3.setVouchStorage _ _ _).1, rfl, rfl⟩
 
 private theorem rebuildStep_selfdestructStep {block : BlockState} {evm after : Evm fork Meter}
     (h : selfdestructStep fork evm = .ok after) : RebuildStep block evm after := by
@@ -1388,11 +1409,12 @@ private theorem rebuildStep_instruction {block : BlockState} {op : Op}
       simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
     · exact RebuildStep.of_sameContext (tloadStep_sameContext h)
     · exact rebuildStep_tstoreStep h
+    · exact rebuildStep_vouchStep h
   rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     obtain ⟨_, -, -, hm, hc, hs, -⟩ := logStep_eq_ok h
-    exact RebuildStep.of_sameWrites ⟨by rw [hs], by rw [hs], by rw [hs], by rw [hs], by rw [hs]⟩
+    exact RebuildStep.of_sameWrites (by rw [hs]; exact .refl _)
       (by rw [hs]) hm hc (by rw [hs])
   rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
@@ -1444,8 +1466,8 @@ private theorem rebuildStep_popCallOperands {block : BlockState} {kind : CallKin
     (h : popCallOperands kind evm = .ok (call, after)) : RebuildStep block evm after := by
   have hs := (staticStep_popCallOperands h).1
   have hst : after.state = evm.state := by rw [popCallOperands_eq_ok h]
-  exact RebuildStep.of_sameWrites ⟨by rw [hst], by rw [hst], by rw [hst], by rw [hst],
-    by rw [hst]⟩ (by rw [hst]) hs.message hs.code (by rw [hst])
+  exact RebuildStep.of_sameWrites (by rw [hst]; exact .refl _) (by rw [hst])
+    hs.message hs.code (by rw [hst])
 
 private theorem rebuildStep_incorporateChild {block : BlockState} {caller child : Evm fork Meter}
     (hc : RebuildState fork block caller.state → RebuildState fork block child.state) :
@@ -1675,8 +1697,7 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
                     (by
                       rw [ha]
                       exact (SameWrites.recordAccountRead paid.state _).trans
-                        ⟨by rw [sc.state], by rw [sc.state], by rw [sc.state], by rw [sc.state],
-                          by rw [sc.state]⟩)
+                        (by rw [sc.state]; exact .refl _))
                 have hp_e2 : e2.state.parent = evm.state.parent := by
                   rw [sc_all.state]
                   obtain ⟨_, ha⟩ := accessAddress_snd (recordAccountRead

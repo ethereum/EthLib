@@ -149,6 +149,9 @@ theorem frameStepRules_escrow (cost : Nat) :
   tstore evm key value :=
     ⟨by rw [ordinaryStepRules_supply.tstore evm key value]; rfl,
       stepRules_parent.tstore evm key value⟩
+  vouch evm key value :=
+    ⟨by rw [ordinaryStepRules_supply.vouch evm key value]; rfl,
+      stepRules_parent.vouch evm key value⟩
   log log hs hsub hm hc :=
     ⟨by rw [ordinaryStepRules_supply.log log hs hsub hm hc, hsub],
       stepRules_parent.log log hs hsub hm hc⟩

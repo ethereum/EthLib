@@ -261,6 +261,7 @@ Execution.Evm.GasCosts.OPCODE_TIMESTAMP	-	2
 Execution.Evm.GasCosts.OPCODE_TLOAD	-	100
 Execution.Evm.GasCosts.OPCODE_TSTORE	-	100
 Execution.Evm.GasCosts.OPCODE_TXPARAM	-	2
+Execution.Evm.GasCosts.OPCODE_VOUCH	-	100
 Execution.Evm.GasCosts.OPCODE_XOR	-	3
 Execution.Evm.GasCosts.REFUND_AUTH_PER_EXISTING_ACCOUNT	-	12500
 Execution.Evm.GasCosts.SETSELFDELEGATE_ACCESS_GAS	-	100

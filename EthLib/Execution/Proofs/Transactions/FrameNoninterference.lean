@@ -917,8 +917,8 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
       ⟨fun a ha => g.accountReads a ha, fun a k hk => g.storageReads a k hk⟩
     have hclear : AgreesOn account slot code { loop.run.state with transientStorage := ∅ }
         { s with transientStorage := ∅ } := by
-      obtain ⟨aw, sw, cw, ca, sc, -, ar, sr, pc⟩ := has.tracker
-      exact ⟨has.parent, ⟨aw, sw, cw, ca, sc, rfl, ar, sr, pc⟩⟩
+      obtain ⟨aw, sw, cw, ca, sc, -, ar, sr, pc, vs⟩ := has.tracker
+      exact ⟨has.parent, ⟨aw, sw, cw, ca, sc, rfl, ar, sr, pc, vs⟩⟩
     -- Every read of the frame stays to the end of the run.
     have hgrowO : outcome.run.state.ReadsLe run.state := by
       have h' := h

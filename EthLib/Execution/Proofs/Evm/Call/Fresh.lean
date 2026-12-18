@@ -141,6 +141,7 @@ theorem stepRules_noNewCode :
   static h := ⟨h.message, (NoNewCode.of_getAccount h.created (getAccount_of_staticStep h)).but _⟩
   sstore _ _ _ _ h _ := ⟨rfl, (noNewCode_setStorage h).but _⟩
   tstore _ _ _ := ⟨rfl, (NoNewCode.refl _).but _⟩
+  vouch _ _ _ := ⟨rfl, (NoNewCode.refl _).but _⟩
   log _ hs _ hm _ := ⟨hm, by rw [hs]; exact (NoNewCode.refl _).but _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, (noNewCode_finishSelfdestruct h).but _⟩
   incrementNonce _ _ _ h :=
@@ -289,6 +290,7 @@ theorem stepRules_createsFresh :
     sstore := fun evm key value state h hr =>
       conv (T.sstore evm key value state h hr)
     tstore := fun evm key value => conv (T.tstore evm key value)
+    vouch := fun evm key value => conv (T.vouch evm key value)
     log := fun log hs hsub hm hc => conv (T.log log hs hsub hm hc)
     selfdestruct := fun beneficiary refund h => conv (T.selfdestruct beneficiary refund h)
     incrementNonce := fun evm state hn h =>

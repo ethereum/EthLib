@@ -8,13 +8,19 @@ public import EthLib.Execution.Evm.Step
 
 TLOAD and TSTORE: read and write a word of the transient storage of the account whose code runs.
 
-Transient storage lives for one transaction, and a failed call rolls it back.
+A failed call rolls back transient storage, and a new frame of a frame transaction clears it.
 
 Each instruction costs 100, the price of a warm access, with no cold access and no refund.
 
-TSTORE fails in a static frame.
+TSTORE and VOUCH fail in a static frame.
 
-[EIP-1153][eip1153] adds both at Dencun.
+[EIP-1153][eip1153] adds TLOAD and TSTORE at Dencun.
+
+[EIP-8565][eip8565] adds VOUCH at Hegotá.
+
+It writes a separate store that ECRECOVER alone reads.
+
+[eip8565]: https://github.com/ethereum/EIPs/blob/b178fd67360d5bb959d84e14b53813dd93d3db71/EIPS/eip-8565.md#vouch
 
 [eip1153]: https://eips.ethereum.org/EIPS/eip-1153#specification
 -/
@@ -55,14 +61,29 @@ def tstoreStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
       evm.state.setTransientStorage evm.message.currentTarget (U256.toBeBytes word) value
     return advance { evm with state }
 
-/-- The instruction of an opcode of transient storage, at fork `fork`.
+/-- VOUCH sets or clears the executing account's vouch for a signature. -/
+def vouchStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
+  -- EIP-8565, step 1. Pop the key first, then the value.
+  let (word, evm) ← popWord evm
+  let (value, evm) ← popWord evm
+  -- Step 2. Pay VOUCH_GAS even when clearing a vouch.
+  let evm ← chargeGas evm OPCODE_VOUCH
+  -- Step 3. A static call cannot vouch.
+  if evm.message.isStatic then
+    throw .writeInStaticContext
+  else
+    -- Step 4. Use the same storage owner as TSTORE, including in delegated and init code.
+    let state :=
+      evm.state.setVouchStorage evm.message.currentTarget (U256.toBeBytes word) value
+    return advance { evm with state }
 
-Other opcodes give none, and so do both opcodes before Dencun. -/
+/-- The instruction for transient or vouch storage, when the fork admits it. -/
 def transientStorageStep (fork : Fork) :
     Op → Option (Evm fork Meter → Except EvmError (Evm fork Meter))
   -- `0x5c` TLOAD and `0x5d` TSTORE, from Dencun by EIP-1153.
   | .tload => if .dencun ≤ fork then some tloadStep else none
   | .tstore => if .dencun ≤ fork then some tstoreStep else none
+  | .vouch => if .hegota ≤ fork then some vouchStep else none
   | _ => none
 
 end EthLib.Execution.Evm

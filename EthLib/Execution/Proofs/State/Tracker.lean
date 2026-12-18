@@ -164,6 +164,14 @@ theorem getTransientStorage_setStorage {tx tx' : TransactionState} {address : Ad
   obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
   rfl
 
+/-- A storage write leaves every word of the vouch storage. -/
+theorem getVouchStorage_setStorage {tx tx' : TransactionState} {address : Address}
+    {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx')
+    (other : Address) (otherKey : Bytes32) :
+    tx'.getVouchStorage other otherKey = tx.getVouchStorage other otherKey := by
+  obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
+  rfl
+
 /-- A storage write leaves the words before the transaction. -/
 theorem getStorageOriginal_setStorage {tx tx' : TransactionState} {address : Address}
     {key : Bytes32} {value : U256} (h : tx.setStorage address key value = .ok tx') :
@@ -199,6 +207,17 @@ theorem getTransientStorage_setTransientStorage_self (tx : TransactionState) (ad
     simp [hzero]
   · simp
 
+/-- Reading the vouch just written gives it. -/
+theorem getVouchStorage_setVouchStorage_self (tx : TransactionState) (address : Address)
+    (key : Bytes32) (value : U256) :
+    (tx.setVouchStorage address key value).getVouchStorage address key = value := by
+  unfold setVouchStorage getVouchStorage
+  simp only [StorageMap.slot, Std.ExtTreeMap.getElem?_insert_self, Option.bind_some]
+  split
+  · rename_i hzero
+    simp [hzero]
+  · simp
+
 /-- A transient write leaves every other key of every address. -/
 theorem getTransientStorage_setTransientStorage_of_ne (tx : TransactionState)
     {address other : Address} {key otherKey : Bytes32} (value : U256)
@@ -218,15 +237,44 @@ theorem getTransientStorage_setTransientStorage_of_ne (tx : TransactionState)
     · simp [setTransientStorage, getTransientStorage, StorageMap.slot,
         Std.ExtTreeMap.getElem?_insert, Ne.symm haddress]
 
+/-- A vouch write leaves every other key of every address. -/
+theorem getVouchStorage_setVouchStorage_of_ne (tx : TransactionState)
+    {address other : Address} {key otherKey : Bytes32} (value : U256)
+    (hne : other ≠ address ∨ otherKey ≠ key) :
+    (tx.setVouchStorage address key value).getVouchStorage other otherKey =
+      tx.getVouchStorage other otherKey := by
+  rcases hne with hne | hne
+  · simp [setVouchStorage, getVouchStorage, StorageMap.slot,
+      Std.ExtTreeMap.getElem?_insert, Ne.symm hne]
+  · by_cases haddress : other = address
+    · subst haddress
+      unfold setVouchStorage getVouchStorage
+      simp only [StorageMap.slot, Std.ExtTreeMap.getElem?_insert_self, Option.bind_some,
+        Std.ExtTreeMap.getD_eq_getD_getElem?]
+      cases tx.vouchStorage[other]? <;> split <;>
+        simp [Std.ExtTreeMap.getElem?_insert, Std.ExtTreeMap.getElem?_erase, Ne.symm hne]
+    · simp [setVouchStorage, getVouchStorage, StorageMap.slot,
+        Std.ExtTreeMap.getElem?_insert, Ne.symm haddress]
+
 /-- A transaction with no write has an empty transient storage. -/
 theorem getTransientStorage_ofBlock (block : BlockState) (address : Address) (key : Bytes32) :
     (ofBlock block).getTransientStorage address key = 0 := by
   simp [ofBlock, getTransientStorage, StorageMap.slot]
 
+/-- A transaction with no write has an empty vouch storage. -/
+theorem getVouchStorage_ofBlock (block : BlockState) (address : Address) (key : Bytes32) :
+    (ofBlock block).getVouchStorage address key = 0 := by
+  simp [ofBlock, getVouchStorage, StorageMap.slot]
+
 /-- The transaction after the end of another starts with an empty transient storage. -/
 theorem getTransientStorage_incorporateTxIntoBlock (tx : TransactionState) (address : Address)
     (key : Bytes32) : tx.incorporateTxIntoBlock.getTransientStorage address key = 0 :=
   getTransientStorage_ofBlock _ address key
+
+/-- The transaction after the end of another starts with an empty vouch storage. -/
+theorem getVouchStorage_incorporateTxIntoBlock (tx : TransactionState) (address : Address)
+    (key : Bytes32) : tx.incorporateTxIntoBlock.getVouchStorage address key = 0 :=
+  getVouchStorage_ofBlock _ address key
 
 /-- Clearing the transient storage commutes with a change of an account. -/
 theorem modifyState_clearTransient (fork : Fork) (tx : TransactionState) (address : Address)
@@ -286,6 +334,12 @@ theorem getTransientStorage_restoreTxState (tx snapshot : TransactionState) (add
     (key : Bytes32) :
     (tx.restoreTxState snapshot).getTransientStorage address key =
       snapshot.getTransientStorage address key := rfl
+
+/-- After a rollback, every vouch reads as in the snapshot. -/
+theorem getVouchStorage_restoreTxState (tx snapshot : TransactionState) (address : Address)
+    (key : Bytes32) :
+    (tx.restoreTxState snapshot).getVouchStorage address key =
+      snapshot.getVouchStorage address key := rfl
 
 /-- A rollback keeps the accounts that the transaction created. -/
 theorem createdAccounts_restoreTxState (tx snapshot : TransactionState) :
@@ -1878,6 +1932,13 @@ theorem reads_setTransientStorage (tx : TransactionState) (address : Address) (k
     (value : U256) :
     (tx.setTransientStorage address key value).accountReads = tx.accountReads ∧
       (tx.setTransientStorage address key value).storageReads = tx.storageReads :=
+  ⟨rfl, rfl⟩
+
+/-- A write of vouch storage keeps the account reads and the storage reads. -/
+theorem reads_setVouchStorage (tx : TransactionState) (address : Address) (key : Bytes32)
+    (value : U256) :
+    (tx.setVouchStorage address key value).accountReads = tx.accountReads ∧
+      (tx.setVouchStorage address key value).storageReads = tx.storageReads :=
   ⟨rfl, rfl⟩
 
 /-- A touch of an account keeps the account reads and the storage reads. -/

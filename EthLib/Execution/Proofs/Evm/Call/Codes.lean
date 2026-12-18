@@ -168,6 +168,7 @@ theorem stepRules_hasCodes :
   sstore _ _ _ _ h _ := codesKept_of (TransactionState.parent_setStorage h) (hasCodes_setStorage h)
     (hasPreCodes_setStorage h) (pendingCodesValid_setStorage h)
   tstore _ _ _ := codesKept_of rfl (fun h => h) (fun h => h) (fun h => h)
+  vouch _ _ _ := codesKept_of rfl (fun h => h) (fun h => h) (fun h => h)
   log _ hs _ _ _ := by
     rw [hs]
     exact codesKept_of rfl (fun h => h) (fun h => h) (fun h => h)

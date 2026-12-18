@@ -42,7 +42,7 @@ theorem storageStep_swapsCode {op : Op}
   · simp only [sstoreStep]
     swap_code
 
-/-- TLOAD and TSTORE run the same on code with the same bytes. -/
+/-- TLOAD, TSTORE and VOUCH run the same on code with the same bytes. -/
 theorem transientStorageStep_swapsCode {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : transientStorageStep fork op = some run) : SwapsCode run := by
@@ -52,6 +52,8 @@ theorem transientStorageStep_swapsCode {op : Op}
   · simp only [tloadStep]
     swap_code
   · simp only [tstoreStep]
+    swap_code
+  · simp only [vouchStep]
     swap_code
 
 /-- SELFDESTRUCT runs the same on code with the same bytes. -/

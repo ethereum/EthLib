@@ -150,6 +150,7 @@ theorem stepRules_keepsCodeRules (P : ByteArray → Prop)
     rfl
   sstore _ _ _ _ h _ := .of_codeWrites (codeWrites_setStorage h)
   tstore _ _ _ := .of_codeWrites rfl
+  vouch _ _ _ := .of_codeWrites rfl
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := by
     obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h

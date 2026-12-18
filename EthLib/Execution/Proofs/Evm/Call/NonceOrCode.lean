@@ -40,6 +40,7 @@ theorem stepRules_keepsNonceOrCode :
   sstore _ _ _ _ h _ := keepsNonceOrCode_of_getAccountOptional fun _ =>
     TransactionState.getAccountOptional_setStorage h
   tstore _ _ _ := keepsNonceOrCode_of_getAccountOptional fun _ => rfl
+  vouch _ _ _ := keepsNonceOrCode_of_getAccountOptional fun _ => rfl
   log _ hs _ _ _ := by rw [hs]; exact .refl _
   selfdestruct _ _ h := by
     obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h

@@ -81,9 +81,13 @@ The frame pays for the access to the account and for its code, then reads the co
 
 It keeps the address as its output when that code is empty or a delegation indicator.
 
-It keeps it too when the account vouches for the call in its own transient storage.
+It keeps it too when the account vouches for the call in its own vouch storage.
 
-[EIP-8151][eip8151] adds the check and the vouch.
+[EIP-8151][eip8151] adds the code check.
+
+[EIP-8565][eip8565] replaces its transient slot with a separate vouch store.
+
+[eip8565]: https://github.com/ethereum/EIPs/blob/b178fd67360d5bb959d84e14b53813dd93d3db71/EIPS/eip-8565.md#ecrecover
 
 [eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#modified-ecrecover-behavior
 -/
@@ -104,10 +108,10 @@ def checkSignerCode (signer : Address) (evm : Evm fork Meter) : Except EvmError 
     --
     -- That indicator is `0xef0100 || address` exactly, so one of EIP-7851 fails this check.
     if code.isEmpty || isValidDelegation code then return paid
-    -- Step 7: the address stays when the account vouches for the call in its transient storage.
+    -- EIP-8565 replaces step 7. Only the recovered account can vouch for this signature.
     --
     -- The read adds no gas, no accessed address and no record to the block access list.
-    else if paid.state.getTransientStorage signer
+    else if paid.state.getVouchStorage signer
         (Precompiles.Ecrecover.vouchSlot evm.message.data) ≠ 0 then return paid
     -- Step 8: otherwise the output is empty.
     else return { paid with output := .empty }
@@ -176,7 +180,7 @@ theorem checkSignerCode_eq_ok {signer : Address} {evm after : Evm fork Meter}
     rw [hcost] at hg
     refine .inr ⟨gas, (accessAddress evm signer).2.substate.accessedAddresses, ?_, hg, ?_⟩
     · exact if code.isEmpty || isValidDelegation code then evm.output
-        else if (evm.state.recordAccountRead signer).getTransientStorage signer
+        else if (evm.state.recordAccountRead signer).getVouchStorage signer
           (Precompiles.Ecrecover.vouchSlot evm.message.data) ≠ 0 then evm.output else .empty
     · have hs : (accessAddress evm signer).2 = { evm with substate := { evm.substate with
           accessedAddresses := (accessAddress evm signer).2.substate.accessedAddresses } } := by

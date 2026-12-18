@@ -485,7 +485,7 @@ theorem selfbalance_bridge :
         (recordAccountRead evm evm.message.currentTarget)) :=
   .of_sim fun _ _ below => readFrame_sim (fun _ _ => rfl) below
 
-/-! ## The instructions of storage, transient storage and logs -/
+/-! ## The instructions of storage, transient storage, vouches and logs -/
 
 /-- SLOAD runs alike under the state gas meter. -/
 theorem sloadStep_bridge : Bridge (fork := fork) 1 sloadStep sloadStep :=
@@ -515,6 +515,19 @@ theorem tloadStep_bridge : Bridge (fork := fork) 1 tloadStep tloadStep :=
 theorem tstoreStep_bridge : Bridge (fork := fork) 1 tstoreStep tstoreStep :=
   .of_sim fun _ _ below => by
   unfold tstoreStep
+  refine (Tracks.init below).popWord.bind ?_
+  rintro ⟨w, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine t.popWord.bind ?_
+  rintro ⟨v, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
+  refine (t.chargeGas _).bind fun _ _ t => ?_
+  split_tracks t
+  simp only [message_withStateGas]
+  exact Sim.ite (fun _ => Sim.error) fun _ => Sim.pure (Tracks.advance (by keep) 1)
+
+/-- VOUCH runs alike under the state gas meter. -/
+theorem vouchStep_bridge : Bridge (fork := fork) 1 vouchStep vouchStep :=
+  .of_sim fun _ _ below => by
+  unfold vouchStep
   refine (Tracks.init below).popWord.bind ?_
   rintro ⟨w, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
   refine t.popWord.bind ?_

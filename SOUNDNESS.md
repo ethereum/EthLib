@@ -2485,13 +2485,28 @@ Disabled means that the key signs no transaction and no authorization (`Proofs/T
 For a frame transaction, that holds because the default code runs only at an account with no code.
 A frame at such an account succeeds only when its call to the account starts and ends with no error, never by the default code (`executeFrame_call_of_ecdsaDisabled`).
 The set-delegate operation never runs at such an account (`runsSetDelegate_eq_false_of_ecdsaDisabled`), and it leaves the key of the sender disabled (`ecdsaDisabled_of_setDelegateOperation`).
-From Hegotá, ECRECOVER returns the address of a signer whose code is neither empty nor an indicator of EIP-7702 only when the signer vouches for the call in its own transient storage, by EIP-8151 (`output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation`).
+From Hegotá, ECRECOVER checks the code of the recovered signer under EIP-8151.
+Empty code and EIP-7702 delegation indicators pass the check directly.
+For other code, ECRECOVER returns the address only if the signer vouched for that signature under [EIP-8565][vouch8565] (`output_checkSignerCode_of_not_isEmpty_of_not_isValidDelegation`).
+The key hashes the four words used for recovery, with zero padding on the right and no bytes beyond the first 128.
 An indicator of EIP-7851 is such code, so the same holds for such an account (`output_checkSignerCode_of_isEcdsaDisabledDelegation`).
 With a vouch and the gas for the check, it returns the address that it recovered, whatever the code of the signer (`output_checkSignerCode_of_vouched`).
 A run that reaches no frame at an address keeps the transient storage of that address at every reached frame and at the end (`RunReaches.getTransientStorage_eq_of_away`, `RunBurns.getTransientStorage_eq_of_away`, `getTransientStorage_processMessage_of_away`, `getTransientStorage_processCreateMessage_of_away`, in `Proofs/Evm/Call/TransientStorageAway.lean`).
+The same proof covers vouches at every reached frame and at the end (`RunReaches.getVouchStorage_eq_of_away`, `RunBurns.getVouchStorage_eq_of_away`, `getVouchStorage_processMessage_of_away` and `getVouchStorage_processCreateMessage_of_away`).
 From Hegotá, a call to ECRECOVER for such a signer returns empty output when the signer holds 0 at the vouch slot, also when the call halts (`output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_unvouched`, `output_runPrecompile_ecrecover_of_isEcdsaDisabledDelegation_of_unvouched`).
 So when a run starts with 0 at that slot and reaches no frame at the signer, a call to ECRECOVER sent from a frame of that run returns empty output (`output_runPrecompile_ecrecover_of_not_isEmpty_of_not_isValidDelegation_of_runsAway`, `output_runPrecompile_ecrecover_of_isEcdsaDisabledDelegation_of_runsAway`).
-These theorems start from a run: no theorem here joins them to the empty transient storage at the start of a transaction (`getTransientStorage_ofBlock`).
+A fresh transaction or system call starts with zero at every key (`getVouchStorage_ofBlock`).
+The above results assume an unvouched key at the start of the run, which may be later in the transaction.
+
+[vouch8565]: https://github.com/ethereum/EIPs/blob/b178fd67360d5bb959d84e14b53813dd93d3db71/EIPS/eip-8565.md#specification
+
+A successful VOUCH sets the executing account's value at the key and leaves all other keys and accounts unchanged (`vouchStep_getVouchStorage` and `vouchStep_getVouchStorage_of_ne` in `Proofs/Evm/Instructions/TransientStorage.lean`).
+TSTORE preserves every vouch, and VOUCH preserves transient storage (`tstoreStep_vouchStorage` and `vouchStep_transientStorage`).
+After a failed call, creation or frame, `getVouchStorage` returns its entry value at every address and key (`vouchStorage_processMessage_of_error`, `vouchStorage_processCreateMessage_of_error` and `vouchStorage_executeFrame_of_failure` in `Proofs/Transactions/Vouch.lean`).
+Clearing transient storage between frames keeps the vouches, and a rollback restores the vouches at its checkpoint (`FrameRun.vouchStorage_clearTransient` and `FrameRun.vouchStorage_rollback` in `Proofs/Transactions/FrameTransientStorage.lean`).
+At the closing frame, an unrolled batch has the vouches it had on entry (`vouchStorage_runFrames_of_batch_failure`).
+The next transaction starts without any vouches from the last one (`getVouchStorage_incorporateTxIntoBlock`).
+
 A call and a creation keep `IndicatorsStored` (`indicatorsStored_processMessage`, `Proofs/Evm/Call/IndicatorsStored.lean`), and so do a transaction, a frame transaction and a block (`processTransaction_indicatorsStored`, `processFrameTransaction_indicatorsStored`, `stateTransition_indicatorsStored`).
 So the block theorems assume `IndicatorsStored` only before the block.
 Along a run of blocks from Cancun, an account that holds an indicator keeps it and its key stays disabled, with `IndicatorsStored` assumed only before the first block (`holdsAlong_holdsIndicator`, `holdsAlong_ecdsaDisabled`).
@@ -2794,7 +2809,7 @@ Each such call runs the code that `to` holds in `S`, along its route, with any d
 
 `StepRules fork R` (`Execution/Proofs/Evm/Call/StepRules.lean`) lists the rules for a transitive relation `R` of two frames.
 `R` must hold of each step that keeps the state up to the records of reads.
-It must also hold of each write of storage, transient storage, a log or SELFDESTRUCT.
+It must also hold for each write to persistent, transient or vouch storage, for a log and for SELFDESTRUCT.
 It must hold of the rise of a nonce below `2^64 - 1`, and of a child taken in by its caller.
 `StepRules.step` proves that such a relation holds of every successful step, given it for the frame that ends each message sent.
 `StepRules.runFrame` proves the relation for a successful run of a frame.

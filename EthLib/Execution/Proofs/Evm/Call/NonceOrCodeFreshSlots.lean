@@ -122,6 +122,13 @@ theorem nonceOrCodeSlots_setTransientStorage (hs : SlotsOf slots P) (tx : Transa
       nonceOrCodeSlots slots tx :=
   nonceOrCodeSlots_congr hs (fun _ => HasNonceOrCode.congr rfl) fun _ _ _ => ⟨rfl, rfl⟩
 
+/-- A write of vouch storage counts the same slots. -/
+theorem nonceOrCodeSlots_setVouchStorage (hs : SlotsOf slots P) (tx : TransactionState)
+    (address : Address) (key : Bytes32) (value : U256) :
+    nonceOrCodeSlots slots (tx.setVouchStorage address key value) =
+      nonceOrCodeSlots slots tx :=
+  nonceOrCodeSlots_congr hs (fun _ => HasNonceOrCode.congr rfl) fun _ _ _ => ⟨rfl, rfl⟩
+
 /-- A change of an account keeps every word of an account with a nonce or code after it. -/
 private theorem getStorage_modifyState_of_hasNonceOrCode {tx tx' : TransactionState}
     {address other : Address} {f : Account → Except StateError Account}

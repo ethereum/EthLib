@@ -31,7 +31,7 @@ LIMIT: Final = 200_000
 SENDER_CLAIM: Final = claim(word(SENDER))
 
 # The verifier of that claim, as a whole stack word.
-SECP256K1: Final = int.from_bytes(SECP256K1_VERIFIER)
+SECP256K1: Final = int.from_bytes(SECP256K1_VERIFIER, "big")
 
 HASCLAIM: Final = 0xB4
 TXPARAM: Final = 0xB0
@@ -39,7 +39,7 @@ TXPARAM: Final = 0xB0
 
 def _push32(value: int) -> bytes:
     """PUSH32 of a word."""
-    return bytes([0x7F]) + value.to_bytes(32)
+    return bytes([0x7F]) + value.to_bytes(32, "big")
 
 
 def _code(memory: bytes, offset: int, length: int, *, verifier: int, check: bool) -> bytes:
@@ -51,7 +51,9 @@ def _code(memory: bytes, offset: int, length: int, *, verifier: int, check: bool
     # MSTORE each 32-byte word of the memory, padded with zeros.
     padded = memory + bytes(-len(memory) % 32)
     for start in range(0, len(padded), 32):
-        code += _push32(int.from_bytes(padded[start : start + 32])) + _push32(start) + b"\x52"
+        code += (
+            _push32(int.from_bytes(padded[start : start + 32], "big")) + _push32(start) + b"\x52"
+        )
     # The operands go on the stack in reverse, so the verifier is on top.
     code += _push32(length) + _push32(offset) + _push32(verifier) + bytes([HASCLAIM])
     if not check:
@@ -59,7 +61,7 @@ def _code(memory: bytes, offset: int, length: int, *, verifier: int, check: bool
         return code + bytes([0x50, 0x00])
     # JUMPI to the STOP after the REVERT(0, 0).
     target = len(code) + 7
-    return code + bytes([0x61]) + target.to_bytes(2) + bytes.fromhex("575f5ffd5b00")
+    return code + bytes([0x61]) + target.to_bytes(2, "big") + bytes.fromhex("575f5ffd5b00")
 
 
 def _run(code: bytes) -> tuple[int, int]:
@@ -106,7 +108,7 @@ def test_resolves_both_sides_against_the_signature_hash() -> None:
         # The slice starts one byte before the claim, so its key length byte is 0.
         (b"\x00" + SENDER_CLAIM, 0, 66, SECP256K1),
         # Another protocol verifier.
-        (SENDER_CLAIM, 0, 66, int.from_bytes(LEANSPHINCS_VERIFIER)),
+        (SENDER_CLAIM, 0, 66, int.from_bytes(LEANSPHINCS_VERIFIER, "big")),
         # The verifier is a whole word, so a bit above the address matches no claim.
         (SENDER_CLAIM, 0, 66, (1 << 255) | SECP256K1),
         # A length outside 66 to 130 pushes 0 whatever memory holds.

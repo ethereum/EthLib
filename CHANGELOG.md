@@ -5484,6 +5484,20 @@ Not yet released.
   In Python, `leansphincs.PUBLIC_KEY_LEN`, `MESSAGE_LEN` and `SIGNATURE_LEN` are 40, 40 and 6772, the leanSPHINCS cases are regenerated at `27c690a`, and a new test runs the mixed signature vector of EIP-8141.
   The same test checks that `HASCLAIM` finds the 82-byte leanSPHINCS claim `0x2828 ‖ key ‖ bytes(40)`, and misses it for another key or a zero 32-byte message.
 
+- On the PQ branch, the Hegotá fork adds [EIP-8565 VOUCH][vouch8565] at byte `0xa5`.
+  To vouch for a signature, run `VOUCH` as the signer with the value below the key on the stack.
+  The key is the Keccak-256 hash of the four recovery words, without a prefix.
+  A nonzero value sets the vouch and zero clears it.
+  A write costs 100 gas and fails in a static call.
+  A vouch lasts across successful frames of one transaction, and a rollback restores the earlier vouches.
+  ECRECOVER ignores TSTORE, including a write to the prefixed slot from EIP-8151.
+  In Lean, `TransactionState`, `SameTracker` and `SameWrites` gain a `vouchStorage` field.
+  Handle `Op.vouch` in opcode matches and supply a `vouch` case in `FrameStepRules` and `ChargeRules`.
+  `Ecrecover.VOUCH_PREFIX` is removed.
+  For the code-check and recovery theorems in `Proofs/Transactions/EcdsaDisabled.lean`, use `getVouchStorage` at the new `vouchSlot` in place of `getTransientStorage`.
+
+[vouch8565]: https://github.com/ethereum/EIPs/blob/b178fd67360d5bb959d84e14b53813dd93d3db71/EIPS/eip-8565.md#specification
+
 - In Lean and Python on the PQ branch, EIP-8141 `HASCLAIM` pops a verifier, then the offset and the length of a claim in memory, and the TXPARAM index `0x08`, the signature hash, is gone ([#6710](https://github.com/ethereum/EthLib/pull/6710), closes [#6687](https://github.com/ethereum/EthLib/issues/6687), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `HASCLAIM` resolves the claim in memory and the claim of each proof frame against the 40-byte signature hash, and compares them.
   A length outside 66 to 130 costs 3 gas and pushes 0 without a read of memory.

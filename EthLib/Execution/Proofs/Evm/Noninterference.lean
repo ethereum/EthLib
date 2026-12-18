@@ -632,6 +632,35 @@ private theorem tstoreStep_keeps :
     rw [hst]
     exact hrel.state.setTransientStorage _ _ _
 
+private theorem vouchStep_keeps :
+    KeepsAgreement account slot code (vouchStep (fork := fork) (Meter := Meter)) := by
+  intro e1 e2 hrel _ _
+  obtain ⟨s, rfl⟩ : ∃ s, e2 = { e1 with state := s } := ⟨_, hrel.rest⟩
+  rcases hs : e1.stack.val with _ | ⟨word, _ | ⟨value, rest⟩⟩
+  · simp only [vouchStep, popWord_of_nil hs, popWord_of_nil (evm := { e1 with state := s }) hs]
+    exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
+  · have hstack : e1.stack = ⟨[word], hs ▸ e1.stack.property⟩ := Subtype.ext hs
+    have h1 : ∀ s', vouchStep { e1 with state := s' } = .error .stackUnderflow := fun s' => by
+      simp [vouchStep, popWord, hstack, Stack.pop, bind, Except.bind, pure, Except.pure]
+    rw [show vouchStep e1 = .error .stackUnderflow from h1 e1.state, h1 s]
+    exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
+  · have hstack : e1.stack = ⟨word :: value :: rest, hs ▸ e1.stack.property⟩ := Subtype.ext hs
+    have heq : ∀ s', vouchStep { e1 with state := s' } =
+        (fun a => { a with state :=
+          s'.setVouchStorage e1.message.currentTarget (U256.toBeBytes word) value }) <$>
+          vouchStep e1 := fun s' => by
+      simp only [vouchStep, popWord, chargeGas, advance, hstack, Stack.pop, bind, Except.bind,
+        pure, Except.pure]
+      cases GasMeter.charge e1.gas GasCosts.OPCODE_VOUCH <;> simp only [] <;> (try split) <;> rfl
+    refine keepsAgreement_of_eq_map (heq s) fun a1 h _ => ?_
+    have self := heq e1.state
+    rw [h] at self
+    have hst : a1.state =
+        e1.state.setVouchStorage e1.message.currentTarget (U256.toBeBytes word) value :=
+      congrArg Evm.state (Except.ok.inj self)
+    rw [hst]
+    exact hrel.state.setVouchStorage _ _ _
+
 private theorem selfbalance_keeps :
     KeepsAgreement account slot code (fun evm : Evm fork Meter =>
       readFrame GasCosts.OPCODE_SELFBALANCE
@@ -1351,6 +1380,7 @@ private theorem transientStorageStep_keeps {op : Op}
     simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
   · exact tloadStep_keeps
   · exact tstoreStep_keeps
+  · exact vouchStep_keeps
 
 private theorem selfdestructOpStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}

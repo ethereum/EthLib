@@ -51,6 +51,7 @@ theorem instruction_follows {op : Op} {run : Evm fork Meter → Except EvmError 
       obtain ⟨rfl, rfl⟩ := hw
     · exact (tloadStep_moves h).toFollows
     · exact (tstoreStep_moves h).toFollows
+    · exact (vouchStep_moves h).toFollows
   rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf

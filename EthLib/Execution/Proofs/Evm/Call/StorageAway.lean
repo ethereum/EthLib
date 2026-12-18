@@ -191,6 +191,7 @@ theorem stepRules_keptOrWipedEmpty (address : Address) :
   sstore _ _ _ _ h _ := ⟨rfl, fun hne =>
     .of_sameOutside (sameOutside_setStorage h) (by simpa using Ne.symm hne)⟩
   tstore _ _ _ := ⟨rfl, fun _ => .of_eq rfl fun _ => rfl⟩
+  vouch _ _ _ := ⟨rfl, fun _ => .of_eq rfl fun _ => rfl⟩
   log _ hs _ hm _ := ⟨hm, fun _ => by rw [hs]; exact .refl _ _⟩
   selfdestruct _ _ h := ⟨message_finishSelfdestruct h, keptOrWipedEmpty_finishSelfdestruct h⟩
   incrementNonce _ _ _ h := ⟨rfl, fun _ => keptOrWipedEmpty_incrementNonce h⟩

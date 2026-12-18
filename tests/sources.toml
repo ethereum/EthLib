@@ -153,6 +153,11 @@ directories = ["bindings/python/tests/transactions/eip8141_mixed_signatures"]
 [repositories."ethereum/EIPs, EIP-8151 base 2800"]
 commit = "aa898f9d7fb96663cb153d90f97319749a0bffa0"
 
+# EIP-8565 replaces the transient slot with a separate vouch store.
+# bindings/python/tests/transactions/test_eip8151.py checks it.
+[repositories."ethereum/EIPs, EIP-8565 VOUCH"]
+commit = "b178fd67360d5bb959d84e14b53813dd93d3db71"
+
 # The EIP-7851 text that lets init code run SETSELFDELEGATE and deposit the indicator.
 # bindings/python/tests/transactions/test_eip7851.py checks the instruction against it.
 [repositories."ethereum/EIPs, EIP-7851 initcode"]
